@@ -896,8 +896,9 @@ and the current text-owner generation. The AccessKit-enabled retained SDL
 provider reserves the value buffer automatically. AT-SPI SetTextContents uses
 `cui_queue_accessibility_text_replace_v1` for undoable whole-value edits through
 the normal editor rules. `cui_get_text_input_line_starts_v1` returns Textarea's
-resolved visual row starts for native AT-SPI line queries. See
-`docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
+resolved visual row starts for native AT-SPI line queries. AT-SPI word queries
+use the editor's Unicode segmentation, including across wrapped and long lines.
+See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
 the same API for browser caret and selection requests on focused public Input
 and Textarea. See `docs/ACCESSIBILITY.md#focused-browser-text-controls`.
 In Command and ComboBox,

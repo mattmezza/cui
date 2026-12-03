@@ -49,7 +49,7 @@ def generate():
             start = cp
     table = BEGIN + '\n// clang-format off\n/* Unicode 17.0.0; Unicode License V3, see third_party/unicode/17.0.0. */\n'
     table += 'static const struct { uint32_t first, last; unsigned char flags; }\n'
-    table += 'cui_edit_private_word_ranges[] = {\n' + '\n'.join(rows) + '\n};\n// clang-format on\n' + END
+    table += 'cui_word_ranges[] = {\n' + '\n'.join(rows) + '\n};\n// clang-format on\n' + END
     cases = []
     for line in (DATA / 'WordBreakTest.txt').read_text(encoding="utf-8").splitlines():
         words = line.split('#')[0].split()
@@ -77,12 +77,9 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     table, fixture = generate()
-    path = ROOT / 'src/base/cui_edit.c'
+    path = ROOT / 'src/core/cui_unicode_word.h'
     source = path.read_text(encoding="utf-8")
-    if BEGIN in source:
-        source = source[:source.index(BEGIN)] + table + source[source.index(END) + len(END):]
-    else:
-        source = source.replace('typedef struct {', table + '\n\ntypedef struct {', 1)
+    source = source[:source.index(BEGIN)] + table + source[source.index(END) + len(END):]
     outputs = [(path, source), (ROOT / 'tests/unit/cui_edit_word_tests.inc', fixture)]
     for path, output in outputs:
         if args.check:

@@ -29,6 +29,20 @@ static const char notes_label[] = "Retained contact notes";
 static const char notes_value[] = "A\né\n";
 static const char wrapped_notes_value[] =
     "Résumé alpha beta gamma delta epsilon zeta eta theta.\r\nEnd";
+/* The second word spans the 255-grapheme AccessKit run boundary. */
+static const char long_word_prefix[] = "01234567890123456789012345678901234567890123456789"
+                                       "01234567890123456789012345678901234567890123456789"
+                                       "01234567890123456789012345678901234567890123456789"
+                                       "01234567890123456789012345678901234567890123456789"
+                                       "01234567890123456789012345678901234567890123456789";
+static const char long_word_suffix[] = " crossboundary tail";
+static void check_word(AtspiText *text, gint offset, gint start, gint end, const char *expected) {
+    AtspiTextRange *word =
+        atspi_text_get_string_at_offset(text, offset, ATSPI_TEXT_GRANULARITY_WORD, NULL);
+    assert(word && word->start_offset == start && word->end_offset == end &&
+           strcmp(word->content, expected) == 0);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, word);
+}
 typedef struct {
     const char *heading, *description, *announcement;
     uint32_t column, direction;
@@ -493,15 +507,21 @@ static int provider(int command, int output) {
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, notes, notes_value) == CUI_BRIDGE_OK);
-    for (unsigned pass = 0; pass < 7; ++pass) {
+    for (unsigned pass = 0; pass < 9; ++pass) {
         if (pass == 4)
             assert(cui_bridge_set_text(app, notes, wrapped_notes_value) == CUI_BRIDGE_OK);
-        if (pass == 4 || pass == 5) {
-            const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
-                                                          .schema_version =
-                                                              CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
-                                                          .width = pass == 4 ? 132 : 440,
-                                                          .height = 100};
+        if (pass == 6) {
+            char text[sizeof long_word_prefix + sizeof long_word_suffix];
+            snprintf(text, sizeof text, "%s%s", long_word_prefix, long_word_suffix);
+            assert(cui_bridge_set_text(app, notes, text) == CUI_BRIDGE_OK);
+        }
+        if ((pass >= 4 && pass <= 6) || pass == 8) {
+            const cui_bridge_textarea_layout_v1 layout = {
+                .struct_size = sizeof layout,
+                .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                .width = pass == 4 ? 132 : 440,
+                .height = 100,
+                .flags = pass == 6 ? CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 : 0};
             assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
         }
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
@@ -818,6 +838,8 @@ int main(int argc, char **argv) {
     char *current = atspi_text_get_text(input_text, 0, -1, NULL);
     assert(current && strcmp(current, input_value) == 0);
     g_free(current);
+    check_word(input_text, 2, 0, 6, "Renée ");
+    check_word(input_text, 7, 6, 9, "Doe");
     AtspiRange *selection = atspi_text_get_selection(input_text, 0, NULL);
     assert(selection && selection->start_offset == 0 && selection->end_offset == 9);
     g_boxed_free(ATSPI_TYPE_RANGE, selection);
@@ -911,6 +933,7 @@ int main(int argc, char **argv) {
         atspi_text_get_string_at_offset(notes_text, 0, ATSPI_TEXT_GRANULARITY_LINE, NULL);
     assert(line && line->start_offset == 0 && line->end_offset > 0 &&
            line->end_offset < paragraph_end);
+    check_word(notes_text, 9, 7, 13, "alpha ");
     const gint wrap_boundary = line->end_offset;
     assert(g_utf8_strlen(line->content, -1) == wrap_boundary &&
            strncmp(line->content, wrapped_notes_value, strlen(line->content)) == 0);
@@ -933,8 +956,29 @@ int main(int argc, char **argv) {
     current = atspi_text_get_text(notes_text, 0, -1, NULL);
     assert(current && strcmp(current, wrapped_notes_value) == 0);
     g_free(current);
+    check_word(notes_text, 9, 7, 13, "alpha ");
     send_byte(command[1], 'l');
     expect_byte(output[0], 'l');
+    check_word(notes_text, 254, 251, 265, "crossboundary ");
+    check_word(notes_text, 260, 251, 265, "crossboundary ");
+    line = atspi_text_get_string_at_offset(notes_text, 260, ATSPI_TEXT_GRANULARITY_LINE, NULL);
+    assert(line && line->start_offset == 0 && line->end_offset == 269 &&
+           strlen(line->content) == 269);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    assert(atspi_text_set_selection(notes_text, 0, 253, 267, NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    selection = atspi_text_get_selection(notes_text, 0, NULL);
+    assert(selection && selection->start_offset == 253 && selection->end_offset == 267);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    line = atspi_text_get_string_at_offset(notes_text, 125, ATSPI_TEXT_GRANULARITY_LINE, NULL);
+    assert(line && line->start_offset > 0 && line->end_offset < 250);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    char prefix_with_space[sizeof long_word_prefix + 1];
+    snprintf(prefix_with_space, sizeof prefix_with_space, "%s ", long_word_prefix);
+    check_word(notes_text, 125, 0, 251, prefix_with_space);
     send_byte(command[1], 'l');
     g_object_unref(notes_text);
     g_object_unref(notes);

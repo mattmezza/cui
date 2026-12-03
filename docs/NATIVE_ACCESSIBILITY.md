@@ -142,13 +142,19 @@ offsets are Unicode scalar indices. Newlines, including CRLF, stay in the text.
 The AT-SPI line query follows Textarea's resolved visual rows, including soft
 wrapping that changes on the resize frame. The adapter uses logical LF lines
 when visual rows are unavailable. A trailing LF preserves the empty last row.
-[AT-SPI line granularity](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_string_at_offset.html)
+AT-SPI word queries use the editor's Unicode 17 word segmentation. Word ranges
+typically include the whitespace before the following word. Soft wrapping and
+internal run splits preserve those ranges. A word boundary within a grapheme
+maps to that grapheme's start.
+[AT-SPI text granularity](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_string_at_offset.html)
 
 Each snapshot copies at most 4096 value bytes. The copy, its terminator and
 one byte per grapheme use the adapter's existing string bank. Admission reserves
 room for the worst case of two bytes per value byte plus the terminator. Each
-line uses one available node from the existing `max_nodes` budget. The adapter
-stores two additional bytes per visual row in that string bank. Invalid row
+line uses one node from the existing `max_nodes` budget per run of up to 255
+graphemes. The adapter links runs on the same line and stores two additional
+bytes per visual row in the string bank. Word segmentation uses a bounded
+temporary bitset when building the native tree. Invalid row
 boundaries or exhausted row storage fall back to logical lines. If those lines
 also exceed capacity, a grapheme exceeds 255 UTF-8 bytes, or a selection endpoint
 falls inside a grapheme, the field keeps its semantics and withdraws Text. Losing field or window focus, entering a password mode, removing the
@@ -171,7 +177,7 @@ terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
 Read the next snapshot to observe the result. AT-SPI insertion, range deletion,
-clipboard actions, word boundaries and glyph geometry remain open.
+clipboard actions and glyph geometry remain open.
 
 ## Ownership, generations and actions
 

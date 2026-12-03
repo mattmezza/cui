@@ -7076,7 +7076,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Headless C checks validation, undo and the transition into password mode."
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Headless C checks validation, undo and the transition into password mode."
         },
         {
           "name": "focused semantic name and validation state in the browser",
@@ -8574,7 +8574,7 @@
             "tests/unit/test_textarea.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. Native line queries follow resolved soft rows on the resize frame and keep character offsets stable. Logical lines are the fallback for unavailable visual rows. Other editing operations remain open."
+          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. Native line queries follow resolved soft rows on the resize frame and keep character offsets stable. Logical lines are the fallback for unavailable visual rows. Linux AT-SPI word queries use Unicode segmentation across visual wraps and long runs, preserving line queries and selection offsets. Other editing operations remain open."
         },
         {
           "name": "focused semantic name in the browser",

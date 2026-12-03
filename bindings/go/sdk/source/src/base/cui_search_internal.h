@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SEARCH_INTERNAL_H
 #define CUI_SEARCH_INTERNAL_H
+#include "../core/cui_utf8_internal.h"
 #include "cui/cui.h"
 #include "cui_command_unicode.inc"
-#include "cui_utf8_internal.h"
 #include <string.h>
 
 enum { CUI_SEARCH_CASED = 1, CUI_SEARCH_CASE_IGNORABLE = 2, CUI_SEARCH_SPACE = 4 };

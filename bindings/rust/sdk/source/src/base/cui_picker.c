@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_picker.h"
+#include "../core/cui_utf8_internal.h"
 #include "cui/cui_calendar_behavior.h"
 #include "cui/cui_calendar_presentation.h"
 #include "cui/cui_date_picker_calendar.h"
 #include "cui_overlay_internal.h"
 #include "cui_picker_composition_internal.h"
-#include "cui_utf8_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

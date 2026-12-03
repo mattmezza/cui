@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_accessibility.h"
 #include "../../src/core/cui_unicode_grapheme.h"
+#include "../../src/core/cui_unicode_word.h"
 #include <accesskit.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -36,7 +37,7 @@ typedef struct {
     const uint8_t *lengths;
     accesskit_text_selection selection;
     uint64_t owner, first_run, generation;
-    size_t run_count;
+    size_t line_count, run_count;
 } focused_text;
 typedef struct {
     record *nodes;
@@ -245,39 +246,98 @@ static void announce_table_sort(cui_accessibility *a, snapshot *current, const r
     accesskit_tree_update_push_node(tree, token, notice);
 }
 
-static size_t text_line_end(const focused_text *text, size_t line, size_t start,
-                            const uint8_t *lengths, size_t *count) {
+typedef struct {
+    const uint8_t *lengths;
+    size_t offset, line;
+    bool continued;
+} text_run_cursor;
+typedef struct {
+    const uint8_t *lengths;
+    size_t start, end, count;
+    bool previous_on_line, next_on_line;
+} text_run;
+
+static text_run next_text_run(const focused_text *text, text_run_cursor *cursor) {
+    const bool visual = text->row_starts.length != 0;
     size_t limit = text->value.length;
-    if (text->row_starts.length && line + 1 < text->run_count) {
+    if (visual && cursor->line + 1 < text->line_count) {
         uint16_t next;
-        memcpy(&next, text->row_starts.data + (line + 1) * sizeof(next), sizeof(next));
+        memcpy(&next, text->row_starts.data + (cursor->line + 1) * sizeof(next), sizeof(next));
         limit = next;
     }
-    size_t end = start;
-    *count = 0;
-    while (end < limit) {
-        end += lengths[(*count)++];
-        if (!text->row_starts.length && text->value.data[end - 1] == '\n')
+    text_run run = {.lengths = cursor->lengths,
+                    .start = cursor->offset,
+                    .end = cursor->offset,
+                    .previous_on_line = cursor->continued};
+    const uint8_t *lengths = cursor->lengths;
+    while (run.end < limit && run.count < UINT8_MAX) {
+        run.end += lengths[run.count++];
+        if (!visual && text->value.data[run.end - 1] == '\n') {
+            limit = run.end;
             break;
+        }
     }
-    return end;
+    // AccessKit word starts use byte-sized grapheme indices local to each run.
+    run.next_on_line = run.end < limit;
+    cursor->offset = run.end;
+    cursor->lengths += run.count;
+    cursor->continued = run.next_on_line;
+    if (!cursor->continued)
+        ++cursor->line;
+    return run;
 }
+
+static size_t count_text_runs(const focused_text *text) {
+    text_run_cursor cursor = {.lengths = text->lengths};
+    size_t count = 0;
+    while (cursor.line < text->line_count) {
+        next_text_run(text, &cursor);
+        ++count;
+    }
+    return count;
+}
+
+static void set_word_starts(accesskit_node *node, text_run run, const uint8_t *marks) {
+    uint8_t starts[UINT8_MAX];
+    size_t count = 0;
+    size_t offset = run.start;
+    for (size_t i = 0; i < run.count; ++i) {
+        const size_t end = offset + run.lengths[i];
+        for (; offset < end; ++offset) {
+            if (marks[offset / 8] & (1u << (offset % 8))) {
+                starts[count++] = (uint8_t)i;
+                break;
+            }
+        }
+        // A word boundary inside a grapheme maps to that grapheme's start.
+        offset = end;
+    }
+    if (count)
+        accesskit_node_set_word_starts(node, count, starts);
+}
+
 static void add_focused_text(const focused_text *text, accesskit_tree_update *tree,
                              accesskit_node *owner) {
-    size_t start = 0;
-    const uint8_t *lengths = text->lengths;
-    for (size_t line = 0; line < text->run_count; ++line) {
-        size_t count;
-        size_t end = text_line_end(text, line, start, lengths, &count);
-        accesskit_node_id token = text->first_run + line;
-        accesskit_node *run = accesskit_node_new(ACCESSKIT_ROLE_TEXT_RUN);
-        accesskit_node_set_value_with_length(run, text->value.data + start, end - start);
-        if (count)
-            accesskit_node_set_character_lengths(run, count, lengths);
+    uint8_t word_marks[(FOCUSED_TEXT_LIMIT + 7) / 8] = {0};
+    cui_word_scan_result words;
+    const bool valid_words = cui_word_scan(text->value, 0, &words, word_marks);
+    text_run_cursor cursor = {.lengths = text->lengths};
+    for (size_t i = 0; i < text->run_count; ++i) {
+        text_run run = next_text_run(text, &cursor);
+        accesskit_node_id token = text->first_run + i;
+        accesskit_node *node = accesskit_node_new(ACCESSKIT_ROLE_TEXT_RUN);
+        accesskit_node_set_value_with_length(node, text->value.data + run.start,
+                                             run.end - run.start);
+        if (run.count)
+            accesskit_node_set_character_lengths(node, run.count, run.lengths);
+        if (valid_words)
+            set_word_starts(node, run, word_marks);
+        if (run.previous_on_line)
+            accesskit_node_set_previous_on_line(node, token - 1);
+        if (run.next_on_line)
+            accesskit_node_set_next_on_line(node, token + 1);
         accesskit_node_push_child(owner, token);
-        accesskit_tree_update_push_node(tree, token, run);
-        start = end;
-        lengths += count;
+        accesskit_tree_update_push_node(tree, token, node);
     }
     accesskit_node_set_text_selection(owner, text->selection);
     accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
@@ -605,23 +665,20 @@ static bool valid_visual_lines(const size_t *starts, size_t rows, cui_str value,
 static accesskit_text_selection find_text_selection(const focused_text *text, size_t anchor,
                                                     size_t cursor) {
     accesskit_text_selection selection = {0};
-    const uint8_t *lengths = text->lengths;
-    size_t start = 0;
-    for (size_t line = 0; line < text->run_count; ++line) {
-        size_t count;
-        size_t end = text_line_end(text, line, start, lengths, &count);
-        const bool last = line + 1 == text->run_count;
-        for (size_t i = 0, offset = start; offset < end || (offset == end && last); ++i) {
+    text_run_cursor position = {.lengths = text->lengths};
+    for (size_t index = 0; index < text->run_count; ++index) {
+        text_run run = next_text_run(text, &position);
+        const bool last = index + 1 == text->run_count;
+        for (size_t i = 0, offset = run.start; offset < run.end || (offset == run.end && last);
+             ++i) {
             if (offset == anchor)
-                selection.anchor = (accesskit_text_position){line + 1, i};
+                selection.anchor = (accesskit_text_position){index + 1, i};
             if (offset == cursor)
-                selection.focus = (accesskit_text_position){line + 1, i};
-            if (offset == end)
+                selection.focus = (accesskit_text_position){index + 1, i};
+            if (offset == run.end)
                 break;
-            offset += lengths[i];
+            offset += run.lengths[i];
         }
-        start = end;
-        lengths += count;
     }
     return selection;
 }
@@ -640,10 +697,13 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
         return;
 
     /* Keep the owned value and one byte per grapheme in the unused string bank.
-     * Local line numbers start at one so zero can represent an unmapped endpoint. */
+     * Local run numbers start at one so zero can represent an unmapped endpoint. */
     uint8_t *lengths = (uint8_t *)(next->strings + offset + input.value.length + 1);
-    focused_text text = {
-        .owner = owner->token, .lengths = lengths, .run_count = 1, .generation = editor.generation};
+    focused_text text = {.owner = owner->token,
+                         .lengths = lengths,
+                         .line_count = 1,
+                         .generation = editor.generation,
+                         .value = input.value};
     size_t count = 0;
     for (size_t i = 0; i < input.value.length;) {
         size_t end = cui_core_grapheme_next_valid(input.value, i);
@@ -651,9 +711,10 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
             return;
         lengths[count++] = (uint8_t)(end - i);
         if (input.value.data[end - 1] == '\n')
-            ++text.run_count;
+            ++text.line_count;
         i = end;
     }
+    const size_t logical_lines = text.line_count;
     const size_t *starts;
     size_t rows, remaining = available - input.value.length - 1 - count;
     const size_t nodes = a->config.max_nodes - next->count;
@@ -666,11 +727,16 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
             memcpy(packed + row * sizeof(position), &position, sizeof(position));
         }
         text.row_starts = (cui_str){packed, rows * sizeof(uint16_t)};
-        text.run_count = rows;
+        text.line_count = rows;
+    }
+    text.run_count = count_text_runs(&text);
+    if (text.run_count > nodes && text.row_starts.length) {
+        text.row_starts = (cui_str){0};
+        text.line_count = logical_lines;
+        text.run_count = count_text_runs(&text);
     }
     if (text.run_count > nodes)
         return;
-    text.value = input.value;
     text.selection = find_text_selection(&text, input.anchor, input.cursor);
     if (!text.selection.anchor.node || !text.selection.focus.node)
         return;
@@ -948,18 +1014,17 @@ static bool text_position_offset(const focused_text *text, accesskit_text_positi
                                  size_t *out) {
     if (position.node < text->first_run || position.node - text->first_run >= text->run_count)
         return false;
-    size_t start = 0, count;
-    const uint8_t *lengths = text->lengths;
-    for (size_t line = 0; line < position.node - text->first_run; ++line) {
-        start = text_line_end(text, line, start, lengths, &count);
-        lengths += count;
-    }
-    (void)text_line_end(text, position.node - text->first_run, start, lengths, &count);
-    if (position.character_index > count)
+    text_run_cursor cursor = {.lengths = text->lengths};
+    const size_t index = position.node - text->first_run;
+    for (size_t i = 0; i < index; ++i)
+        next_text_run(text, &cursor);
+    const text_run run = next_text_run(text, &cursor);
+    if (position.character_index > run.count)
         return false;
+    size_t offset = run.start;
     for (size_t i = 0; i < position.character_index; ++i)
-        start += lengths[i];
-    *out = start;
+        offset += run.lengths[i];
+    *out = offset;
     return true;
 }
 static void request_text_selection(cui_accessibility *a, uint64_t token,

@@ -35,7 +35,7 @@ typedef struct {
     cui_str value;
     const uint8_t *lengths;
     accesskit_text_selection selection;
-    uint64_t owner, first_run;
+    uint64_t owner, first_run, generation;
     size_t run_count;
 } focused_text;
 typedef struct {
@@ -48,6 +48,8 @@ typedef struct {
 typedef struct {
     uint64_t token;
     cui_accessibility_action action;
+    uint64_t text_run;
+    size_t anchor, cursor;
 } request;
 static const struct {
     cui_accessibility_action core;
@@ -242,17 +244,23 @@ static void announce_table_sort(cui_accessibility *a, snapshot *current, const r
     accesskit_tree_update_push_node(tree, token, notice);
 }
 
+static size_t text_line_end(cui_str value, size_t start, const uint8_t *lengths, size_t *count) {
+    size_t end = start;
+    *count = 0;
+    while (end < value.length) {
+        end += lengths[(*count)++];
+        if (value.data[end - 1] == '\n')
+            break;
+    }
+    return end;
+}
 static void add_focused_text(const focused_text *text, accesskit_tree_update *tree,
                              accesskit_node *owner) {
-    size_t start = 0, end = 0;
+    size_t start = 0;
     const uint8_t *lengths = text->lengths;
     for (size_t line = 0; line < text->run_count; ++line) {
-        size_t count = 0;
-        while (end < text->value.length) {
-            end += lengths[count++];
-            if (text->value.data[end - 1] == '\n')
-                break;
-        }
+        size_t count;
+        size_t end = text_line_end(text->value, start, lengths, &count);
         accesskit_node_id token = text->first_run + line;
         accesskit_node *run = accesskit_node_new(ACCESSKIT_ROLE_TEXT_RUN);
         accesskit_node_set_value_with_length(run, text->value.data + start, end - start);
@@ -264,6 +272,7 @@ static void add_focused_text(const focused_text *text, accesskit_tree_update *tr
         lengths += count;
     }
     accesskit_node_set_text_selection(owner, text->selection);
+    accesskit_node_add_action(owner, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
 }
 static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
@@ -415,8 +424,15 @@ static accesskit_tree_update *make_tree(void *opaque) {
 static accesskit_tree_update *make_tree_update(void *opaque) {
     return make_tree_snapshot(opaque, true);
 }
+static void request_text_selection(cui_accessibility *, uint64_t, accesskit_text_selection);
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
+    if (r->action == ACCESSKIT_ACTION_SET_TEXT_SELECTION && r->data.has_value &&
+        r->data.value.tag == ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION) {
+        request_text_selection(a, r->target_node, r->data.value.set_text_selection);
+        accesskit_action_request_free(r);
+        return;
+    }
     for (size_t i = 0; i < ACTION_COUNT; ++i) {
         if (r->action != actions[i].native)
             continue;
@@ -559,7 +575,9 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
                               snapshot *next, size_t offset, uint64_t *generation) {
     next->text = (focused_text){0};
     cui_text_input_value_v1 input;
-    if (!next->window.focused || !cui_get_text_input_value_v1(ui, &input))
+    cui_text_input_state editor;
+    if (!next->window.focused || !cui_get_text_input_value_v1(ui, &input) ||
+        !cui_get_text_input_config(ui, &editor))
         return;
     const record *owner = find_id(next, cui_focused(ui));
     const size_t available = a->config.string_bytes - offset;
@@ -570,7 +588,8 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     /* Keep the owned value and one byte per grapheme in the unused string bank.
      * Local line numbers start at one so zero can represent an unmapped endpoint. */
     uint8_t *lengths = (uint8_t *)(next->strings + offset + input.value.length + 1);
-    focused_text text = {.owner = owner->token, .lengths = lengths, .run_count = 1};
+    focused_text text = {
+        .owner = owner->token, .lengths = lengths, .run_count = 1, .generation = editor.generation};
     size_t count = 0, characters = 0;
     for (size_t i = 0;;) {
         if (i == input.anchor)
@@ -593,7 +612,8 @@ static void copy_focused_text(cui_accessibility *a, cui_context *ui, const snaps
     if (!text.selection.anchor.node || !text.selection.focus.node ||
         text.run_count > a->config.max_nodes - next->count)
         return;
-    if (old->text.owner == text.owner && old->text.run_count == text.run_count)
+    if (old->text.owner == text.owner && old->text.generation == text.generation &&
+        old->text.run_count == text.run_count && same_string(old->text.value, input.value))
         text.first_run = old->text.first_run;
     else {
         if (text.run_count > UINT64_MAX - *generation)
@@ -670,17 +690,22 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
 }
 /* Keep Focus/Activate and their order. Once a published numeric capability
  * disappears, restoring it must not revive requests from before the change. */
-static void prune_numeric_requests(cui_accessibility *a, snapshot *published) {
-    if (!a->numeric_values)
-        return;
+static void prune_requests(cui_accessibility *a, snapshot *published) {
     size_t kept = 0;
     for (size_t i = 0; i < a->count; ++i) {
         size_t from = (a->head + i) % a->config.max_actions;
         request q = a->requests[from];
-        double value = a->numeric_values[from];
-        a->numeric_values[from] = 0;
+        double value = a->numeric_values ? a->numeric_values[from] : 0;
+        if (a->numeric_values)
+            a->numeric_values[from] = 0;
         size_t index = action_index(q.action);
-        if (actions[index].numeric) {
+        if (q.text_run) {
+            if (!published || published->text.owner != q.token ||
+                published->text.first_run != q.text_run) {
+                ++a->stats.rejected;
+                continue;
+            }
+        } else if (actions[index].numeric) {
             record *r = published ? find_token(published, q.token) : NULL;
             if (!r || !(r->actions & (1u << index))) {
                 ++a->stats.rejected;
@@ -689,13 +714,14 @@ static void prune_numeric_requests(cui_accessibility *a, snapshot *published) {
         }
         size_t to = (a->head + kept++) % a->config.max_actions;
         a->requests[to] = q;
-        a->numeric_values[to] = value;
+        if (a->numeric_values)
+            a->numeric_values[to] = value;
     }
     a->count = kept;
 }
 static void suspend_numeric(cui_accessibility *a) {
     a->numeric_published = false;
-    prune_numeric_requests(a, NULL);
+    prune_requests(a, NULL);
 }
 /* Reject the update while dropping the transient focused value. A failed frame
  * cannot establish that last frame's editor is still live, public and focused. */
@@ -810,7 +836,7 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         mtx_unlock(&a->mutex);
         return true;
     }
-    prune_numeric_requests(a, next);
+    prune_requests(a, next);
     a->live ^= 1u;
     a->next_token = generation;
     ++a->stats.snapshots;
@@ -831,6 +857,54 @@ uint64_t cui_accessibility_token(cui_accessibility *a, cui_id id) {
     mtx_unlock(&a->mutex);
     return token;
 }
+static bool enqueue_request(cui_accessibility *a, request q, double numeric_value) {
+    if (a->count == a->config.max_actions) {
+        ++a->stats.overflow;
+        a->stats.status = CUI_A11Y_CAPACITY;
+        return false;
+    }
+    size_t slot = (a->head + a->count) % a->config.max_actions;
+    a->requests[slot] = q;
+    if (a->numeric_values)
+        a->numeric_values[slot] = numeric_value;
+    ++a->count;
+    /* Locked invocation lets destroy synchronously stop the caller-owned wake user.
+     * wake must not reenter this backend or block on the UI thread. */
+    if (a->config.wake)
+        a->config.wake(a->config.user);
+    return true;
+}
+static bool text_position_offset(const focused_text *text, accesskit_text_position position,
+                                 size_t *out) {
+    if (position.node < text->first_run || position.node - text->first_run >= text->run_count)
+        return false;
+    size_t start = 0, count;
+    const uint8_t *lengths = text->lengths;
+    for (size_t line = 0; line < position.node - text->first_run; ++line) {
+        start = text_line_end(text->value, start, lengths, &count);
+        lengths += count;
+    }
+    (void)text_line_end(text->value, start, lengths, &count);
+    if (position.character_index > count)
+        return false;
+    for (size_t i = 0; i < position.character_index; ++i)
+        start += lengths[i];
+    *out = start;
+    return true;
+}
+static void request_text_selection(cui_accessibility *a, uint64_t token,
+                                   accesskit_text_selection selection) {
+    mtx_lock(&a->mutex);
+    const focused_text *text = &a->banks[a->live].text;
+    request q = {.token = token, .text_run = text->first_run};
+    if (a->closed || !q.text_run || text->owner != token ||
+        !text_position_offset(text, selection.anchor, &q.anchor) ||
+        !text_position_offset(text, selection.focus, &q.cursor))
+        ++a->stats.rejected;
+    else
+        (void)enqueue_request(a, q, 0);
+    mtx_unlock(&a->mutex);
+}
 static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibility_action kind,
                            const cui_accessibility_set_value_v1 *value) {
     if (!a)
@@ -838,31 +912,17 @@ static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibili
     mtx_lock(&a->mutex);
     record *r = find_token(&a->banks[a->live], token);
     size_t index = action_index(kind);
+    bool queued = false;
     if (a->closed || index == ACTION_COUNT || !r || !(r->actions & (1u << index)) ||
         (actions[index].numeric && !a->numeric_published) ||
         (kind == CUI_ACCESSIBILITY_SET_VALUE &&
-         (!value || value->version != 1 || value->reserved || !isfinite(value->value)))) {
+         (!value || value->version != 1 || value->reserved || !isfinite(value->value))))
         ++a->stats.rejected;
-        mtx_unlock(&a->mutex);
-        return false;
-    }
-    if (a->count == a->config.max_actions) {
-        ++a->stats.overflow;
-        a->stats.status = CUI_A11Y_CAPACITY;
-        mtx_unlock(&a->mutex);
-        return false;
-    }
-    size_t slot = (a->head + a->count) % a->config.max_actions;
-    a->requests[slot] = (request){token, kind};
-    if (a->numeric_values)
-        a->numeric_values[slot] = value ? value->value : 0;
-    ++a->count;
-    /* Locked invocation lets destroy synchronously stop the caller-owned wake user.
-     * wake must not reenter this backend or block on the UI thread. */
-    if (a->config.wake)
-        a->config.wake(a->config.user);
+    else
+        queued =
+            enqueue_request(a, (request){.token = token, .action = kind}, value ? value->value : 0);
     mtx_unlock(&a->mutex);
-    return true;
+    return queued;
 }
 bool cui_accessibility_request(cui_accessibility *a, uint64_t token,
                                cui_accessibility_action kind) {
@@ -884,11 +944,29 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
     }
     while (a->count && !a->closed) {
         request q = a->requests[a->head];
-        record *r = find_token(&a->banks[a->live], q.token);
+        snapshot *s = &a->banks[a->live];
+        record *r = find_token(s, q.token);
         size_t index = action_index(q.action);
         bool numeric = actions[index].numeric;
-        if (!r || (numeric && !(r->actions & (1u << index))) ||
-            !cui_accessibility_action_supported(ui, r->semantic.id, q.action))
+        if (q.text_run) {
+            cui_text_input_state editor;
+            cui_text_input_value_v1 value;
+            bool valid = r && s->text.owner == q.token && s->text.first_run == q.text_run &&
+                         cui_get_text_input_config(ui, &editor) && editor.owner == r->semantic.id &&
+                         editor.generation == s->text.generation &&
+                         cui_get_text_input_value_v1(ui, &value) &&
+                         same_string(value.value, s->text.value);
+            if (valid && cui_queue_text_input_selection_v1(ui, editor.generation, editor.owner,
+                                                           q.anchor, q.cursor)) {
+                ++a->stats.accepted;
+                ++accepted;
+            } else if (valid && cui_last_error(ui) == CUI_ERROR_CAPACITY) {
+                a->stats.status = CUI_A11Y_CAPACITY;
+                break;
+            } else
+                ++a->stats.rejected;
+        } else if (!r || (numeric && !(r->actions & (1u << index))) ||
+                   !cui_accessibility_action_supported(ui, r->semantic.id, q.action))
             ++a->stats.rejected;
         else {
             cui_accessibility_set_value_v1 value = {.version = 1};

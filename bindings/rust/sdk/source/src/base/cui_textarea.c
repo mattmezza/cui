@@ -975,7 +975,18 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-        if (event.type == CUI_EVENT_SCROLL && isfinite(event.dx) && isfinite(event.dy)) {
+        if (event.type == CUI_EVENT_TEXT_SELECTION) {
+            handled = true;
+            if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
+                (!state->composition || !state->composition->active) &&
+                cui_edit_apply_host_selection(edit, event)) {
+                state->dragging = false;
+                state->preferred_valid = false;
+                state->upstream_affinity = false;
+                state->visual_affinity_valid = false;
+                move = true;
+            }
+        } else if (event.type == CUI_EVENT_SCROLL && isfinite(event.dx) && isfinite(event.dy)) {
             state->scroll_x =
                 fminf(state->maximum_x,
                       fmaxf(0, state->scroll_x -

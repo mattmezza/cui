@@ -150,6 +150,22 @@ cui_textarea_result cui_textarea(cui_context *, cui_id, const cui_theme *, cui_s
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+#include <string.h>
+
+static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
+    cui_edit_content content = cui_edit_get_content(edit);
+    size_t count = 0;
+    (void)cui_edit_get_selections(edit, &count);
+    if (content.token_count || count > 1 || content.text.length != request.text_length ||
+        (content.text.length && memcmp(content.text.data, request.text_data, request.text_length)))
+        return false;
+    const cui_edit_state before = cui_edit_get_state(edit);
+    if (before.anchor == request.composition_anchor && before.cursor == request.composition_cursor)
+        return false;
+    return cui_edit_select(edit, request.composition_anchor, request.composition_cursor) ==
+           CUI_EDIT_OK;
+}
+
 static inline bool cui_edit_meta_only(unsigned modifiers) {
     return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
 }
@@ -1169,7 +1185,18 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-        if (event.type == CUI_EVENT_SCROLL && isfinite(event.dx) && isfinite(event.dy)) {
+        if (event.type == CUI_EVENT_TEXT_SELECTION) {
+            handled = true;
+            if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
+                (!state->composition || !state->composition->active) &&
+                cui_edit_apply_host_selection(edit, event)) {
+                state->dragging = false;
+                state->preferred_valid = false;
+                state->upstream_affinity = false;
+                state->visual_affinity_valid = false;
+                move = true;
+            }
+        } else if (event.type == CUI_EVENT_SCROLL && isfinite(event.dx) && isfinite(event.dy)) {
             state->scroll_x =
                 fminf(state->maximum_x,
                       fmaxf(0, state->scroll_x -

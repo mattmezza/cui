@@ -7076,7 +7076,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI, including a retained SDL Input using Ctrl+A. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. AT-SPI edits and selection actions remain unsupported."
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. AT-SPI text replacement remains unsupported."
         },
         {
           "name": "focused semantic name and validation state in the browser",
@@ -8570,9 +8570,11 @@
           "status": "tested",
           "evidence": [
             "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/unit/test_textarea.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline and an empty value. The adapter exposes logical lines and leaves visual wrapping and platform editing actions open."
+          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The adapter exposes logical lines. Visual wrapping and platform text replacement remain open."
         },
         {
           "name": "focused semantic name in the browser",

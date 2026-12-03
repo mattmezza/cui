@@ -25,6 +25,8 @@ static const char sidebar_item_label[] = "Sidebar activity";
 static const char sidebar_disabled_label[] = "Sidebar archived";
 static const char input_label[] = "Retained contact name";
 static const char input_value[] = "Renée Doe";
+static const char notes_label[] = "Retained contact notes";
+static const char notes_value[] = "A\né\n";
 typedef struct {
     const char *heading, *description, *announcement;
     uint32_t column, direction;
@@ -474,6 +476,24 @@ static int provider(int command, int output) {
     assert(SDL_PeepEvents(&select_all, 1, SDL_ADDEVENT, 0, 0) == 1);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     send_byte(output, 'f');
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        expect_byte(command, 'f');
+        if (pass == 2)
+            assert(cui_bridge_set_text(app, input, "Changed") == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'f');
+    }
+    expect_byte(command, 'l');
+    assert(cui_bridge_node_remove(app, input) == CUI_BRIDGE_OK);
+    cui_bridge_node notes;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes, notes_value) == CUI_BRIDGE_OK);
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        send_byte(output, 'l');
+        expect_byte(command, 'l');
+    }
     expect_byte(command, 'f');
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
@@ -787,8 +807,51 @@ int main(int argc, char **argv) {
     AtspiRange *selection = atspi_text_get_selection(input_text, 0, NULL);
     assert(selection && selection->start_offset == 0 && selection->end_offset == 9);
     g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    assert(atspi_text_set_selection(input_text, 0, 2, 5, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    selection = atspi_text_get_selection(input_text, 0, NULL);
+    assert(selection && selection->start_offset == 2 && selection->end_offset == 5);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    assert(atspi_text_set_caret_offset(input_text, 1, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    assert(atspi_text_get_caret_offset(input_text, NULL) == 1);
+    assert(atspi_text_get_n_selections(input_text, NULL) == 0);
+    assert(atspi_text_set_selection(input_text, 0, 0, 3, NULL));
+    send_byte(command[1], 'f');
+    expect_byte(output[0], 'f');
+    current = atspi_text_get_text(input_text, 0, -1, NULL);
+    assert(current && strcmp(current, "Changed") == 0);
+    g_free(current);
+    assert(atspi_text_get_n_selections(input_text, NULL) == 0);
     g_object_unref(input_text);
     g_object_unref(input);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    AtspiAccessible *notes = find_named(desktop, notes_label, 0);
+    assert(notes);
+    AtspiComponent *notes_component = atspi_accessible_get_component_iface(notes);
+    assert(notes_component && atspi_component_grab_focus(notes_component, NULL));
+    g_object_unref(notes_component);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    assert(has_state(notes, ATSPI_STATE_FOCUSED));
+    AtspiText *notes_text = atspi_accessible_get_text_iface(notes);
+    assert(notes_text);
+    current = atspi_text_get_text(notes_text, 0, -1, NULL);
+    assert(current && strcmp(current, notes_value) == 0);
+    g_free(current);
+    assert(atspi_text_set_selection(notes_text, 0, 1, 4, NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    selection = atspi_text_get_selection(notes_text, 0, NULL);
+    assert(selection && selection->start_offset == 1 && selection->end_offset == 4);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    assert(atspi_text_get_caret_offset(notes_text, NULL) == 4);
+    send_byte(command[1], 'l');
+    g_object_unref(notes_text);
+    g_object_unref(notes);
     AtspiAccessible *checkbox_for_focus = find_named(desktop, checkbox_label, 0);
     assert(checkbox_for_focus);
     AtspiComponent *checkbox_component = atspi_accessible_get_component_iface(checkbox_for_focus);

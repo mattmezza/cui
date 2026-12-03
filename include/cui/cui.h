@@ -107,7 +107,8 @@ typedef enum {
     /* Host-surface hover presence only; coordinates are ignored. ENTER never
      * invents a position. LEAVE preserves position, capture, focus and contacts. */
     CUI_EVENT_POINTER_ENTER,
-    CUI_EVENT_POINTER_LEAVE
+    CUI_EVENT_POINTER_LEAVE,
+    CUI_EVENT_TEXT_SELECTION /* Routed only by cui_queue_text_input_selection_v1. */
 } cui_event_type;
 /* Targeted semantic actions, independent of pointer or keyboard input. */
 typedef enum {
@@ -200,7 +201,9 @@ typedef struct {
      * UTF-8 character other than Space for navigation typeahead outside a text-input session. */
     char text[64];
     /* Optional UTF-8 payload. Queue copies bytes; dispatched storage lives until
-     * next begin_frame. Selection offsets are UTF-8 bytes in preedit. */
+     * next begin_frame. On TEXT_SELECTION, the payload is the expected committed
+     * value and the offsets describe the requested selection in that value.
+     * On composition events, the offsets are UTF-8 bytes in preedit. */
     const char *text_data;
     size_t text_length, composition_anchor, composition_cursor;
     /* Optional originating focus or a qualified host text owner. */
@@ -1347,6 +1350,14 @@ bool cui_publish_text_input_value_v1(cui_context *, cui_id owner, cui_text_input
 /* Returns the finalized public value. Borrow until the next frame, capacity
  * change or context destruction. Failure leaves out unchanged. */
 bool cui_get_text_input_value_v1(const cui_context *, cui_text_input_value_v1 *out);
+/* Ask the focused public editor to move its selection, without changing text.
+ * Between frames, use the current cui_text_input_state owner/generation and
+ * UTF-8 byte offsets at grapheme boundaries in the published value. Core copies
+ * that exact value into its bounded input queue. The editor may reject later,
+ * e.g. if the value or focus changes, preedit is active or editing is disabled.
+ * Retain no frame pointers. Rejected coordinates/owners enqueue nothing. */
+bool cui_queue_text_input_selection_v1(cui_context *, uint64_t generation, cui_id owner,
+                                       size_t anchor, size_t cursor);
 /* Offer TEXT or a COMPOSITION event for the finalized text owner. Set
  * event.composition_target and pass that owner's generation. Returns false
  * for a stale or unavailable owner without queuing input. During dispatch,

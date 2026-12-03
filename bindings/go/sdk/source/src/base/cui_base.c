@@ -641,6 +641,19 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
     if (options.disabled || cui_event_consumed(ui, i) || cui_event_target(ui, i) != id ||
         (event.type == CUI_EVENT_KEY_DOWN && (event.ime_composing || event.prefer_character_input)))
         return result;
+    if (event.type == CUI_EVENT_TEXT_SELECTION) {
+        (void)cui_consume_event(ui, i);
+        if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
+            !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
+            options.format.kind == CUI_EDIT_FORMAT_NONE && !list_query &&
+            (!state->composition || !state->composition->active) &&
+            cui_edit_apply_host_selection(edit, event)) {
+            state->dragging = false;
+            state->pointer_word_active = false;
+            cui_invalidate(ui);
+        }
+        return result;
+    }
     if (!state->composition && event.type >= CUI_EVENT_COMPOSITION_START &&
         event.type <= CUI_EVENT_COMPOSITION_COMMIT) {
         result.error = CUI_EDIT_CAPACITY;

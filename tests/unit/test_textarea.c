@@ -50,6 +50,41 @@ static void text(cui_context *ui, const char *string) {
     memcpy(event.text, string, strlen(string) + 1);
     assert(cui_queue_event(ui, event));
 }
+static void test_host_text_selection(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    char buffer[128] = "A\n👩‍💻\nNotes\n";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[16];
+    cui_textarea_state state;
+    cui_textarea_options options = {.width = 170, .rows = 1};
+    assert(ui && cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+    assert(cui_textarea_state_init(&state, lines, 16));
+    frame(ui, edit, &state, options);
+    cui_focus(ui, 10);
+    assert(cui_edit_select(edit, 0, 0) == CUI_EDIT_OK);
+    frame(ui, edit, &state, options);
+    cui_text_input_state owner;
+    assert(cui_get_text_input_config(ui, &owner) && owner.owner == 10);
+    /* Endpoints inside an emoji cluster are unusable even at UTF-8 scalar edges. */
+    assert(!cui_queue_text_input_selection_v1(ui, owner.generation, 10, 6, 2));
+    assert(cui_queue_text_input_selection_v1(ui, owner.generation, 10, 2, 16));
+    cui_textarea_result moved = frame(ui, edit, &state, options);
+    assert(moved.selection_changed && !moved.changed && state.scroll_y > 0);
+    cui_text_input_value_v1 value;
+    assert(cui_get_text_input_value_v1(ui, &value) && value.anchor == 2 && value.cursor == 16);
+    assert(cui_edit_select(edit, 0, 1) == CUI_EDIT_OK);
+    text(ui, "Z");
+    assert(cui_queue_text_input_selection_v1(ui, owner.generation, 10, 0, 13));
+    assert(frame(ui, edit, &state, options).changed);
+    assert(buffer[0] == 'Z' && cui_get_text_input_value_v1(ui, &value));
+    assert(value.anchor == 1 && value.cursor == 1);
+    options.readonly = true;
+    assert(cui_queue_text_input_selection_v1(ui, owner.generation, 10, 0, 13));
+    assert(!frame(ui, edit, &state, options).selection_changed);
+    assert(!cui_get_text_input_value_v1(ui, &value));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_metrics_and_layout(void) {
     cui_textarea_metrics metrics;
     assert(cui_textarea_measure(cui_textarea_default(), 16, &metrics));
@@ -2332,6 +2367,7 @@ static void test_overlay_scrollbars(void) {
     cui_destroy(ui);
 }
 int main(void) {
+    test_host_text_selection();
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
     test_flexible_row_keeps_submitted_text();

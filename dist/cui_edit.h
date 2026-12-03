@@ -457,6 +457,22 @@ cui_edit_result cui_edit_apply_events(cui_edit *edit, cui_context *ui, cui_id id
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+#include <string.h>
+
+static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
+    cui_edit_content content = cui_edit_get_content(edit);
+    size_t count = 0;
+    (void)cui_edit_get_selections(edit, &count);
+    if (content.token_count || count > 1 || content.text.length != request.text_length ||
+        (content.text.length && memcmp(content.text.data, request.text_data, request.text_length)))
+        return false;
+    const cui_edit_state before = cui_edit_get_state(edit);
+    if (before.anchor == request.composition_anchor && before.cursor == request.composition_cursor)
+        return false;
+    return cui_edit_select(edit, request.composition_anchor, request.composition_cursor) ==
+           CUI_EDIT_OK;
+}
+
 static inline bool cui_edit_meta_only(unsigned modifiers) {
     return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
 }

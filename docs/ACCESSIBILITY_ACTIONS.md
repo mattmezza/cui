@@ -31,6 +31,10 @@ validation, and unrelated pointer/key/text fields are discarded. No OS callback
 may call these APIs concurrently; a future native adapter must copy requests and
 drain them on the main thread.
 
+The focused public editor uses a separate typed selection request. It copies the
+committed value and leaves document mutation and activation separate.
+[C text selection requests](ACCESSIBILITY.md#request-a-selection-from-a-c-host)
+
 ## Supported targets and delivery
 
 Focus uses Core's normal focusability rules, including explicit `focusable`

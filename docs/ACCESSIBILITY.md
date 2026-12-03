@@ -25,9 +25,8 @@ transient in hidden and revealed modes. Read-only fields keep their semantic
 mirror. The Input demo retains separate plain and password editing models
 when switching modes.
 Chromium tests exercise Input, Textarea, Editor, Questionnaire, Form field
-handoff, Password and the modal ColorPicker hex field. Native accessibility
-editing, platform-driven selection changes and physical screen-reader checks
-remain open.
+handoff, Password and the modal ColorPicker hex field. AT-SPI text replacement,
+browser-driven selection requests and physical screen-reader checks remain open.
 
 ### Read the focused public text value in a C host
 
@@ -61,6 +60,32 @@ Hosts opt in through C or the retained SDL provider.
 The browser maps byte endpoints to DOM UTF-16 offsets and projects Textarea
 line endings as LF. CUI remains authoritative for edits and selection.
 [HTML text-control selection](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection)
+
+### Request a selection from a C host
+
+A host on the UI thread can queue a caret or selection request between frames.
+For example, select the entire value of the currently focused public editor.
+
+```c
+cui_text_input_state editor;
+cui_text_input_value_v1 value;
+if (cui_get_text_input_config(ui, &editor) && cui_get_text_input_value_v1(ui, &value)) {
+    bool enqueued = cui_queue_text_input_selection_v1(ui, editor.generation, editor.owner,
+                                                    0, value.value.length);
+    /* A successful enqueue requests the selection. The next frame resolves it. */
+    (void)enqueued;
+}
+```
+
+Pass UTF-8 byte offsets at grapheme boundaries. Anchor and cursor can express a
+backward selection. The owner generation tracks the text-input session. If a
+host translates offsets from an older snapshot, it must also check that the
+published value still matches. CUI copies the current committed value into the
+existing bounded input queue and compares it with the editor's text when handling
+the event. Preedit, focus loss, a same-frame edit and a disabled or newly protected
+field can invalidate the request. A selection change produces no text Change or
+Submit callback. The browser currently projects the resulting selection through
+its existing snapshot and does not forward DOM selection requests through this API.
 
 ## Menu and listbox triggers
 

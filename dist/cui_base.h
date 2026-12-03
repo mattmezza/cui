@@ -242,6 +242,22 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
+#include <string.h>
+
+static inline bool cui_edit_apply_host_selection(cui_edit *edit, cui_event request) {
+    cui_edit_content content = cui_edit_get_content(edit);
+    size_t count = 0;
+    (void)cui_edit_get_selections(edit, &count);
+    if (content.token_count || count > 1 || content.text.length != request.text_length ||
+        (content.text.length && memcmp(content.text.data, request.text_data, request.text_length)))
+        return false;
+    const cui_edit_state before = cui_edit_get_state(edit);
+    if (before.anchor == request.composition_anchor && before.cursor == request.composition_cursor)
+        return false;
+    return cui_edit_select(edit, request.composition_anchor, request.composition_cursor) ==
+           CUI_EDIT_OK;
+}
+
 static inline bool cui_edit_meta_only(unsigned modifiers) {
     return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
 }
@@ -927,6 +943,19 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
     if (options.disabled || cui_event_consumed(ui, i) || cui_event_target(ui, i) != id ||
         (event.type == CUI_EVENT_KEY_DOWN && (event.ime_composing || event.prefer_character_input)))
         return result;
+    if (event.type == CUI_EVENT_TEXT_SELECTION) {
+        (void)cui_consume_event(ui, i);
+        if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
+            !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
+            options.format.kind == CUI_EDIT_FORMAT_NONE && !list_query &&
+            (!state->composition || !state->composition->active) &&
+            cui_edit_apply_host_selection(edit, event)) {
+            state->dragging = false;
+            state->pointer_word_active = false;
+            cui_invalidate(ui);
+        }
+        return result;
+    }
     if (!state->composition && event.type >= CUI_EVENT_COMPOSITION_START &&
         event.type <= CUI_EVENT_COMPOSITION_COMMIT) {
         result.error = CUI_EDIT_CAPACITY;

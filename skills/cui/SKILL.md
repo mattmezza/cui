@@ -889,9 +889,11 @@ Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
 examples and the exclusions for composed controls. For copy, cut and paste,
 supply a clipboard-capable host. The WASM gallery uses trusted keyboard
 clipboard events for its Input, Textarea, Editor and selected compound fields.
-For focused public Input and Textarea text, the Linux AccessKit adapter reads
-the opt-in Core value and selection. The AccessKit-enabled retained SDL provider
-reserves the buffer automatically. AT-SPI editing and changing selection remain
+For focused public Input and Textarea, the Linux AccessKit adapter reads the
+opt-in Core value and selection, and routes caret and selection changes through
+`cui_queue_text_input_selection_v1`. The request uses UTF-8 grapheme boundaries
+and the current text-owner generation. The AccessKit-enabled retained SDL
+provider reserves the value buffer automatically. AT-SPI text replacement remains
 open. See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`.
 In Command and ComboBox,
 plain Up/Down navigate results and Command+Up/Down moves the query caret,

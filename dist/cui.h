@@ -108,7 +108,8 @@ typedef enum {
     /* Host-surface hover presence only; coordinates are ignored. ENTER never
      * invents a position. LEAVE preserves position, capture, focus and contacts. */
     CUI_EVENT_POINTER_ENTER,
-    CUI_EVENT_POINTER_LEAVE
+    CUI_EVENT_POINTER_LEAVE,
+    CUI_EVENT_TEXT_SELECTION /* Routed only by cui_queue_text_input_selection_v1. */
 } cui_event_type;
 /* Targeted semantic actions, independent of pointer or keyboard input. */
 typedef enum {
@@ -201,7 +202,9 @@ typedef struct {
      * UTF-8 character other than Space for navigation typeahead outside a text-input session. */
     char text[64];
     /* Optional UTF-8 payload. Queue copies bytes; dispatched storage lives until
-     * next begin_frame. Selection offsets are UTF-8 bytes in preedit. */
+     * next begin_frame. On TEXT_SELECTION, the payload is the expected committed
+     * value and the offsets describe the requested selection in that value.
+     * On composition events, the offsets are UTF-8 bytes in preedit. */
     const char *text_data;
     size_t text_length, composition_anchor, composition_cursor;
     /* Optional originating focus or a qualified host text owner. */
@@ -1348,6 +1351,14 @@ bool cui_publish_text_input_value_v1(cui_context *, cui_id owner, cui_text_input
 /* Returns the finalized public value. Borrow until the next frame, capacity
  * change or context destruction. Failure leaves out unchanged. */
 bool cui_get_text_input_value_v1(const cui_context *, cui_text_input_value_v1 *out);
+/* Ask the focused public editor to move its selection, without changing text.
+ * Between frames, use the current cui_text_input_state owner/generation and
+ * UTF-8 byte offsets at grapheme boundaries in the published value. Core copies
+ * that exact value into its bounded input queue. The editor may reject later,
+ * e.g. if the value or focus changes, preedit is active or editing is disabled.
+ * Retain no frame pointers. Rejected coordinates/owners enqueue nothing. */
+bool cui_queue_text_input_selection_v1(cui_context *, uint64_t generation, cui_id owner,
+                                       size_t anchor, size_t cursor);
 /* Offer TEXT or a COMPOSITION event for the finalized text owner. Set
  * event.composition_target and pass that owner's generation. Returns false
  * for a stale or unavailable owner without queuing input. During dispatch,
@@ -10652,7 +10663,11 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
     return true;
 }
 bool cui_queue_event(cui_context *ui, cui_event e) {
-    return cui_core_queue_event(ui, e, NULL);
+    return e.type != CUI_EVENT_TEXT_SELECTION && cui_core_queue_event(ui, e, NULL);
+}
+static void cui_core_tag_queued_text(cui_context *ui) {
+    size_t i = ui->queued_count - 1;
+    ui->queued_host_text[i / 64] |= UINT64_C(1) << (i % 64);
 }
 bool cui_queue_text_input_event_v1(cui_context *ui, uint64_t generation, cui_event event) {
     cui_text_input_state input;
@@ -10662,8 +10677,7 @@ bool cui_queue_text_input_event_v1(cui_context *ui, uint64_t generation, cui_eve
         event.composition_target != input.owner || generation != input.generation ||
         !cui_queue_event(ui, event))
         return false;
-    size_t i = ui->queued_count - 1;
-    ui->queued_host_text[i / 64] |= UINT64_C(1) << (i % 64);
+    cui_core_tag_queued_text(ui);
     return true;
 }
 bool cui_queue_accessibility_set_value_v1(cui_context *ui, cui_id id, uint32_t size,
@@ -11348,9 +11362,12 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                                 ui->focus != ui->text_input_focus ||
                                 ui->text_input_focus_generation != ui->focus_generation ||
                                 ui->ordered_text_changed);
-        if (stale || (composition && !tagged &&
-                      ((ordered && ordered->text_owner) ||
-                       (e.composition_target && e.composition_target != ui->focus)))) {
+        bool selection_blocked =
+            e.type == CUI_EVENT_TEXT_SELECTION && (!tagged || ui->composition_owner == ui->focus);
+        if (stale || selection_blocked ||
+            (composition && !tagged &&
+             ((ordered && ordered->text_owner) ||
+              (e.composition_target && e.composition_target != ui->focus)))) {
             ui->event_consumed[i] = true;
             ui->event_targets[i] = 0;
             continue;
@@ -18025,6 +18042,33 @@ bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 
         !cui_core_public_text_input(cui_core_text_input_semantic(ui, state.owner)))
         return false;
     *out = ui->text_input_value;
+    return true;
+}
+static bool cui_core_selection_boundary(cui_str value, size_t offset) {
+    size_t previous, next;
+    bool boundary;
+    return offset == 0 || offset == value.length ||
+           (cui_core_grapheme_scan(value, offset, &previous, &next, &boundary, 0, true) &&
+            boundary);
+}
+bool cui_queue_text_input_selection_v1(cui_context *ui, uint64_t generation, cui_id owner,
+                                       size_t anchor, size_t cursor) {
+    cui_text_input_value_v1 value;
+    cui_text_input_state input;
+    if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
+        generation != input.generation || !cui_get_text_input_value_v1(ui, &value) ||
+        !cui_core_selection_boundary(value.value, anchor) ||
+        !cui_core_selection_boundary(value.value, cursor))
+        return false;
+    cui_event request = {.type = CUI_EVENT_TEXT_SELECTION,
+                         .text_data = value.value.data,
+                         .text_length = value.value.length,
+                         .composition_target = owner,
+                         .composition_anchor = anchor,
+                         .composition_cursor = cursor};
+    if (!cui_core_queue_event(ui, request, NULL))
+        return false;
+    cui_core_tag_queued_text(ui);
     return true;
 }
 void cui_set_text_input_rect(cui_context *ui, cui_id owner, cui_rect bounds) {

@@ -153,11 +153,16 @@ field or rejecting a snapshot also withdraws the value. IME preedit, read-only
 fields, formatted values, inline tokens, multiple selections, Combobox and
 Editor are outside this projection.
 
-The adapter forwards no text editing or selection actions. The pinned AccessKit
-backend can advertise EditableText alongside Text and acknowledge requests that
-the CUI adapter ignores. Word boundaries, visual wrapped-line navigation and
-glyph geometry require further work. CUI remains the source of truth for edits
-and selection.
+AT-SPI SetCaretOffset and selection changes route through the UI thread and
+the normal CUI input queue. The adapter translates AccessKit run positions to
+UTF-8 bytes and rejects requests if their run IDs, focus generation or published
+text have expired. The editor applies a selection only if the committed bytes
+still match at that point in the input order. While IME composition is active,
+the existing selection stays with the editor. A transport acknowledgement only
+confirms submission. Read the next snapshot to observe the applied selection.
+The pinned AccessKit backend advertises EditableText alongside Text and can
+acknowledge text replacement requests that CUI ignores. Word boundaries, visual
+wrapped-line navigation and glyph geometry require further work.
 
 ## Ownership, generations and actions
 
@@ -276,8 +281,9 @@ eligible menu items use the ordinary activation path. Enabled List, Select and
 styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
 Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
-actions. Editing and selection actions, document text ranges and scroll actions
-remain open. [Focused public text](#focused-public-text) supports read queries.
+actions. [Focused public text](#focused-public-text) supports text reads and
+changing the caret or selection. Text replacement, document-wide ranges and
+scroll accessibility actions remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
@@ -370,8 +376,11 @@ native Selected state. The test also enables retained C interaction capture
 and checks accessibility evidence on header sort, cell selection and invocation.
 The native text fixture verifies Unicode caret offsets, backward selection,
 selection-only changes, logical lines, empty values and withdrawal. The shared
-provider fixture uses AT-SPI to focus a retained Input and reads the selection
-after injected SDL Ctrl+A. The fixture confirms that a native Slider Value request
+provider fixture uses AT-SPI to focus a retained Input, reads the selection
+after injected SDL Ctrl+A and requests a different selection and caret. It
+verifies that a request for a replaced value cannot change the new selection,
+then selects across lines in a retained Textarea.
+The fixture confirms that a native Slider Value request
 leaves the value untouched until the owner accepts it. The client observes
 withdrawal and pending-action cancellation on hide, republication on show
 and a Checkbox change after waking the event-driven SDL run loop.

@@ -11,9 +11,9 @@ its usual continue/quit return contract. No callback or UI pointer is retained.
 `CUI_APPEARANCE_SYSTEM_THEME` indicates API/notification availability, including
 when the answer is `CUI_SYSTEM_APPEARANCE_UNKNOWN`. Unknown does not mean light:
 the application must choose its own fallback or retain its last known choice.
-There is no reduced-motion or high-contrast OS detection in this seam. Those
-preferences remain explicit application inputs. The adapter has no Theme link
-and does not change an application's explicit light/dark choice.
+The SDL notification reports the color scheme. Applications can observe contrast
+and motion separately through the optional Linux settings observer below. The
+adapter returns snapshots for the application to apply.
 
 SDL has a process-global event queue. The backend which polls a notification
 consumes it; this is not per-window multicast. Applications with several SDL
@@ -58,8 +58,53 @@ known theme, or validate a physical desktop preference change.
 compares the initial observation with `SDL_GetSystemTheme`, queues two real SDL
 notifications, and checks monotonic revision/redraw, idle stability, null-output
 atomicity and destruction/recreation. It does not fabricate light/dark data.
-Integrator: register this test linked to `cui_sdl3` and SDL3; default builds remain
-unaffected when SDL is disabled. Generated distribution remains integrator-owned.
+## Linux contrast and reduced motion
+
+Configure the root CMake build with `-DCUI_BUILD_LINUX_PREFERENCES=ON` to enable
+the observer in the Linux SDL3 adapter. This requires the GIO development
+package (`gio-2.0` through pkg-config). The desktop session needs a Settings
+portal that publishes the applicable `org.freedesktop.appearance` keys.
+The feature is off by default. Installed static consumers using
+`pkg-config --libs --static cui-sdl3` obtain the extra GIO link flags from that
+build's package metadata.
+[XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+
+Call `cui_sdl3_observe_accessibility_preferences_v1(host)` once on the main
+thread after creating the adapter. It starts a worker with a private connection
+to the session bus. The worker reads the current settings and listens for
+updates. Query its copied state on the main thread after polling:
+
+```c
+cui_platform_accessibility_preferences_v1 system;
+if (cui_sdl3_accessibility_preferences_v1(host, &system)) {
+    if (system.known & CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST)
+        preferences.high_contrast = system.high_contrast;
+    if (system.known & CUI_SYSTEM_PREFERENCE_REDUCED_MOTION)
+        preferences.reduced_motion = system.reduced_motion;
+}
+cui_set_reduced_motion(ui, preferences.reduced_motion);
+```
+
+Here `preferences` is the application's `cui_theme_host_preferences`. If it
+changes, increment its revision and call `cui_theme_host_update` to resolve the
+palette and theme motion tokens. The example below keeps the last known value
+for each field when that field becomes unknown. The application can also supply
+its own defaults or overrides.
+
+A successful start can initially produce a snapshot with an empty `known` mask.
+Only inspect fields tagged in that mask. Missing keys and portal loss can leave
+settings unknown. The observer follows the portal's rule that unrecognized
+numeric values carry no preference. A snapshot starts at revision 1 and
+increments on changes to knownness or values, saturating at `UINT64_MAX`.
+Treat the copy as the latest snapshot because several updates can occur between
+two polls. Getter failure leaves the output unchanged. On builds without the
+option both functions return `false`.
+
+A changed snapshot queues an SDL wake event. The owning adapter's poll requests
+a redraw, including after `SDL_WaitEvent(NULL)` wakes. Use the same event-owning
+adapter to observe and poll, and distribute the copy to any other windows. The
+adapter cancels pending reads and stops the worker when destroyed. Portal
+restarts can be observed within the current session bus.
 
 ## Compiled native consumer
 
@@ -79,28 +124,29 @@ leaves the notification queued for the adapter to dispatch; there is no periodic
 polling spin. A finite `--frames` mode deliberately renders consecutive frames
 for reproducible smoke/capture and does not wait. An application adding timed
 animations must replace indefinite waiting with its earliest animation deadline.
-No reduced-motion/high-contrast OS values are manufactured.
+With Linux preference observation enabled, a high-contrast request applies
+CUI's high-contrast palette while keeping the selected light/dark mode. The
+original selection applies again when the request clears. Reduced motion updates
+both the theme's motion tokens and the Core context. When the adapter has no
+answer, the example retains its existing setting.
 
-Example manual build from the configured native tree (root owns target registration):
+Build and run the example with optional observation enabled:
 
 ```sh
-cc -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinclude \
-  $(pkg-config --cflags sdl3) examples/system_theme/main.c \
-  build/libcui_sdl3.a build/libcui.a build/libcui_text.a build/libcui.a \
-  build/libcui_bidi.a $(pkg-config --libs sdl3 harfbuzz freetype2) -lm \
-  -o build/system_theme
-build/system_theme --font /usr/share/fonts/noto/NotoSans-Regular.ttf
-xvfb-run -a build/system_theme --font /usr/share/fonts/noto/NotoSans-Regular.ttf \
-  --frames 3 --capture build/system-theme.bmp
+cmake -S . -B build -DCUI_BUILD_LINUX_PREFERENCES=ON
+cmake --build build --target cui_system_theme
+build/cui_system_theme --font third_party/inter/Inter-Regular.otf
 ```
 
 `tests/integration/test_system_theme_app.c` compiles the same original example
 state/frame functions with its native entry point disabled. It tests actual
 Core button activation, palette changes, unknown/stale/invalid observations,
-explicit modes and bounded revision failure. Link it only to `cui`; the headless translation excludes SDL headers and
-native entry-point code, so it remains portable and can run under WASI. Native Xvfb smoke verifies the compiled renderer
-and actual font capture; a physical desktop preference event remains outside this
-validation. The adapter's queued SDL notification test covers the notification path.
+explicit modes, reduced motion and bounded revision failure. The headless
+translation links to `cui` and can run under WASI.
+`tests/integration/test_sdl3_linux_preferences.c` runs a fake Settings portal on
+a private session bus with SDL's dummy video driver. It verifies the initial
+read, live updates, wake-up, invalid or missing settings, reconnection and
+destruction during startup. Real desktop preference changes remain to be tested.
 
 At the adapter revision saturation boundary, the example still accepts a changed
 appearance with the same UINT64_MAX observation revision. Identical saturated
@@ -148,6 +194,8 @@ leave the app's configuration intact.
 
 Retained apps opt in. A headless bridge returns `CUI_BRIDGE_BACKEND_UNAVAILABLE`.
 Python, JavaScript, TypeScript, Go and Rust builders expose their existing manual
-palette choices. The SDL event-owner and desktop support limits above also apply
-to the bridge. Tests exercise the policy with owned synthetic observations and
-run the actual SDL path with the dummy driver and software renderer.
+palette choices. Contrast and motion observation are currently available to
+immediate-mode C applications using the Linux SDL adapter. The SDL event-owner
+and desktop support limits above also apply to the bridge. Tests exercise the
+policy with owned synthetic observations and run the actual SDL path with the
+dummy driver and software renderer.

@@ -71,6 +71,25 @@ static bool app_observe(system_theme_app *app, cui_platform_appearance observati
     app->resolved = candidate.resolved;
     return true;
 }
+static bool app_observe_accessibility(system_theme_app *app,
+                                      cui_platform_accessibility_preferences_v1 observation) {
+    cui_theme_host_preferences preferences = app->preferences;
+    if (observation.known & CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST)
+        preferences.high_contrast = observation.high_contrast;
+    if (observation.known & CUI_SYSTEM_PREFERENCE_REDUCED_MOTION)
+        preferences.reduced_motion = observation.reduced_motion;
+    if (preferences.high_contrast == app->preferences.high_contrast &&
+        preferences.reduced_motion == app->preferences.reduced_motion)
+        return true;
+    if (preferences.revision == UINT64_MAX)
+        return false;
+    preferences.revision++;
+    if (cui_theme_host_update(&app->resolved, &app->registry, app->selection, preferences, 16) !=
+        CUI_THEME_REGISTRY_OK)
+        return false;
+    app->preferences = preferences;
+    return true;
+}
 static bool app_choose(system_theme_app *app, cui_theme_mode mode) {
     if (mode < CUI_THEME_FOLLOW_SYSTEM || mode > CUI_THEME_FORCE_DARK)
         return false;
@@ -88,6 +107,7 @@ static bool app_choose(system_theme_app *app, cui_theme_mode mode) {
     return false;
 }
 static cui_draw_list app_frame(cui_context *ui, system_theme_app *app, float w, float h, float dt) {
+    cui_set_reduced_motion(ui, app->preferences.reduced_motion);
     if (!cui_begin_frame(ui, w, h, dt))
         return (cui_draw_list){0};
     cui_theme theme = app->resolved.theme;
@@ -111,12 +131,15 @@ static cui_draw_list app_frame(cui_context *ui, system_theme_app *app, float w, 
     cui_end_box(ui);
     cui_begin_box(ui, 3, (cui_box){.width = -1, .height = -1, .padding = 32, .gap = 20});
     cui_text(ui, cui_string(names[app->selection.mode]), 30, theme.text);
-    cui_text(
-        ui, cui_string(app->resolved.theme.dark ? "Active palette: dark" : "Active palette: light"),
-        theme.font_size, theme.text);
+    const char *palette = app->preferences.high_contrast ? "Active palette: high contrast"
+                          : app->resolved.theme.dark     ? "Active palette: dark"
+                                                         : "Active palette: light";
+    cui_text(ui, cui_string(palette), theme.font_size, theme.text);
     const char *observed[] = {"System appearance unknown (light initially; then retain last known)",
                               "System reports light", "System reports dark"};
     cui_text(ui, cui_string(observed[app->observed]), theme.font_size, theme.muted);
+    if (app->preferences.reduced_motion)
+        cui_text(ui, cui_string("Reduced motion enabled"), theme.font_size, theme.text);
     cui_text(ui, cui_string("Explicit choices survive system notifications."), theme.font_size,
              theme.text);
     cui_end_box(ui);
@@ -162,11 +185,18 @@ int main(int argc, char **argv) {
     if (!ui || !app_init(&app))
         result = 4;
     else {
+        (void)cui_sdl3_observe_accessibility_preferences_v1(host);
         unsigned frames = 0;
         Uint64 previous = SDL_GetTicks();
         while ((!limit || frames < limit) && cui_sdl3_poll(host, ui)) {
             cui_platform_appearance appearance;
             if (!cui_sdl3_appearance(host, &appearance) || !app_observe(&app, appearance)) {
+                result = 5;
+                break;
+            }
+            cui_platform_accessibility_preferences_v1 preferences;
+            if (cui_sdl3_accessibility_preferences_v1(host, &preferences) &&
+                !app_observe_accessibility(&app, preferences)) {
                 result = 5;
                 break;
             }

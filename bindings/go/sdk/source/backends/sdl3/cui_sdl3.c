@@ -12,6 +12,9 @@
 #include "../software/cui_shadow.h"
 #include "cui_sdl3_mesh.h"
 #include "cui_sdl3_timed_frames_internal.h"
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+#include "cui_sdl3_linux_preferences.h"
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <limits.h>
@@ -38,6 +41,10 @@ struct cui_sdl3 {
     cui_shadow_cache shadows;
     bool shadow_frame;
     cui_platform_appearance appearance;
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    cui_sdl3_linux_preferences *preferences;
+    uint32_t preferences_event;
+#endif
     SDL_Window *window;
     SDL_Renderer *renderer;
     cui_font *font;
@@ -158,6 +165,36 @@ bool cui_sdl3_appearance(cui_sdl3 *s, cui_platform_appearance *out) {
     *out = s->appearance;
     return true;
 }
+bool cui_sdl3_observe_accessibility_preferences_v1(cui_sdl3 *s) {
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    if (!s || !SDL_IsMainThread() || sdl_v2_blocked(s) || s->quit)
+        return false;
+    if (s->preferences)
+        return true;
+    if (!s->preferences_event)
+        s->preferences_event = SDL_RegisterEvents(1);
+    if (!s->preferences_event)
+        return false;
+    s->preferences = cui_sdl3_linux_preferences_open(s->preferences_event);
+    return s->preferences != NULL;
+#else
+    (void)s;
+    return false;
+#endif
+}
+bool cui_sdl3_accessibility_preferences_v1(cui_sdl3 *s,
+                                           cui_platform_accessibility_preferences_v1 *out) {
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    if (!s || !out || !SDL_IsMainThread() || sdl_v2_blocked(s) || !s->preferences)
+        return false;
+    cui_sdl3_linux_preferences_get(s->preferences, out);
+    return true;
+#else
+    (void)s;
+    (void)out;
+    return false;
+#endif
+}
 cui_sdl3 *cui_sdl3_create(const char *title, int w, int h, cui_font *font) {
     return cui_sdl3_create_with_options(title, w, h, font, (cui_sdl3_window_options){0});
 }
@@ -204,6 +241,11 @@ void cui_sdl3_destroy(cui_sdl3 *s) {
         return;
     if (!s)
         return;
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+    cui_sdl3_linux_preferences_close(s->preferences);
+    if (s->preferences_event)
+        SDL_FlushEvent(s->preferences_event);
+#endif
     cui_shadow_destroy(&s->shadows);
     for (size_t i = 0; i < GLYPH_CACHE_SLOTS; i++) {
         SDL_DestroyTexture(s->glyphs[i].texture);
@@ -378,6 +420,12 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             e = s->pending_event;
             s->event_pending = false;
         }
+#ifdef CUI_SDL3_LINUX_PREFERENCES
+        if (s->preferences && e.type == s->preferences_event) {
+            cui_invalidate(ui);
+            continue;
+        }
+#endif
         SDL_Window *target = SDL_GetWindowFromEvent(&e);
         if (target && target != s->window)
             continue;

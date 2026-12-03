@@ -1673,6 +1673,13 @@ typedef struct {
     unsigned capabilities;
     uint64_t revision;
 } cui_platform_appearance;
+/* Each known bit indicates that the platform supplied that preference. */
+enum { CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST = 1, CUI_SYSTEM_PREFERENCE_REDUCED_MOTION = 2 };
+typedef struct {
+    uint32_t known;
+    bool high_contrast, reduced_motion;
+    uint64_t revision;
+} cui_platform_accessibility_preferences_v1;
 /* Portable window services; adapters expose only actions they can honor. */
 typedef enum {
     CUI_WINDOW_MOVE,

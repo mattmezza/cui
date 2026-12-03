@@ -53,11 +53,34 @@ int main(void) {
            app.preferences.revision == revision);
     assert(app_observe(&app, observation(CUI_SYSTEM_APPEARANCE_DARK, UINT64_MAX)) &&
            app.resolved.theme.dark && app.preferences.revision == revision + 1);
+    assert(app_choose(&app, CUI_THEME_FORCE_LIGHT));
+    const uint32_t both =
+        CUI_SYSTEM_PREFERENCE_HIGH_CONTRAST | CUI_SYSTEM_PREFERENCE_REDUCED_MOTION;
+    assert(app_observe_accessibility(
+        &app, (cui_platform_accessibility_preferences_v1){both, true, true, 2}));
+    list = app_frame(ui, &app, 900, 540, 0);
+    assert(list.count && cui_reduced_motion(ui));
+    assert(app.selection.mode == CUI_THEME_FORCE_LIGHT);
+    const cui_color actual = app.resolved.theme.background;
+    const cui_color high = cui_theme_high_contrast().background;
+    assert(actual.r == high.r && actual.g == high.g && actual.b == high.b && actual.a == high.a);
+    revision = app.preferences.revision;
+    assert(app_observe_accessibility(&app, (cui_platform_accessibility_preferences_v1){0}) &&
+           app.preferences.revision == revision);
+    assert(app_observe_accessibility(
+        &app, (cui_platform_accessibility_preferences_v1){both, false, false, 3}));
+    list = app_frame(ui, &app, 900, 540, 0);
+    assert(list.count && app.selection.mode == CUI_THEME_FORCE_LIGHT && !app.resolved.theme.dark &&
+           !cui_reduced_motion(ui));
+    assert(app_choose(&app, CUI_THEME_FOLLOW_SYSTEM));
     app.preferences.revision = UINT64_MAX;
     assert(!app_choose(&app, CUI_THEME_FORCE_LIGHT) &&
            app.selection.mode == CUI_THEME_FOLLOW_SYSTEM);
     assert(!app_observe(&app, observation(CUI_SYSTEM_APPEARANCE_LIGHT, UINT64_MAX)) &&
            app.observation_revision == UINT64_MAX);
+    assert(!app_observe_accessibility(
+               &app, (cui_platform_accessibility_preferences_v1){both, true, true, 4}) &&
+           !app.preferences.high_contrast && !app.preferences.reduced_motion);
     cui_destroy(ui);
     return 0;
 }

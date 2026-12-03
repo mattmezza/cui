@@ -32,6 +32,12 @@ int main(void) {
     cui_sdl3 *host = cui_sdl3_create("appearance", 120, 80, NULL);
     assert(host);
     assert(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+#ifdef CUI_TEST_NO_LINUX_PREFERENCES
+    cui_platform_accessibility_preferences_v1 preferences = {.revision = 42};
+    assert(!cui_sdl3_observe_accessibility_preferences_v1(host));
+    assert(!cui_sdl3_accessibility_preferences_v1(host, &preferences) &&
+           preferences.revision == 42);
+#endif
     cui_context *ui = cui_create((cui_config){.width = 120, .height = 80});
     assert(ui);
     cui_platform_appearance observed,

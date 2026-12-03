@@ -6,6 +6,20 @@ The browser gallery projects these snapshots into DOM controls for focus and ass
 
 An optional Linux AccessKit adapter publishes native snapshots to AT-SPI for immediate C hosts and retained SDL applications built with the optional shared provider. Independent tests use an AT-SPI client on a private X11 display. Native Windows UIA, macOS AX and mobile accessibility bridges remain open. Real screen-reader, contrast, text scaling, reduced-motion and touch-target acceptance are separate v1.0 gates. [Retained setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications) · [Platform evidence](PLATFORM_MATRIX.md) · [v1 readiness](V1_READINESS.md)
 
+## Read modal scope in a C host
+
+After a successful frame, use each index from `cui_semantics` with
+`cui_semantic_modal_state_v1`. Include `CUI_SEMANTIC_MODAL_VISIBLE` and
+`CUI_SEMANTIC_MODAL_ROOT` in the host tree. Mark the root as modal and
+omit `CUI_SEMANTIC_MODAL_BLOCKED` nodes from assistive navigation. The result
+uses CUI's logical focus scopes, so a child composed in a portal still belongs
+to its original scope. Keep the previous valid snapshot if the query returns
+`CUI_SEMANTIC_MODAL_UNAVAILABLE`.
+
+The optional Linux AccessKit adapter applies this projection automatically.
+The gallery continues to use its existing dialog attributes.
+[Linux modal navigation](NATIVE_ACCESSIBILITY.md#modal-navigation)
+
 ## Focused browser text controls
 
 While the browser gallery is editing a textbox, the actual focused DOM input

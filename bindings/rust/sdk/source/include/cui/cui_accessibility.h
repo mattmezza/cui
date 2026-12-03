@@ -46,16 +46,17 @@ typedef struct {
 cui_accessibility *cui_accessibility_create_with_options_v1(cui_accessibility_config,
                                                             uint32_t options_size,
                                                             const cui_accessibility_options_v1 *);
-/* Only after cui_end_frame. Copies all frame-borrowed strings. On error the
+/* Only after cui_end_frame. Copies exposed frame-borrowed strings and excludes
+ * semantics outside the active modal dialog. On error the
  * last tree and token generation survive, with any focused text run removed.
  * In numeric mode a failed update suspends admission and discards queued numeric requests. */
 bool cui_accessibility_update(cui_accessibility *, cui_context *, cui_accessibility_window);
 /* Main thread, before begin_frame; returns number queued into Core. Core event
  * backpressure retains remaining requests for a later drain. */
 size_t cui_accessibility_drain(cui_accessibility *, cui_context *);
-/* Tokens are backend generations, not CUI IDs. Removed/reappeared or changed
- * role targets get a new token. Caller must change CUI ID for same-frame logical
- * replacement with identical role; Core has no stronger identity information. */
+/* Tokens are backend generations, not CUI IDs. Removed/reappeared, modal-hidden
+ * and changed-role targets get a new token when exposed. Caller must change
+ * CUI ID for same-frame logical replacement with identical role. */
 uint64_t cui_accessibility_token(cui_accessibility *, cui_id);
 bool cui_accessibility_request(cui_accessibility *, uint64_t, cui_accessibility_action);
 /* Numeric mode only. Copies the finite V1 value before returning. Use the

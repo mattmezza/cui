@@ -347,6 +347,14 @@ static void test_alert(cui_bridge_app *app, cui_bridge_node root) {
     expect_empty(app);
 }
 
+static cui_semantic_modal_state modal_state(cui_context *ui, cui_id id) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == id)
+            return cui_semantic_modal_state_v1(ui, i);
+    return CUI_SEMANTIC_MODAL_UNAVAILABLE;
+}
 static void test_nested_escape(cui_bridge_app *app, cui_bridge_node root, cui_bridge_node trigger) {
     cui_bridge_node parent = make_node(app, root, CUI_BRIDGE_DIALOG, "Workspace");
     cui_bridge_node launch = make_node(app, parent, CUI_BRIDGE_BUTTON, "Edit workspace name");
@@ -359,17 +367,26 @@ static void test_nested_escape(cui_bridge_app *app, cui_bridge_node root, cui_br
     click(app, trigger);
     next_event(app, trigger, CUI_BRIDGE_EVENT_CLICK);
     set_open(app, parent, true);
+    const cui_id parent_scope = app->nodes[parent.slot].surface_state.overlay.id;
+    const cui_id child_scope = app->nodes[child.slot].surface_state.overlay.id;
+    const cui_id trigger_id = app->nodes[trigger.slot].id;
+    assert(modal_state(app->ui, parent_scope) == CUI_SEMANTIC_MODAL_ROOT);
+    assert(modal_state(app->ui, trigger_id) == CUI_SEMANTIC_MODAL_BLOCKED);
     click(app, launch);
     next_event(app, launch, CUI_BRIDGE_EVENT_CLICK);
     set_open(app, child, true);
     assert(bounds(app, child).width == 260);
+    assert(modal_state(app->ui, child_scope) == CUI_SEMANTIC_MODAL_ROOT);
+    assert(modal_state(app->ui, parent_scope) == CUI_SEMANTIC_MODAL_BLOCKED);
     key(app, CUI_BRIDGE_KEY_ESCAPE);
     close_notice(app, child, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
                  CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
     assert(is_open(app, parent) && cui_focused(app->ui) == app->nodes[launch.slot].id);
+    assert(modal_state(app->ui, parent_scope) == CUI_SEMANTIC_MODAL_ROOT);
     key(app, CUI_BRIDGE_KEY_ESCAPE);
     expect_close(app, parent, CUI_BRIDGE_SURFACE_CANCELLED);
     assert(cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    assert(modal_state(app->ui, trigger_id) == CUI_SEMANTIC_MODAL_VISIBLE);
     expect_empty(app);
 }
 
@@ -2408,6 +2425,8 @@ static void test_parent_close_retires_nested_surface(cui_bridge_kind parent_kind
     set_open(app, child, true);
     for (unsigned i = 0; i < (child_kind == CUI_BRIDGE_SHEET ? settle_steps : 1); ++i)
         step(app);
+    assert(modal_state(app->ui, child_scope) == CUI_SEMANTIC_MODAL_ROOT);
+    assert(modal_state(app->ui, app->nodes[launch.slot].id) == CUI_SEMANTIC_MODAL_BLOCKED);
     click(app, keep);
     assert(next_event(app, keep, CUI_BRIDGE_EVENT_CHANGE).checked);
     assert(cui_focus_within(app->ui, child_scope));

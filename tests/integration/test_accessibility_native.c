@@ -25,7 +25,7 @@
 #include <unistd.h>
 enum { WINDOW_WIDTH = 320, WINDOW_HEIGHT = 360 };
 typedef struct {
-    unsigned clicks;
+    unsigned clicks, modal_clicks;
     bool checked;
     cui_id focus;
     size_t pending;
@@ -64,6 +64,37 @@ static void node(cui_context *ui, cui_id id, cui_role role, const char *name, cu
     if (checked)
         cui_update_semantic(ui, id, *checked, 0);
     cui_end_box(ui);
+}
+enum { DIALOG = 800, DIALOG_ACTION, NESTED_DIALOG, NESTED_ACTION };
+static void render_dialogs(cui_context *ui, char mode, report *state) {
+    if (mode == 'C')
+        return;
+    assert(cui_begin_focus_scope(ui, DIALOG, mode != 'S'));
+    node(ui, DIALOG, CUI_ROLE_DIALOG, "Native dialog", (cui_rect){10, 10, 300, 200}, false, NULL,
+         NULL);
+    node(ui, DIALOG_ACTION, CUI_ROLE_BUTTON, "Dialog action", (cui_rect){30, 45, 100, 30}, false,
+         NULL, &state->modal_clicks);
+    cui_set_semantic_details(ui, DIALOG_ACTION, (cui_semantic_details){.parent = DIALOG});
+    if (mode == 'N' || mode == 'P') {
+        assert(cui_begin_focus_scope(ui, NESTED_DIALOG, true));
+        cui_begin_portal(ui, NESTED_DIALOG, (cui_box){0}, (cui_rect){20, 60, 230, 140}, 3);
+        if (mode == 'P') {
+            cui_interact(ui, NESTED_DIALOG, CUI_ROLE_MENU, cui_string("Dialog commands"), false,
+                         false, 0);
+            cui_set_semantic_details(ui, NESTED_DIALOG, (cui_semantic_details){.parent = DIALOG});
+        } else {
+            cui_interact(ui, NESTED_DIALOG, CUI_ROLE_ALERTDIALOG, cui_string("Native nested alert"),
+                         false, false, 0);
+            node(ui, NESTED_ACTION, CUI_ROLE_BUTTON, "Nested action", (cui_rect){30, 35, 130, 30},
+                 false, NULL, &state->modal_clicks);
+            /* An explicit parent behind the modal must not expose the old dialog
+             * or orphan this control outside the active dialog. */
+            cui_set_semantic_details(ui, NESTED_ACTION, (cui_semantic_details){.parent = DIALOG});
+        }
+        cui_end_box(ui);
+        cui_end_focus_scope(ui);
+    }
+    cui_end_focus_scope(ui);
 }
 static void slider_update(void *opaque, const cui_slider_model_request_v1 *event) {
     report *state = opaque;
@@ -289,7 +320,7 @@ static int provider(int commands, int output) {
     cui_core_ordered_input departure = {
         .root = DEPARTURE, .step = time_step, .user = &segment, .focus_child = time_focus_child};
     bool running = true, disabled = false, present = true, hold = false;
-    char text_mode = 'a';
+    char text_mode = 'a', dialog_mode = 'C';
     for (unsigned frame = 0; running && frame < 3000; ++frame) {
         char cmd;
         while (read(commands, &cmd, 1) == 1) {
@@ -307,6 +338,8 @@ static int provider(int commands, int output) {
                 hold = true;
             if (strchr("abeijlstv", cmd))
                 text_mode = cmd;
+            if (strchr("CMNPS", cmd))
+                dialog_mode = cmd;
             if (cmd == 'q')
                 running = false;
             if (cmd == 'd')
@@ -390,6 +423,7 @@ static int provider(int commands, int output) {
         else
             render_choices(ui, &choices, &state);
 #endif
+        render_dialogs(ui, dialog_mode, &state);
         cui_end_box(ui);
         cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
@@ -788,6 +822,72 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
 }
 #endif
 
+static AtspiAccessible *expect_dialog(AtspiAccessible *desktop, const char *name, AtspiRole role,
+                                      bool modal) {
+    AtspiAccessible *dialog = find(desktop, name, 0);
+    assert(dialog && atspi_accessible_get_role(dialog, NULL) == role);
+    AtspiStateSet *states = atspi_accessible_get_state_set(dialog);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_MODAL) == modal);
+    g_object_unref(states);
+    return dialog;
+}
+static void test_modal_visibility(AtspiAccessible *desktop, int commands, int output) {
+    assert(write(commands, "S", 1) == 1);
+    sleep_ms(150);
+    AtspiAccessible *dialog = expect_dialog(desktop, "Native dialog", ATSPI_ROLE_DIALOG, false);
+    AtspiAccessible *background = find(desktop, "Native button", 0);
+    assert(background);
+    g_object_unref(background);
+    g_object_unref(dialog);
+
+    assert(write(commands, "M", 1) == 1);
+    sleep_ms(150);
+    dialog = expect_dialog(desktop, "Native dialog", ATSPI_ROLE_DIALOG, true);
+    assert(!find(desktop, "Native button", 0) && !find(desktop, "Native label", 0));
+    AtspiAccessible *action = find(dialog, "Dialog action", 0);
+    assert(action);
+    g_object_unref(action);
+    g_object_unref(dialog);
+
+    assert(write(commands, "P", 1) == 1);
+    sleep_ms(150);
+    dialog = expect_dialog(desktop, "Native dialog", ATSPI_ROLE_DIALOG, true);
+    AtspiAccessible *commands_popup = find(dialog, "Dialog commands", 0);
+    assert(commands_popup && !find(desktop, "Native button", 0));
+    g_object_unref(commands_popup);
+    g_object_unref(dialog);
+
+    assert(write(commands, "N", 1) == 1);
+    sleep_ms(150);
+    assert(!find(desktop, "Native dialog", 0) && !find(desktop, "Dialog action", 0));
+    AtspiAccessible *nested = expect_dialog(desktop, "Native nested alert", ATSPI_ROLE_ALERT, true);
+    action = find(nested, "Nested action", 0);
+    assert(action);
+    click(action);
+    sleep_ms(150);
+    assert(latest(output).modal_clicks == 1);
+    g_object_unref(action);
+    g_object_unref(nested);
+
+    assert(write(commands, "M", 1) == 1);
+    sleep_ms(150);
+    assert(!find(desktop, "Native nested alert", 0) && !find(desktop, "Native button", 0));
+    dialog = expect_dialog(desktop, "Native dialog", ATSPI_ROLE_DIALOG, true);
+    action = find(dialog, "Dialog action", 0);
+    assert(action);
+    click(action);
+    sleep_ms(150);
+    assert(latest(output).modal_clicks == 2);
+    g_object_unref(action);
+    g_object_unref(dialog);
+
+    assert(write(commands, "C", 1) == 1);
+    sleep_ms(150);
+    assert(!find(desktop, "Native dialog", 0));
+    background = find(desktop, "Native button", 0);
+    assert(background);
+    g_object_unref(background);
+}
 int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--provider") == 0)
         return provider(atoi(argv[2]), atoi(argv[3]));
@@ -935,6 +1035,7 @@ int main(int argc, char **argv) {
     assert(!removed);
     assert(write(command[1], "n", 1) == 1);
     sleep_ms(150);
+    test_modal_visibility(desktop, command[1], output[0]);
     AtspiAccessible *replacement = find(desktop, "Native button", 0);
     assert(replacement);
     click(replacement);

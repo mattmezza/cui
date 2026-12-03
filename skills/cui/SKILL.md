@@ -355,6 +355,9 @@ painting font configuration consistent; arrange fallback/shaping for the scripts
 actually displayed. Read the exact text APIs before implementing font families.
 For native typed Slider accessibility on Linux, read the Numeric Slider actions
 section of `docs/NATIVE_ACCESSIBILITY.md` and `include/cui/cui_accessibility.h`.
+The Linux adapter exposes the active modal dialog's scope and retires tokens for
+obscured controls. Custom C hosts can read `cui_semantic_modal_state_v1` after
+the frame. See `docs/ACCESSIBILITY.md#read-modal-scope-in-a-c-host`.
 Use the opt-in adapter and keep numeric requests separate from confirmed values.
 For responsive UI, derive available space from the host. Use
 `cui_responsive_columns` for fixed and flexible column widths before submission,

@@ -338,22 +338,38 @@ int main(void) {
     scene(ui, CUI_ROLE_BUTTON, true, false, "button");
     assert(activated == 4);
     assert(cui_accessibility_drain(a, ui) == 0);
-    /* Published modal action mask suppresses behind-modal targets. */
+    /* Behind-modal nodes use no native capacity and lose their old tokens. */
+    const uint64_t obscured = cui_accessibility_token(a, 42);
+    assert(cui_accessibility_request(a, obscured, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_begin_frame(ui, 300, 200, .016f));
-    cui_begin_box(ui, 42, (cui_box){.width = 100, .height = 30});
-    cui_interact(ui, 42, CUI_ROLE_BUTTON, cui_string("behind modal"), false, false, 0);
-    cui_end_box(ui);
+    assert(cui_semantic_modal_state_v1(ui, 0) == CUI_SEMANTIC_MODAL_UNAVAILABLE);
+    for (cui_id id = 38; id <= 42; ++id) {
+        cui_begin_box(ui, id, (cui_box){.width = 100, .height = 30});
+        cui_interact(ui, id, CUI_ROLE_BUTTON, cui_string("behind modal"), false, false, 0);
+        cui_end_box(ui);
+    }
     assert(cui_begin_focus_scope(ui, 500, true));
+    cui_begin_box(ui, 500, (cui_box){.width = 100, .height = 70});
+    cui_interact(ui, 500, CUI_ROLE_DIALOG, cui_string("modal"), false, false, 0);
     cui_begin_box(ui, 43, (cui_box){.width = 100, .height = 30});
     cui_interact(ui, 43, CUI_ROLE_BUTTON, cui_string("modal button"), false, false, 0);
     cui_end_box(ui);
+    cui_end_box(ui);
     cui_end_focus_scope(ui);
     cui_end_frame(ui);
+    assert(cui_semantic_modal_state_v1(ui, 4) == CUI_SEMANTIC_MODAL_BLOCKED);
+    assert(cui_semantic_modal_state_v1(ui, 5) == CUI_SEMANTIC_MODAL_ROOT);
+    assert(cui_semantic_modal_state_v1(ui, 6) == CUI_SEMANTIC_MODAL_VISIBLE);
+    assert(cui_semantic_modal_state_v1(ui, 7) == CUI_SEMANTIC_MODAL_UNAVAILABLE);
     assert(cui_accessibility_update(a, ui, window()));
-    assert(
-        !cui_accessibility_request(a, cui_accessibility_token(a, 42), CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_token(a, 42) && !cui_accessibility_get_stats(a).pending);
+    assert(!cui_accessibility_request(a, obscured, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_accessibility_request(a, cui_accessibility_token(a, 43), CUI_ACCESSIBILITY_FOCUS));
     assert(cui_accessibility_drain(a, ui) == 1);
+    scene(ui, CUI_ROLE_BUTTON, true, false, "button");
+    assert(cui_accessibility_update(a, ui, window()));
+    assert(cui_accessibility_token(a, 42) > obscured && activated == 4);
+    assert(!cui_accessibility_request(a, obscured, CUI_ACCESSIBILITY_ACTIVATE));
     cui_accessibility_destroy(a);
     cui_destroy(ui);
     /* Repeated asynchronous native removal: no leaking tombstone slots. */

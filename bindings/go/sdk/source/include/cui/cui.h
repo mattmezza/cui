@@ -1102,6 +1102,18 @@ const cui_semantic *cui_semantics(cui_context *ui, size_t *count);
 /* After end_frame: explicit semantic parent, otherwise the nearest semantic
  * layout ancestor. Zero for roots, unknown IDs, or while a frame is open. */
 cui_id cui_semantic_parent(cui_context *ui, cui_id id);
+typedef enum {
+    CUI_SEMANTIC_MODAL_UNAVAILABLE,
+    CUI_SEMANTIC_MODAL_VISIBLE,
+    CUI_SEMANTIC_MODAL_ROOT,
+    CUI_SEMANTIC_MODAL_BLOCKED
+} cui_semantic_modal_state;
+/* Take an index from cui_semantics after a successful end_frame. The nearest
+ * modal Dialog or AlertDialog in the active input scope chain exposes its
+ * scope and descendants. ROOT matches that scope's ID. Menu/listbox scopes
+ * and keyboard-only focus traps do not hide nodes. UNAVAILABLE means an
+ * invalid index, open frame or invalid snapshot. */
+cui_semantic_modal_state cui_semantic_modal_state_v1(const cui_context *, size_t index);
 cui_rect cui_bounds(cui_context *ui, cui_id id);
 /* Opt-in, frame-only intrinsic scroll-body allocation. Records are copied; offset
  * destinations remain writable/stable through end_frame. Heights/offsets must be

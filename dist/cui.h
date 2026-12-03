@@ -1103,6 +1103,18 @@ const cui_semantic *cui_semantics(cui_context *ui, size_t *count);
 /* After end_frame: explicit semantic parent, otherwise the nearest semantic
  * layout ancestor. Zero for roots, unknown IDs, or while a frame is open. */
 cui_id cui_semantic_parent(cui_context *ui, cui_id id);
+typedef enum {
+    CUI_SEMANTIC_MODAL_UNAVAILABLE,
+    CUI_SEMANTIC_MODAL_VISIBLE,
+    CUI_SEMANTIC_MODAL_ROOT,
+    CUI_SEMANTIC_MODAL_BLOCKED
+} cui_semantic_modal_state;
+/* Take an index from cui_semantics after a successful end_frame. The nearest
+ * modal Dialog or AlertDialog in the active input scope chain exposes its
+ * scope and descendants. ROOT matches that scope's ID. Menu/listbox scopes
+ * and keyboard-only focus traps do not hide nodes. UNAVAILABLE means an
+ * invalid index, open frame or invalid snapshot. */
+cui_semantic_modal_state cui_semantic_modal_state_v1(const cui_context *, size_t index);
 cui_rect cui_bounds(cui_context *ui, cui_id id);
 /* Opt-in, frame-only intrinsic scroll-body allocation. Records are copied; offset
  * destinations remain writable/stable through end_frame. Heights/offsets must be
@@ -9137,7 +9149,7 @@ struct cui_context {
         previous_focus_scopes[CUI_CORE_STACK_MAX];
     size_t focus_stack[CUI_CORE_STACK_MAX], focus_depth, focus_scope_count,
         previous_focus_scope_count, top_modal, previous_top_modal, top_focus_trap,
-        previous_top_focus_trap;
+        previous_top_focus_trap, semantic_modal;
     size_t *semantic_scopes, *previous_semantic_scopes;
     cui_scroll_gesture *scroll_gestures, *previous_scroll_gestures;
     Clay_Context *clay;
@@ -9928,6 +9940,21 @@ static bool cui_core_scope_contains(const cui_core_focus_scope *scopes, size_t c
         child = scopes[child].parent;
     }
     return false;
+}
+static size_t cui_core_resolve_semantic_modal(const cui_context *ui) {
+    /* Choice popups can gate input while leaving their trigger relationship
+     * available to assistive clients. Only a modal dialog confines that tree. */
+    for (size_t scope = ui->top_modal; scope != SIZE_MAX; scope = ui->focus_scopes[scope].parent) {
+        const cui_core_focus_scope *s = &ui->focus_scopes[scope];
+        if (!s->modal)
+            continue;
+        for (size_t i = 0; i < ui->semantic_count; ++i)
+            if (ui->semantic_scopes[i] == scope && ui->semantics[i].id == s->id &&
+                (ui->semantics[i].role == CUI_ROLE_DIALOG ||
+                 ui->semantics[i].role == CUI_ROLE_ALERTDIALOG))
+                return scope;
+    }
+    return SIZE_MAX;
 }
 static bool cui_core_scope_passes_escape(const cui_core_focus_scope *scope, cui_id focus) {
     return scope->pass_escape || (scope->escape_self_only && scope->id != focus);
@@ -16360,6 +16387,7 @@ cui_core_commands_done:
     ui->previous_focus_scope_count = ui->focus_scope_count;
     ui->previous_top_modal = ui->top_modal;
     ui->previous_top_focus_trap = ui->top_focus_trap;
+    ui->semantic_modal = cui_core_resolve_semantic_modal(ui);
     memcpy(ui->previous_semantic_scopes, ui->semantic_scopes,
            ui->semantic_count * sizeof(*ui->semantic_scopes));
     for (size_t n = 0; n < ui->semantic_count; n++) {
@@ -16553,6 +16581,20 @@ cui_id cui_semantic_parent(cui_context *ui, cui_id id) {
         return 0;
     const size_t index = cui_core_semantic_index(ui, id);
     return index < ui->semantic_count ? cui_core_semantic_parent_id(ui, index) : 0;
+}
+cui_semantic_modal_state cui_semantic_modal_state_v1(const cui_context *ui, size_t index) {
+    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
+        index >= ui->semantic_count)
+        return CUI_SEMANTIC_MODAL_UNAVAILABLE;
+    const size_t modal = ui->semantic_modal;
+    if (modal == SIZE_MAX)
+        return CUI_SEMANTIC_MODAL_VISIBLE;
+    if (!cui_core_scope_contains(ui->previous_focus_scopes, ui->previous_semantic_scopes[index],
+                                 modal))
+        return CUI_SEMANTIC_MODAL_BLOCKED;
+    return ui->previous_focus_scopes[modal].id == ui->semantics[index].id
+               ? CUI_SEMANTIC_MODAL_ROOT
+               : CUI_SEMANTIC_MODAL_VISIBLE;
 }
 cui_id cui_focused(cui_context *ui) {
     return ui && !cui_core_inert(ui) ? ui->focus : 0;

@@ -200,8 +200,28 @@ AccessKit. All pending replacements together can hold 4097 bytes, including
 terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
-Read the next snapshot to observe the result. AT-SPI insertion, range deletion,
-clipboard actions and geometry for rows with multiple shaping runs remain open.
+Read the next snapshot to observe the result. AT-SPI insertion, range deletion
+and clipboard actions remain open.
+
+## Modal navigation
+
+The Linux adapter exposes only the active modal dialog's scope and its
+descendants. A Dialog or AlertDialog semantic submitted inside the scope with
+the same ID appears as the root and carries the AT-SPI Modal state. The
+projection follows CUI's logical focus scopes through portals and nested
+modals. Children whose semantic parent was hidden attach to the modal root.
+Nonmodal overlays, keyboard-only focus traps and menu or listbox input scopes
+leave their surrounding context exposed. A menu inside a modal dialog leaves
+the dialog in the tree while the underlying application stays hidden.
+
+Nodes hidden by a published modal use no native snapshot capacity. Their native
+tokens expire and queued actions for them are discarded. When the modal closes,
+the underlying nodes reappear with new tokens. Successful publications apply
+these transitions. The adapter retains the previous tree on a rejected update.
+The private Linux client verifies the Modal state and navigation through an
+outer dialog, a portaled nested alert, and dismissal. The retained composition
+tests verify the scope through nested Dialog, AlertDialog and Sheet lifecycles.
+Platform-specific screen-reader announcements still need acceptance testing.
 
 ## Ownership, generations and actions
 
@@ -308,11 +328,9 @@ states, orientation, numeric range metadata, collection positions/table indices,
 scroll metadata, live-region policy, focus and window-relative semantic bounds.
 Static Label names use AccessKit's label-value convention. `controls` and
 `labelled_by` map to native-node references; missing targets are omitted and parent
-cycles are rejected. This is metadata mapping, not a claim that every property is
-exposed identically by AT-SPI. Core does not expose an OS modal marker or clipping
-metadata: the navigation tree retains behind-modal nodes and full semantic bounds;
-Core suppresses their actions. OS modal tree hiding/precise clipping need a later
-portable semantic extension.
+cycles are rejected. Platform state mappings vary. The native adapter follows
+the [active modal scope](#modal-navigation). Bounds are the full semantic
+rectangles. The adapter does not project partial clipping.
 
 Focus, Activate and opted-in numeric actions require Core support. Window
 activation stays with the host. Button, Checkbox, Switch, Radio, Link and

@@ -31,6 +31,7 @@ typedef struct {
     cui_id active_option;
     cui_semantic_popup popup;
     unsigned actions, column_span;
+    bool modal;
 } record;
 enum { FOCUSED_TEXT_LIMIT = 4096 };
 typedef struct {
@@ -448,6 +449,8 @@ static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
         accesskit_node_set_bounds(n, rectangle(v.bounds));
         if (v.disabled)
             accesskit_node_set_disabled(n);
+        if (r->modal)
+            accesskit_node_set_modal(n);
         if (d.readonly)
             accesskit_node_set_read_only(n);
         if (d.required)
@@ -1022,11 +1025,11 @@ static bool same_snapshot(snapshot *a, snapshot *b) {
         cui_semantic u = x.semantic, v = y.semantic;
         cui_semantic_details d = u.details, e = v.details;
         if (x.token != y.token || x.parent != y.parent || x.active_option != y.active_option ||
-            x.popup != y.popup || x.actions != y.actions || x.column_span != y.column_span ||
-            u.role != v.role || u.disabled != v.disabled || u.checked != v.checked ||
-            u.focused != v.focused || u.value != v.value || !same_rect(u.bounds, v.bounds) ||
-            !same_string(u.name, v.name) || !same_string(d.description, e.description) ||
-            !same_string(x.text_value, y.text_value))
+            x.modal != y.modal || x.popup != y.popup || x.actions != y.actions ||
+            x.column_span != y.column_span || u.role != v.role || u.disabled != v.disabled ||
+            u.checked != v.checked || u.focused != v.focused || u.value != v.value ||
+            !same_rect(u.bounds, v.bounds) || !same_string(u.name, v.name) ||
+            !same_string(d.description, e.description) || !same_string(x.text_value, y.text_value))
             return false;
 #define EQ(field)                                                                                  \
     if (d.field != e.field)                                                                        \
@@ -1068,8 +1071,8 @@ static void release_replacement(cui_accessibility *a, request q) {
         free((void *)q.replacement.data);
     }
 }
-/* Keep Focus/Activate and their order. Once a published numeric capability
- * disappears, restoring it must not revive requests from before the change. */
+/* Preserve the order of surviving requests. Rejected publications keep prior
+ * Focus/Activate targets, but a published token removal is final. */
 static void prune_requests(cui_accessibility *a, snapshot *published) {
     size_t kept = 0;
     for (size_t i = 0; i < a->count; ++i) {
@@ -1086,9 +1089,10 @@ static void prune_requests(cui_accessibility *a, snapshot *published) {
                 ++a->stats.rejected;
                 continue;
             }
-        } else if (actions[index].numeric) {
+        } else {
             record *r = published ? find_token(published, q.token) : NULL;
-            if (!r || !(r->actions & (1u << index))) {
+            if ((!r && published) ||
+                (actions[index].numeric && (!r || !(r->actions & (1u << index))))) {
                 ++a->stats.rejected;
                 continue;
             }
@@ -1131,12 +1135,23 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
     size_t count = 0;
     const cui_semantic *sem = cui_semantics(ui, &count);
     cui_accessibility_status error = cui_last_error(ui) == CUI_OK ? CUI_A11Y_OK : CUI_A11Y_INVALID;
-    size_t bytes = 0;
-    if (count > a->config.max_nodes || !add_string(&bytes, window.title, a->config.string_bytes))
+    size_t bytes = 0, visible = 0;
+    if (!add_string(&bytes, window.title, a->config.string_bytes))
         error = CUI_A11Y_CAPACITY;
     if (!valid_rect(window.outer) || !valid_rect(window.inner) || !valid_string(window.title))
         error = CUI_A11Y_INVALID;
     for (size_t i = 0; i < count && error == CUI_A11Y_OK; ++i) {
+        const cui_semantic_modal_state modal = cui_semantic_modal_state_v1(ui, i);
+        if (modal == CUI_SEMANTIC_MODAL_BLOCKED)
+            continue;
+        if (modal == CUI_SEMANTIC_MODAL_UNAVAILABLE) {
+            error = CUI_A11Y_INVALID;
+            break;
+        }
+        if (++visible > a->config.max_nodes) {
+            error = CUI_A11Y_CAPACITY;
+            break;
+        }
         cui_str value = cui_semantic_text_value_v1(ui, i);
         if (!sem[i].id || sem[i].role < CUI_ROLE_NONE || sem[i].role > CUI_ROLE_SPINBUTTON ||
             sem[i].details.orientation < CUI_ORIENTATION_UNSPECIFIED ||
@@ -1159,16 +1174,21 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         return reject_snapshot_locked(a, error);
     snapshot *old = &a->banks[a->live], *next = &a->banks[a->live ^ 1u];
     uint64_t generation = a->next_token;
+    uint64_t modal_root = 1;
     size_t offset = 0;
-    next->count = count;
+    next->count = 0;
     next->window = window;
     next->window.title = copy_string(next, &offset, window.title);
     for (size_t i = 0; i < count; ++i) {
-        record *r = &next->nodes[i], *previous = find_id(old, sem[i].id);
+        const cui_semantic_modal_state modal = cui_semantic_modal_state_v1(ui, i);
+        if (modal == CUI_SEMANTIC_MODAL_BLOCKED)
+            continue;
+        record *r = &next->nodes[next->count++], *previous = find_id(old, sem[i].id);
         *r = (record){.semantic = sem[i],
                       .active_option = cui_semantic_active_option_v1(ui, i),
                       .popup = cui_semantic_popup_v1(ui, i),
-                      .column_span = cui_semantic_column_span_v1(ui, i)};
+                      .column_span = cui_semantic_column_span_v1(ui, i),
+                      .modal = modal == CUI_SEMANTIC_MODAL_ROOT};
         r->semantic.name = copy_string(next, &offset, sem[i].name);
         r->semantic.details.description = copy_string(next, &offset, sem[i].details.description);
         cui_str value = cui_semantic_text_value_v1(ui, i);
@@ -1183,6 +1203,8 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
             }
             r->token = generation++;
         }
+        if (r->modal)
+            modal_root = r->token;
         for (size_t j = 0; j < ACTION_COUNT; ++j)
             if ((!actions[j].numeric || a->numeric_values) &&
                 cui_accessibility_action_supported(ui, sem[i].id, actions[j].core))
@@ -1191,21 +1213,22 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
             !(r->actions & (1u << action_index(CUI_ACCESSIBILITY_SET_VALUE))))
             r->semantic.details.readonly = true;
     }
-    for (size_t i = 0; i < count && error == CUI_A11Y_OK; ++i) {
+    for (size_t i = 0; i < next->count && error == CUI_A11Y_OK; ++i) {
         record *r = &next->nodes[i];
-        r->parent = relation(next, cui_semantic_parent(ui, r->semantic.id));
+        r->parent = r->modal ? 1 : relation(next, cui_semantic_parent(ui, r->semantic.id));
         if (!r->parent)
-            r->parent = 1;
+            r->parent = modal_root;
+    }
+    for (size_t i = 0; i < next->count && error == CUI_A11Y_OK; ++i) {
+        record *r = &next->nodes[i];
         uint64_t ancestor = r->parent;
         for (size_t depth = 0; ancestor != 1; ++depth) {
             record *p = find_token(next, ancestor);
-            if (!p || depth >= count || ancestor == r->token) {
+            if (!p || depth >= next->count || ancestor == r->token) {
                 error = CUI_A11Y_INVALID;
                 break;
             }
-            ancestor = relation(next, cui_semantic_parent(ui, p->semantic.id));
-            if (!ancestor)
-                ancestor = 1;
+            ancestor = p->parent;
         }
     }
     if (error != CUI_A11Y_OK)

@@ -1266,6 +1266,10 @@ subsets keep their compatibility checks and documented limitations.
    Linux AT-SPI ScrollTo reveals a mounted DataTable cell on both axes with
    hidden scrollbars, leaving pinned columns, focus and selection in place.
    [DataTable ScrollTo](docs/TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
+   Styled and retained Tree reveal mounted Items through ScrollTo. Private X11
+   verifies the retained path with a hidden scrollbar and unchanged selection
+   and focus. Styled C also covers overscan rows and branch buttons.
+   [Tree ScrollTo](docs/TREE.md#reveal-a-mounted-item-with-assistive-technology)
    Styled Sheet and composed Dialog and AlertDialog can reveal mounted Body
    controls without moving focus or the fixed header and footer. Private X11
    exercises AT-SPI ScrollTo on Sheet. Composed Dialog and AlertDialog are

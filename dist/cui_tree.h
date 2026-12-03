@@ -2786,6 +2786,20 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
                                 bool vertical);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+
+#endif
+
 
 
 
@@ -2913,6 +2927,17 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
     cui_tree_view view =
         cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
+    const bool scrollable = !options.disabled && view.total > height;
+    const bool tracking_drop = (drop.state && drop.state->source) || (incoming && incoming->anchor);
+    float x = 0;
+    if (scrollable && !tracking_drop) {
+        float y = state->scroll;
+        cui_core_apply_scroll_reveal(ui, id, &x, &y);
+        if (y != state->scroll) {
+            view = cui_tree_viewport(model, y, height, fallback, options.overscan);
+            state->scroll = view.scroll;
+        }
+    }
     cui_scroll_options bars =
         cui_scroll_resolve(t, (cui_scroll_options){.width = width,
                                                    .height = height,
@@ -2920,7 +2945,6 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                                                    .disabled = options.disabled,
                                                    .wheel_step = fallback,
                                                    .scrollbar_style = options.scrollbar_style});
-    float x = 0;
     bool bar_changed =
         cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
                                    (cui_size){width, view.total}, bars);
@@ -2942,6 +2966,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                             .border = incoming && incoming->anchor == id ? t->focus : t->border,
                             .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
+    if (scrollable && !tracking_drop)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
     if (multiple)
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
     else

@@ -159,6 +159,9 @@ bridge and language builders report net selection and expansion changes.
 Immediate C exposes per-transition callbacks. Retained C can opt into
 queued row activation. [Retained activation](BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation)
 
+ScrollTo can reveal a mounted row or branch button without emitting these
+Tree events. [Tree ScrollTo](TREE.md#reveal-a-mounted-item-with-assistive-technology)
+
 ## Observe selection membership
 
 Pass `cui_tree_multi_handler.on_membership_change` to

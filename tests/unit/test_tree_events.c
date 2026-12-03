@@ -1480,6 +1480,34 @@ static void tree_drop_edge_scroll(cui_pointer_type pointer) {
     done(f);
 }
 
+static void tree_scroll_reveal_preserves_drag(void) {
+    drop_fixture test = {0};
+    fixture *f = &test.tree;
+    init(f, false, false);
+    f->options.height = 96;
+    f->options.overscan = 2;
+    drop_frame(&test, true);
+    const cui_id target = cui_tree_row_id(10, 5);
+    const cui_accessibility_action action = CUI_ACCESSIBILITY_SCROLL_INTO_VIEW;
+    assert(cui_queue_accessibility_action(f->ui, target, action));
+    drop_frame(&test, true);
+    assert(cui_event_consumed(f->ui, 0) && cui_event_target(f->ui, 0) == target);
+
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 2, .5f, 32, CUI_POINTER_MOUSE, 0);
+    assert(!drop_frame(&test, true).drop_count && test.drag.dragging && f->state.scroll == 0);
+    assert(!cui_accessibility_action_supported(f->ui, target, action));
+    key(f, CUI_KEY_ESCAPE);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 32, CUI_POINTER_MOUSE, 0);
+    assert(!drop_frame(&test, true).drop_count && !test.drag.source && f->state.scroll == 0);
+
+    assert(cui_queue_accessibility_action(f->ui, target, action));
+    drop_frame(&test, true);
+    assert(!drop_frame(&test, true).drop_count && f->state.scroll == 64 && f->selected == 1);
+    assert(!f->order_count);
+    done(f);
+}
+
 static void tree_drop_discard_scoped_release(void) {
     drop_fixture test = {.modal = true};
     fixture *f = &test.tree;
@@ -1524,6 +1552,7 @@ int main(void) {
     tree_touch_drop();
     tree_drop_edge_scroll(CUI_POINTER_MOUSE);
     tree_drop_edge_scroll(CUI_POINTER_TOUCH);
+    tree_scroll_reveal_preserves_drag();
     tree_drop_discard_scoped_release();
     tree_multi_drop(false);
     tree_multi_drop(true);

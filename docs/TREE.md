@@ -196,6 +196,29 @@ cmake --build build --target bridge_tree_context_example
 
 [Retained file explorer source](../bindings/bridge/examples/tree_context_actions.c)
 
+## Reveal a mounted Item with assistive technology
+
+In Styled C and retained C, ScrollTo reveals an enabled Item or its branch
+button in a scrolling Tree, including when the scrollbar is hidden. Styled C
+also supports targets mounted through overscan. Use the current frame's stable
+row or branch button ID when queuing an action in a C host.
+
+```c
+cui_id item = cui_tree_row_id(files_id, readme_key);
+if (cui_accessibility_action_supported(ui, item, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW)) {
+    cui_queue_accessibility_scroll_into_view_v1(ui, item, CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE);
+}
+```
+
+The action frame revalidates the target and the next submission applies the
+offset. The action leaves selection, expansion and the Tree cursor alone.
+Focus stays in place while the focused row remains mounted. A current offset
+change or a row drag takes precedence. To bring an unmounted row into the
+window, use [keyed reveal](#reveal-a-row-by-key). Enable ancestor expansion
+for a collapsed path and clear the filter if it excludes the target. The
+optional Linux AT-SPI provider routes native ScrollTo requests.
+[Placement and timing](ACCESSIBILITY_ACTIONS.md#scroll-into-view)
+
 ## Compose a file tree row
 
 Use `cui_tree_present` for icons, labels and other passive content. The callback

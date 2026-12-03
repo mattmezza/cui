@@ -96,7 +96,7 @@ must check consumption and validated activation, not event type alone.
 ## Scroll into view
 
 `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` targets a mounted semantic descendant of
-a styled Scrollable, VirtualList, Sidebar scrolling body, bounded Tabs strip,
+a styled Scrollable, VirtualList, Tree, Sidebar scrolling body, bounded Tabs strip,
 styled DataTable viewport, styled Sheet body, composed Dialog or AlertDialog
 Body, Command results viewport, or scrolling Settings pane.
 `cui_queue_accessibility_action` uses nearest placement.
@@ -127,6 +127,7 @@ Bindings that run against the Linux provider inherit the adapter behavior.
 The host queue and placement API are exposed directly in C.
 [Scrollable usage](SCROLL.md#reveal-a-child-with-assistive-technology) ·
 [VirtualList usage](VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology) ·
+[Tree usage](TREE.md#reveal-a-mounted-item-with-assistive-technology) ·
 [Sidebar usage](SIDEBAR.md#sidebar) ·
 [Tabs usage](CHOICE.md#tabs-and-toggle-groups) ·
 [DataTable usage](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it) ·

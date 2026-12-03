@@ -1254,6 +1254,9 @@ the same fallback as the viewport. Retained C uses
 `cui_bridge_tree_item_set_row_height_v1` between steps. The language builders
 omit per-Item height authoring. See `docs/TREE.md#give-individual-rows-more-room`.
 See `docs/TREE.md#reveal-a-row-by-key` and `docs/TREE.md#reveal-a-retained-c-item`.
+Styled and retained Tree accept ScrollTo on mounted rows and branch buttons.
+The optional Linux AT-SPI provider routes the action without selecting the
+target. See `docs/TREE.md#reveal-a-mounted-item-with-assistive-technology`.
 In immediate C, initialize caller-owned storage with
 `cui_tree_selection_init`, then use `cui_tree_present_multi` or
 `cui_tree_reduce_multi` plus `cui_tree_submit_multi`. Invocation toggles a key,

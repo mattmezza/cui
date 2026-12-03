@@ -605,6 +605,51 @@ static void check_native_virtual_reveal(cui_bridge_app *app, cui_bridge_node roo
     assert(cui_bridge_node_remove(app, list) == CUI_BRIDGE_OK);
 }
 
+static void check_native_tree_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
+                                     int output) {
+    cui_bridge_node tree, selected = {0};
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TREE, "reveal-tree", &tree) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tree, 235, 70) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, tree, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(app, tree, 1) == CUI_BRIDGE_OK);
+    const char *names[] = {"Reveal selected item", "Reveal filler", "Reveal partial item",
+                           "Reveal unmounted item"};
+    for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
+        cui_bridge_node item;
+        assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, names[i], &item) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, item, names[i]) == CUI_BRIDGE_OK);
+        if (!i)
+            selected = item;
+    }
+    assert(cui_bridge_set_selected(app, tree, selected) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, '8');
+    expect_byte(command, '8');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, '9');
+    expect_byte(command, '9');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node actual;
+    assert(cui_bridge_get_selected(app, tree, &actual) == CUI_BRIDGE_OK &&
+           actual.slot == selected.slot && actual.generation == selected.generation);
+    cui_bridge_notification_v1 extra;
+    char text[16];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, '0');
+    expect_byte(command, '0');
+    assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
+}
+
 static void check_native_table_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
                                       int output) {
     cui_bridge_node table;
@@ -917,6 +962,7 @@ static int provider(int command, int output) {
     check_native_scroll_reveal(app, root, command, output);
     check_native_virtual_reveal(app, root, command, output);
     check_native_table_reveal(app, root, command, output);
+    check_native_tree_reveal(app, root, command, output);
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
@@ -1416,6 +1462,49 @@ static void check_table_reveal(AtspiAccessible *desktop, int command, int output
     g_object_unref(table);
 }
 
+static void check_tree_reveal(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, '8');
+    AtspiAccessible *target =
+        find_named_role(desktop, "Reveal partial item", 0, ATSPI_ROLE_TREE_ITEM);
+    assert(target);
+    AtspiAccessible *tree = atspi_accessible_get_parent(target, NULL);
+    assert(tree && atspi_accessible_get_role(tree, NULL) == ATSPI_ROLE_TREE);
+    assert(!find_named(tree, "Reveal unmounted item", 0));
+    assert(!find_named_role(tree, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR));
+    AtspiAccessible *selected =
+        find_named_role(tree, "Reveal selected item", 0, ATSPI_ROLE_TREE_ITEM);
+    assert(selected && has_state(selected, ATSPI_STATE_SELECTED));
+    AtspiComponent *focus = atspi_accessible_get_component_iface(selected);
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(tree);
+    AtspiComponent *component = atspi_accessible_get_component_iface(target);
+    assert(focus && viewport && component);
+    assert(atspi_component_grab_focus(focus, NULL));
+    send_byte(command, '8');
+    expect_byte(output, '9');
+    atspi_accessible_clear_cache_single(selected);
+    assert(has_state(selected, ATSPI_STATE_FOCUSED));
+
+    const AtspiRect panel = component_bounds(viewport);
+    const AtspiRect before = component_bounds(component);
+    assert(before.y < panel.y + panel.height && before.y + before.height > panel.y + panel.height);
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_ANYWHERE, NULL));
+    send_byte(command, '9');
+    expect_byte(output, '0');
+    const AtspiRect after = component_bounds(component);
+    assert(after.y >= panel.y && after.y + after.height == panel.y + panel.height);
+    atspi_accessible_clear_cache_single(selected);
+    atspi_accessible_clear_cache_single(target);
+    assert(has_state(selected, ATSPI_STATE_FOCUSED) && has_state(selected, ATSPI_STATE_SELECTED));
+    assert(!has_state(target, ATSPI_STATE_FOCUSED) && !has_state(target, ATSPI_STATE_SELECTED));
+    send_byte(command, '0');
+    g_object_unref(focus);
+    g_object_unref(viewport);
+    g_object_unref(component);
+    g_object_unref(selected);
+    g_object_unref(tree);
+    g_object_unref(target);
+}
+
 static void check_combobox_query_geometry(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'H');
     AtspiAccessible *combo = find_named_role(desktop, "Find a report", 0, ATSPI_ROLE_COMBO_BOX);
@@ -1750,6 +1839,7 @@ int main(int argc, char **argv) {
     check_scroll_reveal(desktop, command[1], output[0]);
     check_virtual_reveal(desktop, command[1], output[0]);
     check_table_reveal(desktop, command[1], output[0]);
+    check_tree_reveal(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);

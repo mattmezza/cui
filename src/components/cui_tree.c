@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_scroll.h"
 #include "cui/cui_tree_events.h"
@@ -32,6 +33,17 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
     cui_tree_view view =
         cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
+    const bool scrollable = !options.disabled && view.total > height;
+    const bool tracking_drop = (drop.state && drop.state->source) || (incoming && incoming->anchor);
+    float x = 0;
+    if (scrollable && !tracking_drop) {
+        float y = state->scroll;
+        cui_core_apply_scroll_reveal(ui, id, &x, &y);
+        if (y != state->scroll) {
+            view = cui_tree_viewport(model, y, height, fallback, options.overscan);
+            state->scroll = view.scroll;
+        }
+    }
     cui_scroll_options bars =
         cui_scroll_resolve(t, (cui_scroll_options){.width = width,
                                                    .height = height,
@@ -39,7 +51,6 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                                                    .disabled = options.disabled,
                                                    .wheel_step = fallback,
                                                    .scrollbar_style = options.scrollbar_style});
-    float x = 0;
     bool bar_changed =
         cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
                                    (cui_size){width, view.total}, bars);
@@ -61,6 +72,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                             .border = incoming && incoming->anchor == id ? t->focus : t->border,
                             .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
+    if (scrollable && !tracking_drop)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
     if (multiple)
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
     else

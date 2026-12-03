@@ -682,6 +682,87 @@ static void virtualization(void) {
     free(expanded);
 }
 #ifndef CUI_TREE_BASE_ONLY
+static void reveal_mounted_tree_items(void) {
+    const cui_tree_node nodes[] = {
+        {.key = 1, .label = CUI_STR("Selected")},
+        {.key = 2, .label = CUI_STR("Disabled"), .disabled = true},
+        {.key = 3, .label = CUI_STR("Before")},
+        {.key = 4, .label = CUI_STR("Folder")},
+        {.key = 5, .label = CUI_STR("Child"), .depth = 1},
+        {.key = 6, .label = CUI_STR("After")},
+        {.key = 7, .label = CUI_STR("Unmounted")},
+        {.key = 8, .label = CUI_STR("Last")},
+    };
+    const float heights[] = {0, 20, 28, 36, 0, 0, 0, 0};
+    bool expanded[8] = {0};
+    cui_tree_model *model = cui_tree_create(8);
+    cui_context *ui = cui_create((cui_config){.width = 700, .height = 500});
+    assert(model && ui);
+    assert(cui_tree_rebuild_rows(model, nodes, expanded, NULL, heights, 8) == CUI_TREE_OK);
+    cui_theme theme = cui_theme_light();
+    const cui_scrollbar_style skin = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    cui_tree_options options = {
+        .height = 72, .row_height = 24, .overscan = 2, .scrollbar_style = &skin};
+    cui_tree_state state = {0};
+    cui_id selected = 1;
+    const cui_id focused = cui_tree_row_id(10, 1);
+    const cui_id row = cui_tree_row_id(10, 4);
+    const cui_id toggle = cui_tree_toggle_id(10, 4);
+    const cui_id child = cui_tree_row_id(10, 5);
+    const cui_accessibility_action action = CUI_ACCESSIBILITY_SCROLL_INTO_VIEW;
+    scene(ui, &theme, model, &state, &selected, options);
+    cui_focus(ui, focused);
+    assert(cui_bounds(ui, row).y == options.height);
+    assert(cui_accessibility_action_supported(ui, row, action));
+    assert(cui_accessibility_action_supported(ui, toggle, action));
+    assert(!cui_accessibility_action_supported(ui, cui_tree_row_id(10, 2), action));
+    assert(!cui_accessibility_action_supported(ui, cui_tree_row_id(10, 7), action));
+    assert(!cui_accessibility_action_supported(ui, child, action));
+
+    assert(cui_queue_accessibility_action(ui, row, action));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(cui_event_consumed(ui, 0) && cui_event_target(ui, 0) == row);
+    assert(state.scroll == 0 && cui_get_redraw_schedule(ui).immediate);
+    cui_tree_result result = scene(ui, &theme, model, &state, &selected, options);
+    assert(!result.selection_changed && !result.expansion_changed && !result.activated);
+    assert(state.scroll == 36 && tree_semantic(ui, 10)->details.scroll_y == 36);
+    assert(state.cursor == 1 && selected == 1 && cui_focused(ui) == focused);
+    assert(cui_bounds(ui, row).y + cui_bounds(ui, row).h == options.height);
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, toggle,
+                                                       CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE));
+    scene(ui, &theme, model, &state, &selected, options);
+    scene(ui, &theme, model, &state, &selected, options);
+    const cui_rect caret = cui_bounds(ui, toggle);
+    assert(state.scroll == 32 && caret.y + caret.h == options.height && !expanded[3]);
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, focused,
+                                                       CUI_ACCESSIBILITY_SCROLL_TOP_EDGE));
+    scene(ui, &theme, model, &state, &selected, options);
+    state.scroll = 42;
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(state.scroll == 42 && cui_focused(ui) == focused);
+
+    state.scroll = 0;
+    assert(cui_tree_set_expanded(model, 4, true));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(cui_queue_accessibility_action(ui, child, action));
+    assert(cui_tree_set_expanded(model, 4, false));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(cui_event_consumed(ui, 0) && !cui_event_target(ui, 0));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(state.scroll == 0 && selected == 1 && state.cursor == 1);
+
+    assert(cui_queue_accessibility_action(ui, row, action));
+    scene(ui, &theme, model, &state, &selected, options);
+    options.disabled = true;
+    scene(ui, &theme, model, &state, &selected, options);
+    options.disabled = false;
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(state.scroll == 0);
+    cui_destroy(ui);
+    cui_tree_destroy(model);
+}
+
 static void tree_toolbar_artwork(void) {
     cui_context *ui = cui_create((cui_config){.width = 500, .height = 200});
     cui_tree_model *model = cui_tree_create(4);
@@ -824,6 +905,7 @@ static void tree_scrollbar_skin(void) {
 #endif
 int main(void) {
 #ifndef CUI_TREE_BASE_ONLY
+    reveal_mounted_tree_items();
     tree_scrollbar_skin();
     tree_toolbar_artwork();
     tree_fits_definite_column();

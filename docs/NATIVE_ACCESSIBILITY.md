@@ -641,6 +641,15 @@ table records no selection, activation or sort. Unmounted virtual rows and
 physical screen-reader validation remain open.
 [C usage and timing](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
 
+### Tree ScrollTo
+
+The optional Linux provider can reveal a partially clipped Item in a retained
+Tree with its scrollbar hidden. A private X11 client checks the Item's bounds
+before and after ScrollTo and verifies that the selected Item keeps focus and
+that the bridge delivers no interaction notification. Styled C headless tests
+also cover fully clipped overscan rows, branch buttons and an active row drag.
+[Tree usage](TREE.md#reveal-a-mounted-item-with-assistive-technology)
+
 ## Validation
 
 Headless tests cover copied-string lifetimes, unchanged frames, UTF-8 rejection,

@@ -357,6 +357,9 @@ verifies that it becomes selected and focused in AT-SPI. It then verifies that
 an Arrow key moves accessibility focus to the next active option and that
 leaving the palette clears this focus. The query keeps CUI keyboard focus
 during navigation and Click delivers one typed accessibility activation.
+The private X11 test also reveals a partially clipped result through AT-SPI
+ScrollTo while preserving the query focus and highlighted result. The
+results pane grows horizontally and has a hidden scrollbar.
 
 A focused plain single-line query also exposes its text, caret and selection.
 Assistive technology can replace the query, insert or delete a range, or use
@@ -477,7 +480,9 @@ Mounted descendants of styled Scrollable, VirtualList, the Sidebar body and
 bounded Tabs accept ScrollTo, including when the scrollbar is hidden. Styled
 DataTable accepts ScrollTo for mounted descendants of its viewports.
 Styled Sheet and composed Dialog and AlertDialog accept it inside their
-scrolling bodies. Document-wide ranges and scroll actions for other scrolling
+scrolling bodies. Command accepts it for mounted results. In Settings it
+reveals mounted controls in the scrolling page and navigation rows in the
+virtual workspace. Document-wide ranges and scroll actions for other scrolling
 component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 

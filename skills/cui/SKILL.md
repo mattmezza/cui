@@ -2206,6 +2206,10 @@ See `docs/SETTINGS.md#choose-publishing-defaults-in-a-live-description`.
 For an immediate C Settings item, `cui_settings_with_content` can mount a TextView
 description before its built-in field. Supply plain description text for search
 and fallback. See `docs/SETTINGS.md#compose-an-item-description`.
+C and Linux AT-SPI ScrollTo reveal mounted Command results and Settings
+controls, including Settings virtual overscan and its workspace navigation.
+Command keeps the query and result highlight during scroll. See
+`docs/ACCESSIBILITY_ACTIONS.md#scroll-into-view`.
 For long immediate C Settings pages, allocate a `cui_settings_virtual` workspace
 and submit with `cui_settings_virtualized`. Search and reset cover all matching
 groups. Use the returned mounted count to check the viewport. See

@@ -138,6 +138,43 @@ static void click(settings_fixture *test, cui_rect bounds) {
     assert(cui_queue_event(test->ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
 }
 
+static void test_accessibility_reveal_in_workspace(void) {
+    settings_fixture test;
+    setup(&test, GROUPS);
+    for (size_t g = 0; g < GROUPS; ++g)
+        test.groups[g].title = cui_string("Preference group");
+    settle(&test);
+    const cui_id rail = cui_settings_part_id(ROOT, 0, 0, 0, 51);
+    const cui_id first = cui_settings_part_id(ROOT, 0, 0, 0, 6);
+    const cui_id last = cui_settings_part_id(ROOT, 0, GROUPS - 1, 0, 6);
+    cui_focus(test.ui, first);
+    settle(&test);
+    cui_rect nav = cui_bounds(test.ui, rail);
+    assert(cui_focused(test.ui) == first && cui_bounds(test.ui, last).y > nav.y + nav.h);
+    assert(cui_queue_accessibility_action(test.ui, last, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    settle(&test);
+    cui_rect link = cui_bounds(test.ui, last);
+    assert(link.y >= nav.y && link.y + link.h <= nav.y + nav.h + .1f);
+    assert(cui_focused(test.ui) == first && test.state.selected_group == DESTINATION);
+
+    const cui_id control = cui_settings_part_id(ROOT, 0, DESTINATION - 1, 0, 24);
+    const cui_id unmounted = cui_settings_part_id(ROOT, 0, 0, 0, 24);
+    cui_rect viewport = test.page_state.viewport;
+    cui_rect before = cui_bounds(test.ui, control);
+    assert(before.h > 0 && before.y + before.h < viewport.y);
+    assert(!cui_accessibility_action_supported(test.ui, unmounted,
+                                               CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_queue_accessibility_action(test.ui, control, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    settle(&test);
+    cui_rect after = cui_bounds(test.ui, control);
+    assert(after.y > before.y && after.y >= viewport.y - .1f);
+    assert(after.y + after.h <= viewport.y + viewport.h + .1f);
+    assert(cui_focused(test.ui) == first && test.state.selected_group == DESTINATION &&
+           test.boolean_changes == 0 && !test.values[DESTINATION - 1]);
+    assert(cui_bounds(test.ui, rail).y == nav.y && cui_bounds(test.ui, last).y == link.y);
+    destroy(&test);
+}
+
 static void test_virtual_page(void) {
     settings_fixture test;
     setup(&test, GROUPS);
@@ -295,6 +332,7 @@ int main(void) {
         (cui_settings_virtual_config){.page_capacity = 1, .groups_per_page = 257}));
     assert(cui_settings_virtual_memory_bytes(NULL) == 0);
     test_virtual_page();
+    test_accessibility_reveal_in_workspace();
     test_capacity_fallback();
     test_scoped_typography();
     return 0;

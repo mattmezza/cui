@@ -123,6 +123,20 @@ through the same editor queue as Input. The usual query and selection
 notifications reflect filtering. Activating a result takes a separate action.
 [Core semantics](ACCESSIBILITY.md#active-options) · [Native accessibility guide](NATIVE_ACCESSIBILITY.md#command-result-selection)
 
+### Reveal a result without changing the highlight
+
+A C host can queue `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` for an enabled result
+in the completed snapshot, including one partly clipped at the viewport edge.
+The default placement reveals it with the smallest movement. This works with
+fixed or growing widths and with hidden scrollbars. The query, keyboard focus,
+highlight and command handler stay independent of the scroll. Real pointer
+motion onto a different visible result still moves the highlight. Scrolling
+rows beneath a stationary pointer leaves it in place.
+
+Linux AT-SPI supports the same action. To reveal an item outside the
+submitted window, use Command's keyboard navigation or deliberately set its
+highlight and request reveal. [Core action contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view)
+
 ## Connect a palette to your app's actions
 
 Use `cui_command_with_actions_v1` with `cui/cui_command_events.h` if the

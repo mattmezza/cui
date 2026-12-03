@@ -1271,6 +1271,12 @@ subsets keep their compatibility checks and documented limitations.
    exercises AT-SPI ScrollTo on Sheet. Composed Dialog and AlertDialog are
    covered by the headless C action tests.
    [Surface ScrollTo](docs/NATIVE_ACCESSIBILITY.md#reveal-a-control-in-sheet-or-a-composed-dialog)
+   Command reveals mounted results at fixed or growing widths while preserving
+   query focus and highlight. A private X11 client verifies this with hidden
+   scrollbars. Headless C also checks reveal in Settings virtual overscan and
+   its navigation pane without changing page or group selection.
+   [Command accessibility](docs/NATIVE_ACCESSIBILITY.md#command-result-selection) ·
+   [Settings accessibility](docs/SETTINGS.md#reveal-a-mounted-preference-with-assistive-technology)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

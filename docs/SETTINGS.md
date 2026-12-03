@@ -186,6 +186,17 @@ cmake --build build --target settings_virtual_groups_example
 The Settings gallery's **48 workspaces** example uses the same group model.
 Scroll either panel, search for **workspace 24** or choose **Reveal last workspace**.
 
+### Reveal a mounted preference with assistive technology
+
+A C host can queue `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` on an enabled
+semantic descendant of the scrolling page. This includes visible controls
+and mounted overscan controls when the page is virtualized. An expanded
+navigation row in the virtual workspace sidebar can also be revealed. The
+action scrolls the pane while the selected page, selected group and keyboard
+focus stay in place. For a group outside the mounted range, use the
+navigation row or the explicit group reveal API.
+[Action timing and placement](ACCESSIBILITY_ACTIONS.md#scroll-into-view)
+
 ## Virtualize a retained C Settings page
 
 Build the Settings tree with page Items, group Items and fields as usual. On

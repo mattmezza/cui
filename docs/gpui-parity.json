@@ -11212,6 +11212,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "reveal mounted semantic descendants through ScrollTo",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_settings_virtual.c",
+            "docs/SETTINGS.md#reveal-a-mounted-preference-with-assistive-technology"
+          ],
+          "scope": "Headless C reveals mounted overscan controls and expanded navigation rows in separate panes. Page, group, field values and focus are preserved. Off-window groups need application or keyboard navigation. Native Settings screen-reader acceptance remains open."
+        },
+        {
           "name": "retained searchable choice in a Settings field description",
           "status": "tested",
           "evidence": [
@@ -13595,6 +13604,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "reveal mounted semantic descendants through ScrollTo",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_command.c",
+            "tests/integration/test_accessibility_native.c",
+            "docs/COMMAND.md#reveal-a-result-without-changing-the-highlight"
+          ],
+          "scope": "Headless C checks clipped mounted results at fixed and growing widths. Private Linux AT-SPI reveals a clipped result in a growing pane with hidden scrollbars. Query and keyboard focus stay in place, and a stationary pointer cannot change the highlight. Unmounted and disabled results are outside the action contract."
+        },
         {
           "name": "retained SDL keyboard clipboard",
           "status": "tested",

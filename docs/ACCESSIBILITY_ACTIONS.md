@@ -97,8 +97,9 @@ must check consumption and validated activation, not event type alone.
 
 `CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` targets a mounted semantic descendant of
 a styled Scrollable, VirtualList, Sidebar scrolling body, bounded Tabs strip,
-styled DataTable viewport, styled Sheet body, or composed Dialog or AlertDialog
-Body. `cui_queue_accessibility_action` uses nearest placement.
+styled DataTable viewport, styled Sheet body, composed Dialog or AlertDialog
+Body, Command results viewport, or scrolling Settings pane.
+`cui_queue_accessibility_action` uses nearest placement.
 `cui_queue_accessibility_scroll_into_view_v1` also accepts edge and corner
 placements. The perpendicular axis uses nearest for a single-edge placement.
 Movement is clamped to each enclosing pane's current extents. Bounds use
@@ -120,6 +121,8 @@ requests and staged moves from that scope's previous open lifetime.
 The Linux adapter handles AT-SPI Component ScrollTo for these descendants.
 ScrollToPoint, virtual rows outside the published tree, document text-range
 scrolling and other scrolling component families require their own contracts.
+Bounded List and choice popups mount a window of whole options. Their keyboard
+navigation can page to options outside that window.
 Bindings that run against the Linux provider inherit the adapter behavior.
 The host queue and placement API are exposed directly in C.
 [Scrollable usage](SCROLL.md#reveal-a-child-with-assistive-technology) ·
@@ -128,7 +131,9 @@ The host queue and placement API are exposed directly in C.
 [Tabs usage](CHOICE.md#tabs-and-toggle-groups) ·
 [DataTable usage](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it) ·
 [Sheet usage](SURFACES.md#scroll-to-a-sheet-control-without-focusing-it) ·
-[Dialog usage](DIALOG_COMPOSITION.md#scroll-the-body)
+[Dialog usage](DIALOG_COMPOSITION.md#scroll-the-body) ·
+[Command usage](COMMAND.md#reveal-a-result-without-changing-the-highlight) ·
+[Settings usage](SETTINGS.md#reveal-a-mounted-preference-with-assistive-technology)
 
 ## Compound reducer audit and verification
 

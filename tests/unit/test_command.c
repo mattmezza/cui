@@ -721,6 +721,100 @@ static cui_draw_list grow_panel(cui_context *ui, cui_command_state *state,
     return list;
 }
 
+static void reveal_panel(cui_context *ui, cui_command_state *state,
+                         const cui_command_entry *entries, cui_command_options options) {
+    cui_theme theme = cui_theme_light();
+    theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
+    assert(cui_begin_frame(ui, 440, 400, .016f));
+    /* The following sibling determines the grow-width allocation. */
+    cui_begin_box(ui, 41, (cui_box){.width = 440, .row = true});
+    assert(cui_command(ui, 42, &theme, state, entries, 5, options));
+    cui_begin_box(ui, 44, (cui_box){.width = 120, .height = 20, .fixed_width = true});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void test_accessibility_reveal_results(float width) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[32] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_state state;
+    cui_command_row rows[5];
+    cui_command_entry entries[] = {{.item = {.label = CUI_STR("First")}},
+                                   {.item = {.label = CUI_STR("Second")}},
+                                   {.item = {.label = CUI_STR("Unavailable"), .disabled = true}},
+                                   {.item = {.label = CUI_STR("Fourth")}},
+                                   {.item = {.label = CUI_STR("Fifth")}}};
+    cui_command_options options = cui_command_default();
+    options.width = width;
+    options.max_height = 110;
+    options.on_confirm = confirm;
+    options.on_select = selection;
+    options.user = order;
+    assert(ui && edit && cui_command_init(&state, rows, 5, edit));
+
+    reveal_panel(ui, &state, entries, options);
+    const cui_id query = cui_command_input_id(42);
+    const cui_id first = cui_command_row_id(42, (cui_command_index){0, 0});
+    const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
+    const cui_id disabled = cui_command_row_id(42, (cui_command_index){0, 2});
+    const cui_id target = cui_command_row_id(42, (cui_command_index){0, 3});
+    const cui_id unmounted = cui_command_row_id(42, (cui_command_index){0, 4});
+    cui_command_focus(ui, 42, options);
+    const cui_rect start = cui_bounds(ui, first);
+    /* Keep the pointer close to the bottom of the first row so that after a
+     * reveal the second row occupies the same position. */
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
+                                           .x = start.x + 10,
+                                           .y = start.y + start.h - 3}));
+    reveal_panel(ui, &state, entries, options);
+    cui_rect viewport = cui_bounds(ui, cui_command_list_id(42));
+    cui_rect before = cui_bounds(ui, target);
+    const float bottom = viewport.y + viewport.h;
+    assert(before.h > 0 && before.y < bottom && before.y + before.h > bottom);
+    assert(!semantic(ui, unmounted));
+    assert(!cui_accessibility_action_supported(ui, disabled, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(!cui_accessibility_action_supported(ui, unmounted, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    /* Moving over the clipped portion is outside the painted result viewport. */
+    order_count = 0;
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = before.x + 10, .y = bottom + 2}));
+    reveal_panel(ui, &state, entries, options);
+    assert(order_count == 0);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
+                                           .x = start.x + 10,
+                                           .y = start.y + start.h - 3}));
+    reveal_panel(ui, &state, entries, options);
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, target,
+                                                       CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE));
+    order_count = 0;
+    reveal_panel(ui, &state, entries, options);
+    assert(state.scroll.y == 0);
+    reveal_panel(ui, &state, entries, options);
+    cui_rect after = cui_bounds(ui, target);
+    assert(after.y < before.y && fabsf(after.y + after.h - bottom) < .1f);
+    assert(cui_bounds(ui, second).y <= start.y + start.h - 3);
+    reveal_panel(ui, &state, entries, options);
+    cui_command_index selected;
+    assert(order_count == 0 && cui_focused(ui) == query);
+    assert(cui_command_selected(&state, &selected) && selected.row == 0);
+    assert(cui_edit_get_text(edit).length == 0);
+    expect_selected_option(ui, 42, first);
+
+    /* A real move onto the revealed result can still highlight it. */
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
+                                           .x = after.x + 10,
+                                           .y = after.y + after.h / 2}));
+    reveal_panel(ui, &state, entries, options);
+    assert(order_count == 1 && cui_command_selected(&state, &selected) && selected.row == 3);
+    expect_selected_option(ui, 42, target);
+    assert(cui_focused(ui) == query);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_grow_panel_width(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[32] = {0};
@@ -1819,6 +1913,8 @@ int main(void) {
     test_inherited_font_style();
     test_builtin_labels_fit_after_sibling_resize();
     test_grow_panel_width();
+    test_accessibility_reveal_results(290);
+    test_accessibility_reveal_results(-1);
     test_grow_custom_measure();
     test_responsive_panes_measure_current_width();
     test_short_custom_row_matches_measurement();

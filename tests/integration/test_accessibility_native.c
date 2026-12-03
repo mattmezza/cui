@@ -411,10 +411,13 @@ static void render_palette(cui_context *ui, cui_command_state *palette, report *
     static const cui_command_entry entries[] = {
         {.item = {.label = {"Native open file", 16}}},
         {.item = {.label = {"Native save file", 16}}},
-        {.item = {.label = {"Native unavailable action", 25}, .disabled = true}}};
-    const cui_theme theme = cui_theme_light();
+        {.item = {.label = {"Native unavailable action", 25}, .disabled = true}},
+        {.item = {.label = CUI_STR("Native open workspace")}},
+        {.item = {.label = CUI_STR("Native next workspace")}}};
+    cui_theme theme = cui_theme_light();
+    theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
     cui_command_options options = cui_command_default();
-    options.width = 280;
+    options.width = -1;
     options.max_height = 112;
     options.label = cui_string("Native command palette");
     cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
@@ -467,8 +470,8 @@ static int provider(int commands, int output) {
     cui_edit *query =
         cui_edit_create((cui_edit_config){.buffer = query_text, .capacity = sizeof query_text});
     cui_command_state palette;
-    cui_command_row results[3];
-    assert(query && cui_command_init(&palette, results, 3, query));
+    cui_command_row results[5];
+    assert(query && cui_command_init(&palette, results, 5, query));
     bool show_palette = false, rating_readonly = false;
     cui_resizable_state split;
     cui_resizable_slot split_slots[3];
@@ -1448,6 +1451,42 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     g_object_unref(combo);
 }
 
+static void test_scroll_palette_result(AtspiAccessible *desktop, AtspiAccessible *selected,
+                                       int output) {
+    assert(!find(desktop, "Native next workspace", 0));
+    AtspiAccessible *result = wait_for_choice(desktop, "Native open workspace");
+    GError *error = NULL;
+    AtspiAccessible *list = atspi_accessible_get_parent(result, &error);
+    assert(list && !error && atspi_accessible_get_role(list, &error) == ATSPI_ROLE_LIST_BOX);
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(list);
+    AtspiComponent *row = atspi_accessible_get_component_iface(result);
+    assert(viewport && row && !error);
+    AtspiRect *pane = atspi_component_get_extents(viewport, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(pane && !error);
+    const int bottom = pane->y + pane->height;
+    AtspiRect *bounds = atspi_component_get_extents(row, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(bounds && !error && bounds->y <= bottom && bounds->y + bounds->height > bottom);
+    assert(atspi_component_scroll_to(row, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    for (unsigned attempt = 0; attempt < 40 && bounds->y + bounds->height > bottom + 1; ++attempt) {
+        g_free(bounds);
+        sleep_ms(25);
+        bounds = atspi_component_get_extents(row, ATSPI_COORD_TYPE_WINDOW, &error);
+        assert(bounds && !error);
+    }
+    assert(bounds->y >= pane->y && abs(bounds->y + bounds->height - bottom) <= 1);
+    report state = latest(output);
+    assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
+    assert(native_has_state(selected, ATSPI_STATE_SELECTED) &&
+           native_has_state(selected, ATSPI_STATE_FOCUSED) &&
+           !native_has_state(result, ATSPI_STATE_SELECTED));
+    g_free(bounds);
+    g_free(pane);
+    g_object_unref(row);
+    g_object_unref(viewport);
+    g_object_unref(list);
+    g_object_unref(result);
+}
+
 static void test_command_palette(AtspiAccessible *desktop, int commands, int output) {
     assert(write(commands, "p", 1) == 1);
     AtspiAccessible *first = wait_for_choice(desktop, "Native open file");
@@ -1466,6 +1505,7 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
            !native_has_state(disabled, ATSPI_STATE_SELECTED));
     assert(native_has_state(second, ATSPI_STATE_FOCUSED) &&
            !native_has_state(disabled, ATSPI_STATE_FOCUSED));
+    test_scroll_palette_result(desktop, second, output);
     option_focus_log log = {.option = first};
     AtspiEventListener *listener = atspi_event_listener_new(record_option_focus, &log, NULL);
     assert(listener &&

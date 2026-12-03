@@ -34,8 +34,10 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     o = cui_scroll_resolve(t, o);
     cui_scroll_options measured = cui_scroll_measured(ui, id, o);
     cui_scroll_geometry g = cui_scroll_layout(measured);
-    bool reveal =
-        !o.disabled && !grow_width && !fit_content_height && (g.maximum_x > 0 || g.maximum_y > 0);
+    /* The private vertical layouts keep an explicit viewport height and
+     * extent even when their content box is sized by the mounted children. */
+    const bool vertical_only = grow_width || fit_content_height;
+    bool reveal = !o.disabled && ((!vertical_only && g.maximum_x > 0) || g.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
     cui_base_scrollable(ui, id, s, measured);
@@ -51,7 +53,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                             .offset_x = -s->x,
                             .offset_y = -s->y});
     if (reveal)
-        cui_core_mark_scroll_reveal_viewport(ui, id, false);
+        cui_core_mark_scroll_reveal_viewport(ui, id, vertical_only);
     cui_begin_box(
         ui, o.auto_measure_content ? cui_scroll_content_id(id) : 0,
         (cui_box){

@@ -543,8 +543,27 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     bool list_open = unresolved_width
                          ? cui_scroll_private_begin_vertical_grow(ui, list, t, &s->scroll, scroll)
                          : cui_scrollable_begin(ui, list, t, &s->scroll, scroll);
-    size_t first_result = 0, past_results = 0;
+    size_t first_result = 0, past_results = 0, event_count;
+    const cui_event *events = cui_frame_events(ui, &event_count);
     if (list_open) {
+        /* Renew hover from pointer input. Scrolling or reflow beneath a
+         * stationary pointer should leave the highlight where it is. */
+        bool pointer_input = false;
+        cui_id hovered = s->hovered_row;
+        if (!o.disabled && !policy.suppress_hover_highlight)
+            for (size_t e = 0; e < event_count; ++e) {
+                if (events[e].type == CUI_EVENT_POINTER_LEAVE) {
+                    hovered = 0;
+                    pointer_input = false;
+                } else if ((events[e].type == CUI_EVENT_POINTER_DOWN ||
+                            events[e].type == CUI_EVENT_POINTER_UP ||
+                            (events[e].type == CUI_EVENT_POINTER_MOVE &&
+                             events[e].pointer_type != CUI_POINTER_TOUCH)) &&
+                           !cui_event_consumed(ui, e)) {
+                    hovered = 0;
+                    pointer_input = true;
+                }
+            }
         (void)cui_set_semantic_role(ui, list, CUI_ROLE_LISTBOX);
         if (!s->row_count && !s->loading) {
             cui_begin_box(ui, 0,
@@ -596,7 +615,6 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
             cui_begin_box(ui, 0, (cui_box){.width = -1, .height = -1});
         }
-        cui_id hovered = 0;
         size_t position = 0;
         (void)cui_semantics(ui, &first_result);
         for (size_t i = 0; i < s->row_count; ++i) {
@@ -623,9 +641,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 cui_set_tab_stop(ui, row, false);
                 if (observer && interaction.activated)
                     row_cause = cui_command_styled_events_row(ui, id, row);
-                if (interaction.hovered && !o.disabled && !r->item->disabled) {
+                if (pointer_input && !r->item->disabled && cui_hovered(ui, row)) {
                     hovered = row;
-                    if (!policy.suppress_hover_highlight && s->hovered_row != row) {
+                    if (s->hovered_row != row) {
                         cui_command_styled_events_cause(observer,
                                                         cui_command_styled_events_frame(ui, id));
                         (void)cui_command_events_private_select(s, r->index, false, o, observer);
@@ -723,7 +741,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
         }
         (void)cui_semantics(ui, &past_results);
-        s->hovered_row = policy.suppress_hover_highlight ? 0 : hovered;
+        s->hovered_row = o.disabled || policy.suppress_hover_highlight ? 0 : hovered;
         if (s->row_count) {
             cui_end_box(ui);
             if (gutter_remainder > 0) {
@@ -745,8 +763,6 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         policy.render_slot(ui, frame_slot_width, policy.footer_slot);
     else if (o.footer)
         o.footer(ui, t, s, o.footer_user);
-    size_t event_count;
-    const cui_event *events = cui_frame_events(ui, &event_count);
     if (!o.disabled && cui_focus_within(ui, id))
         for (size_t i = 0; i < event_count; ++i) {
             const cui_event *e = &events[i];

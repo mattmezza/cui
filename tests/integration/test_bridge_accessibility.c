@@ -399,6 +399,45 @@ static void check_native_scrollbar(cui_bridge_app *app, cui_bridge_node root, in
     assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
 }
 
+static void check_native_scroll_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
+                                       int output) {
+    cui_bridge_node pane, child;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SCROLLABLE, "Hidden scroll pane", &pane) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pane, 200, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, pane, 180, 480) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, pane, &style) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 8; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "scroll-row-%u", i);
+        assert(cui_bridge_node_create(app, pane, CUI_BRIDGE_BUTTON, key, &child) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, child, "Report section") == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_node_create(app, pane, CUI_BRIDGE_BUTTON, "Details offscreen", &child) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, child, "Details offscreen") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    double nearest = 0;
+    for (char step = '1'; step <= '2'; ++step) {
+        send_byte(output, step);
+        expect_byte(command, step);
+        const cui_bridge_notification_v1 changed = await_notification(app, 0);
+        assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == pane.slot &&
+               changed.node.generation == pane.generation);
+        double value;
+        assert(cui_bridge_get_value(app, pane, &value) == CUI_BRIDGE_OK && value > nearest);
+        nearest = value;
+    }
+    send_byte(output, '3');
+    expect_byte(command, '3');
+    assert(cui_bridge_node_remove(app, pane) == CUI_BRIDGE_OK);
+}
+
 static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int command,
                                   int output) {
     cui_bridge_node combo, option;
@@ -668,6 +707,7 @@ static int provider(int command, int output) {
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
     check_native_disclosures(app, root, command, output);
     check_native_scrollbar(app, root, command, output);
+    check_native_scroll_reveal(app, root, command, output);
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
@@ -1005,6 +1045,45 @@ static void check_scrollbar_value(AtspiAccessible *desktop, int command, int out
     g_object_unref(pane);
 }
 
+static AtspiRect component_bounds(AtspiComponent *c) {
+    GError *error = NULL;
+    AtspiRect *r = atspi_component_get_extents(c, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(!error && r);
+    const AtspiRect copy = *r;
+    g_free(r);
+    return copy;
+}
+static void check_scroll_reveal(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, '1');
+    AtspiAccessible *pane = find_named(desktop, "Scrollable content", 0);
+    assert(pane && !find_named_role(pane, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR));
+    AtspiAccessible *child = find_named(pane, "Details offscreen", 0);
+    assert(child);
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(pane);
+    AtspiComponent *component = atspi_accessible_get_component_iface(child);
+    assert(viewport && component);
+    const AtspiRect panel = component_bounds(viewport);
+    assert(component_bounds(component).y >= panel.y + panel.height);
+
+    GError *error = NULL;
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    send_byte(command, '1');
+    expect_byte(output, '2');
+    const AtspiRect nearest = component_bounds(component);
+    assert(nearest.y >= panel.y && nearest.y + nearest.height == panel.y + panel.height);
+    assert(!has_state(child, ATSPI_STATE_FOCUSED));
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_TOP_EDGE, &error) && !error);
+    send_byte(command, '2');
+    expect_byte(output, '3');
+    assert(component_bounds(component).y == panel.y);
+    assert(!has_state(child, ATSPI_STATE_FOCUSED));
+    send_byte(command, '3');
+    g_object_unref(component);
+    g_object_unref(viewport);
+    g_object_unref(child);
+    g_object_unref(pane);
+}
+
 static void check_combobox_query_geometry(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'H');
     AtspiAccessible *combo = find_named_role(desktop, "Find a report", 0, ATSPI_ROLE_COMBO_BOX);
@@ -1310,6 +1389,7 @@ int main(int argc, char **argv) {
     g_object_unref(guide);
     check_disclosure_focus(desktop, command[1], output[0]);
     check_scrollbar_value(desktop, command[1], output[0]);
+    check_scroll_reveal(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);

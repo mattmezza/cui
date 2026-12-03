@@ -122,8 +122,18 @@ typedef enum {
     CUI_ACCESSIBILITY_ACTIVATE = 1,
     CUI_ACCESSIBILITY_INCREMENT = 2,
     CUI_ACCESSIBILITY_DECREMENT = 3,
-    CUI_ACCESSIBILITY_SET_VALUE = 4
+    CUI_ACCESSIBILITY_SET_VALUE = 4,
+    CUI_ACCESSIBILITY_SCROLL_INTO_VIEW = 5
 } cui_accessibility_action;
+typedef enum {
+    CUI_ACCESSIBILITY_SCROLL_NEAREST,
+    CUI_ACCESSIBILITY_SCROLL_TOP_LEFT,
+    CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT,
+    CUI_ACCESSIBILITY_SCROLL_TOP_EDGE,
+    CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE,
+    CUI_ACCESSIBILITY_SCROLL_LEFT_EDGE,
+    CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE
+} cui_accessibility_scroll_placement;
 typedef enum {
     CUI_KEY_NONE,
     CUI_KEY_TAB,
@@ -715,6 +725,11 @@ bool cui_queue_event(cui_context *ui, cui_event event);
  * lifecycle/capacity failure leaves the queue and interaction state unchanged. */
 bool cui_accessibility_action_supported(const cui_context *, cui_id, cui_accessibility_action);
 bool cui_queue_accessibility_action(cui_context *, cui_id, cui_accessibility_action);
+/* Reveal a mounted descendant of a styled Scrollable. The action revalidates the
+ * target at frame completion and applies on the next submission. NEAREST moves
+ * only as far as needed. Focus, pointer position and activation are independent. */
+bool cui_queue_accessibility_scroll_into_view_v1(cui_context *, cui_id,
+                                                 cui_accessibility_scroll_placement);
 /* Explicit numeric consumer opt-in for a current painted Slider or Scrollbar.
  * Zero mask before opt-in allocates nothing; the
  * first valid nonzero mask lazily allocates bounded context-owned storage.

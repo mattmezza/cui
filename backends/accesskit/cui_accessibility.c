@@ -62,6 +62,7 @@ typedef struct {
 typedef struct {
     uint64_t token;
     cui_accessibility_action action;
+    cui_accessibility_scroll_placement scroll_placement;
     uint64_t text_run;
     size_t anchor, cursor;
     cui_str replacement; /* Owned when data is present, including an empty replacement. */
@@ -78,6 +79,7 @@ static const struct {
     {CUI_ACCESSIBILITY_INCREMENT, ACCESSKIT_ACTION_INCREMENT, true},
     {CUI_ACCESSIBILITY_DECREMENT, ACCESSKIT_ACTION_DECREMENT, true},
     {CUI_ACCESSIBILITY_SET_VALUE, ACCESSKIT_ACTION_SET_VALUE, true},
+    {CUI_ACCESSIBILITY_SCROLL_INTO_VIEW, ACCESSKIT_ACTION_SCROLL_INTO_VIEW, false},
 };
 #define ACTION_COUNT (sizeof(actions) / sizeof(actions[0]))
 static size_t action_index(cui_accessibility_action kind) {
@@ -579,6 +581,9 @@ static void action_clipboard_range(uint64_t token, accesskit_text_selection rang
     if (operation >= 1 && operation <= sizeof clipboard / sizeof *clipboard)
         request_text_clipboard(opaque, token, range, clipboard[operation - 1]);
 }
+static bool request_action(cui_accessibility *, uint64_t, cui_accessibility_action,
+                           const cui_accessibility_set_value_v1 *,
+                           cui_accessibility_scroll_placement);
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
     if (r->action == ACCESSKIT_ACTION_SET_TEXT_SELECTION && r->data.has_value &&
@@ -604,6 +609,22 @@ static void action(accesskit_action_request *r, void *opaque) {
                                                         .value = r->data.value.numeric_value};
                 cui_accessibility_request_set_value_v1(a, r->target_node, sizeof(value), &value);
             }
+        } else if (actions[i].core == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW) {
+            static const cui_accessibility_scroll_placement hints[] = {
+                [ACCESSKIT_SCROLL_HINT_TOP_LEFT] = CUI_ACCESSIBILITY_SCROLL_TOP_LEFT,
+                [ACCESSKIT_SCROLL_HINT_BOTTOM_RIGHT] = CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT,
+                [ACCESSKIT_SCROLL_HINT_TOP_EDGE] = CUI_ACCESSIBILITY_SCROLL_TOP_EDGE,
+                [ACCESSKIT_SCROLL_HINT_BOTTOM_EDGE] = CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE,
+                [ACCESSKIT_SCROLL_HINT_LEFT_EDGE] = CUI_ACCESSIBILITY_SCROLL_LEFT_EDGE,
+                [ACCESSKIT_SCROLL_HINT_RIGHT_EDGE] = CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE,
+            };
+            if (!r->data.has_value)
+                request_action(a, r->target_node, actions[i].core, NULL,
+                               CUI_ACCESSIBILITY_SCROLL_NEAREST);
+            else if (r->data.value.tag == ACCESSKIT_ACTION_DATA_SCROLL_HINT &&
+                     (unsigned)r->data.value.scroll_hint < sizeof(hints) / sizeof(*hints))
+                request_action(a, r->target_node, actions[i].core, NULL,
+                               hints[r->data.value.scroll_hint]);
         } else {
             cui_accessibility_request(a, r->target_node, actions[i].core);
         }
@@ -1400,7 +1421,8 @@ static void request_text_clipboard(cui_accessibility *a, uint64_t token,
     mtx_unlock(&a->mutex);
 }
 static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibility_action kind,
-                           const cui_accessibility_set_value_v1 *value) {
+                           const cui_accessibility_set_value_v1 *value,
+                           cui_accessibility_scroll_placement placement) {
     if (!a)
         return false;
     mtx_lock(&a->mutex);
@@ -1413,19 +1435,20 @@ static bool request_action(cui_accessibility *a, uint64_t token, cui_accessibili
          (!value || value->version != 1 || value->reserved || !isfinite(value->value))))
         ++a->stats.rejected;
     else
-        queued =
-            enqueue_request(a, (request){.token = token, .action = kind}, value ? value->value : 0);
+        queued = enqueue_request(
+            a, (request){.token = token, .action = kind, .scroll_placement = placement},
+            value ? value->value : 0);
     mtx_unlock(&a->mutex);
     return queued;
 }
 bool cui_accessibility_request(cui_accessibility *a, uint64_t token,
                                cui_accessibility_action kind) {
-    return request_action(a, token, kind, NULL);
+    return request_action(a, token, kind, NULL, CUI_ACCESSIBILITY_SCROLL_NEAREST);
 }
 bool cui_accessibility_request_set_value_v1(cui_accessibility *a, uint64_t token, uint32_t size,
                                             const cui_accessibility_set_value_v1 *value) {
     return request_action(a, token, CUI_ACCESSIBILITY_SET_VALUE,
-                          size == sizeof(*value) ? value : NULL);
+                          size == sizeof(*value) ? value : NULL, CUI_ACCESSIBILITY_SCROLL_NEAREST);
 }
 size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
     if (!a || !ui)
@@ -1483,6 +1506,9 @@ size_t cui_accessibility_drain(cui_accessibility *a, cui_context *ui) {
                 value.value = a->numeric_values[a->head];
                 queued =
                     cui_queue_accessibility_set_value_v1(ui, r->semantic.id, sizeof(value), &value);
+            } else if (q.action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW) {
+                queued = cui_queue_accessibility_scroll_into_view_v1(ui, r->semantic.id,
+                                                                     q.scroll_placement);
             } else {
                 queued = cui_queue_accessibility_action(ui, r->semantic.id, q.action);
             }

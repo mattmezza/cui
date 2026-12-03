@@ -395,7 +395,9 @@ Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
-Document-wide ranges and direct actions on scroll containers remain open.
+Mounted descendants of styled Scrollable accept ScrollTo, including when
+the scrollbar is hidden. Document-wide ranges and scroll actions for other
+scrolling component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 ### Scrollbar value
@@ -407,6 +409,14 @@ offset and its Change notification, and checks that disabling the owner retires
 the adjustment. Focus stays in place. Custom hosts can enable this transport
 with `cui_accessibility_create_with_options_v1` and its numeric-values flag.
 [Scrollbar behavior](SCROLL.md#adjust-a-scrollbar-with-assistive-technology)
+
+### Reveal a child in Scrollable
+
+An AT-SPI client can send Component ScrollTo with nearest, edge or corner
+placement. A private Linux test reveals an offscreen button and then aligns it
+to the top of a retained Scrollable with a hidden bar. It checks the published
+bounds, retained Change notifications and unchanged focus.
+[Immediate C and retained usage](SCROLL.md#reveal-a-child-with-assistive-technology)
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 `relation_set` does not export LabelledBy. The tree stores labelled-by references,

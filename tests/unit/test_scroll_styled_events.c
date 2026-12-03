@@ -281,7 +281,114 @@ static void test_keyboard_drag(void) {
     assert(!scene(ui, &state, o, false, false, 0, false).event.change_count);
     cui_destroy(ui);
 }
+
+static void reveal_row(cui_context *ui, cui_id id, float x, float y, bool disabled) {
+    cui_begin_box(ui, 0, (cui_box){.height = y});
+    cui_end_box(ui);
+    cui_begin_box(ui, 0, (cui_box){.row = true, .height = 30});
+    if (x > 0) {
+        cui_begin_box(ui, 0, (cui_box){.width = x});
+        cui_end_box(ui);
+    }
+    cui_begin_box(ui, id, (cui_box){.width = 40, .height = 30});
+    cui_interact(ui, id, CUI_ROLE_BUTTON, cui_string("Reveal target"), disabled, false, 0);
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+static void reveal_scene(cui_context *ui, cui_scroll_state *outer, cui_scroll_state *inner,
+                         unsigned variant) {
+    cui_theme theme = cui_theme_light();
+    cui_scroll_options o = options();
+    o.width = 120;
+    o.height = 100;
+    o.hide_scrollbars = true;
+    o.disabled = variant == 4;
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    if (variant == 6)
+        cui_consume_event(ui, 0);
+    cui_begin_box(ui, 1, (cui_box){.inert = variant == 3});
+    cui_id owner = variant == 5 ? 11 : 10;
+    assert(cui_scrollable_begin(ui, owner, &theme, outer, o));
+    if (inner) {
+        cui_begin_box(ui, 0, (cui_box){.height = 155});
+        cui_end_box(ui);
+        cui_scroll_options nested = o;
+        nested.width = 110;
+        nested.height = 75;
+        assert(cui_scrollable_begin(ui, 12, &theme, inner, nested));
+        reveal_row(ui, 20, 0, 160, false);
+        cui_scrollable_end_ex(ui, 12, &theme, inner, nested);
+    } else if (variant != 1)
+        reveal_row(ui, 20, 220, 170, variant == 2);
+    cui_scrollable_end_ex(ui, owner, &theme, outer, o);
+    cui_end_box(ui);
+    if (variant == 7) {
+        assert(cui_begin_focus_scope(ui, 30, true));
+        cui_begin_box(ui, 30, (cui_box){.width = 100, .height = 50});
+        cui_interact(ui, 30, CUI_ROLE_DIALOG, cui_string("Active modal"), false, false, 0);
+        cui_end_box(ui);
+        cui_end_focus_scope(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void test_accessibility_reveal(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui);
+    cui_scroll_state outer = {0}, inner = {0};
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(cui_bounds(ui, 20).x == 220 && cui_bounds(ui, 20).y == 170);
+    assert(!cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_accessibility_action_supported(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(outer.x == 0 && outer.y == 0 && cui_event_target(ui, 0) == 20);
+    assert(cui_event_consumed(ui, 0) && !cui_event_activation(ui, 0));
+    assert(cui_get_redraw_schedule(ui).immediate);
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(outer.x == 140 && outer.y == 100 && !cui_focused(ui));
+    assert(cui_bounds(ui, 20).x == 80 && cui_bounds(ui, 20).y == 70);
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, 20, CUI_ACCESSIBILITY_SCROLL_TOP_LEFT));
+    reveal_scene(ui, &outer, NULL, 0);
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(outer.x == 220 && outer.y == 170);
+    assert(cui_bounds(ui, 20).x == 0 && cui_bounds(ui, 20).y == 0);
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, 20, CUI_ACCESSIBILITY_SCROLL_TOP_LEFT));
+    assert(
+        cui_queue_accessibility_scroll_into_view_v1(ui, 20, CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT));
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1));
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(outer.x == 140 && outer.y == 100);
+
+    for (unsigned variant = 1; variant <= 7; ++variant) {
+        outer = (cui_scroll_state){0};
+        reveal_scene(ui, &outer, NULL, 0);
+        assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        reveal_scene(ui, &outer, NULL, variant);
+        assert(!cui_event_target(ui, 0) && cui_event_consumed(ui, 0));
+        reveal_scene(ui, &outer, NULL, 0);
+        assert(outer.x == 0 && outer.y == 0);
+    }
+
+    assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    reveal_scene(ui, &outer, NULL, 0);
+    outer.x = 50;
+    reveal_scene(ui, &outer, NULL, 0);
+    assert(outer.x == 50 && outer.y == 100);
+    outer = (cui_scroll_state){0};
+    reveal_scene(ui, &outer, &inner, 0);
+    assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    reveal_scene(ui, &outer, &inner, 0);
+    reveal_scene(ui, &outer, &inner, 0);
+    assert(inner.y == 115 && outer.y == 130);
+    assert(cui_bounds(ui, 20).y == 70);
+    cui_destroy(ui);
+}
 int main(void) {
+    test_accessibility_reveal();
     test_equivalence();
     test_layers();
     test_keyboard_drag();

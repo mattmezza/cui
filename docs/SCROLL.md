@@ -49,6 +49,31 @@ clamping, see [Core scroll-layout constraints](SCROLL_LAYOUT.md). Those opt-in
 Core APIs leave this container and its previous-frame auto-measurement behavior
 unchanged; they are not new Dialog/Base/foreign-builder composition facades.
 
+## Reveal a child with assistive technology
+
+Linux SDL apps using the optional AccessKit provider accept AT-SPI Component
+ScrollTo on a mounted child of a styled Scrollable. This includes retained C
+and works with hidden scrollbars. ScrollTo can choose the nearest position,
+an edge or a corner. Scrollable adjusts its enabled axes, including enclosing
+styled panes when the child is nested. Focus and activation are independent.
+
+An immediate C host can request the same action between frames, using the
+child's ID from the last completed semantic tree.
+
+```c
+bool reveal_scrollable_child(cui_context *ui, cui_id child) {
+    return cui_accessibility_action_supported(ui, child, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW) &&
+           cui_queue_accessibility_scroll_into_view_v1(ui, child, CUI_ACCESSIBILITY_SCROLL_NEAREST);
+}
+```
+
+Core revalidates the child, modal scope and clipping against the completed
+action frame before scheduling a move. The next frame applies the move before
+the pane renders. A custom host that sleeps when idle must honor
+the immediate flag from `cui_get_redraw_schedule`. The existing scroll Change result and retained Change
+notification report the applied offset. See the
+[Core action contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view).
+
 ## Fit an immediate C viewport to its column
 
 Call `cui_scrollable_fit_width` inside a definite unclipped Column before starting the

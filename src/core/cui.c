@@ -10,6 +10,7 @@
 #include "cui_ordered_input_internal.h"
 #include "cui_prepaint_bounds_internal.h"
 #include "cui_scroll_focus_internal.h"
+#include "cui_scroll_reveal_internal.h"
 #include "cui_scroll_x_internal.h"
 #include "cui_text_break_internal.h"
 #include "cui_text_input_internal.h"
@@ -56,7 +57,7 @@
 #define CUI_CORE_HOVER_HITS_MAX 32
 typedef struct {
     uint32_t clay_id, semantic_index_plus_one;
-    cui_id id, edit_caret_owner;
+    cui_id id, edit_caret_owner, scroll_reveal_owner;
     size_t parent, focus_scope;
     float requested_width, requested_height, requested_max_width, requested_max_height;
     bool requested_fixed_width, requested_fixed_height, requested_width_percent,
@@ -169,6 +170,20 @@ typedef struct {
 } cui_core_text_source;
 typedef struct cui_core_scroll_layout_header cui_core_scroll_layout_header;
 typedef struct {
+    cui_id owner;
+    cui_accessibility_scroll_placement placement;
+} cui_core_reveal_request;
+typedef struct {
+    cui_id owner;
+    float old_x, old_y, x, y;
+} cui_core_reveal_move;
+typedef struct {
+    cui_core_reveal_request requests[CUI_CORE_EVENT_MAX];
+    cui_core_reveal_move moves[CUI_CORE_STACK_MAX];
+    size_t count;
+    uint64_t apply_frame;
+} cui_core_reveal;
+typedef struct {
     double value;
     bool present;
 } cui_core_numeric_slot;
@@ -205,6 +220,8 @@ struct cui_context {
     size_t ordered_queued_tab;
     cui_core_ordered_tab ordered_tab_result;
     const cui_core_scroll_layout_header *scroll_layout;
+    cui_core_reveal *scroll_reveal;
+    bool scroll_reveal_marked;
     cui_core_scroll_x *scroll_x;
     uint64_t scroll_x_ready_frame;
     int tab_path[32];
@@ -953,6 +970,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->semantic_column_spans);
     free(ui->semantic_active_options);
     free(ui->semantic_control_flags);
+    free(ui->scroll_reveal);
     free(ui->text_input_value_buffer);
     free(ui->text_input_lines);
     free(ui->text_input_rows);
@@ -1725,6 +1743,18 @@ static cui_id cui_core_previous_accessibility_focus(const cui_context *ui, cui_i
             return cui_core_accessibility_focus_owner(ui, &ui->previous[i], true);
     return 0;
 }
+static cui_id cui_core_scroll_reveal_nearest(const cui_context *ui, size_t index) {
+    size_t n = ui->semantic_nodes[index];
+    if (n == SIZE_MAX || ui->semantics[index].disabled ||
+        ui->semantics[index].role == CUI_ROLE_SCROLLBAR)
+        return 0;
+    uint32_t root = ui->nodes[n].paint_root;
+    for (n = ui->nodes[n].parent; n != SIZE_MAX && ui->nodes[n].paint_root == root;
+         n = ui->nodes[n].parent)
+        if (ui->nodes[n].scroll_reveal_owner)
+            return ui->nodes[n].scroll_reveal_owner;
+    return 0;
+}
 static bool cui_core_accessibility_supported(const cui_context *ui, cui_id id,
                                              cui_accessibility_action action) {
     if (!ui || !id)
@@ -1732,12 +1762,21 @@ static bool cui_core_accessibility_supported(const cui_context *ui, cui_id id,
     if (action == CUI_ACCESSIBILITY_FOCUS)
         return cui_core_previous_accessibility_focus(ui, id) != 0;
     uint32_t numeric = cui_core_numeric_bit(action);
-    if (!numeric && action != CUI_ACCESSIBILITY_ACTIVATE)
+    const bool reveal = action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW;
+    if (reveal && (!ui->scroll_reveal_marked || ui->in_frame || !ui->semantic_snapshot_ready ||
+                   ui->error != CUI_OK || ui->ambiguous_box_ids || ui->v2_failed ||
+                   (!ui->scroll_reveal &&
+                    sizeof(cui_core_reveal) > ui->config.resource_bytes - ui->resource_bytes)))
+        return false;
+    if (!numeric && !reveal && action != CUI_ACCESSIBILITY_ACTIVATE)
         return false;
     if (numeric && (!ui->numeric || !ui->numeric_snapshot_ready || ui->error != CUI_OK))
         return false;
     for (size_t i = 0; i < ui->previous_count; i++)
         if (ui->previous[i].id == id && cui_core_previous_allowed(ui, i)) {
+            if (reveal)
+                return ui->previous[i].bounds.w > 0 && ui->previous[i].bounds.h > 0 &&
+                       cui_core_scroll_reveal_nearest(ui, i) != 0;
             if (numeric)
                 return cui_core_numeric_eligible(
                     &ui->previous[i], ui->numeric->masks[ui->config.max_elements + i], action);
@@ -1757,7 +1796,7 @@ bool cui_queue_accessibility_action(cui_context *ui, cui_id id, cui_accessibilit
                                            .accessibility_action = action});
 }
 static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *numeric_value,
-                                 cui_str suffix) {
+                                 cui_str suffix, cui_accessibility_scroll_placement placement) {
     if (!cui_core_mutation(ui))
         return false;
     if (!ui)
@@ -1769,7 +1808,9 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
     if (e.type == CUI_EVENT_POINTER_ENTER || e.type == CUI_EVENT_POINTER_LEAVE)
         e = (cui_event){.type = e.type};
     if (e.type == CUI_EVENT_ACCESSIBILITY_ACTION) {
-        if ((e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE && !numeric_value) ||
+        if (placement < CUI_ACCESSIBILITY_SCROLL_NEAREST ||
+            placement > CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE ||
+            (e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE && !numeric_value) ||
             !cui_core_accessibility_supported(ui, e.accessibility_target, e.accessibility_action)) {
             cui_core_fail(ui, CUI_ERROR_INVALID_ACTION);
             return false;
@@ -1781,6 +1822,25 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
     if (ui->queued_count == CUI_CORE_EVENT_MAX) {
         cui_core_capacity(ui, "event queue", 0, ui->queued_count, 1, CUI_CORE_EVENT_MAX);
         return false;
+    }
+    if (e.type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+        e.accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW) {
+        if (!ui->scroll_reveal) {
+            size_t bytes = sizeof(*ui->scroll_reveal);
+            if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
+                !(ui->scroll_reveal = calloc(1, bytes))) {
+                cui_core_capacity(ui, "accessibility scroll", 0, ui->resource_bytes, bytes,
+                                  ui->config.resource_bytes);
+                return false;
+            }
+            ui->resource_bytes += bytes;
+        }
+        for (size_t i = 0; i < ui->previous_count; ++i)
+            if (ui->previous[i].id == e.accessibility_target) {
+                ui->scroll_reveal->requests[ui->queued_count] =
+                    (cui_core_reveal_request){cui_core_scroll_reveal_nearest(ui, i), placement};
+                break;
+            }
     }
     char *copy = NULL;
     const size_t separator =
@@ -1827,7 +1887,16 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
 bool cui_queue_event(cui_context *ui, cui_event e) {
     return e.type != CUI_EVENT_TEXT_SELECTION && e.type != CUI_EVENT_TEXT_REPLACE &&
            e.type != CUI_EVENT_TEXT_RANGE_REPLACE && !cui_core_text_clipboard_event(e.type) &&
-           cui_core_queue_event(ui, e, NULL, (cui_str){0});
+           cui_core_queue_event(ui, e, NULL, (cui_str){0}, CUI_ACCESSIBILITY_SCROLL_NEAREST);
+}
+bool cui_queue_accessibility_scroll_into_view_v1(cui_context *ui, cui_id id,
+                                                 cui_accessibility_scroll_placement placement) {
+    return cui_core_queue_event(
+        ui,
+        (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                    .accessibility_target = id,
+                    .accessibility_action = CUI_ACCESSIBILITY_SCROLL_INTO_VIEW},
+        NULL, (cui_str){0}, placement);
 }
 static void cui_core_tag_queued_text(cui_context *ui) {
     size_t i = ui->queued_count - 1;
@@ -1857,7 +1926,7 @@ bool cui_queue_accessibility_set_value_v1(cui_context *ui, cui_id id, uint32_t s
                                 (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
                                             .accessibility_target = id,
                                             .accessibility_action = CUI_ACCESSIBILITY_SET_VALUE},
-                                &value->value, (cui_str){0});
+                                &value->value, (cui_str){0}, CUI_ACCESSIBILITY_SCROLL_NEAREST);
 }
 static const cui_semantic *cui_core_text_input_semantic_ex(const cui_context *ui, cui_id owner,
                                                            bool allow_readonly) {
@@ -2219,7 +2288,8 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                 cui_core_ordered_blur(active, active_count, before, ui->focus);
                 cui_core_ordered_check_text(ui, cui_core_ordered_find(active, active_count, owner));
                 ui->focus_visible = true;
-            } else if (cui_core_accessibility_supported(ui, e.accessibility_target,
+            } else if (e.accessibility_action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW ||
+                       cui_core_accessibility_supported(ui, e.accessibility_target,
                                                         e.accessibility_action)) {
                 ui->event_targets[i] = e.accessibility_target;
                 if (e.accessibility_action == CUI_ACCESSIBILITY_ACTIVATE) {
@@ -2494,6 +2564,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->text_source_count = 0;
     ui->layout_failed = false;
     ui->node_count = 0;
+    ui->scroll_reveal_marked = false;
     ui->ambiguous_box_ids = false;
     ui->paint_root_count = 0;
     ui->bounds_track_count = 0;
@@ -5265,6 +5336,173 @@ static int32_t cui_core_prepaint_layer(cui_context *ui, Clay_RenderCommandArray 
 }
 #include "cui_scroll_layout_internal.h"
 
+void cui_core_mark_scroll_reveal_viewport(cui_context *ui, cui_id owner) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1])
+        return;
+    cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
+    if (node->clip && !node->inert && !node->layout_only) {
+        node->scroll_reveal_owner = owner;
+        ui->scroll_reveal_marked = true;
+    }
+}
+void cui_core_apply_scroll_reveal(cui_context *ui, cui_id owner, float *x, float *y) {
+    const uint64_t sequence = cui_frame_sequence(ui);
+    if (!sequence || !ui->scroll_reveal || ui->error != CUI_OK ||
+        ui->scroll_reveal->apply_frame != sequence)
+        return;
+    cui_core_reveal *reveal = ui->scroll_reveal;
+    for (size_t i = 0; i < reveal->count; ++i) {
+        cui_core_reveal_move *move = &reveal->moves[i];
+        if (move->owner != owner)
+            continue;
+        /* Preserve explicit application changes made after the action frame. */
+        if (*x == move->old_x)
+            *x = move->x;
+        if (*y == move->old_y)
+            *y = move->y;
+        move->owner = 0;
+        return;
+    }
+}
+static cui_rect cui_core_scroll_reveal_bounds(uint32_t id) {
+    Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = id});
+    return (cui_rect){d.boundingBox.x, d.boundingBox.y, d.boundingBox.width, d.boundingBox.height};
+}
+static float cui_core_scroll_reveal_axis(float start, float length, float viewport, float offset,
+                                         float maximum, bool leading, bool trailing) {
+    if (!(maximum > 0))
+        return offset;
+    float end = start + length;
+    float next = offset;
+    if (leading)
+        next += start;
+    else if (trailing)
+        next += end - viewport;
+    else if (length <= viewport)
+        next += fminf(0, start) + fmaxf(0, end - viewport);
+    else if (start > 0)
+        next += start;
+    else if (end < viewport)
+        next += end - viewport;
+    return fminf(maximum, fmaxf(0, next));
+}
+static bool cui_core_scroll_reveal_plan(cui_context *ui, size_t index,
+                                        cui_accessibility_scroll_placement placement,
+                                        cui_core_reveal_move *plan, size_t *count) {
+    size_t n = ui->semantic_nodes[index];
+    cui_rect area = cui_core_scroll_reveal_bounds(cui_core_folded(ui->semantics[index].id));
+    uint32_t root = ui->nodes[n].paint_root;
+    const bool left = placement == CUI_ACCESSIBILITY_SCROLL_LEFT_EDGE ||
+                      placement == CUI_ACCESSIBILITY_SCROLL_TOP_LEFT;
+    const bool right = placement == CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE ||
+                       placement == CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT;
+    const bool top = placement == CUI_ACCESSIBILITY_SCROLL_TOP_EDGE ||
+                     placement == CUI_ACCESSIBILITY_SCROLL_TOP_LEFT;
+    const bool bottom = placement == CUI_ACCESSIBILITY_SCROLL_BOTTOM_EDGE ||
+                        placement == CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT;
+    if (!(area.w > 0 && area.h > 0))
+        return false;
+    for (n = ui->nodes[n].parent; n != SIZE_MAX && ui->nodes[n].paint_root == root;
+         n = ui->nodes[n].parent) {
+        const cui_core_box_node *node = &ui->nodes[n];
+        if (!node->clip)
+            continue;
+        cui_rect viewport = cui_core_scroll_reveal_bounds(node->clay_id);
+        if (node->scroll_reveal_owner) {
+            for (size_t i = 0; i < ui->semantic_count; ++i) {
+                const cui_semantic *owner = &ui->semantics[i];
+                if (owner->id != node->scroll_reveal_owner || owner->disabled ||
+                    !owner->details.scrollable ||
+                    !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i],
+                                             ui->top_modal))
+                    continue;
+                cui_semantic_details d = owner->details;
+                float x = cui_core_scroll_reveal_axis(area.x - viewport.x, area.w, viewport.w,
+                                                      d.scroll_x, d.scroll_max_x, left, right);
+                float y = cui_core_scroll_reveal_axis(area.y - viewport.y, area.h, viewport.h,
+                                                      d.scroll_y, d.scroll_max_y, top, bottom);
+                if (*count == CUI_CORE_STACK_MAX || !isfinite(x) || !isfinite(y))
+                    return false;
+                plan[(*count)++] = (cui_core_reveal_move){owner->id, d.scroll_x, d.scroll_y, x, y};
+                area.x += d.scroll_x - x;
+                area.y += d.scroll_y - y;
+                break;
+            }
+        }
+        area = cui_core_rect_intersection(area, viewport);
+        if (!(area.w > 0 && area.h > 0))
+            return false;
+    }
+    return *count != 0;
+}
+static bool cui_core_stage_scroll_reveal(cui_context *ui, size_t e) {
+    const size_t origin = ui->event_origin[e];
+    const cui_id target = ui->events[e].accessibility_target;
+    if (ui->event_consumed[e] || !ui->event_targets[e] || origin >= CUI_CORE_EVENT_MAX ||
+        ui->error != CUI_OK || ui->ambiguous_box_ids || ui->layout_failed || ui->v2_failed)
+        return false;
+
+    cui_core_reveal *reveal = ui->scroll_reveal;
+    const cui_core_reveal_request request = reveal->requests[origin];
+    for (size_t i = 0; i < ui->semantic_count; ++i) {
+        const cui_semantic *s = &ui->semantics[i];
+        if (s->id != target || !request.owner ||
+            !cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal) ||
+            cui_core_scroll_reveal_nearest(ui, i) != request.owner)
+            continue;
+        for (size_t old = 0; old < ui->previous_count; ++old)
+            if (ui->previous[old].id == target && ui->previous[old].role == s->role) {
+                cui_core_reveal_move plan[CUI_CORE_STACK_MAX];
+                size_t count = 0, extra = 0;
+                if (!cui_core_scroll_reveal_plan(ui, i, request.placement, plan, &count))
+                    return false;
+                /* Check capacity before changing any staged owner. */
+                size_t slots[CUI_CORE_STACK_MAX];
+                for (size_t j = 0; j < count; ++j) {
+                    size_t slot = 0;
+                    while (slot < reveal->count && reveal->moves[slot].owner != plan[j].owner)
+                        ++slot;
+                    slots[j] = slot == reveal->count ? reveal->count + extra++ : slot;
+                }
+                if (extra > CUI_CORE_STACK_MAX - reveal->count)
+                    return false;
+                for (size_t j = 0; j < count; ++j)
+                    reveal->moves[slots[j]] = plan[j];
+                reveal->count += extra;
+                return true;
+            }
+        break;
+    }
+    return false;
+}
+static void cui_core_finalize_scroll_reveal(cui_context *ui) {
+    cui_core_reveal *reveal = ui->scroll_reveal;
+    if (!reveal)
+        return;
+    /* Unmounted or newly disabled owners cannot carry a move into a later frame. */
+    reveal->count = 0;
+    for (size_t e = 0; e < ui->event_count; ++e) {
+        if (ui->events[e].type != CUI_EVENT_ACCESSIBILITY_ACTION ||
+            ui->events[e].accessibility_action != CUI_ACCESSIBILITY_SCROLL_INTO_VIEW)
+            continue;
+        if (!cui_core_stage_scroll_reveal(ui, e))
+            ui->event_targets[e] = 0;
+        ui->event_consumed[e] = true;
+    }
+    size_t moved = 0;
+    for (size_t i = 0; i < reveal->count; ++i) {
+        cui_core_reveal_move move = reveal->moves[i];
+        if (move.x != move.old_x || move.y != move.old_y)
+            reveal->moves[moved++] = move;
+    }
+    reveal->count = moved;
+    if (moved) {
+        reveal->apply_frame = ui->frame_sequence == UINT64_MAX ? 1 : ui->frame_sequence + 1;
+        ui->dirty = true;
+    }
+}
+
 static bool cui_core_box_outline(const cui_core_box_node *node, cui_rect bounds, float opacity,
                                  cui_draw_command *out) {
     if (node->outline_width <= 0)
@@ -5830,12 +6068,15 @@ cui_core_commands_done:
         ui->semantic_nodes[visible++] = node;
     }
     ui->semantic_count = visible;
+    cui_core_finalize_scroll_reveal(ui);
     /* Withdraw targeted actions whose widget disappeared or lost eligibility in
      * this frame. They never survive into a later frame or reused widget ID. */
     for (size_t e = ui->event_count; e-- > 0;) {
         if (ui->events[e].type != CUI_EVENT_ACCESSIBILITY_ACTION)
             continue;
         cui_accessibility_action action = ui->events[e].accessibility_action;
+        if (action == CUI_ACCESSIBILITY_SCROLL_INTO_VIEW)
+            continue;
         cui_id target = ui->events[e].accessibility_target;
         cui_id owner = action == CUI_ACCESSIBILITY_FOCUS && ui->event_targets[e]
                            ? cui_core_previous_accessibility_focus(ui, target)
@@ -6025,6 +6266,8 @@ cui_core_commands_done:
         memset(ui->ordered_data, 0, ui->ordered_bytes);
     ui->ordered_frame = false;
     ui->semantic_snapshot_ready = ui->error == CUI_OK;
+    if (!ui->semantic_snapshot_ready && ui->scroll_reveal)
+        ui->scroll_reveal->count = 0;
     ui->scroll_x_ready_frame =
         ui->scroll_x && ui->error == CUI_OK && !ui->v2_failed ? ui->frame_sequence : 0;
     ui->in_frame = false;
@@ -8004,7 +8247,7 @@ bool cui_queue_text_input_selection_v1(cui_context *ui, uint64_t generation, cui
                          .composition_target = owner,
                          .composition_anchor = anchor,
                          .composition_cursor = cursor};
-    if (!cui_core_queue_event(ui, request, NULL, (cui_str){0}))
+    if (!cui_core_queue_event(ui, request, NULL, (cui_str){0}, CUI_ACCESSIBILITY_SCROLL_NEAREST))
         return false;
     cui_core_tag_queued_text(ui);
     return true;
@@ -8036,7 +8279,7 @@ static bool cui_core_queue_text_replace(cui_context *ui, uint64_t generation, cu
                          .composition_target = owner,
                          .composition_anchor = range ? start : current.value.length,
                          .composition_cursor = range ? end : 0};
-    if (!cui_core_queue_event(ui, request, NULL, replacement))
+    if (!cui_core_queue_event(ui, request, NULL, replacement, CUI_ACCESSIBILITY_SCROLL_NEAREST))
         return false;
     cui_core_tag_queued_text(ui);
     return true;

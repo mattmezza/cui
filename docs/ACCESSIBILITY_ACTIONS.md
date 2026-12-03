@@ -93,6 +93,34 @@ that callback. Ordinary input consumption behavior is unchanged.
 event target, matching its existing capture-phase contract. Deferred handlers
 must check consumption and validated activation, not event type alone.
 
+## Scroll into view
+
+`CUI_ACCESSIBILITY_SCROLL_INTO_VIEW` targets a mounted semantic descendant of
+a styled Scrollable. `cui_queue_accessibility_action` uses nearest placement.
+`cui_queue_accessibility_scroll_into_view_v1` also accepts edge and corner
+placements. The perpendicular axis uses nearest for a single-edge placement.
+Movement is clamped to each enclosing pane's current extents. Bounds use
+logical units. Focus, pointer position, capture and activation are independent.
+
+Delivery revalidates the target ID, role, nearest pane and modal scope using
+the completed action frame. Disabled, inert, omitted and reparented targets
+are dropped. A custom reducer may consume the request earlier to cancel
+default reveal. The last valid request for each pane wins within a frame.
+Core retains only owned numeric offsets. The lazy sidecar uses about 10 KiB
+of `resource_bytes`, supports up to 256 queued requests and 256 pane moves,
+and schedules the resulting moves once for the next submission. It retains
+no caller pointers. On that submission, a disabled or omitted pane cannot
+apply a move, and an application offset changed between frames takes
+precedence on its axis. Scroll reactions follow the existing final-offset
+aggregation rules.
+
+The Linux adapter handles AT-SPI Component ScrollTo for these descendants.
+ScrollToPoint, virtual rows outside the published tree, document text-range
+scrolling and other scrolling component families require their own contracts.
+Bindings that run against the Linux provider inherit the adapter behavior.
+The host queue and placement API are exposed directly in C.
+[Scrollable usage](SCROLL.md#reveal-a-child-with-assistive-technology)
+
 ## Compound reducer audit and verification
 
 List, Select and styled Combobox opt eligible options into targeted Activate.

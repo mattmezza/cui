@@ -592,6 +592,16 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
                                 bool vertical);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+
+#endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
@@ -640,6 +650,10 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     o = cui_scroll_resolve(t, o);
     cui_scroll_options measured = cui_scroll_measured(ui, id, o);
     cui_scroll_geometry g = cui_scroll_layout(measured);
+    bool reveal =
+        !o.disabled && !grow_width && !fit_content_height && (g.maximum_x > 0 || g.maximum_y > 0);
+    if (reveal)
+        cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
     cui_base_scrollable(ui, id, s, measured);
     cui_begin_box(ui, id,
                   (cui_box){.width = grow_width ? -1 : cui_scroll_component_positive(o.width, 320),
@@ -652,6 +666,8 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                             .clip = true,
                             .offset_x = -s->x,
                             .offset_y = -s->y});
+    if (reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, id);
     cui_begin_box(
         ui, o.auto_measure_content ? cui_scroll_content_id(id) : 0,
         (cui_box){

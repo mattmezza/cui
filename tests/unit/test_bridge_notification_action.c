@@ -2121,6 +2121,25 @@ static void expect_notification_date_popup_at(cui_bridge_app *app, cui_bridge_no
 #define expect_notification_date_popup(app, date, open, reason, source, index)                     \
     expect_notification_date_popup_at(app, date, open, reason, source, index, __LINE__)
 
+static void expect_notification_calendar_dialog(cui_bridge_app *app, cui_id trigger, cui_id panel) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    bool found_trigger = false, found_dialog = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id == trigger) {
+            assert(cui_semantic_popup_v1(app->ui, i) == CUI_SEMANTIC_POPUP_DIALOG);
+            assert(nodes[i].details.expanded && nodes[i].details.controls == panel);
+            assert(cui_semantic_modal_state_v1(app->ui, i) == CUI_SEMANTIC_MODAL_VISIBLE);
+            found_trigger = true;
+        } else if (nodes[i].id == panel) {
+            assert(nodes[i].role == CUI_ROLE_DIALOG && nodes[i].name.length);
+            assert(cui_semantic_modal_state_v1(app->ui, i) == CUI_SEMANTIC_MODAL_VISIBLE);
+            found_dialog = true;
+        }
+    }
+    assert(found_trigger && found_dialog);
+}
+
 static void notification_date_picker(void) {
     const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
     const uint32_t keyboard = CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
@@ -2161,6 +2180,7 @@ static void notification_date_picker(void) {
     step(app);
     cui_overlay *popup = &app->nodes[date.slot].date_picker_state.overlay;
     assert(open(app, card) && popup->open && !popup->modal && popup->bounds.w > trigger_box.w);
+    expect_notification_calendar_dialog(app, trigger, popup->id);
     assert(popup->bounds.x >= 0 && popup->bounds.x + popup->bounds.w <= app->width);
     assert(popup->bounds.y + popup->bounds.h <= close_box.y ||
            popup->bounds.y >= close_box.y + close_box.h);
@@ -2333,6 +2353,7 @@ static void notification_date_time_picker(void) {
     expect_notification_date_popup(app, date, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
                                    pointer, 1);
     assert(open(app, card) && popup->open && !popup->modal);
+    expect_notification_calendar_dialog(app, trigger, popup->id);
     assert(popup->bounds.x >= 0 && popup->bounds.x + popup->bounds.w <= app->width);
     const cui_id controls[] = {part(app, card, CUI_NOTIFICATION_PART_CLOSE), trigger, clear};
     for (size_t i = 0; i < sizeof controls / sizeof *controls; i++) {

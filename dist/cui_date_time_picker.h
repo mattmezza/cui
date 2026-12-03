@@ -1054,7 +1054,7 @@ cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *, cui_date_pic
                                                  cui_picker_popup_view, float minimum_width,
                                                  float extra_height);
 bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cui_overlay *,
-                            cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
+                            cui_str, cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
                             bool was_open, cui_picker_popup_scope *);
 void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
 void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
@@ -1161,11 +1161,12 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
     if (o.cleanable && cui_date_valid(v->date))
         cui_picker_paint_date_button(ui, o.clear_id, t, o.clear_label, 0, o.picker.disabled, true,
                                      presentation);
-    if (passive || !s->actions.picker.overlay.open)
+    if (passive)
         return r;
     cui_picker_popup_scope scope;
-    if (!cui_picker_popup_begin(ui, trigger, t, &s->actions.picker.overlay, o.picker.viewport,
-                                layout, track_anchor, was_open, &scope))
+    const cui_str popup_name = name.length ? name : cui_string("Select date and time");
+    if (!cui_picker_popup_begin(ui, trigger, t, &s->actions.picker.overlay, popup_name,
+                                o.picker.viewport, layout, track_anchor, was_open, &scope))
         return r;
     cui_calendar_options child = o.picker.calendar;
     child.range = false;

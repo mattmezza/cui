@@ -100,6 +100,24 @@ static void frame(fixture *f) {
     }
     f->draw = cui_end_frame(f->ui);
     CHECK(cui_last_error(f->ui) == CUI_OK);
+    if (f->r.valid) {
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(f->ui, &count);
+        const bool open = f->s.actions.picker.overlay.open;
+        CHECK(count && nodes[0].id == 31 && nodes[0].details.expanded == open);
+        CHECK(cui_semantic_popup_v1(f->ui, 0) == CUI_SEMANTIC_POPUP_DIALOG);
+        bool found_dialog = false;
+        for (size_t i = 1; i < count; ++i) {
+            if (nodes[i].id == f->o.clear_id)
+                CHECK(!cui_semantic_expandable_v1(f->ui, i));
+            if (nodes[i].id == 32) {
+                CHECK(open && nodes[i].role == CUI_ROLE_DIALOG &&
+                      cui_semantic_modal_state_v1(f->ui, i) == CUI_SEMANTIC_MODAL_ROOT);
+                found_dialog = true;
+            }
+        }
+        CHECK(found_dialog == open);
+    }
 }
 static void activate(fixture *f, cui_id id) {
     CHECK(cui_queue_accessibility_action(f->ui, id, CUI_ACCESSIBILITY_ACTIVATE));

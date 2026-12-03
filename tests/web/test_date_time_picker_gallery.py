@@ -110,10 +110,21 @@ def main():
                 changes(0)
                 absent('Date-only actions')
                 snippet(False, False, False)
-                click('Date and time')
+                opener = a.page.locator('#accessible button[aria-label="Date and time"]')
+                assert opener.get_attribute('aria-haspopup') == 'dialog'
+                assert opener.get_attribute('aria-expanded') == 'false'
+                if touch:
+                    click('Date and time')
+                else:
+                    opener.evaluate('(button) => button.click()')
+                dialog = a.page.locator('#accessible [role="dialog"][aria-modal="true"][aria-label="Date and time"]')
+                dialog.wait_for(state='attached')
+                assert opener.count() == 0
                 modal(1)
                 absent('Second'); absent('AM/PM')
                 a.page.keyboard.press('Escape')
+                dialog.wait_for(state='detached')
+                assert opener.get_attribute('aria-expanded') == 'false'
                 click('Include seconds', 2)
                 click('12-hour clock', 2)
                 click('Clear button and Delete', 2)

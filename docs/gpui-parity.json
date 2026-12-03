@@ -6393,6 +6393,19 @@
           "scope": "The retained and WASM DatePicker calendar inherits the surrounding face and line height while open. Checks cover preserved calendar focus, cell extents, and a compilable browser usage example."
         },
         {
+          "name": "accessible date and time picker dialogs",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_picker.c",
+            "tests/unit/test_date_time_picker_styled.c",
+            "tests/unit/test_bridge_notification_action.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/web/test_date_picker_actions_gallery.py",
+            "tests/web/test_date_time_picker_gallery.py"
+          ],
+          "scope": "Styled date, range, preset and civil date-time pickers report a dialog trigger and a named mounted panel. The C snapshot links the nonmodal retained opener to the dialog. The independent AT-SPI client opens the modal DatePicker, activates a day and verifies the committed date and focus return. Chromium verifies popup names, modal isolation and explicit month and year disclosures. Physical screen-reader acceptance remains open."
+        },
+        {
           "name": "retained fixed date triggers in definite Rows",
           "status": "tested",
           "evidence": [

@@ -2450,7 +2450,7 @@ function syncSemantics(){
   else el.removeAttribute('aria-valuetext');
   setSemanticIdRef(el,'aria-hidden',activeMirror?'true':null);
   if(popup)el.setAttribute('aria-haspopup',popup);else el.removeAttribute('aria-haspopup');
-  if(expandable||(selected.name==='DatePicker'&&role==='button'))el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
+  if(expandable)el.setAttribute('aria-expanded',String(Boolean(f(10))));else el.removeAttribute('aria-expanded');
   const activeOption=baseRole==='textbox'||role==='group'?wasm.gallery_semantic_active_option(i):0n;
   entries.push({el,parent:`cui-semantic-${wasm.gallery_semantic_parent(i)}`,controls:`cui-semantic-${controls}`,labelledBy:`cui-semantic-${wasm.gallery_semantic_labelled_by(i)}`,activeOption:`cui-semantic-${activeOption}`});
  }

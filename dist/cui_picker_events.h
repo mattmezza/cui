@@ -681,7 +681,7 @@ cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *, cui_date_pic
                                                  cui_picker_popup_view, float minimum_width,
                                                  float extra_height);
 bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cui_overlay *,
-                            cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
+                            cui_str, cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
                             bool was_open, cui_picker_popup_scope *);
 void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
 void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);

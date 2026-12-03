@@ -640,6 +640,19 @@ static bool picker_scene(cui_context *ui, cui_date_picker_state *state,
     cui_end_box(ui);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count && nodes[0].id == 31 && nodes[0].details.controls == state->overlay.id);
+    assert(cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_DIALOG);
+    assert(cui_semantic_expandable_v1(ui, 0) && nodes[0].details.expanded == state->overlay.open);
+    if (state->overlay.open) {
+        assert(cui_semantic_modal_state_v1(ui, 0) == CUI_SEMANTIC_MODAL_BLOCKED);
+        assert(count > 2 && nodes[1].id == state->overlay.id && nodes[1].role == CUI_ROLE_DIALOG);
+        assert(cui_semantic_modal_state_v1(ui, 1) == CUI_SEMANTIC_MODAL_ROOT);
+        assert(nodes[2].role == CUI_ROLE_GROUP &&
+               cui_semantic_parent(ui, nodes[2].id) == nodes[1].id);
+    } else
+        assert(count == 1);
     return changed;
 }
 static void picker_events(void) {
@@ -676,6 +689,20 @@ static void picker_events(void) {
     key(ui, CUI_KEY_ENTER, 0);
     picker_scene(ui, &state, &selection, true);
     assert(!state.overlay.open);
+
+    assert(!picker_scene(ui, &state, &selection, false));
+    click(ui, cui_bounds(ui, 31));
+    picker_scene(ui, &state, &selection, false);
+    assert(state.overlay.open);
+    const cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 700, 600, .016f));
+    assert(!cui_date_picker(ui, 31, &theme, cui_string("Date"), &state, &selection,
+                            (cui_date_picker_options){0}));
+    cui_end_frame(ui);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(!state.overlay.open && count == 1 && nodes[0].id == 31 && !nodes[0].details.expanded);
+    assert(cui_semantic_popup_v1(ui, 0) == CUI_SEMANTIC_POPUP_DIALOG);
     cui_destroy(ui);
 }
 #endif

@@ -183,6 +183,14 @@ open, the surrounding controls are outside the accessible modal scope.
 [Popover guide](POPOVER_ANCHORS.md#keyboard-focus-and-the-trigger) ·
 [Native popup evidence](NATIVE_ACCESSIBILITY.md#popup-triggers)
 
+Styled DatePicker and DateTimePicker publish a dialog trigger. The calendar
+panel takes its accessible name from the picker. It owns the modal scope by
+default and keeps calendar controls, presets and time segments in the dialog.
+The application can see the mounted relationship in the C snapshot while
+the browser and Linux expose the modal itself. A nonmodal retained picker
+keeps its opener and the mounted relationship visible together.
+[Picker focus guide](DATE_LOCALE_YEAR.md#interaction-constraints-and-focus)
+
 ## Disclosure controls
 
 After submitting a custom disclosure with `cui_interact`, set its final

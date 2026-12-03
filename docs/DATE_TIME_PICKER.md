@@ -398,6 +398,11 @@ and executed in `tests/distribution/date_time_picker.c`; its CUI_ALL mode uses
 
 ## Browser gallery mode
 
+The Styled picker names its calendar and time panel from the accessible picker
+label. Browser accessibility activation opens that dialog and hands keyboard
+input to CUI. Closing the panel restores focus to the trigger.
+[Dialog trigger contract](ACCESSIBILITY.md#dialog-triggers)
+
 The DatePicker story defaults to its existing date-only presentation. Enable
 **Date + time** for the single civil date/time facade; only then do Include
 seconds, 12-hour clock and optional clear/Delete controls appear. Configure those

@@ -369,6 +369,9 @@ Menu or ListBox role. The immediate Popover fixture opens a dialog from AT-SPI
 and closes it from a child action. It verifies HasPopup and Expandable while
 closed and Expanded with a Dialog ControllerFor target while open. The HasPopup
 bit is generic, and the Linux adapter still omits a popup type attribute.
+The AT-SPI DatePicker fixture invokes the collapsed trigger, selects a day
+inside the named modal dialog and verifies the committed date and restored
+trigger focus. The modal retires background actions while open.
 The adapter projects a Textbox with a listbox popup as AccessKit's editable
 Combobox. The independent Linux client verifies the Combobox role, mounted
 listbox relation, active suggestion and targeted selection. With focused-value

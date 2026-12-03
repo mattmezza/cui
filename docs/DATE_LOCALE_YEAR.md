@@ -438,6 +438,12 @@ and restores trigger focus. Repeated, already-consumed or IME-owned Escape
 leaves the chooser in place. Multiple Escape keydowns routed from the same
 open chooser snapshot stay at that stage.
 
+Styled DatePicker describes the trigger as a dialog popup. The caller's picker
+name labels the mounted panel. The month toggle and its paired year toggle
+expose the active chooser as expanded. Days, presets and Clear remain ordinary
+actions. The Base composer can supply its own popup role and name using the
+shared C semantic API. [Dialog trigger contract](ACCESSIBILITY.md#dialog-triggers)
+
 Disabled controls cannot change view or selection. A year/month is enabled only
 if it contains at least one date passing disabled/minimum/maximum/filter rules.
 Date filters remain caller callbacks and can be consulted repeatedly when

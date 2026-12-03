@@ -9,7 +9,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_touch_components import Audit
 
 
@@ -76,9 +76,31 @@ def main():
                 assert 'cui_date_picker_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 absent('Clear date')
-                click('10/12/2026')
+                opener = a.page.locator('#accessible button[aria-haspopup="dialog"]')
+                assert opener.get_attribute('aria-expanded') == 'false'
+                assert opener.get_attribute('aria-controls') is None
+                if touch:
+                    click('10/12/2026')
+                else:
+                    opener.evaluate('(button) => button.click()')
+                dialog = a.page.locator('#accessible [role="dialog"][aria-modal="true"]')
+                dialog.wait_for(state='attached')
+                assert dialog.get_attribute('aria-label') == 'Date'
+                assert opener.count() == 0
+                day = dialog.locator('button[aria-label="10/12/2026"]')
+                assert day.get_attribute('aria-expanded') is None
+                year = dialog.locator('button[aria-label="Choose year"]')
+                month = dialog.locator('button[aria-label="Choose month"]')
+                assert year.get_attribute('aria-expanded') == month.get_attribute('aria-expanded') == 'false'
+                year.evaluate('(button) => button.click()')
+                expect(year).to_have_attribute('aria-expanded', 'true')
                 absent('Launch day')
                 a.page.keyboard.press('Escape')
+                day.wait_for(state='attached')
+                assert year.get_attribute('aria-expanded') == 'false'
+                a.page.keyboard.press('Escape')
+                dialog.wait_for(state='detached')
+                assert opener.get_attribute('aria-expanded') == 'false'
                 value(20261012)
                 click('Date-only actions', 2)
                 value(20261012)
@@ -86,6 +108,8 @@ def main():
                 copy_compile(False)
                 absent('Clear date')
                 click('10/12/2026')
+                assert dialog.get_attribute('aria-label') == 'Date'
+                assert dialog.locator('button[aria-label="Launch day"]').get_attribute('aria-expanded') is None
                 click('Launch day')
                 value(20261105)
                 changes(1)

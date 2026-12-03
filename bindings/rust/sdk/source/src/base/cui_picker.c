@@ -1082,10 +1082,12 @@ void cui_calendar_submit_ex(cui_context *ui, cui_id id, cui_calendar_state *s,
             o.disabled, open, 0);
         cui_set_semantic_details(
             ui, header, (cui_semantic_details){.selected = open, .expanded = open, .parent = id});
+        (void)cui_set_semantic_expandable_v1(ui, header, true);
         bool years = s->view == CUI_CALENDAR_YEARS;
         cui_set_semantic_details(
             ui, cui_calendar_navigation_id(id, 5),
             (cui_semantic_details){.selected = years, .expanded = years, .parent = id});
+        (void)cui_set_semantic_expandable_v1(ui, cui_calendar_navigation_id(id, 5), true);
     }
     if (s->view != CUI_CALENDAR_DAYS) {
         bool years = s->view == CUI_CALENDAR_YEARS;

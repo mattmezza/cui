@@ -1366,6 +1366,10 @@ Place a calendar control beside a growing retained TextView using
 `docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane`.
 A cleanable DatePicker or DateTimePicker reserves the Clear button's space
 in ordinary Rows and fitting Columns, including while its value is empty.
+Give Styled DatePicker and DateTimePicker a meaningful accessible name. It
+labels the mounted dialog as well as the trigger's purpose. The trigger
+publishes the Dialog popup marker automatically. See
+`docs/ACCESSIBILITY.md#dialog-triggers`.
 
 For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with

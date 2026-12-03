@@ -8,6 +8,7 @@
 #include "cui/cui_command_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_hover_card_extended.h"
+#include "cui/cui_picker.h"
 #include "cui/cui_surface.h"
 #endif
 #include "cui/cui_sdl3.h"
@@ -37,7 +38,7 @@ typedef struct {
 #ifdef CUI_A11Y_TEST_CHOICES
     cui_id selected_option, menu_command, selected_tab, selected_suggestion;
     cui_component_event_source command_source;
-    unsigned commands, primary_actions, palette_activations;
+    unsigned commands, primary_actions, palette_activations, selected_date_day;
 #endif
 } report;
 typedef struct {
@@ -289,6 +290,17 @@ static void render_popover(cui_context *ui, cui_surface_state *state) {
     cui_end_box(ui);
 }
 
+static void render_date_picker(cui_context *ui, cui_date_picker_state *state,
+                               cui_date_selection *selection) {
+    const cui_theme theme = cui_theme_light();
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 76, 280, 50});
+    (void)cui_date_picker(
+        ui, 740, &theme, cui_string("Native booking date"), state, selection,
+        (cui_date_picker_options){.calendar = {.cell_size = 28},
+                                  .viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT}});
+    cui_end_box(ui);
+}
+
 static void record_palette_activation(void *user, const cui_command_activation *event) {
     report *state = user;
     assert(event->value.section == 0 && event->value.row == 1);
@@ -363,6 +375,9 @@ static int provider(int commands, int output) {
     cui_hover_state card = {0};
     cui_surface_state popover;
     cui_surface_init(&popover, 731, CUI_SURFACE_POPOVER);
+    cui_date_picker_state date_picker;
+    cui_date_selection date_selection = {.start = {2024, 2, 15}};
+    cui_date_picker_init(&date_picker, 741, date_selection.start);
 #endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
@@ -377,7 +392,7 @@ static int provider(int commands, int output) {
 #ifdef CUI_A11Y_TEST_CHOICES
             if (cmd == 'p')
                 show_palette = true;
-            if (cmd == 'H' || cmd == 'O')
+            if (cmd == 'H' || cmd == 'O' || cmd == 'D')
                 popup_view = cmd;
             if (cmd == 'u' && show_palette)
                 assert(cui_queue_event(ui,
@@ -479,7 +494,10 @@ static int provider(int commands, int output) {
             render_hover_card(ui, &card);
         else if (popup_view == 'O')
             render_popover(ui, &popover);
-        else
+        else if (popup_view == 'D') {
+            render_date_picker(ui, &date_picker, &date_selection);
+            state.selected_date_day = (unsigned)date_selection.start.day;
+        } else
             render_choices(ui, &choices, &state);
 #endif
         render_dialogs(ui, dialog_mode, &state);
@@ -875,6 +893,31 @@ static void test_popover(AtspiAccessible *desktop, int commands) {
     g_object_unref(trigger);
 }
 
+static void test_date_picker(AtspiAccessible *desktop, int commands, int output) {
+    assert(write(commands, "D", 1) == 1);
+    AtspiAccessible *trigger = wait_for_choice(desktop, "Native booking date");
+    assert_popup(trigger, ATSPI_ROLE_DIALOG, false);
+    click(trigger);
+    g_object_unref(trigger);
+    AtspiAccessible *day = wait_for_choice(desktop, "2024-02-20");
+    AtspiAccessible *dialog = wait_for_choice(desktop, "Native booking date");
+    assert(atspi_accessible_get_role(dialog, NULL) == ATSPI_ROLE_DIALOG);
+    assert(native_has_state(dialog, ATSPI_STATE_MODAL));
+    assert(!find(desktop, "Native button", 0));
+    AtspiAccessible *child = find(dialog, "2024-02-20", 0);
+    assert(child == day);
+    g_object_unref(child);
+    g_object_unref(dialog);
+    click(day);
+    g_object_unref(day);
+    sleep_ms(150);
+    trigger = wait_for_choice(desktop, "Native booking date");
+    assert_popup(trigger, ATSPI_ROLE_DIALOG, false);
+    assert(native_has_state(trigger, ATSPI_STATE_FOCUSED));
+    assert(latest(output).selected_date_day == 20);
+    g_object_unref(trigger);
+}
+
 typedef struct {
     AtspiAccessible *option;
     unsigned gains;
@@ -1196,6 +1239,7 @@ int main(int argc, char **argv) {
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);
     test_popover(desktop, command[1]);
+    test_date_picker(desktop, command[1], output[0]);
     test_command_palette(desktop, command[1], output[0]);
 #endif
     assert(write(command[1], "d", 1) == 1);

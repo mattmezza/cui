@@ -9,7 +9,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from test_questionnaire_progress_gallery import compile_usage
 
@@ -560,7 +560,13 @@ def check_public_value_selection(page, session, multiline):
 
 def check_readonly_text_projection(page, session, name, expected, multiline=False):
     mirror = page.locator(f'#accessible [role="textbox"][aria-label="{name}"]')
-    mirror.focus()
+    # Wait for Core to publish the new read-only state before requesting focus.
+    expect(mirror).to_have_attribute('aria-readonly', 'true')
+    mirror.evaluate('''field => {
+        const active = document.activeElement;
+        if (active.id !== 'cui-readonly-input' || active.dataset.cuiSemanticId !== field.id)
+            field.focus();
+    }''')
     page.wait_for_function('''() => document.activeElement.id === 'cui-readonly-input' &&
         cuiGallery.exports.gallery_text_config(0) === 0 &&
         cuiGallery.exports.gallery_text_value() === 0''')

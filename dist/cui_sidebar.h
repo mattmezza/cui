@@ -586,7 +586,9 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 
 /* Call before rendering the pane, then mark its open clipping viewport. */
 void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
-void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
 
 #endif
 
@@ -1277,7 +1279,7 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
     if (geometry.maximum_y > 0)
-        cui_core_mark_scroll_reveal_viewport(ui, body);
+        cui_core_mark_scroll_reveal_viewport(ui, body, false);
     cui_track_bounds(ui, body, &s->viewport);
     if (fixed_height && total == 0)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});

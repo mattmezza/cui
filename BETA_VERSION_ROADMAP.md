@@ -1257,6 +1257,9 @@ subsets keep their compatibility checks and documented limitations.
    frames, preserving the last applied thickness. Native Set Value checks
    current-scope admission before its ordered resize reduction.
    [Sheet guide](docs/SURFACES.md)
+   Linux AT-SPI ScrollTo reveals a mounted DataTable cell on both axes with
+   hidden scrollbars, leaving pinned columns, focus and selection in place.
+   [DataTable ScrollTo](docs/TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

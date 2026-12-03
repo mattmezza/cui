@@ -590,7 +590,7 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
     if (geometry.maximum_y > 0)
-        cui_core_mark_scroll_reveal_viewport(ui, body);
+        cui_core_mark_scroll_reveal_viewport(ui, body, false);
     cui_track_bounds(ui, body, &s->viewport);
     if (fixed_height && total == 0)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});

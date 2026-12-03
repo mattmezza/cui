@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_table_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_table_events.h"
 #include "cui_text_defaults_internal.h"
@@ -505,7 +506,8 @@ static void table_structure(cui_context *ui, cui_id id, cui_role role, cui_id pa
 static void group_header_row(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                              cui_table_state *s, cui_table_options o, size_t level, float width,
                              float header, float row_header, size_t fixed, float pin,
-                             float available, cui_id header_group, cui_control_label_type type) {
+                             float available, cui_id header_group, cui_control_label_type type,
+                             bool horizontal_reveal) {
     const cui_table_group_row *groups = o.group_headers + level;
     cui_id row_id = style_id(id, 20 + (unsigned)level);
     unsigned row_index = header_group ? (unsigned)level + 1 : 0;
@@ -532,6 +534,8 @@ static void group_header_row(cui_context *ui, cui_id id, const cui_theme *t, cui
                                 .height = header,
                                 .clip = true,
                                 .offset_x = pane ? -s->scroll_x : 0});
+        if (pane && horizontal_reveal)
+            cui_core_mark_scroll_reveal_viewport(ui, id, false);
         cui_begin_box(ui, 0, (cui_box){.height = header, .row = true});
         size_t column = 0;
         for (size_t group = 0; group < groups->count; group++) {
@@ -605,6 +609,12 @@ static cui_table_result cui_data_table_common(
     else if (o.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
              o.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE)
         o.scrollbars = true;
+    const bool reveal_enabled = !o.disabled && !o.loading;
+    const cui_id body = cui_table_body_id(id);
+    if (reveal_enabled) {
+        cui_core_apply_scroll_reveal(ui, id, &s->scroll_x, &s->scroll_y);
+        cui_core_apply_scroll_reveal(ui, body, &s->scroll_x, &s->scroll_y);
+    }
     cui_table_result result;
     if (set_handler) {
         *set_events = cui_table_reduce_set_events(ui, id, m, s, o, workspace, *set_handler);
@@ -636,6 +646,9 @@ static cui_table_result cui_data_table_common(
                                                     o.column_overscan),
                    rows = cui_table_viewport(m, s->scroll_y, h, row, o.overscan);
     float span = cols.total - cols.before - cols.after;
+    const bool horizontal_reveal =
+        reveal_enabled && cols.total + component_trailing_width(o) > available;
+    const bool vertical_reveal = reveal_enabled && rows.total > h;
     cui_color stripe = table_stripe_color(t);
     float table_width = isfinite(original.width) && original.width > 0 ? original.width : 480;
     unsigned header_rows = parts ? 1 + (groups_valid ? (unsigned)o.group_header_count : 0) : 0;
@@ -665,7 +678,7 @@ static cui_table_result cui_data_table_common(
     if (groups_valid)
         for (size_t level = 0; level < o.group_header_count; level++)
             group_header_row(ui, id, header_theme, m, s, o, level, width, header, row_header, fixed,
-                             pin, available, header_group, type);
+                             pin, available, header_group, type, horizontal_reveal);
     if (header_group)
         table_structure(ui, leaf_row, CUI_ROLE_ROW, header_group, (cui_str){0},
                         o.disabled || o.loading, header_rows);
@@ -695,6 +708,8 @@ static cui_table_result cui_data_table_common(
                             .height = header,
                             .clip = true,
                             .offset_x = cols.before - s->scroll_x});
+    if (horizontal_reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, id, false);
     cui_begin_box(ui, style_id(id, 2), (cui_box){.width = span, .height = header, .row = true});
     for (size_t c = cols.begin; c < cols.end; c++)
         header_cell(ui, id, header_theme, m, s, o, c, header, header_group ? leaf_row : id,
@@ -713,12 +728,14 @@ static cui_table_result cui_data_table_common(
                                              : 480,
                                 .height = h,
                                 .row = true});
-    cui_begin_box(ui, cui_table_body_id(id),
+    cui_begin_box(ui, body,
                   (cui_box){.width = width,
                             .height = h,
                             .clip = true,
                             .offset_y = o.loading ? 0 : rows.before - rows.scroll,
                             .background = t->surface});
+    if (vertical_reveal)
+        cui_core_mark_scroll_reveal_viewport(ui, body, true);
     cui_table_submit_body_root(ui, id, m, s, o);
     if (o.loading || !cui_table_rows(m)) {
         cui_id placeholder = cui_table_body_id(id) ^ UINT64_C(0x790416281c39bdd1);
@@ -795,6 +812,8 @@ static cui_table_result cui_data_table_common(
                                 .height = row,
                                 .clip = true,
                                 .offset_x = cols.before - s->scroll_x});
+        if (horizontal_reveal)
+            cui_core_mark_scroll_reveal_viewport(ui, id, false);
         cui_begin_box(ui, style_id(rid, 2), (cui_box){.width = span, .height = row, .row = true});
         for (size_t c = cols.begin; c < cols.end; c++)
             body_cell(ui, id, t, m, s, o, r, c, row, background, label, render, data, header_rows,

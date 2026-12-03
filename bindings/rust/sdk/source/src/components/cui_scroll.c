@@ -51,7 +51,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                             .offset_x = -s->x,
                             .offset_y = -s->y});
     if (reveal)
-        cui_core_mark_scroll_reveal_viewport(ui, id);
+        cui_core_mark_scroll_reveal_viewport(ui, id, false);
     cui_begin_box(
         ui, o.auto_measure_content ? cui_scroll_content_id(id) : 0,
         (cui_box){

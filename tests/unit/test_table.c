@@ -1413,6 +1413,102 @@ static void nested_wheel_frame(cui_context *ui, cui_table_model *model, cui_tabl
     assert(cui_last_error(ui) == CUI_OK);
 }
 
+static void accessibility_reveals_mounted_cells(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 1024});
+    cui_table_model *model = cui_table_create(10);
+    assert(ui && model);
+    cui_table_row rows[10];
+    for (size_t r = 0; r < 10; ++r)
+        rows[r] = (cui_table_row){.key = r + 1, .label = CUI_STR("Document")};
+    cui_table_column columns[] = {
+        {.key = 101, .label = CUI_STR("Name"), .width = 60, .fixed_left = true},
+        {.key = 102, .label = CUI_STR("Size"), .width = 60},
+        {.key = 103, .label = CUI_STR("Owner"), .width = 60},
+        {.key = 104, .label = CUI_STR("Status"), .width = 60},
+    };
+    assert(cui_table_bind(model, rows, 10, columns, 4) == CUI_TABLE_OK);
+    cui_table_options options = {.width = 190,
+                                 .height = 90,
+                                 .row_height = 30,
+                                 .overscan = 2,
+                                 .column_overscan = 2,
+                                 .row_header = true,
+                                 .row_header_width = 30,
+                                 .selection_mode = CUI_TABLE_SELECT_CELL};
+    cui_table_state state = {.row = 2, .column = 102};
+    cui_id cell = cui_table_cell_id(10, 4, 103);
+    cui_id row_header = cui_table_row_header_id(10, 4);
+    cui_id pinned = cui_table_header_id(10, 101);
+    cui_id header = cui_table_header_id(10, 104);
+    (void)scene(ui, model, &state, options);
+    cui_focus(ui, pinned);
+    cui_rect bounds = cui_bounds(ui, cell);
+    cui_rect body = cui_bounds(ui, cui_table_body_id(10));
+    assert(bounds.x + bounds.w > body.x + body.w && bounds.y >= body.y + body.h);
+    assert(!cui_accessibility_action_supported(ui, cui_table_cell_id(10, 10, 103),
+                                               CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(!cui_accessibility_action_supported(ui, pinned, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_queue_accessibility_action(ui, cell, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    cui_table_result result = scene(ui, model, &state, options);
+    assert(state.scroll_x == 0 && state.scroll_y == 0 && !result.selection_changed);
+    assert(cui_event_target(ui, 0) == cell && cui_event_consumed(ui, 0) &&
+           !cui_event_activation(ui, 0) && cui_get_redraw_schedule(ui).immediate);
+    result = scene(ui, model, &state, options);
+    assert(state.scroll_x == 20 && state.scroll_y == 30);
+    assert(result.visible_rows_changed && !result.selection_changed && !result.sort_changed);
+    bounds = cui_bounds(ui, cell);
+    assert(bounds.x + bounds.w == body.x + body.w && bounds.y + bounds.h == body.y + body.h);
+    assert(cui_focused(ui) == pinned && state.row == 2 && state.column == 102);
+    const float pin_x = cui_bounds(ui, pinned).x;
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, row_header,
+                                                       CUI_ACCESSIBILITY_SCROLL_TOP_LEFT));
+    (void)scene(ui, model, &state, options);
+    (void)scene(ui, model, &state, options);
+    assert(state.scroll_x == 20 && state.scroll_y == 90);
+    assert(cui_bounds(ui, row_header).y == body.y);
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, header,
+                                                       CUI_ACCESSIBILITY_SCROLL_RIGHT_EDGE));
+    (void)scene(ui, model, &state, options);
+    (void)scene(ui, model, &state, options);
+    assert(state.scroll_x == 80 && state.scroll_y == 90 && cui_bounds(ui, pinned).x == pin_x);
+    assert(cui_focused(ui) == pinned && state.row == 2 && state.column == 102);
+
+    const cui_table_column_group headings[] = {
+        {CUI_STR("Original"), 1}, {CUI_STR("Details"), 1}, {CUI_STR("Workflow"), 2}};
+    const cui_table_group_row groups[] = {{headings, 3}};
+    options.group_headers = groups;
+    options.group_header_count = 1;
+    (void)scene(ui, model, &state, options);
+    cui_id group = cui_table_group_header_id(10, 0, 2);
+    assert(
+        cui_queue_accessibility_scroll_into_view_v1(ui, group, CUI_ACCESSIBILITY_SCROLL_LEFT_EDGE));
+    (void)scene(ui, model, &state, options);
+    (void)scene(ui, model, &state, options);
+    assert(state.scroll_x == 60 && state.scroll_y == 90 && cui_bounds(ui, pinned).x == pin_x);
+
+    assert(
+        cui_queue_accessibility_scroll_into_view_v1(ui, cell, CUI_ACCESSIBILITY_SCROLL_TOP_LEFT));
+    (void)scene(ui, model, &state, options);
+    state.scroll_x = 33;
+    (void)scene(ui, model, &state, options);
+    assert(state.scroll_x == 33 && state.scroll_y == 90);
+
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, cell,
+                                                       CUI_ACCESSIBILITY_SCROLL_BOTTOM_RIGHT));
+    options.loading = true;
+    (void)scene(ui, model, &state, options);
+    assert(!cui_event_target(ui, 0) && cui_event_consumed(ui, 0));
+    assert(!cui_accessibility_action_supported(ui, cell, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    options.loading = false;
+    (void)scene(ui, model, &state, options);
+    assert(state.scroll_x == 33 && state.scroll_y == 90);
+
+    cui_table_destroy(model);
+    cui_destroy(ui);
+}
+
 static void wheel_units(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256, .max_commands = 512});
     cui_table_model *model = cui_table_create(40);
@@ -1489,6 +1585,7 @@ int main(void) {
     sort_header_graphics();
     static_tables();
     virtual_scene();
+    accessibility_reveals_mounted_cells();
     wheel_units();
     pointer_resize();
     horizontal_virtualization();

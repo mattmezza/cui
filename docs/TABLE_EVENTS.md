@@ -277,3 +277,35 @@ The immediate API still accepts caller-owned state and scratch.
 [JavaScript and TypeScript multi-selection](BRIDGE_VALUE_NOTIFICATIONS_JS.md#select-and-archive-several-datatable-rows) ·
 [Go multi-selection](BRIDGE_VALUE_NOTIFICATIONS_GO.md#select-and-archive-several-datatable-rows) ·
 [Rust multi-selection](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#select-and-archive-several-datatable-rows)
+
+### Reveal a mounted cell without focusing it
+
+Styled DataTable supports the shared ScrollTo action. Use the stable cell ID
+from the completed semantic tree.
+
+```c
+cui_id cell = cui_table_cell_id(table_id, row_key, column_key);
+if (cui_accessibility_action_supported(ui, cell, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW))
+    cui_queue_accessibility_scroll_into_view_v1(ui, cell,
+                                                CUI_ACCESSIBILITY_SCROLL_NEAREST);
+```
+
+Core uses the completed action frame's layout to plan the reveal. The next
+DataTable submission applies the offset before selecting its visible row and
+column windows. The scrollable column suffix moves horizontally. The body
+moves vertically and keeps pinned columns and the row-header band fixed
+horizontally. Column and group headings reveal along the horizontal axis.
+Hidden scrollbar tracks still allow the action.
+
+The request leaves focus, selection and sort decisions alone. The existing
+visible-window result reflects a crossing of row or column boundaries.
+Disabled, loading, or unmounted targets cannot receive the action. The table
+applies the normal focus rules if an already-focused row leaves the mounted
+window. Base-only tables with a custom presenter and unloaded or unmounted
+virtual rows have no DataTable ScrollTo path.
+
+The optional Linux adapter routes AT-SPI ScrollTo to the same action in
+immediate and retained native C. Headless tests cover pinned geometry and
+the retained adapter. Browser assistive ScrollTo remains open.
+[Core ScrollTo contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view) ·
+[Native verification](NATIVE_ACCESSIBILITY.md#datatable-scroll-to)

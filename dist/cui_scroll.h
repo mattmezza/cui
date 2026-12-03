@@ -598,7 +598,9 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
 
 /* Call before rendering the pane, then mark its open clipping viewport. */
 void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
-void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
 
 #endif
 
@@ -667,7 +669,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
                             .offset_x = -s->x,
                             .offset_y = -s->y});
     if (reveal)
-        cui_core_mark_scroll_reveal_viewport(ui, id);
+        cui_core_mark_scroll_reveal_viewport(ui, id, false);
     cui_begin_box(
         ui, o.auto_measure_content ? cui_scroll_content_id(id) : 0,
         (cui_box){

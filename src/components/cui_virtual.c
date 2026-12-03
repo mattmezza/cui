@@ -62,7 +62,7 @@ cui_virtual_widget_result cui_virtual_list_draw(cui_context *ui, cui_id id, cons
                             .offset_x = o.horizontal ? 0 : -s->scroll.x,
                             .offset_y = o.horizontal ? -s->scroll.y : 0});
     if (reveal)
-        cui_core_mark_scroll_reveal_viewport(ui, id);
+        cui_core_mark_scroll_reveal_viewport(ui, id, false);
     /* The viewport clips the row window. An inner clip here would block reveal of overscan. */
     cui_begin_box(ui, window,
                   (cui_box){.width = o.horizontal ? g.viewport.width : cross,

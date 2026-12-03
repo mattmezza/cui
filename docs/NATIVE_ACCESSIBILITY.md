@@ -467,7 +467,8 @@ DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
 Mounted descendants of styled Scrollable, VirtualList, the Sidebar body and
-bounded Tabs accept ScrollTo, including when the scrollbar is hidden.
+bounded Tabs accept ScrollTo, including when the scrollbar is hidden. Styled
+DataTable also accepts ScrollTo for mounted descendants of its viewports.
 Document-wide ranges and scroll actions for other scrolling component families
 remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
@@ -605,6 +606,17 @@ the first source cell as the row header's name and routes AT-SPI Click to the
 header's stable key. The private X11 test verifies a copied activation record
 with accessibility evidence while the existing Cell-mode selection survives.
 [Retained row headers](BRIDGE_COMPONENTS.md#enable-retained-datatable-row-headers-in-c)
+
+### DataTable ScrollTo
+
+Linux AT-SPI ScrollTo reveals a mounted cell in a styled DataTable, including
+through the retained provider. It aligns the scrolling column suffix and the
+row viewport independently, so the pinned column keeps its position. This
+also works with hidden bars. A private X11 client requests ScrollTo on a
+partially clipped cell, verifies both bounds, and checks that the retained
+table records no selection, activation or sort. Unmounted virtual rows and
+physical screen-reader validation remain open.
+[C usage and timing](TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it)
 
 ## Validation
 

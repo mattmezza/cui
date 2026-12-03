@@ -561,6 +561,45 @@ static void check_native_virtual_reveal(cui_bridge_app *app, cui_bridge_node roo
     assert(cui_bridge_node_remove(app, list) == CUI_BRIDGE_OK);
 }
 
+static void check_native_table_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
+                                      int output) {
+    cui_bridge_node table;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Mounted reports", &table) ==
+           CUI_BRIDGE_OK);
+    const char *headers[] = {"Title", "Owner", "Status"};
+    const char *cells[] = {"Budget",   "Sam", "Ready",          "Journal", "Alex", "Draft",
+                           "Invoices", "Jo",  "Review pending", "Notes",   "Drew", "Later"};
+    const uint32_t keys[] = {1, 2, 3, 4};
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 3, cells, keys, 4) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 235, 80) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, table, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, '6');
+    expect_byte(command, '6');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    uint32_t row, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           !row && !column && !sort && !direction);
+    cui_bridge_notification_v1 extra;
+    char text[16];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, '7');
+    expect_byte(command, '7');
+    assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+}
+
 static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int command,
                                   int output) {
     cui_bridge_node combo, option;
@@ -833,6 +872,7 @@ static int provider(int command, int output) {
     check_native_scrollbar(app, root, command, output);
     check_native_scroll_reveal(app, root, command, output);
     check_native_virtual_reveal(app, root, command, output);
+    check_native_table_reveal(app, root, command, output);
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
@@ -1258,6 +1298,41 @@ static void check_virtual_reveal(AtspiAccessible *desktop, int command, int outp
     g_object_unref(pane);
 }
 
+static void check_table_reveal(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, '6');
+    AtspiAccessible *table = find_named_role(desktop, "Mounted reports", 0, ATSPI_ROLE_TABLE);
+    assert(table);
+    AtspiAccessible *body = find_named(table, "Rows", 0);
+    AtspiAccessible *cell = find_named_role(table, "Review pending", 0, ATSPI_ROLE_TABLE_CELL);
+    AtspiAccessible *header = find_named_role(table, "Title", 0, ATSPI_ROLE_COLUMN_HEADER);
+    assert(body && cell && header && !find_named(table, "Later", 0));
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(body);
+    AtspiComponent *component = atspi_accessible_get_component_iface(cell);
+    AtspiComponent *pinned = atspi_accessible_get_component_iface(header);
+    assert(viewport && component && pinned);
+    const AtspiRect panel = component_bounds(viewport);
+    const AtspiRect before = component_bounds(component);
+    const AtspiRect fixed = component_bounds(pinned);
+    assert(before.x + before.width > panel.x + panel.width &&
+           before.y + before.height > panel.y + panel.height);
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_ANYWHERE, NULL));
+    send_byte(command, '6');
+    expect_byte(output, '7');
+    const AtspiRect after = component_bounds(component);
+    assert(after.x + after.width == panel.x + panel.width &&
+           after.y + after.height == panel.y + panel.height);
+    assert(component_bounds(pinned).x == fixed.x && !has_state(cell, ATSPI_STATE_FOCUSED) &&
+           !has_state(cell, ATSPI_STATE_SELECTED));
+    send_byte(command, '7');
+    g_object_unref(pinned);
+    g_object_unref(component);
+    g_object_unref(viewport);
+    g_object_unref(header);
+    g_object_unref(cell);
+    g_object_unref(body);
+    g_object_unref(table);
+}
+
 static void check_combobox_query_geometry(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'H');
     AtspiAccessible *combo = find_named_role(desktop, "Find a report", 0, ATSPI_ROLE_COMBO_BOX);
@@ -1591,6 +1666,7 @@ int main(int argc, char **argv) {
     check_scrollbar_value(desktop, command[1], output[0]);
     check_scroll_reveal(desktop, command[1], output[0]);
     check_virtual_reveal(desktop, command[1], output[0]);
+    check_table_reveal(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);

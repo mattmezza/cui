@@ -67,6 +67,7 @@ typedef struct {
     size_t prepaint;
     bool clip, layout_only, inert, scrollbar_hidden;
     bool semantic_clip_root, semantic_clip_ancestors, within_semantic_clip;
+    bool scroll_reveal_vertical_only;
     int16_t layer;
     float opacity;
     uint32_t paint_root;
@@ -5400,13 +5401,14 @@ static int32_t cui_core_prepaint_layer(cui_context *ui, Clay_RenderCommandArray 
 }
 #include "cui_scroll_layout_internal.h"
 
-void cui_core_mark_scroll_reveal_viewport(cui_context *ui, cui_id owner) {
+void cui_core_mark_scroll_reveal_viewport(cui_context *ui, cui_id owner, bool vertical_only) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1])
         return;
     cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
     if (node->clip && !node->inert && !node->layout_only) {
         node->scroll_reveal_owner = owner;
+        node->scroll_reveal_vertical_only = vertical_only;
         ui->scroll_reveal_marked = true;
     }
 }
@@ -5480,8 +5482,10 @@ static bool cui_core_scroll_reveal_plan(cui_context *ui, size_t index,
                                              ui->top_modal))
                     continue;
                 cui_semantic_details d = owner->details;
-                float x = cui_core_scroll_reveal_axis(area.x - viewport.x, area.w, viewport.w,
-                                                      d.scroll_x, d.scroll_max_x, left, right);
+                float x = d.scroll_x;
+                if (!node->scroll_reveal_vertical_only)
+                    x = cui_core_scroll_reveal_axis(area.x - viewport.x, area.w, viewport.w,
+                                                    d.scroll_x, d.scroll_max_x, left, right);
                 float y = cui_core_scroll_reveal_axis(area.y - viewport.y, area.h, viewport.h,
                                                       d.scroll_y, d.scroll_max_y, top, bottom);
                 if (*count == CUI_CORE_STACK_MAX || !isfinite(x) || !isfinite(y))

@@ -1595,8 +1595,10 @@ at a keyed body cell. Add ordinary Item options and read the copied
 SELECTION Change on the existing queue. The popup closes when its trigger
 is hidden. See the `--select` inbox in
 `docs/BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell`.
-DataTable accessibility Focus reveals a mounted cell or header. Activate the
-stable target ID for cell and row actions or eligible column sort and selection.
+DataTable accessibility Focus reveals a mounted cell or header. On Linux,
+AT-SPI ScrollTo reveals mounted cells or headers within scrolling viewports
+without focusing them, including with hidden scrollbars. Activate the stable
+target ID for cell and row actions or eligible column sort and selection.
 The Linux AccessKit adapter exposes sorted heading descriptions and sends
 polite AT-SPI announcements for published sort changes.
 Use `docs/TABLE_EVENTS.md` for ordered C callbacks and retained event limits.

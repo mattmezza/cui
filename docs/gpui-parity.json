@@ -13945,6 +13945,16 @@
           ]
         },
         {
+          "name": "reveal a mounted DataTable cell without moving focus",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/TABLE_EVENTS.md#reveal-a-mounted-cell-without-focusing-it"
+          ],
+          "scope": "Styled C and the Linux retained adapter accept ScrollTo on mounted descendants. C checks horizontal and vertical clipping, pinned row and column headings, stale loading targets and explicit offset precedence. Private Linux AT-SPI verifies both axes with hidden bars and no selection or sort change. Browser and physical screen-reader validation remain open."
+        },
+        {
           "name": "opt-in retained C, Python, JS/TS, Go and Rust selection, sort, cell activation and context records",
           "status": "tested",
           "evidence": [

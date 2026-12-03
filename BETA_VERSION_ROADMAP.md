@@ -429,6 +429,11 @@ to their Dock in the resize frame. Headless C verifies split geometry, pointer
 capture, collapse and reopen, unchanged saved layout, and per-axis settling
 for an intrinsic header.
 [Retained height allocation](docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+Retained Sidebar can fill the same workspace height as its Dock or page.
+The Harbor example keeps account controls pinned while its navigation list
+resizes and scrolls. Headless C checks the same-frame scrollbar range,
+pinned clicks, selected route, and collapse and reopen.
+[Sidebar workspace](docs/SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 
 Percentage-sized boxes now stop at zero when their parent's padding and
 gaps use the available space. Headless C covers both axes, nested percentage

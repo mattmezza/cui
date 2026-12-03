@@ -430,18 +430,20 @@ cui_bridge_set_visual_size(app, actions, 138, -1);
 cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
-`-1` on the height axis lets ordinary retained Rows, Columns and Docks fill
-the available height. In a Column with a definite height, growing children
-share the space left after padding, gaps and fixed-height siblings. Fixed
-Rows, Columns and Docks contribute their declared height. A Sidebar
-contributes its configured or default height. Floating components use
-their own overlay placement. Nested growing containers pass their assigned
-height down during the same frame.
+`-1` on the height axis lets ordinary retained Rows, Columns, Docks and
+Sidebars fill the available height. In a Column with a definite height, growing
+children share the space left after padding, gaps and fixed-height siblings.
+Fixed Rows, Columns and Docks contribute their declared height. A Sidebar
+contributes its configured or default height when it uses fixed sizing. Floating
+components use their own placement. Nested growing containers pass their
+assigned height down during the same frame. A Sidebar in place of the actions
+Column can host a pinned account menu while its list scrolls.
+[Sidebar account rail](SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 
 If fixed content takes all the available height, a growing container keeps
 its zero-height position and omits its contents until space returns. If a
 flow sibling needs intrinsic measurement, the Column uses ordinary layout
-and the Dock may need a follow-up frame to settle that axis.
+and the Dock or Sidebar may need a follow-up frame to settle that axis.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 
 ### Reflow an editing row

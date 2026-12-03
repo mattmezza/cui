@@ -560,16 +560,20 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     if (column_width > 0 && s->target_child_width > 0)
         width = cui_core_inherited_width_limit(ui);
     float height = s->viewport.h > 0 ? s->viewport.h : fixed_height ? rail_height : 300;
-    if (parent_height > 0) {
+    if (fixed_height) {
         float surface_height = surface.max_height > 0 && isfinite(surface.max_height)
                                    ? fminf(rail_height, surface.max_height)
                                    : rail_height;
         float previous_height = cui_bounds(ui, surface_id).h;
+        /* The rail may have been omitted since these insets were measured. */
+        if (previous_height <= 0)
+            previous_height = s->bounds.h;
         /* Reuse the measured pinned insets with the current allocation. */
-        height = s->viewport.h > 0 && previous_height > 0
-                     ? fmaxf(1, surface_height + s->viewport.h - previous_height)
-                     : surface_height;
+        height = previous_height > 0 ? fmaxf(1, surface_height + s->viewport.h - previous_height)
+                                     : surface_height;
     }
+    if (s->scroll.dragging_y && !cui_core_previous_pointer_region(ui, cui_scrollbar_id(body, true)))
+        s->scroll.dragging_y = false;
     float total = cui_sidebar_content_height(s) + (s->icon_collapsed ? 16 : 0);
     cui_scrollbar_style scrollbar_skin = o.scrollbar_style ? *o.scrollbar_style : t->scrollbar;
     scrollbar_skin.reduced_motion |= o.reduced_motion;
@@ -601,8 +605,8 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
                                                   : s->icon_collapsed ? 8
                                                                       : 0;
     float overdraw = .3f * (o.viewport_height > 0 ? o.viewport_height
-                            : s->bounds.h > 0     ? s->bounds.h
                             : fixed_height        ? rail_height
+                            : s->bounds.h > 0     ? s->bounds.h
                                                   : 300);
     cui_sidebar_spacer(ui, 0, top);
     for (size_t i = 0; i < count; i++) {

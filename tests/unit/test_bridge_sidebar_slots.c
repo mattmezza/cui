@@ -1276,6 +1276,127 @@ static void test_scoped_navigation_estimates(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_sidebar_fills_workspace_height(bool in_row) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node toolbar = add(app, root, CUI_BRIDGE_ROW, "toolbar");
+    cui_bridge_node title = add(app, toolbar, CUI_BRIDGE_LABEL, "Projects");
+    assert(cui_bridge_set_text(app, title, "Projects") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, toolbar, -1, 44) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    cui_bridge_node workspace = in_row ? add(app, root, CUI_BRIDGE_ROW, "workspace") : root;
+    cui_bridge_node sidebar = add(app, workspace, CUI_BRIDGE_SIDEBAR, "navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 200, -1) == CUI_BRIDGE_OK);
+    if (in_row) {
+        cui_bridge_node page = add(app, workspace, CUI_BRIDGE_COLUMN, "page");
+        assert(cui_bridge_set_visual_size(app, workspace, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node header, footer;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1, "header",
+                                             &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1, "footer",
+                                             &footer) == CUI_BRIDGE_OK);
+    cui_bridge_node menu = add(app, header, CUI_BRIDGE_BUTTON, "Switch workspace");
+    cui_bridge_node account = add(app, footer, CUI_BRIDGE_BUTTON, "Account");
+    assert(cui_bridge_set_text(app, menu, "Switch workspace") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, account, "Account") == CUI_BRIDGE_OK);
+    cui_bridge_node first = {0};
+    for (unsigned i = 0; i < 16; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "Project %u", i + 1);
+        cui_bridge_node item = add(app, sidebar, CUI_BRIDGE_ITEM, label);
+        assert(cui_bridge_set_text(app, item, label) == CUI_BRIDGE_OK);
+        if (i == 0)
+            first = item;
+    }
+    assert(cui_bridge_set_selected(app, sidebar, first) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, sidebar).height == 312);
+    step(app);
+    const cui_bridge_node_record *owner = bridge_node(app, sidebar);
+    const cui_sidebar_state *state = &owner->sidebar_state;
+    const cui_id bar = cui_scrollbar_id(cui_sidebar_part_id(owner->id, 1), true);
+    const cui_id account_id = bridge_node(app, account)->id;
+    const cui_bridge_rect original_header = bounds(app, menu);
+    const cui_bridge_rect original_footer = bounds(app, account);
+    const float original_viewport_height = state->viewport.h;
+    assert(original_viewport_height > 120);
+
+    app->height -= 120;
+    step(app);
+    const cui_bridge_rect compact_footer = bounds(app, account);
+    assert(bounds(app, sidebar).height == 192);
+    assert_fixed(original_header, bounds(app, menu));
+    assert(compact_footer.y == original_footer.y - 120);
+    assert(state->viewport.h == original_viewport_height - 120);
+    const cui_semantic *scrollbar = semantic_for(app, bar);
+    assert(scrollbar && scrollbar->bounds.h == state->viewport.h &&
+           scrollbar->details.maximum == cui_sidebar_content_height(state) - state->viewport.h);
+    expect_empty(app);
+
+    cui_focus(app->ui, bar);
+    key(app, CUI_BRIDGE_KEY_END);
+    step(app);
+    step(app); /* Commit newly mounted rows' height measurements. */
+    assert(state->scroll.y > 0);
+    const float scroll = state->scroll.y;
+    click(app, bounds(app, account));
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, account);
+    assert(state->scroll.y == fminf(scroll, cui_sidebar_content_height(state) - state->viewport.h));
+    select_is(app, sidebar, first);
+
+    const float x = compact_footer.x + compact_footer.width / 2;
+    const float y = compact_footer.y + compact_footer.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pressed(app->ui, account_id));
+    app->height = 88;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!semantic_for(app, account_id) && !cui_pressed(app->ui, account_id));
+    select_is(app, sidebar, first);
+    expect_empty(app);
+
+    app->height = 400;
+    step(app);
+    assert_fixed(original_footer, bounds(app, account));
+    assert(state->viewport.h == original_viewport_height);
+    assert(state->scroll.y < scroll);
+    click(app, bounds(app, account));
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, account);
+    expect_empty(app);
+
+    const cui_rect track = cui_bounds(app->ui, bar);
+    const cui_rect thumb = cui_scrollbar_thumb_ex(track, state->scroll.y, state->viewport.h,
+                                                  cui_sidebar_content_height(state), true,
+                                                  app->theme.scrollbar.min_thumb);
+    const float bar_x = thumb.x + thumb.w / 2;
+    const float bar_y = thumb.y + thumb.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, bar_x, bar_y) == CUI_BRIDGE_OK);
+    step(app);
+    assert(state->scroll.dragging_y && cui_pressed(app->ui, bar));
+    app->height = 88;
+    step(app);
+    assert(!cui_pressed(app->ui, bar));
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, bar_x, bar_y) == CUI_BRIDGE_OK);
+    app->height = 400;
+    step(app);
+    assert(!state->scroll.dragging_y);
+    expect_empty(app);
+
+    /* A natural-height toolbar uses the ordinary layout measurement. */
+    assert(cui_bridge_set_visual_size(app, toolbar, -1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(bounds(app, sidebar).height == app->height - 44 - bounds(app, toolbar).height);
+    assert(bounds(app, account).y > state->viewport.y + state->viewport.h - 1);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_pinned_regions();
     test_pinned_menus();
@@ -1288,4 +1409,6 @@ int main(void) {
     test_hierarchy_capacity();
     test_offscreen_branch_extent();
     test_scoped_navigation_estimates();
+    test_sidebar_fills_workspace_height(false);
+    test_sidebar_fills_workspace_height(true);
 }

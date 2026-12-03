@@ -185,12 +185,13 @@ with a Sidebar, put both nodes in the root Row and give the Row a gap.
 ```c
 cui_bridge_status status = cui_bridge_set_gap(app, root, 12);
 if (status == CUI_BRIDGE_OK)
-    status = cui_bridge_set_visual_size(app, sidebar, 176, 408);
+    status = cui_bridge_set_visual_size(app, sidebar, 176, -1);
 if (status == CUI_BRIDGE_OK)
     status = cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
-The Row reserves the Sidebar width and gap before rendering the Dock. Closing
+Both panels use the Row's inner height. The Row reserves the Sidebar width
+and gap before rendering the Dock. Closing
 the Sidebar to its compact rail immediately returns the difference to the
 Dock. A growing Dock can also share the remaining width with a growing
 TextView in a nested Row. Create a toolbar Row and a workspace Row inside a

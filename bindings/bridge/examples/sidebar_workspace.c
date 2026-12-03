@@ -85,12 +85,21 @@ static void build_workspace(workspace *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     require(cui_bridge_set_gap(app, root, 14));
-    view->toggle = child(app, root, CUI_BRIDGE_BUTTON, "nav-toggle", "Collapse navigation");
+    cui_bridge_node bar = child(app, root, CUI_BRIDGE_ROW, "toolbar", NULL);
+    require(cui_bridge_set_visual_size(app, bar, -1, 44));
+    const cui_bridge_container_layout_v1 bar_layout = {
+        .struct_size = sizeof bar_layout,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .align_y = CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1,
+    };
+    require(cui_bridge_set_container_layout_v1(app, bar, &bar_layout));
+    view->toggle = child(app, bar, CUI_BRIDGE_BUTTON, "nav-toggle", "Collapse navigation");
     require(cui_bridge_set_button_variant(app, view->toggle, CUI_BRIDGE_BUTTON_OUTLINE));
     cui_bridge_node body = child(app, root, CUI_BRIDGE_ROW, "workspace-body", NULL);
+    require(cui_bridge_set_visual_size(app, body, -1, -1));
     require(cui_bridge_set_gap(app, body, 24));
     view->sidebar = child(app, body, CUI_BRIDGE_SIDEBAR, "Workspace navigation", NULL);
-    require(cui_bridge_set_visual_size(app, view->sidebar, 232, 330));
+    require(cui_bridge_set_visual_size(app, view->sidebar, 232, -1));
     const cui_bridge_scrollbar_style_v1 scrollbar = {
         .struct_size = sizeof scrollbar,
         .schema_version = 1,
@@ -145,6 +154,7 @@ static void build_workspace(workspace *view) {
     build_account_control(view, compact_footer, true);
 
     cui_bridge_node content = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
+    require(cui_bridge_set_visual_size(app, content, -1, -1));
     require(cui_bridge_set_gap(app, content, 10));
     cui_bridge_node title = child(app, content, CUI_BRIDGE_COLUMN, "title-style", NULL);
     require(cui_bridge_set_text_defaults_v1(app, title, 28, 0, 0));

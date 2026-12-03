@@ -22,9 +22,10 @@ estimates. Rendered entries receive actual measured heights after layout and
 schedule a follow-up frame only when retained bounds change. Tall custom entries
 can render their own inner virtual list. Header and footer stay outside the
 scrolling body; the body handles wheel, draggable scrollbar and scrollbar
-keyboard input through the existing Scroll primitives. First layout and changed
-header/footer/available extent use retained geometry for scroll metrics, then
-correct it in the measurement frame. The scrollbar's right edge follows parent
+keyboard input through the existing Scroll primitives. When a definite height
+changes, the scroll range uses the new height and the last measured header
+and footer insets. Initial layout and changes to the pinned content can need
+a follow-up measurement frame. The scrollbar's right edge follows parent
 layout immediately, including percentage widths. The application drives frames
 until `cui_needs_redraw` is false.
 
@@ -313,6 +314,26 @@ logical pixels at zero. Icon mode reserves 48. This also works when a fitting
 Column wraps the Sidebar and adds its own padding. A growing TextView next to
 the rail wraps to the space available on the same frame as an expand, collapse,
 or host resize. See the [retained row sizing recipe](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane).
+
+Use height `-1` to keep the Sidebar's footer at the bottom of the workspace
+as the window changes height. In a root Column, make the toolbar a fixed-height
+Row. Give the workspace Row the remaining height and place the Sidebar and
+page Column inside it.
+
+```c
+cui_bridge_set_visual_size(app, toolbar, -1, 44);
+cui_bridge_set_visual_size(app, workspace, -1, -1);
+cui_bridge_set_visual_size(app, sidebar, 232, -1);
+cui_bridge_set_visual_size(app, page, -1, -1);
+```
+
+The account control moves with the footer while the body gets its own scroll
+range. The same fill height works in compact mode. A Sidebar can also take
+its share directly in a definite Column. An intrinsic parent may need a
+measurement frame. When the allocation reaches zero, navigation stays
+selected and the controls leave the frame. Positive heights fix the rail's
+height, and zero restores the 320-pixel default. The example uses the retained
+C API. [Harbor Workspace source](../bindings/bridge/examples/sidebar_workspace.c)
 
 ### Open account actions from the footer
 

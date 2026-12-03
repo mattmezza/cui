@@ -8362,7 +8362,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
          node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
          virtual_list || number || pagination || node->dock || layout);
-    bool fill_height = height == -1 && (node->dock || layout);
+    bool fill_height = height == -1 && (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
@@ -21486,7 +21486,16 @@ static cui_size bridge_sidebar_extent(const cui_bridge_node_record *node) {
                       node->visual_height > 0 ? node->visual_height : 320};
 }
 
-static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *node) {
+static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *node,
+                                  float assigned_height) {
+    const cui_size extent = bridge_sidebar_extent(node);
+    if (assigned_height == 0) {
+        bridge_retire_surface_descendants(app, node);
+        node->sidebar_state.scroll.dragging_y = false;
+        cui_begin_box(app->ui, node->id, (cui_box){.width = extent.width, .fixed_height = true});
+        cui_end_box(app->ui);
+        return;
+    }
     if (!node->sidebar) {
         node->sidebar = calloc(1, sizeof *node->sidebar);
         if (!node->sidebar) {
@@ -21554,9 +21563,9 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
     }
     options.collapse = CUI_SIDEBAR_ICON;
     options.collapsed = node->checked;
-    const cui_size extent = bridge_sidebar_extent(node);
     options.width = extent.width;
-    options.height = extent.height;
+    /* An unresolved fill uses the Sidebar's measured parent layout. */
+    options.height = node->visual_height == -1 ? fmaxf(0, assigned_height) : extent.height;
     options.now_seconds = app->now_seconds;
     options.duration_seconds = 0;
     options.label = cui_string(node->key);
@@ -24193,7 +24202,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_VIRTUAL_LIST) {
         bridge_render_virtual_list(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_SIDEBAR) {
-        bridge_render_sidebar(app, node);
+        bridge_render_sidebar(app, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
         cui_number_options options = {.disabled = node->disabled,
                                       .design_size = (cui_design_size)node->size,
@@ -24932,7 +24941,8 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
 }
 
 static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
-    return node->visual_height == -1 && (node->dock || bridge_responsive_container(node));
+    return node->visual_height == -1 &&
+           (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || bridge_responsive_container(node));
 }
 
 static float bridge_column_share_height(const cui_bridge_app *app,

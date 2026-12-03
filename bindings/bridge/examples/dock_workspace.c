@@ -53,7 +53,7 @@ static cui_bridge_status build_navigation(workspace *view, cui_bridge_node root)
     cui_bridge_status status;
     if ((status = add(app, root, CUI_BRIDGE_SIDEBAR, "Workspace navigation", &view->sidebar)) !=
             CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_visual_size(app, view->sidebar, 176, 408)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->sidebar, 176, -1)) != CUI_BRIDGE_OK ||
         (status = add(app, view->sidebar, CUI_BRIDGE_ITEM, "Overview page",
                       &view->overview_route)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, view->overview_route, "Overview")) != CUI_BRIDGE_OK ||
@@ -363,7 +363,8 @@ static cui_bridge_status test_workspace(workspace *view) {
     cui_bridge_rect navigation, dock;
     require(cui_bridge_node_bounds(view->app, view->sidebar, &navigation));
     require(cui_bridge_node_bounds(view->app, view->dock, &dock));
-    if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 844)
+    if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 844 ||
+        dock.y != navigation.y || dock.height != navigation.height || dock.y + dock.height != 424)
         return CUI_BRIDGE_INVALID_STATE;
     require(after_step(view));
     /* The split changes the toolbar geometry. Wait for the updated hit targets. */

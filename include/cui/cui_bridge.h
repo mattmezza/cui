@@ -4014,6 +4014,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * allocation immediately when its other in-flow children have known sizes.
  * A measured container can require a follow-up frame. Positive Dock sizes
  * fix that axis and zero keeps its window-based default.
+ * Sidebar height -1 fills a definite Row or shares the remaining height of
+ * a definite Column. An intrinsic parent uses measured layout. A zero
+ * allocation omits the controls and preserves selection. Height zero keeps
+ * the 320-pixel default. Expanded and compact widths follow the usual policy.
  * Combobox accepts an explicit query width and height in logical pixels. Its
  * suggestion panel can widen to match the query, within the viewport.
  * The ordinary Slider accepts a positive width, -1 to fill a definite

@@ -476,7 +476,9 @@ width, and Icon's resolved width, including inside a fitting Column.
 An ordinary retained ColorPicker reserves its inline width and theme padding,
 or its palette trigger width. Its floating popup preserves that reservation.
 A retained Sidebar reserves its configured or default 255-pixel expanded
-width and a 48-pixel collapsed width before its neighbor wraps.
+width and a 48-pixel collapsed width before its neighbor wraps. Set Sidebar
+height to `-1` to fill the workspace Row and move the pinned account footer
+with it. See [Sidebar account rail](docs/SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane).
 Other content-sized controls can use a
 fixed-width wrapper or an explicit responsive pane policy.
 See `docs/RESPONSIVE_LAYOUT.md`.
@@ -499,7 +501,8 @@ Retained C updates menu estimates from the enclosing Row or Column scope.
 See `docs/SIDEBAR.md#set-typography-for-navigation-labels`.
 In a composed Dialog, use a positive Sidebar height or use zero to fill a
 direct fixed-height Row in immediate C. Percentage and grow widths also work
-beside sibling panes. Use pixel extents in retained C. Composed Dialog and
+beside sibling panes. Retained C uses a pixel width and supports height `-1`
+in layouts that assign a height to the Sidebar. Composed Dialog and
 AlertDialog reveal newly focused Body controls without moving the Footer. See
 `docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
 A named retained Dialog or AlertDialog Body accepts responsive panes.

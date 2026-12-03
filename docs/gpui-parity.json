@@ -2257,7 +2257,7 @@
             "docs/EMPTY.md"
           ],
           "limitations": [
-            "Named optional slots and callback/native child actions are covered; dashed borders, paragraph alignment and general inherited style parity remain incomplete."
+            "Named optional slots and callback/native child actions are covered. Dashed borders and general style refinements remain open."
           ]
         },
         {
@@ -2283,8 +2283,19 @@
             "docs/EMPTY.md"
           ],
           "limitations": [
-            "Dashed visible borders, paragraph alignment, general style refinements and descendant inheritance remain pending."
+            "Dashed visible borders, general style refinements and arbitrary descendant inheritance remain pending."
           ]
+        },
+        {
+          "name": "scoped typography and responsive Empty copy",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_empty_source.c",
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/web/test_source_composition_gallery.py",
+            "docs/EMPTY.md"
+          ],
+          "scope": "Immediate and retained C share box typography. Composed literal slots align wrapped lines to their slot and retain explicit style overrides. A retained fitting or fixed Empty contributes its width to a definite Row. The WASM gallery exercises larger type, wrapped centering and child activation."
         }
       ],
       "upstream_doc": {

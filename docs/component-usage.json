@@ -565,12 +565,13 @@
       "api_symbols": [
         "cui_empty",
         "cui_empty_ex",
-        "cui_empty_default_style"
+        "cui_empty_default_style",
+        "cui_set_text_defaults_v2"
       ],
       "state_types": [],
       "state_ownership": "Caller owns title and description.",
       "interaction": "Borrowed content callbacks can submit buttons and handle their activation events.",
-      "usage": "Compose optional media/title/description header, content and appended children. Child callbacks submit ordinary native controls.",
+      "usage": "Compose optional media, title, description, content and appended children. Child callbacks submit ordinary native controls. Use box-scoped text defaults for plain Empty and default composed slots. Composed literal slots align each wrapped line using their box alignment. A complete slot style supplies its own typography. The plain retained Empty reserves its authored or fitting width in a definite Row.",
       "docs": [
         "docs/CONTENT.md",
         "docs/EMPTY.md"
@@ -581,7 +582,10 @@
       "scope": "styled frame component",
       "name": "Empty",
       "public_header": "include/cui/cui_content.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui.h"
+      ]
     },
     {
       "api_symbols": [

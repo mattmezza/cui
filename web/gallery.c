@@ -7933,6 +7933,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 15: {
         empty_disabled = disabled;
+        gallery_notice_text_scope(ui);
         const cui_empty_slot media = {.children = gallery_empty_media};
         const cui_empty_slot title = {.text = cui_string("No projects yet")};
         const cui_empty_slot description = {
@@ -7945,7 +7946,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_empty_style style =
             cui_empty_default_style(&t, CUI_EMPTY_ROOT, CUI_EMPTY_MEDIA_DEFAULT, 16);
         style.box.width = width - 48;
-        style.box.height = 220;
+        style.box.height = notice_large_type ? 400 : 220;
         style.box.border_width = 1;
         cui_empty_ex(ui, cui_id_from(ui, "empty"), &t,
                      (cui_empty_options){.style = &style,

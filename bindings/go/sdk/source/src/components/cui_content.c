@@ -7,6 +7,7 @@
 #include "cui/cui_hover_events.h"
 #include "cui/cui_icon.h"
 #include "cui_avatar_layout_internal.h"
+#include "cui_control_width_internal.h"
 #include "cui_hover_card_internal.h"
 #include "cui_text_defaults_internal.h"
 #include <math.h>
@@ -801,12 +802,32 @@ static void cui_empty_render_slot(cui_context *ui, cui_id id, const cui_theme *t
                                   const cui_empty_slot *slot, cui_empty_style style) {
     if (!slot)
         return;
-    if (slot->style)
+    if (slot->style) {
         style = *slot->style;
+    } else {
+        cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+        if (!(defaults.fields & CUI_TEXT_DEFAULT_WEIGHT))
+            defaults.style.weight = style.text.weight;
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, style.font_size, style.line_height, true);
+        style.font_size = type.size;
+        style.line_height = type.line_height;
+        style.text = type.style;
+    }
     cui_begin_box(ui, id, style.box);
-    if (slot->text.length)
-        cui_text_ex(ui, slot->text, style.font_size, style.foreground, style.line_height,
-                    style.text);
+    if (slot->text.length) {
+        if (style.box.align_x == CUI_ALIGN_START) {
+            cui_text_ex(ui, slot->text, style.font_size, style.foreground, style.line_height,
+                        style.text);
+        } else {
+            const cui_text_align alignment = style.box.align_x == CUI_ALIGN_CENTER
+                                                 ? CUI_TEXT_ALIGN_CENTER
+                                                 : CUI_TEXT_ALIGN_RIGHT;
+            (void)cui_text_paragraph_colored_aligned(ui, slot->text, style.font_size,
+                                                     style.foreground, style.line_height,
+                                                     style.text, true, NULL, 0, alignment);
+        }
+    }
     if (slot->children) {
         cui_theme inherited = *t;
         inherited.font_size = style.font_size;
@@ -829,6 +850,9 @@ bool cui_empty_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_empty_opti
     cui_empty_style root =
         o.style ? *o.style
                 : cui_empty_default_style(t, CUI_EMPTY_ROOT, CUI_EMPTY_MEDIA_DEFAULT, rem);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!o.style && (defaults.fields & CUI_TEXT_DEFAULT_COLOR))
+        root.foreground = defaults.color;
     cui_begin_box(ui, id, root.box);
     cui_content_semantic(ui, id, CUI_ROLE_GROUP, o.accessible_name, false, false, 0);
     if (h) {
@@ -852,9 +876,11 @@ bool cui_empty_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_empty_opti
         cui_empty_render_slot(
             ui, cui_content_child(id, 3), t, h->title,
             cui_empty_default_style(&header_theme, CUI_EMPTY_TITLE, h->media_variant, rem));
-        cui_empty_render_slot(
-            ui, cui_content_child(id, 4), t, h->description,
-            cui_empty_default_style(t, CUI_EMPTY_DESCRIPTION, h->media_variant, rem));
+        cui_empty_style description =
+            cui_empty_default_style(t, CUI_EMPTY_DESCRIPTION, h->media_variant, rem);
+        if (defaults.fields & CUI_TEXT_DEFAULT_COLOR)
+            description.foreground = defaults.color;
+        cui_empty_render_slot(ui, cui_content_child(id, 4), t, h->description, description);
         cui_end_box(ui);
     }
     cui_theme root_theme = *t;
@@ -867,6 +893,25 @@ bool cui_empty_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_empty_opti
     cui_end_box(ui);
     return true;
 }
+
+bool cui_empty_preferred_width(cui_context *ui, const cui_theme *t, cui_str title,
+                               cui_str description, cui_text_defaults_v2 defaults, float *width) {
+    const cui_control_label_type heading =
+        cui_control_label_typography(ui, defaults, t->font_size * 1.2f, 0, true);
+    const cui_control_label_type body =
+        cui_control_label_typography(ui, defaults, t->font_size, 0, true);
+    float title_width = 0, description_width = 0;
+    if ((title.length &&
+         !cui_core_preferred_wrapped_text_width(ui, title, heading.size, heading.line_height,
+                                                heading.style, &title_width)) ||
+        (description.length &&
+         !cui_core_preferred_wrapped_text_width(ui, description, body.size, body.line_height,
+                                                body.style, &description_width)))
+        return false;
+    *width = fmaxf(title_width, description_width) + 2 * truncf(t->padding * 2);
+    return isfinite(*width);
+}
+
 void cui_empty(cui_context *ui, cui_id id, const cui_theme *t, cui_str title, cui_str description,
                float width) {
     if (!ui || !t)
@@ -879,10 +924,20 @@ void cui_empty(cui_context *ui, cui_id id, const cui_theme *t, cui_str title, cu
                             .border_width = 1,
                             .radius = t->radius});
     cui_content_semantic(ui, id, CUI_ROLE_GROUP, title, false, false, 0);
-    if (title.length)
-        cui_text(ui, title, t->font_size * 1.2f, t->text);
-    if (description.length)
-        cui_text(ui, description, t->font_size, t->muted);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (title.length) {
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, t->font_size * 1.2f, 0, true);
+        const cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text;
+        cui_text_ex(ui, title, type.size, ink, type.line_height, type.style);
+    }
+    if (description.length) {
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, t->font_size, 0, true);
+        const cui_color ink =
+            (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->muted;
+        cui_text_ex(ui, description, type.size, ink, type.line_height, type.style);
+    }
     cui_end_box(ui);
 }
 void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,

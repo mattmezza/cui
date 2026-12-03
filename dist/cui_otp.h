@@ -382,6 +382,9 @@ bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
 /* Preferred width of stock OtpInput cells, including their clamped group spacing. */
 bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cui_design_size,
                              float *);
+/* Fit plain Empty copy in the same font and padding used during submission. */
+bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
+                               cui_text_defaults_v2, float *);
 #endif
 
 #include <math.h>

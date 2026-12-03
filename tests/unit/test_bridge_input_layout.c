@@ -795,6 +795,52 @@ static void test_label_wrap_anywhere(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_empty_sibling_reflow(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "workspace");
+    const cui_bridge_node notes = add(app, root, CUI_BRIDGE_TEXTAREA, "draft");
+    const cui_bridge_node aside = add(app, root, CUI_BRIDGE_COLUMN, "activity");
+    const cui_bridge_node empty = add(app, aside, CUI_BRIDGE_EMPTY_VIEW, "no-activity");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 12};
+    const cui_bridge_text_defaults_v2 scope = {
+        .struct_size = sizeof scope,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+                  CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .family = 7,
+        .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+        .font_size = 24,
+        .line_height = 32};
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes, "Draft notes for the team to discuss in the meeting.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, empty, "No activity") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, empty, "Updates appear here.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, aside, &scope) == CUI_BRIDGE_OK);
+    const cui_draw_command *title = drawn_text(app, "No activity");
+    assert(title && title->font_size == 24 && title->bounds.h == 32 &&
+           title->text_style.family == 7 && title->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+
+    const float natural = bounds(app, aside).width;
+    assert(natural > 200 && natural == bounds(app, empty).width);
+    assert(fabsf(bounds(app, notes).width - (596 - natural)) < .01f);
+    assert(fabsf(app->nodes[notes.slot].textarea_state.wrap_width - (574 - natural)) < .01f);
+
+    assert(cui_bridge_set_visual_size(app, empty, 180, 0) == CUI_BRIDGE_OK);
+    app->width = 400;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_rect draft = bounds(app, notes), activity = bounds(app, empty);
+    assert(draft.width == 176 && activity.width == 180 && activity.x == draft.x + 188);
+    assert(app->nodes[notes.slot].textarea_state.wrap_width == 154);
+    cui_bridge_destroy(app);
+}
+
 static void test_floating_siblings_reflow(void) {
     cui_bridge_app *app = new_app();
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "workspace");
@@ -1135,6 +1181,7 @@ int main(void) {
     test_label_layout();
     test_label_logical_layout();
     test_label_wrap_anywhere();
+    test_empty_sibling_reflow();
     test_floating_siblings_reflow();
     test_textarea_sibling_reflow();
     test_textarea_projected_scrollbar();

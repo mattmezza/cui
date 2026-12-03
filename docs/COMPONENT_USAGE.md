@@ -312,9 +312,9 @@ Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_de
 
 **Interaction:** Borrowed content callbacks can submit buttons and handle their activation events.
 
-**Usage:** Compose optional media/title/description header, content and appended children. Child callbacks submit ordinary native controls.
+**Usage:** Compose optional media, title, description, content and appended children. Child callbacks submit ordinary native controls. Use box-scoped text defaults for plain Empty and default composed slots. Composed literal slots align each wrapped line using their box alignment. A complete slot style supplies its own typography. The plain retained Empty reserves its authored or fitting width in a definite Row.
 
-API: `cui_empty`, `cui_empty_ex`, `cui_empty_default_style`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md); [guide](EMPTY.md).
+The C API includes `cui_empty`, `cui_empty_ex`, `cui_empty_default_style` and `cui_set_text_defaults_v2`. [Public header](../include/cui/cui_content.h) · [Content guide](CONTENT.md) · [Empty guide](EMPTY.md)
 
 ## Focus Trap
 

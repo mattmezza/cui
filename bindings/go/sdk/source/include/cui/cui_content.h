@@ -212,8 +212,12 @@ typedef struct {
 cui_empty_style cui_empty_default_style(const cui_theme *, cui_empty_part, cui_empty_media_variant,
                                         float rem);
 /* Rejects malformed styles/spans before any layout, callback or semantic mutation.
- * Slots are rendered header(media/title/description), content, appended children. */
+ * Slots are rendered header(media/title/description), content, appended children.
+ * Default slot text uses the enclosing typography. An explicit slot style
+ * supplies the complete text style. Each wrapped row follows the slot's box
+ * alignment on the horizontal axis. */
 bool cui_empty_ex(cui_context *, cui_id, const cui_theme *, cui_empty_options);
+/* Plain Empty with the enclosing text defaults and the theme's fallback ink. */
 void cui_empty(cui_context *ui, cui_id id, const cui_theme *theme, cui_str title,
                cui_str description, float width);
 void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *theme, cui_str title,

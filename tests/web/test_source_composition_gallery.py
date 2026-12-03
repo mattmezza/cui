@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""WASM Label wrapping and privacy, plus composed Empty actions at two widths."""
+"""WASM Label wrapping and privacy, plus composed Empty typography and actions."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -23,7 +23,8 @@ def assert_empty_text_fits(a):
             .map(i=>({text:decoder.decode(new Uint8Array(e.memory.buffer,
                 e.gallery_command_text(i),e.gallery_command_length(i))),
                 x:e.gallery_command(i,1),y:e.gallery_command(i,2),
-                width:e.gallery_command(i,3),height:e.gallery_command(i,4)}));
+                width:e.gallery_command(i,3),height:e.gallery_command(i,4),
+                font:e.gallery_command(i,11)}));
         return {width:canvas.clientWidth,height:canvas.clientHeight,text};
     }""")
     assert bounds['text'], bounds
@@ -32,6 +33,7 @@ def assert_empty_text_fits(a):
         assert text['x'] >= 0 and text['y'] >= 0, text
         assert text['x'] + text['width'] <= bounds['width'] + 1, (text, bounds)
         assert text['y'] + text['height'] <= bounds['height'] + 1, (text, bounds)
+    return bounds
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -78,12 +80,25 @@ def main():
                 a.page.keyboard.press('Enter')
                 a.page.wait_for_timeout(80)
                 assert 'Projects created: 2' in ''.join(a.texts())
-                assert_empty_text_fits(a)
+                normal = assert_empty_text_fits(a)
+                a.configure('status-large-type', True)
+                large = assert_empty_text_fits(a)
+                action = next(i for i, row in enumerate(large['text'])
+                              if row['text'] == 'Create project')
+                literal_rows = large['text'][:action]
+                assert len(large['text']) > len(normal['text']), large
+                assert literal_rows and all(row['font'] == 24 and row['height'] == 32
+                                            for row in literal_rows), literal_rows
+                assert all(abs(row['x'] + row['width'] / 2 - large['width'] / 2) <= 1
+                           for row in literal_rows), literal_rows
+                assert 'cui_set_text_defaults_v2' in a.page.locator('#snippet').text_content()
+                a.tap(a.target('Create project', 1))
+                assert 'Projects created: 3' in ''.join(a.texts())
                 a.configure('disabled', True)
                 a.tap(a.target('Create project', 1))
                 a.page.keyboard.press('Enter')
                 a.page.wait_for_timeout(80)
-                assert 'Projects created: 2' in ''.join(a.texts())
+                assert 'Projects created: 3' in ''.join(a.texts())
                 assert_empty_text_fits(a)
                 assert 'cui_empty_ex' in a.page.locator('#snippet').text_content()
                 assert a.page.locator('#scrollbar-policy').is_hidden()

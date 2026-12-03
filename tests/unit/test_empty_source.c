@@ -26,6 +26,71 @@ static void action_frame(cui_context *ui, const cui_theme *t) {
     assert(cui_empty_ex(ui, 1, t, (cui_empty_options){.content = &content}));
     cui_end_frame(ui);
 }
+
+static void test_empty_typography(cui_context *ui, const cui_theme *t) {
+    const cui_empty_slot title = {.text = cui_string("No projects")};
+    const cui_empty_slot details = {
+        .text = cui_string("A project keeps the team's work in one place.")};
+    const cui_empty_header header = {.title = &title, .description = &details};
+    const cui_empty_options options = {.header = &header, .accessible_name = title.text};
+    const cui_color ink = {18, 52, 86, 255};
+    const cui_text_defaults_v2 scope = {
+        .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_FONT_SIZE |
+                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+        .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_BOLD},
+        .font_size = 24,
+        .line_height = 30,
+        .color = ink};
+
+    size_t row_counts[2] = {0};
+    for (size_t pass = 0; pass < 2; ++pass) {
+        const float width = pass ? 220 : 540;
+        assert(cui_begin_frame(ui, width, 440, .016f));
+        cui_begin_box(ui, 2, (cui_box){.width = width, .height = 440});
+        assert(cui_set_text_defaults_v2(ui, scope));
+        assert(cui_empty_ex(ui, 1, t, options));
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *row = &draw.commands[i];
+            if (row->type != CUI_DRAW_TEXT)
+                continue;
+            assert(row->font_size == 24 && row->bounds.h == 30 && row->text_style.family == 7);
+            assert(row->text_style.weight == CUI_TEXT_WEIGHT_BOLD && row->color.r == ink.r);
+            assert(fabsf(row->bounds.x + row->bounds.w / 2 - width / 2) < 1);
+            row_counts[pass]++;
+        }
+    }
+    assert(row_counts[0] >= 2 && row_counts[1] > row_counts[0]);
+
+    cui_empty_style authored =
+        cui_empty_default_style(t, CUI_EMPTY_DESCRIPTION, CUI_EMPTY_MEDIA_DEFAULT, 16);
+    authored.font_size = 12;
+    authored.line_height = 19;
+    authored.text.family = 4;
+    authored.box.align_x = CUI_ALIGN_END;
+    const cui_empty_slot custom = {.style = &authored, .text = cui_string("Custom text")};
+    const cui_empty_header replacement = {.description = &custom};
+    assert(cui_begin_frame(ui, 220, 440, .016f));
+    cui_begin_box(ui, 2, (cui_box){.width = 220, .height = 440});
+    assert(cui_set_text_defaults_v2(ui, scope));
+    assert(cui_empty_ex(ui, 1, t, (cui_empty_options){.header = &replacement}));
+    cui_end_box(ui);
+    const cui_draw_list draw = cui_end_frame(ui);
+    size_t lines = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *row = &draw.commands[i];
+        if (row->type != CUI_DRAW_TEXT)
+            continue;
+        assert(row->font_size == 12 && row->bounds.h == 19 && row->text_style.family == 4);
+        assert(row->color.r == authored.foreground.r);
+        assert(fabsf(row->bounds.x + row->bounds.w - 196) < 1);
+        lines++;
+    }
+    assert(lines == 1);
+}
+
 int main(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     assert(ui);
@@ -128,6 +193,7 @@ int main(void) {
             assert(wrapped.commands[i].bounds.w <= 132 && wrapped.commands[i].bounds.h > 22);
         }
     assert(saw_text);
+    test_empty_typography(ui, &t);
     action_frame(ui, &t);
     cui_focus(ui, 500);
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER}));

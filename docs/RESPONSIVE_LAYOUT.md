@@ -301,6 +301,9 @@ A Table using Proportional Overflow contributes the resolved grid width, which
 can exceed its declared width.
 Avatar contributes its current diameter. Image contributes its explicit width,
 its decoded frame width if supplied, or its 64-pixel placeholder width.
+Plain Empty contributes its explicit width or fits its title, description
+and padding with the current typography. An editor beside it reflows as
+soon as the Empty changes width. [Empty typography](EMPTY.md#share-typography-with-an-empty-state)
 A catalog Icon follows the current font size unless it has an explicit size.
 A configured Icon contributes its resolved layout width, including padding,
 borders and constraints. These widths also contribute inside a fitting Column.

@@ -198,6 +198,11 @@ For one hint shared by a set of controls, use `cui_tooltip_group_v1` after
 submitting the triggers. Keep one state per group and schedule its nonzero wake
 on the same host clock. See `docs/CONTENT.md#coordinate-tooltips-for-a-set-of-controls`.
 
+Set box text defaults for Empty titles and descriptions. Composed Empty aligns
+wrapped text using the slot's horizontal alignment and accepts complete slot
+styles. Plain retained Empty reserves its fixed or fitting width beside a
+growing editor. See `docs/EMPTY.md#share-typography-with-an-empty-state`.
+
 For HoverCard, read the fit section of `docs/CONTENT.md`. Zero height fits
 children and may request one follow-up for edge placement. A child height
 change remeasures automatically. Tap dismissal and its host limits are in

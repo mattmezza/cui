@@ -919,6 +919,10 @@ in immediate and retained C. Headless bridge checks override and reset,
 current-width reflow, the original trigger description and one queued close.
 The WASM gallery checks centered rows with larger type.
 [Retained Tooltip typography](docs/CONTENT.md#fit-centered-text-on-a-retained-tooltip)
+Empty uses scoped typography in plain and composed C. Composed text aligns
+per wrapped line, including in the WASM larger-type preview. Retained Empty
+reserves its current width before the surrounding Row reflows.
+[Empty typography](docs/EMPTY.md#share-typography-with-an-empty-state)
 GroupBox titles inherit scoped typography and foreground in immediate and
 retained C. A definite retained Row reserves a fixed or measurable GroupBox
 before reflowing an adjacent TextView. Headless C exercises resize with a

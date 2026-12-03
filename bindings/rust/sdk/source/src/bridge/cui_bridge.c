@@ -5168,7 +5168,8 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         node->table_part == BRIDGE_TABLE_CAPTION || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node) || node->settings_description_content ||
         node->in_command_slot || node->in_passive_item_content || node->item_content ||
-        node->in_dock_toolbar || bridge_in_message(node) || bridge_sidebar_slot(app, node))
+        node->in_dock_toolbar || bridge_in_message(node) || bridge_sidebar_slot(app, node) ||
+        node->kind == CUI_BRIDGE_EMPTY_VIEW)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -8290,7 +8291,7 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
     node->detail = copy;
     bridge_command_invalidate_model(app, node);
     if (bridge_static_table_choice(app, node) || bridge_data_table_choice(app, node) ||
-        bridge_in_message(node) || node->in_dock_toolbar ||
+        bridge_in_message(node) || node->in_dock_toolbar || node->kind == CUI_BRIDGE_EMPTY_VIEW ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
         (bridge_sidebar_sized_popup_kind(node->kind) && bridge_sidebar_slot(app, node)))
         cui_invalidate(app->ui);
@@ -8388,7 +8389,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
          node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
          node->kind == CUI_BRIDGE_ATTACHMENT || node->kind == CUI_BRIDGE_COLOR_PICKER ||
-         node->kind == CUI_BRIDGE_SCROLLABLE || number || pagination || layout) &&
+         node->kind == CUI_BRIDGE_SCROLLABLE || node->kind == CUI_BRIDGE_EMPTY_VIEW || number ||
+         pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -24518,6 +24520,13 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
         return true;
     case CUI_BRIDGE_ATTACHMENT:
         return bridge_measure_attachment_width(app, node, width);
+    case CUI_BRIDGE_EMPTY_VIEW:
+        if (node->visual_width > 0) {
+            *width = node->visual_width;
+            return true;
+        }
+        return cui_empty_preferred_width(app->ui, &app->theme, cui_string(node->text),
+                                         cui_string(node->detail), type, width);
     case CUI_BRIDGE_GROUP_BOX: {
         if (node->visual_width > 0) {
             *width = node->visual_width;

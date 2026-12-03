@@ -2691,6 +2691,7 @@ $('icon-catalog-search').addEventListener('input',renderIconCatalog);
 $('icon-catalog-embedded').addEventListener('change',renderIconCatalog);
 
 function route(){
+ if(!window.cuiGallery)return;
  if(!['Video','VideoPlayer'].includes(location.hash.slice(1)||document.body.dataset.route))videoHost.stop();
  const raw=location.hash.slice(1)||document.body.dataset.route||'home';
  if((raw==='home'||raw.startsWith('docs/'))&&secureInput.element){
@@ -3325,7 +3326,7 @@ for(const [event,type] of [['keydown',3],['keyup',4]])canvas.addEventListener(ev
 // Coalesce that late notification; other input and pending frames retain their own scheduling.
 reducedMotion.addEventListener('change',()=>{if(window.cuiGallery?.renderedReducedMotion!==reducedMotion.matches)requestFrame();});
 systemDark.addEventListener('change',()=>{if(themeChoice==='system')syncTheme();});
-$('search').addEventListener('input',()=>{$('docs-page').hidden?navigation():docsNavigation();});window.addEventListener('hashchange',()=>{if(catalog&&documents)route();});window.addEventListener('popstate',()=>{if(catalog&&documents)route();});
+$('search').addEventListener('input',()=>{$('docs-page').hidden?navigation():docsNavigation();});window.addEventListener('hashchange',route);window.addEventListener('popstate',route);
 window.addEventListener('keydown',event=>{
  const editing=event.target instanceof HTMLElement&&(event.target.matches('input,textarea,select')||event.target.isContentEditable||event.target.closest('[role="textbox"]'))||(event.target===canvas&&wasm&&prefersCharacterInput(event));
  if(event.key==='/'&&!editing&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();document.body.classList.add('menu-open');$('search').focus();$('search').select();}

@@ -200,6 +200,10 @@ The build generates a static page for every component and every published docume
 
 The homepage's light and dark workspace images show the actual CUI WebAssembly renderer. The social card uses the same original product capture. `web/assets/PROVENANCE.md` documents their source and the pinned regeneration script. `scripts/build_sharing.py` validates the share image dimensions and rejects duplicate or unsafe routes; `tests/test_sharing.py` checks complete page coverage and crawler-visible tags.
 
+After WebAssembly initializes, the gallery opens the current URL. Links visited
+while it compiles can update the destination before the first preview renders.
+The headless developer-docs check holds compilation open and changes the route.
+
 Dock's gallery opts into `cui_dock_create_nary`: repeated horizontal splits become siblings under a stable split node. The browser suite splits three panes and drags the second divider, checking that only its two neighbors resize; reset, zoom and cross-region tab transfer remain covered. Existing applications retain binary/v1 behavior with `cui_dock_create`.
 
 Editor's gallery attaches eight live selection slots, bounded history snapshots and measured-column anchors. Ctrl/Alt+Up/Down or Alt-click adds cursors; text is inserted at each cursor as one undoable edit, and Escape collapses extras. The browser checks three-cursor typing and collection restoration through Undo/Redo. The keyboard clipboard test also verifies cutting three selected rows and distributing a three-line paste across the retained selections.

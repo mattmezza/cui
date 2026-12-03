@@ -25,6 +25,9 @@ use the checklists below to track acceptance and delivery.
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
 
+The local Pages candidate adds a publication check for the exact WASM binary
+referenced by the deployed shell. [Gallery delivery](docs/WEB_GALLERY.md)
+
 The [C event audit](docs/design/COMPONENT_EVENTS_REMAINING.md#exhaustive-disposition-7878)
 has a disposition for all 78 families: 52 additive typed facades, two existing
 typed APIs with distinct timing, and 24 presentational or host/resource

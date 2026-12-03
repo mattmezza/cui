@@ -15,7 +15,9 @@ Open `http://localhost:8080/`. Every asset uses a relative URL, so the same arti
 
 The generated HTML links to content-versioned gallery styles, scripts and fonts.
 Updated pages can load the new assets even when the previous versions are still in a browser cache.
-The Pages workflow checks the published stylesheet and script against `build-info.json` after deploying.
+The gallery script also loads a content-versioned `gallery.wasm`. After publication, the Pages
+workflow checks the stylesheet and script against `build-info.json`, then fetches the same
+WASM URL as the browser and verifies its full SHA-256 against that revision's build metadata.
 
 All 78 reference catalog entries appear in searchable navigation, with per-feature evidence statuses and links to the pinned comparison reference. All 78 entries have live CUI browser stories: Button, Checkbox, Switch, Toggle, Radio, Slider, Input, Label, Badge, Progress, Theme, Alert, Avatar, Bubble, Empty, GroupBox, Kbd, Skeleton, Spinner, Accordion, Collapsible, Tabs, List, Select, Menu, Combobox, NumberInput, Pagination, Rating, Stepper, Clipboard, Calendar, DatePicker, TimeField, ColorPicker, Tree, Scrollable, Table, DataTable, Tooltip, HoverCard, Dialog, AlertDialog, Sheet, Popover, DropdownButton, Form, Input Group, OtpInput, Tag, Marker, Notification, Shimmer, Message, MessageScroller, Image, Attachment, DescriptionList, StatusBar, Resizable, Icon, Toolbar, TitleBar, Sidebar, Textarea, Settings, Carousel, Command, Root View, TextView, Chart, Speech and Questionnaire, plus explicitly labeled partial base-model stories for Editor, VirtualList, Dock, Plot and Focus Trap. The navigation and feature table retain actual implementation status, including partial APIs. A browser story does not establish full reference parity. Skeleton and Spinner animate using browser frame time and respect prefers-reduced-motion. Tooltip and HoverCard demonstrate real delayed floating portals and Escape dismissal.
 

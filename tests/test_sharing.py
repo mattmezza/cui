@@ -17,6 +17,9 @@ OUTPUT = Path(os.environ.get('CUI_WEB_TEST_DIRECTORY', str(ROOT/'build/web')))
 SPEC = importlib.util.spec_from_file_location('sharing', ROOT / 'scripts/build_sharing.py')
 SHARING = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SHARING)
+VERIFY_SPEC = importlib.util.spec_from_file_location('verify_developer_site', ROOT / 'scripts/verify_developer_site.py')
+VERIFY = importlib.util.module_from_spec(VERIFY_SPEC)
+VERIFY_SPEC.loader.exec_module(VERIFY)
 
 
 class Head(HTMLParser):
@@ -40,6 +43,25 @@ class Head(HTMLParser):
 
 
 class SharingTests(unittest.TestCase):
+    def test_gallery_wasm_matches_published_shell(self):
+        info = json.loads((OUTPUT / 'build-info.json').read_text())
+        script = (OUTPUT / 'gallery.js').read_bytes()
+        wasm = (OUTPUT / 'gallery.wasm').read_bytes()
+        digest = info['gallery_wasm_sha256']
+        self.assertTrue(wasm.startswith(b'\x00asm'))
+
+        def fetch(path):
+            self.assertEqual(path, 'gallery.wasm?v=' + hashlib.sha256(wasm).hexdigest()[:16])
+            return wasm
+
+        VERIFY.verify_gallery_wasm(fetch, script, digest)
+        with self.assertRaisesRegex(ValueError, 'WASM differs'):
+            VERIFY.verify_gallery_wasm(lambda _: b'\x00asmold', script, digest)
+        with self.assertRaisesRegex(ValueError, 'points to a different WASM'):
+            VERIFY.verify_gallery_wasm(fetch, b"fetch('./gallery.wasm?v=obsolete')", digest)
+        with self.assertRaisesRegex(ValueError, 'invalid gallery WASM checksum'):
+            VERIFY.verify_gallery_wasm(fetch, script, None)
+
     def test_home_answers_and_machine_readable_identity(self):
         markup = (OUTPUT / 'index.html').read_text()
         import re

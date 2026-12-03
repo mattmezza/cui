@@ -1965,6 +1965,16 @@ static bool cui_word_scan(cui_str text, size_t offset, cui_word_scan_result *res
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_EDIT_HISTORY_INTERNAL_H
+#define CUI_EDIT_HISTORY_INTERNAL_H
+
+
+/* Use the current text and selection as the first snapshot of a new history. */
+void cui_edit_rebase_history_internal(cui_edit *edit);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_EDIT_KEY_INTERNAL_H
 #define CUI_EDIT_KEY_INTERNAL_H
 
@@ -4166,6 +4176,13 @@ static void cui_edit_private_record(cui_edit *e) {
                    e->selection_count * sizeof(*e->coalesce_after));
     } else
         e->coalesce_changes = 0;
+}
+void cui_edit_rebase_history_internal(cui_edit *e) {
+    if (!e || !e->slots || cui_edit_private_callback_guard(e))
+        return;
+    cui_edit_break_coalescing(e);
+    e->count = 0;
+    cui_edit_private_record(e);
 }
 void cui_edit_break_coalescing(cui_edit *e) {
     if (cui_edit_private_callback_guard(e))

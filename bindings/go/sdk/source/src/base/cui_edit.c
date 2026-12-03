@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_edit.h"
 #include "../core/cui_unicode_word.h"
+#include "cui_edit_history_internal.h"
 #include "cui_edit_key_internal.h"
 #include <math.h>
 #include <stdlib.h>
@@ -2174,6 +2175,13 @@ static void cui_edit_private_record(cui_edit *e) {
                    e->selection_count * sizeof(*e->coalesce_after));
     } else
         e->coalesce_changes = 0;
+}
+void cui_edit_rebase_history_internal(cui_edit *e) {
+    if (!e || !e->slots || cui_edit_private_callback_guard(e))
+        return;
+    cui_edit_break_coalescing(e);
+    e->count = 0;
+    cui_edit_private_record(e);
 }
 void cui_edit_break_coalescing(cui_edit *e) {
     if (cui_edit_private_callback_guard(e))

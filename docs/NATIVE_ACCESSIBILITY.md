@@ -214,10 +214,9 @@ boundaries. InsertText takes a UTF-8 byte count and rejects a count that cuts a
 scalar in half. A count of `-1` inserts the whole string. DeleteText removes the
 half-open range without using the clipboard. Both operations use CUI's
 [atomic range edit](ACCESSIBILITY.md#request-a-selection-from-a-c-host), placing
-the caret at the edit. Editors with history record the mutation as one undo step.
-The default retained Input and Textarea history budget fits fewer than two
-snapshots, so those fields currently have no undo history. The transport carries both end points
-along with the copied replacement. Stale run IDs, invalid ranges and fields
+the caret at the edit. Retained Input and Textarea record the mutation as one
+undo step. The transport carries both end points along with the copied
+replacement. Stale run IDs, invalid ranges and fields
 that become read-only or lose focus cannot apply an edit. Acknowledgement
 confirms submission. Clipboard methods and composed query replacements remain
 open.
@@ -497,10 +496,9 @@ then selects across lines in a retained Textarea.
 It also verifies read-only Input and Textarea text, including wrapped rows,
 selection and the rejection of a replacement queued before the read-only frame.
 The independent client inserts a truncated UTF-8 string, deletes a combining-mark
-grapheme, and deletes a range crossing Textarea rows. It checks the resulting
-caret, invalid UTF-8 byte counts and split graphemes, stale ranges and requests
-queued before a transition to read-only. Portable C tests verify single-step undo
-in editors configured with sufficient history.
+grapheme, verifies Ctrl+Z restores the previous text and caret, and deletes a
+range crossing Textarea rows. It checks invalid UTF-8 byte counts, split
+graphemes, stale ranges and requests queued before a transition to read-only.
 The fixture confirms that a native Slider Value request
 leaves the value untouched until the owner accepts it. The client observes
 withdrawal and pending-action cancellation on hide, republication on show

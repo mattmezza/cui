@@ -67,6 +67,19 @@ during dispatch after step.
 [Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
 [Rust release draft](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
 
+### Undo and redo in retained fields
+
+Plain retained Input, Input Group, Textarea and Editor support Ctrl or Command+Z
+for undo. Add Shift to redo, or use Ctrl or Command+Y. Undo and redo restore text
+and selection and report the usual Change. The bridge reserves up to 32 KiB per
+field for history, which holds six undo steps on supported builds. Consecutive
+typing can share a step. Password fields have no undo history.
+
+Replacing the value with `cui_bridge_set_text` starts a new history at the
+supplied value. Writing back identical text, such as when mirroring Change,
+preserves the existing history. Immediate C editors use the history budget
+chosen in `cui_edit_config`. [Editor storage](EDITING.md)
+
 ### Override a shortcut in immediate C
 
 After `cui_begin_frame` and before submitting a field, match the key and target

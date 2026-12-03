@@ -569,11 +569,19 @@ static int provider(int command, int output) {
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'f');
     }
-    for (unsigned pass = 0; pass < 4; ++pass) {
+    for (unsigned pass = 0; pass < 5; ++pass) {
         expect_byte(command, 'k');
         if (pass == 0)
             assert(cui_bridge_set_text(app, input, "Aq́zz") == CUI_BRIDGE_OK);
-        if (pass == 3)
+        if (pass == 3) {
+            SDL_Event undo = {.key = {.type = SDL_EVENT_KEY_DOWN,
+                                      .windowID = SDL_GetWindowID(focused),
+                                      .key = SDLK_Z,
+                                      .mod = SDL_KMOD_CTRL,
+                                      .down = true}};
+            assert(SDL_PeepEvents(&undo, 1, SDL_ADDEVENT, 0, 0) == 1);
+        }
+        if (pass == 4)
             assert(cui_bridge_set_text(app, input,
                                        hebrew_font ? bidi_input_value : mixed_script_value) ==
                    CUI_BRIDGE_OK);
@@ -1170,7 +1178,10 @@ int main(int argc, char **argv) {
     send_byte(command[1], 'k');
     expect_byte(output[0], 'k');
     check_text_and_caret(input_text, "Aé:zz", 1);
-    assert(atspi_editable_text_delete_text(input_editable, 1, 3, NULL));
+    send_byte(command[1], 'k');
+    expect_byte(output[0], 'k');
+    check_text_and_caret(input_text, "Aq́é:zz", 5);
+    assert(atspi_editable_text_delete_text(input_editable, 3, 5, NULL));
     send_byte(command[1], 'k');
     expect_byte(output[0], 'k');
     current = atspi_text_get_text(input_text, 0, -1, NULL);

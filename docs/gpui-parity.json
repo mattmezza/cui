@@ -6790,6 +6790,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained undo and redo defaults",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_edit_shortcuts.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Plain retained fields restore text and selection and report ordinary Change. An exact chord override leaves other undo and redo chords active. A changed programmatic value resets history, while mirroring identical text preserves it."
+        },
+        {
           "name": "focused semantic name in the browser",
           "status": "tested",
           "evidence": [
@@ -7123,6 +7132,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained undo and redo defaults",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_edit_shortcuts.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Plain retained fields restore text and selection and report ordinary Change. An exact chord override leaves other undo and redo chords active. A changed programmatic value resets history, while mirroring identical text preserves it."
+        },
+        {
           "name": "bounded focused public text value",
           "status": "tested",
           "evidence": [
@@ -7141,7 +7159,7 @@
             "tests/integration/test_bridge_accessibility.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Styled Input exposes native character extents, range extents and point queries from the aligned and scrolled shaped text when the renderer provides a distinct shaped cluster per grapheme. Linux AT-SPI tests cover mixed scripts and direction changes while preserving logical selection offsets. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Private X11 verifies native insertion and deletion, combining-mark boundaries, stale edits and read-only rejection. Headless C checks validation, undo and the transition into password mode. The retained Input also publishes its read-only value and current keyboard selection and rejects a replacement queued before the read-only frame."
+          "scope": "Focused plain Input exposes committed Unicode text, caret and one selection over Linux AT-SPI. The retained SDL test uses Ctrl+A, requests a native selection and caret, and verifies a request is dropped if the text changes before the editor handles it. The AT-SPI client queries Unicode word ranges. Styled Input exposes native character extents, range extents and point queries from the aligned and scrolled shaped text when the renderer provides a distinct shaped cluster per grapheme. Linux AT-SPI tests cover mixed scripts and direction changes while preserving logical selection offsets. Focus loss, password mode, failed snapshots and capacity limits withdraw the Text interface. The native client replaces Unicode and empty values through SetTextContents and verifies stale and oversized requests leave the text intact. Private X11 verifies native insertion and deletion, combining-mark boundaries, Ctrl+Z restoration, stale edits and read-only rejection. Headless C checks validation, undo and the transition into password mode. The retained Input also publishes its read-only value and current keyboard selection and rejects a replacement queued before the read-only frame."
         },
         {
           "name": "focused semantic name and validation state in the browser",
@@ -7487,6 +7505,15 @@
       "owner": "forms",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained undo and redo defaults",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_edit_shortcuts.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Plain retained fields restore text and selection and report ordinary Change. An exact chord override leaves other undo and redo chords active. A changed programmatic value resets history, while mirroring identical text preserves it."
+        },
         {
           "name": "retained editing frame shadow",
           "status": "tested",
@@ -8621,6 +8648,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained undo and redo defaults",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_edit_shortcuts.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Plain retained fields restore text and selection and report ordinary Change. An exact chord override leaves other undo and redo chords active. A changed programmatic value resets history, while mirroring identical text preserves it."
+        },
         {
           "name": "bounded focused public text value",
           "status": "tested",

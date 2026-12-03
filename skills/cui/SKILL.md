@@ -901,7 +901,10 @@ key chords on Input, Textarea, Editor, Input Group and NumberInput. Empty
 restores defaults. Python, JS/TS and Rust use `supports_edit_shortcuts` and
 `suppress_edit_keys`. Go uses `SupportsEditShortcuts` and `SuppressEditKeys`.
 Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
-examples and the exclusions for composed controls. For copy, cut and paste,
+examples and the exclusions for composed controls. Retained plain Input,
+Input Group, Textarea and Editor have bounded undo and redo. A changed value
+from `cui_bridge_set_text` starts a new history. Writing back the same text
+keeps history. Password fields have no undo history. For copy, cut and paste,
 supply a clipboard-capable host. The WASM gallery uses trusted keyboard
 clipboard events for its Input, Textarea, Editor and selected compound fields.
 For focused public Input and Textarea, the Linux AccessKit adapter reads the

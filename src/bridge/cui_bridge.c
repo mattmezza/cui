@@ -4,6 +4,7 @@
 #include "../base/cui_dialog_composition_private.h"
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_dock_restore_internal.h"
+#include "../base/cui_edit_history_internal.h"
 #include "../base/cui_kbd_internal.h"
 #include "../base/cui_message_internal.h"
 #include "../base/cui_picker_composition_internal.h"
@@ -171,7 +172,17 @@ struct bridge_popover_owned {
     uint64_t secondary_frame;
     bool secondary_pressed;
 };
-enum { BRIDGE_GROUP_MAX_ITEMS = 64, BRIDGE_EDIT_TEXT_CAPACITY = 4097, BRIDGE_NODE_LIMIT = 1024 };
+enum {
+    BRIDGE_GROUP_MAX_ITEMS = 64,
+    BRIDGE_EDIT_TEXT_CAPACITY = 4097,
+    BRIDGE_EDIT_HISTORY_BYTES = 32768,
+    BRIDGE_NODE_LIMIT = 1024
+};
+
+static bool bridge_has_text_history(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR ||
+           kind == CUI_BRIDGE_INPUT_GROUP;
+}
 struct bridge_command_groups {
     cui_command_item items[BRIDGE_GROUP_MAX_ITEMS];
     cui_command_index paths[BRIDGE_GROUP_MAX_ITEMS];
@@ -3986,6 +3997,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         kind == CUI_BRIDGE_COMMAND || kind == CUI_BRIDGE_COMBOBOX ||
         kind == CUI_BRIDGE_INPUT_GROUP || kind == CUI_BRIDGE_NUMBER_INPUT) {
         size_t capacity = kind == CUI_BRIDGE_NUMBER_INPUT ? 128 : BRIDGE_EDIT_TEXT_CAPACITY;
+        size_t history_bytes = bridge_has_text_history(kind) ? BRIDGE_EDIT_HISTORY_BYTES : 8192;
         edit_buffer = calloc(capacity, 1);
         if (kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR)
             lines = calloc(512, sizeof(*lines));
@@ -3994,7 +4006,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
                                                      .capacity = capacity,
                                                      .multiline = kind == CUI_BRIDGE_TEXTAREA ||
                                                                   kind == CUI_BRIDGE_EDITOR,
-                                                     .history_bytes = 8192,
+                                                     .history_bytes = history_bytes,
                                                      .max_history_steps = 32});
         if (!edit) {
             free(key);
@@ -5001,10 +5013,13 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         size_t length = 0;
         if (!bridge_utf8(text_utf8, &length))
             return CUI_BRIDGE_INVALID_UTF8;
-        cui_str old = cui_edit_get_text(node->edit);
+        cui_edit_state old = cui_edit_get_state(node->edit);
         if (cui_edit_replace_range(node->edit, 0, old.length, (cui_str){text_utf8, length}) !=
             CUI_EDIT_OK)
             return CUI_BRIDGE_CAPACITY;
+        if (bridge_has_text_history(node->kind) &&
+            cui_edit_get_state(node->edit).revision != old.revision)
+            cui_edit_rebase_history_internal(node->edit);
         if (node->kind == CUI_BRIDGE_INPUT || node->kind == CUI_BRIDGE_INPUT_GROUP)
             node->input_used = true;
         if (node->input_password_purpose || node->in_command_slot || node->in_dock_toolbar ||

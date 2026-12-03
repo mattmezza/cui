@@ -805,6 +805,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
@@ -835,6 +836,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
       "omissions": [
@@ -856,6 +858,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
@@ -971,6 +974,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
+        "Matching providers give plain fields bounded undo and redo with ordinary Change. Changing text through the app setter starts a new undo history, and writing the same value preserves it.",
         "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange. The optional Linux provider uses the C host queue for native insert and delete. The language builders do not expose the host queue."
       ],
       "omissions": [

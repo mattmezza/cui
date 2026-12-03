@@ -88,6 +88,12 @@ static void check_field(cui_bridge_kind kind, bool form) {
     selection(app, field, 0, 10); /* Existing default, including when focus changes in the frame. */
     empty(app);
 
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    text(app, field, "alpha beta");
+    selection(app, field, 0, 10);
+    empty(app);
+
     key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_META, 0);
     step(app);
     selection(app, field, 0, 0);
@@ -142,6 +148,39 @@ static void check_field(cui_bridge_kind kind, bool form) {
     step(app);
     text(app, field, "restored");
     check_change(app, field, "restored");
+
+    /* Mirroring a Change keeps undo history. A chord override only suppresses its match. */
+    assert(cui_bridge_set_text(app, field, "restored") == CUI_BRIDGE_OK);
+    const cui_bridge_key_chord_v1 undo = {CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL};
+    assert(cui_bridge_set_suppressed_edit_keys_v1(app, field, &undo, 1) == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    text(app, field, "restored");
+    empty(app);
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_META, 0);
+    step(app);
+    check_change(app, field, "alpha bet!a");
+    selection(app, field, 0, 11);
+
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_SHIFT, 0);
+    step(app);
+    check_change(app, field, "restored");
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_META, 0);
+    step(app);
+    check_change(app, field, "alpha bet!a");
+    key(app, CUI_BRIDGE_KEY_Y, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    check_change(app, field, "restored");
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_META, 0);
+    step(app);
+    check_change(app, field, "alpha bet!a");
+
+    assert(cui_bridge_set_text(app, field, "new value") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_META, 0);
+    key(app, CUI_BRIDGE_KEY_Y, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    text(app, field, "new value");
+    empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -184,6 +223,36 @@ static void check_routed_focus(void) {
     key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0);
     step(app);
     selection(app, replacement, 0, 11);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void check_bounded_history(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root);
+    cui_bridge_node field = child(app, root, CUI_BRIDGE_INPUT, "draft");
+    step(app);
+    click(app, field);
+    step(app);
+
+    char expected[9] = {0};
+    for (size_t i = 0; i < sizeof expected - 1; ++i) {
+        /* A caret command ends the previous typing group. */
+        key(app, CUI_BRIDGE_KEY_END, 0, 0);
+        assert(cui_bridge_queue_text(app, "x") == CUI_BRIDGE_OK);
+        expected[i] = 'x';
+        step(app);
+        check_change(app, field, expected);
+    }
+    for (size_t remaining = 8; remaining > 2; --remaining) {
+        key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL, 0);
+        expected[remaining - 1] = 0;
+        step(app);
+        check_change(app, field, expected);
+    }
+    key(app, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    text(app, field, "xx");
     empty(app);
     cui_bridge_destroy(app);
 }
@@ -271,6 +340,7 @@ int main(void) {
     check_field(CUI_BRIDGE_EDITOR, false);
     check_field(CUI_BRIDGE_INPUT_GROUP, false);
     check_field(CUI_BRIDGE_INPUT, true);
+    check_bounded_history();
     check_routed_focus();
     check_number_and_validation();
     check_other_input_paths();

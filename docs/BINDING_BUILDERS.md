@@ -1146,12 +1146,16 @@ callbacks. This is not Wayland/Windows/macOS or physical GPU validation. Run wit
 an existing native bridge build, installed tooling and an explicit font:
 
 ```sh
+cmake -S . -B build -DCUI_BUILD_BRIDGE=ON -DCUI_BRIDGE_NATIVE_TESTS=ON
+cmake --build build --target cui_bridge cui_bridge_visibility_legacy
 python scripts/test_window_visibility_bindings.py --build-dir build --font /absolute/font.ttf
 # --tsc /existing/typescript/lib/tsc.js accepts an already installed compiler.
 ```
 
 The helper downloads nothing, builds only focused dynamic tests/addon and a Linux
 test-only SDL interposer, then uses `scripts/test_local.py` for private Xvfb.
+The legacy fixture uses the same configured native dependencies as the bridge and
+hides the four visibility exports so the Python and Go fallback paths can run.
 Sokol and SDL_GPU renderer-only hosts retain ownership of their own windows.
 
 The dedicated native-binding workflow also runs this focused visibility helper

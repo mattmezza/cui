@@ -44,7 +44,7 @@ def round_trip(audit, component, name, stat, value):
     press('Control+a')
     press('Control+v')
     expect_length(page, stat, value)
-    assert page.locator('#cui-ime-input').input_value() == ''
+    assert page.locator('#cui-ime-input').input_value() == value, component
     write_clipboard(page, 'clipboard sentinel')
     press('Control+a')
     press('Control+c')

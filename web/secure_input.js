@@ -3,7 +3,7 @@
  * sync() must use the finalized Core focused configuration, never widget guesses.
  * The proxy is transient by default. A host may present a public
  * committed value for assistive technology. Password proxies always stay transient. */
-export function createSecureInputBridge({parent, text, composition, key, focusLost,
+export function createSecureInputBridge({parent, text, composition, selection, key, focusLost,
                                         changed, id = 'cui-secure-input'}) {
   const encoder = new TextEncoder();
   let current = null, disposed = false;
@@ -17,11 +17,30 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
   function restore(session) {
     const {element, publicText} = session;
     if (!publicText) { clear(element); return; }
-    const {value, start, end, direction} = publicText;
+    const {value} = publicText;
+    const {start, end, direction} = session.requestedSelection ?? publicText;
     if (element.value !== value) element.value = value;
     if (element.selectionStart !== start || element.selectionEnd !== end ||
         (start !== end && element.selectionDirection !== direction))
       element.setSelectionRange(start, end, direction);
+  }
+  function publishSelection(session) {
+    const {element, publicText} = session;
+    if (!selection || !publicText?.byteOffset || session.composing || session.ended ||
+        document.activeElement !== element || element.value !== publicText.value) return true;
+    const start = element.selectionStart, end = element.selectionEnd;
+    const direction = element.selectionDirection === 'backward' ? 'backward' : 'forward';
+    const previous = session.requestedSelection ?? publicText;
+    if (start === previous.start && end === previous.end &&
+        (start === end || direction === previous.direction)) return true;
+    const first = publicText.byteOffset(start), last = publicText.byteOffset(end);
+    const [anchor, cursor] = direction === 'backward' ? [last, first] : [first, last];
+    const queued = anchor !== null && cursor !== null &&
+      selection(publicText.committed, anchor, cursor, session.owner, session.generation);
+    if (queued) session.requestedSelection = {start, end, direction};
+    else restore(session);
+    changed();
+    return queued;
   }
   function insertedText(session, event) {
     if (event.data != null) return event.data;
@@ -51,7 +70,7 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     const element = document.createElement(config.multiline ? 'textarea' : 'input');
     const session = {element, owner: config.owner, generation: config.generation,
                      anchor: config.anchor ?? null, composing: false, ended: null, serial: 0,
-                     publicText: null, beforeEdit: null, preeditStart: 0};
+                     publicText: null, requestedSelection: null, beforeEdit: null, preeditStart: 0};
     current = session;
     element.id = id;
     if (session.anchor) element.tabIndex = -1;
@@ -65,7 +84,9 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     const on = (name, callback) => element.addEventListener(name, event => {
       if (current === session) callback(event);
     });
+    for (const name of ['selectionchange', 'select']) on(name, () => publishSelection(session));
     on('compositionstart', () => {
+      publishSelection(session);
       session.composing = true; session.ended = null; session.serial++;
       session.preeditStart = session.publicText ? element.selectionStart : 0;
       emit(session, 'start');
@@ -99,8 +120,15 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
       }, 0);
     });
     on('beforeinput', event => {
-      if (session.publicText && !session.composing)
+      if (session.publicText && !session.composing && !event.isComposing) {
+        // The browser may deliver the edit before its async selectionchange task.
+        if (!publishSelection(session)) {
+          session.beforeEdit = event.cancelable ? null : {rejected: true};
+          event.preventDefault();
+          return;
+        }
         session.beforeEdit = {start: element.selectionStart, end: element.selectionEnd};
+      }
       if (event.inputType === 'insertFromPaste') return; // Browser input event supplies transient text.
       if (!session.composing && session.ended) {
         const duplicate = event.data === session.ended.value ||
@@ -113,6 +141,11 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     });
     on('input', event => {
       if (session.composing || event.isComposing) return;
+      if (session.beforeEdit?.rejected) {
+        session.beforeEdit = null;
+        restore(session);
+        return;
+      }
       const value = insertedText(session, event);
       session.beforeEdit = null;
       if (session.ended && (value === session.ended.value || !value)) {
@@ -123,6 +156,7 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
     });
     on('keydown', event => {
       if (session.composing || event.isComposing || event.keyCode === 229) return;
+      publishSelection(session);
       if (key(event, session.owner)) { event.preventDefault(); changed(); }
     });
     for (const name of ['copy', 'cut']) on(name, event => {
@@ -154,6 +188,7 @@ export function createSecureInputBridge({parent, text, composition, key, focusLo
         ? config.publicText ?? null : null;
       if (publicText || current.publicText) {
         current.publicText = publicText;
+        current.requestedSelection = null;
         if (!current.composing) restore(current);
       }
       if (rect) { element.style.left = `${rect.x}px`; element.style.top = `${rect.y}px`; element.style.height = `${Math.max(1, rect.h)}px`; }

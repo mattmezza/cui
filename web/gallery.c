@@ -5010,6 +5010,17 @@ int gallery_owned_text(int phase, const char *text, size_t length, unsigned anch
                     .composition_anchor = anchor,
                     .composition_cursor = cursor});
 }
+int gallery_owned_selection(const char *expected, size_t length, unsigned anchor, unsigned cursor,
+                            uint32_t owner_low, uint32_t owner_high, uint32_t generation_low,
+                            uint32_t generation_high) {
+    cui_text_input_value_v1 value;
+    if (!cui_get_text_input_value_v1(ui, &value) || value.value.length != length ||
+        (length && (!expected || memcmp(expected, value.value.data, length) != 0)))
+        return 0;
+    cui_id owner = owner_low | ((cui_id)owner_high << 32);
+    uint64_t generation = generation_low | ((uint64_t)generation_high << 32);
+    return cui_queue_text_input_selection_v1(ui, generation, owner, anchor, cursor);
+}
 float gallery_ime_rect(unsigned field) {
     cui_rect rect;
     if (!cui_text_input_rect(ui, &rect))

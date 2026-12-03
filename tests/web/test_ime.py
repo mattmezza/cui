@@ -497,6 +497,51 @@ def check_public_value_selection(page, session, multiline):
     }''', value)
     prefix = 'A\n' if multiline else '\ufeffA'
     assert proxy.input_value() == prefix + '😀B'
+    raw_start = len(value[:-2].encode('utf-8'))
+    assert page.evaluate('''value => {
+        const e = cuiGallery.exports;
+        const f = n => e.gallery_text_config(n) >>> 0;
+        const send = (text, generation) => {
+            const bytes = new TextEncoder().encode(text), p = e.malloc(bytes.length);
+            try {
+                new Uint8Array(e.memory.buffer, p, bytes.length).set(bytes);
+                return e.gallery_owned_selection(p, bytes.length, 0, 0, f(1), f(2), generation, f(4));
+            } finally { e.free(p); }
+        };
+        return !send(value.replace('A', 'Z'), f(3)) && !send(value, f(3) ^ 1);
+    }''', value)
+    wait_for_offsets = '''([anchor,cursor]) => {
+        const e = cuiGallery.exports;
+        const p = e.gallery_text_value();
+        if (!p) return false;
+        const fields = new Uint32Array(e.memory.buffer, p, 4);
+        return fields[2] === anchor && fields[3] === cursor;
+    }'''
+    proxy.evaluate('(field, offset) => field.setSelectionRange(offset, offset)', len(prefix))
+    page.wait_for_function(wait_for_offsets, arg=[raw_start, raw_start], timeout=2500)
+    # A UTF-16 position within the surrogate pair cannot become a CUI caret.
+    proxy.evaluate('(field, offset) => field.setSelectionRange(offset, offset)', len(prefix) + 1)
+    page.wait_for_function('offset => document.activeElement.selectionStart === offset',
+                           arg=len(prefix), timeout=2500)
+    assert page.evaluate(wait_for_offsets, [raw_start, raw_start])
+    # Change the browser selection and deliver beforeinput in one task. The
+    # selectionchange task is still queued, so beforeinput must order it first.
+    proxy.evaluate('''(field, offset) => {
+        const data = 'é', init = {data, inputType:'insertText', bubbles:true, cancelable:true};
+        field.setSelectionRange(offset, offset + 2, 'backward');
+        if (!field.dispatchEvent(new InputEvent('beforeinput', init))) throw Error('Rejected input');
+        field.setRangeText(data, offset, offset + 2, 'end');
+        field.dispatchEvent(new InputEvent('input', init));
+    }''', len(prefix))
+    page.wait_for_function('value => document.activeElement.value === value', arg=prefix + 'éB')
+    page.keyboard.press('Control+z')
+    page.wait_for_function('value => document.activeElement.value === value', arg=prefix + '😀B')
+    proxy.evaluate('''(field, offset) => field.setSelectionRange(offset, offset + 2, 'backward')''',
+                   len(prefix))
+    page.wait_for_function(wait_for_offsets, arg=[raw_start + 4, raw_start], timeout=2500)
+    assert proxy.evaluate('(field) => field.selectionDirection') == 'backward'
+    # Keep the normal CUI keyboard path and its DOM projection in the same proof.
+    page.keyboard.press('End')
     page.keyboard.press('ArrowLeft')
     page.keyboard.press('Shift+ArrowLeft')
     page.wait_for_function('''start => {
@@ -637,11 +682,17 @@ def main():
                 const lengths = () => Array.from({length: e.gallery_semantic_count()}, (_,i) => i)
                     .filter(i => e.gallery_semantic(i,0)===6).map(i => e.gallery_semantic(i,8));
                 const before = lengths();
+                const selection = () => {
+                    const p = e.gallery_text_value();
+                    return p ? Array.from(new Uint32Array(e.memory.buffer, p, 4).slice(2)) : [];
+                };
+                const rangeBefore = selection();
                 const previous = window.previousFieldProxy;
                 if (previous.isConnected) throw Error('Previous textbox proxy is still mounted');
                 previous.dispatchEvent(new InputEvent('input', {data:'late'}));
+                previous.dispatchEvent(new Event('selectionchange', {bubbles:true}));
                 cuiGallery.render();
-                return String(lengths()) === String(before);
+                return String(lengths()) === String(before) && String(selection()) === String(rangeBefore);
             }''')
             page.keyboard.press('Control+a')
             page.wait_for_function('document.activeElement.ariaLabel==="Work email"')
@@ -699,6 +750,7 @@ def main():
         server.shutdown()
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Chromium exposed the focused field once and retired the Form proxy on Tab.')
+    print('Browser caret and backward selection reached CUI, including CRLF and same-task insertion.')
     print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Input Group shared scoped typography and rendered distinct hover and press fills.')

@@ -67,7 +67,7 @@ EXPORTS = ['gallery_badge_options', 'gallery_skeleton_options', 'gallery_slider_
            'gallery_clipboard_request', 'gallery_clipboard_result', 'gallery_selection_mode', 'gallery_choice_typography', 'gallery_combobox_dialog', 'gallery_select_dialog', 'gallery_density', 'gallery_modal', 'gallery_keyboard_trapped', 'gallery_time', 'gallery_redraw', 'gallery_hover_state', 'gallery_count', 'gallery_command', 'gallery_command_text', 'gallery_command_length', 'gallery_bitmap_pixels', 'gallery_bitmap_revision', 'gallery_bitmap',
            'gallery_command_paragraph', 'gallery_command_paragraph_length', 'gallery_typography_bottom',
            'gallery_semantic_id', 'gallery_semantic_parent', 'gallery_semantic_controls', 'gallery_semantic_labelled_by',
-           'gallery_semantic_active_option', 'gallery_combobox_query_selection', 'gallery_text_value',
+           'gallery_semantic_active_option', 'gallery_combobox_query_selection', 'gallery_text_value', 'gallery_owned_selection',
            'gallery_semantic_count', 'gallery_semantic', 'gallery_semantic_name', 'gallery_semantic_description', 'gallery_semantic_description_length', 'gallery_semantic_text_value', 'gallery_semantic_text_value_length',
            'gallery_semantic_length', 'gallery_date_typography', 'gallery_clicks', 'malloc', 'free']
 

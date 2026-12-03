@@ -7086,7 +7086,7 @@
             "tests/web/test_password_gallery.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Plain fields expose a bounded committed value and single selection. Hidden and revealed password modes keep committed values out of the proxy."
+          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Focused plain Input exposes a bounded committed value and single selection. Chromium verifies DOM caret and backward selection requests, same-task replacement and stale-request rejection. Hidden and revealed password modes keep committed values out of the proxy."
         },
         {
           "name": "retained editing row allocation",
@@ -8583,7 +8583,7 @@
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Chromium AX exposes the named multiline editor once during IME and resize, with its bounded committed value and single selection. The browser normalizes CRLF for DOM offsets."
+          "scope": "Chromium AX exposes the named multiline editor once during IME and resize, with its bounded committed value and single selection. Browser caret and backward selection requests preserve CUI byte offsets across CRLF and emoji, including when an edit arrives before the selectionchange event."
         },
         {
           "name": "retained editing row allocation",

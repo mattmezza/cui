@@ -894,7 +894,9 @@ opt-in Core value and selection, and routes caret and selection changes through
 `cui_queue_text_input_selection_v1`. The request uses UTF-8 grapheme boundaries
 and the current text-owner generation. The AccessKit-enabled retained SDL
 provider reserves the value buffer automatically. AT-SPI text replacement remains
-open. See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`.
+open. See `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`. The gallery uses
+the same API for browser caret and selection requests on focused public Input
+and Textarea. See `docs/ACCESSIBILITY.md#focused-browser-text-controls`.
 In Command and ComboBox,
 plain Up/Down navigate results and Command+Up/Down moves the query caret,
 including Shift selection. In an open ComboBox, plain Home/End navigate results

@@ -25,8 +25,15 @@ transient in hidden and revealed modes. Read-only fields keep their semantic
 mirror. The Input demo retains separate plain and password editing models
 when switching modes.
 Chromium tests exercise Input, Textarea, Editor, Questionnaire, Form field
-handoff, Password and the modal ColorPicker hex field. AT-SPI text replacement,
-browser-driven selection requests and physical screen-reader checks remain open.
+handoff, Password and the modal ColorPicker hex field. For focused plain Input
+and Textarea, a browser caret or selection change is a request to CUI. The gallery
+checks that the owner, generation and committed value still match, and translates
+DOM UTF-16 positions to UTF-8 byte offsets. Textarea accounts for CRLF normalization
+and both fields preserve backward selections. The bridge checks the selection
+before a direct edit so an edit can use a selection made in the same browser task.
+Retired proxies and password fields do not submit selection requests. AT-SPI text
+replacement and physical screen-reader checks remain open.
+[Selection API](https://w3c.github.io/selection-api/#selectionchange-event)
 
 ### Read the focused public text value in a C host
 
@@ -52,8 +59,9 @@ editable field and processing edits. The snapshot follows the finalized
 focus, is owned by CUI and expires at the next frame, capacity change or
 context destruction. It excludes password types, protected fields and IME
 preedit. If the value is too large, the getter reports it as unavailable
-and the frame still renders. Formatted values, inline tokens, multiple
-selections and Editor use their existing semantic paths. The optional Linux
+and the frame still renders. The Editor uses the same snapshot when its shared
+Textarea path has a single selection and plain text. Formatted values, inline
+tokens and multiple selections use their existing semantic paths. The optional Linux
 adapter uses the snapshot for [AT-SPI text queries](NATIVE_ACCESSIBILITY.md#focused-public-text).
 Hosts opt in through C or the retained SDL provider.
 
@@ -84,8 +92,8 @@ published value still matches. CUI copies the current committed value into the
 existing bounded input queue and compares it with the editor's text when handling
 the event. Preedit, focus loss, a same-frame edit and a disabled or newly protected
 field can invalidate the request. A selection change produces no text Change or
-Submit callback. The browser currently projects the resulting selection through
-its existing snapshot and does not forward DOM selection requests through this API.
+Submit callback. The gallery uses this API for browser requests on the plain
+public Input and Textarea fields and reads the finalized selection back after the frame.
 
 ## Menu and listbox triggers
 

@@ -2856,7 +2856,7 @@ for(const type of ['copy','cut','paste'])document.addEventListener(type,handleEd
 function withUtf8(bytes, callback){
  const pointer=bytes.length?wasm.malloc(bytes.length):0;
  if(bytes.length&&!pointer)throw Error('CUI input allocation failed');
- try {if(bytes.length)new Uint8Array(wasm.memory.buffer,pointer,bytes.length).set(bytes);callback(pointer,bytes.length);}
+ try {if(bytes.length)new Uint8Array(wasm.memory.buffer,pointer,bytes.length).set(bytes);return callback(pointer,bytes.length);}
  finally {if(pointer)wasm.free(pointer);}
 }
 const secureInput=createSecureInputBridge({parent:document.body,id:'cui-ime-input',
@@ -2869,6 +2869,12 @@ const secureInput=createSecureInputBridge({parent:document.body,id:'cui-ime-inpu
   withUtf8(bytes,(pointer,length)=>{
    queueOwnedInput(phase,pointer,length,anchor,cursor,owner,generation);
   });
+ },
+ selection:(committed,anchor,cursor,owner,generation)=>{
+  const [high,low]=owner.split(':').map(Number);
+  const [generationHigh,generationLow]=generation.split(':').map(Number);
+  return withUtf8(encoder.encode(committed),(pointer,length)=>
+   wasm.gallery_owned_selection(pointer,length,anchor,cursor,low,high,generationLow,generationHigh));
  },
  key:event=>{handleCanvasKey(event,3);return event.defaultPrevented;},
  focusLost:(_owner,_generation,event)=>{
@@ -2898,7 +2904,19 @@ function orderedImeSemantics(segment){
   element.setAttribute('aria-invalid',String(Boolean(wasm.gallery_semantic(field,28))));
  };
 }
-function publicImeText(pointer,length,anchor,cursor,multiline){
+function selectionByteOffset(text,endpoint,multiline){
+ let source=0,projected=0;
+ while(projected<endpoint&&source<text.length){
+  const unit=text.charCodeAt(source);
+  if(multiline&&unit===13&&text.charCodeAt(source+1)===10){source+=2;projected++;}
+  else{
+   const width=unit>=0xd800&&unit<=0xdbff?2:1;
+   source+=width;projected+=width;
+  }
+ }
+ return projected===endpoint?encoder.encode(text.slice(0,source)).length:null;
+}
+function publicImeText(pointer,length,anchor,cursor,multiline,editableSelection=false){
  if(!pointer&&length)return;
  const decode=bytes=>publicTextDecoder.decode(new Uint8Array(wasm.memory.buffer,pointer,bytes));
  const text=decode(length);
@@ -2906,8 +2924,13 @@ function publicImeText(pointer,length,anchor,cursor,multiline){
  const normalize=value=>multiline?value.replace(/\r\n?/g,'\n'):value;
  const from=normalize(decode(Math.min(length,anchor))).length;
  const to=normalize(decode(Math.min(length,cursor))).length;
- return {value:normalize(text),start:Math.min(from,to),end:Math.max(from,to),
+ const result={value:normalize(text),start:Math.min(from,to),end:Math.max(from,to),
   direction:from>to?'backward':'forward'};
+ if(editableSelection){
+  result.committed=text;
+  result.byteOffset=endpoint=>selectionByteOffset(text,endpoint,multiline);
+ }
+ return result;
 }
 function textboxImeSemantics(input,anchor,config){
  const combo=anchor.getAttribute('role')==='combobox';
@@ -2927,7 +2950,7 @@ function textboxImeSemantics(input,anchor,config){
    const snapshot=wasm.gallery_text_value();
    if(snapshot){
     const [pointer,length,selectionAnchor,selectionCursor]=new Uint32Array(wasm.memory.buffer,snapshot,4);
-    publicText=publicImeText(pointer,length,selectionAnchor,selectionCursor,config.multiline);
+    publicText=publicImeText(pointer,length,selectionAnchor,selectionCursor,config.multiline,!combo);
    }
   }
  }

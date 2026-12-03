@@ -134,7 +134,7 @@ typedef struct {
     bool selecting, dragged, clamped, stream_fade, reduced_motion, selection_projected,
         selection_override, multi_click_release;
     float pointer_x, pointer_y, press_x, press_y;
-    float selection_x, selection_y; /* Standalone drag origin in document coordinates. */
+    float selection_x, selection_y; /* Pointer drag origin in document coordinates. */
     cui_id secondary_link;
     float time, fade_duration, fade_stagger, width, height;
     cui_text_view_fade_easing fade_easing;
@@ -295,8 +295,9 @@ typedef struct {
 } cui_text_view_options;
 cui_text_view_options cui_text_view_default(void);
 /* Call once after begin_frame and before any member is painted. Uses retained layout;
- * first-frame members cannot be hit until they have submitted geometry. Clipboard options
- * are read from options; member selection flags/lifetimes come from registration. */
+ * first-frame members cannot be hit until they have submitted geometry. The origin glyph of
+ * a pointer drag follows reflow in its view. Dropping its geometry ends the gesture.
+ * Clipboard options are read from options; member flags/lifetimes come from registration. */
 bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
                                     cui_text_view_options);
 /* Retained per-view selection and document render. The containing box supplies

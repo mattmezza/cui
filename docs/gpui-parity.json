@@ -14445,6 +14445,15 @@
           ]
         },
         {
+          "name": "shared pointer selection during reflow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Styled C preserves the origin glyph through pane movement, wrapping and font changes. Headless tests verify cross-view copy, an origin scrolled outside its viewport, release during resize and cancellation on collapse or source replacement. The test uses the immediate C shared selection manager."
+        },
+        {
           "name": "mixed text and image link regions",
           "status": "tested",
           "evidence": [

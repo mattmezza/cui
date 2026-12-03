@@ -738,15 +738,17 @@ visual line. Headless C covers wrapping and activation in Markdown and
 HTML. Chromium covers the accessible name and activation from the gallery
 image.
 Headless C also checks word selection and its highlight on the first reflowed frame.
-A standalone drag keeps its starting glyph across pane movement and reflow when
-the starting row moves outside a vertical scroll viewport. Native TextView
+A standalone or shared drag keeps its starting glyph across pane movement and
+reflow, including when it moves outside the origin's vertical scroll viewport.
+Headless C verifies cross-view release during resize, copied text and stale
+gesture cancellation after collapse or source replacement. Native TextView
 uses scoped letter spacing for wrapping, layout and paint. Shaped hit cells
 cover mixed directions within a painted span. Same-line dragging selects
 between logical edges, and a source range can paint separate visual highlights.
 Headless C with a real font covers emphasis, monospace code, negative tracking,
 selection highlights, right-to-left and mixed-direction hits and dragging, and
 reflow that splits a ligature. Browser tracking, bidi across styled spans and
-lines, foreground paint splits and shared selection across reflow remain open.
+lines, and foreground paint splits remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 TextView shares a baseline across body and code fonts when the host supplies
 exact line baselines. Headless native tests cover FreeType fallback, and

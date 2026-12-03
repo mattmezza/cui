@@ -541,10 +541,14 @@ semantic ownership; member geometry becomes available after its first submitted
 frame. Do not update a scope before its modal/ancestor guards have been submitted.
 Registration does not create UI or make a disabled member selectable.
 
-A cross-view drag retains window anchor/cursor points and projects their row band
-through each member's retained viewport, vertical scroll and horizontal table
-scroll. Glyph midpoints follow the frozen window selection band rule. Image slots
-are not independently selected by this shared projection; text on both sides can
+A cross-view pointer drag keeps its starting glyph in the source view as the
+pane moves, wraps or changes font. Each move or release uses the last painted
+geometry and projects the row band through member viewports and scroll offsets.
+If the starting glyph moves above or below its scroll viewport, selection can
+still reach it in its own document. Other members project from the visible
+edge of that viewport. Collapsing the source pane or replacing its document
+ends the active gesture. Glyph midpoints follow the frozen window selection band
+rule. Image slots are not independently selected by this projection; text on both sides can
 still select their Source syntax. Other scopes are not projected. Ctrl+C joins
 nonempty selected participants with a newline in document order; Source copy uses
 each document's existing reconstruction. Caller copy storage is recommended for

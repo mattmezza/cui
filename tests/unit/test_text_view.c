@@ -4095,6 +4095,126 @@ static void test_active_drag_during_reflow(bool scrollable) {
     cui_destroy(ui);
 }
 
+static void shared_reflow_frame(cui_context *ui, fixture *a, fixture *b,
+                                cui_text_view_selection *manager, cui_text_view_options o,
+                                float width) {
+    const bool narrow = width < 300;
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    assert(cui_begin_focus_scope(ui, 900, true));
+    (void)cui_text_view_selection_update(ui, manager, o);
+    const cui_theme theme = cui_theme_light();
+    cui_begin_box(ui, 75,
+                  (cui_box){.width = width + (narrow ? 30 : 0),
+                            .fixed_width = true,
+                            .padding = narrow ? 15 : 0,
+                            .gap = 20});
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FAMILY |
+                                                 CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .style = {.family = narrow ? 7 : 0},
+                                       .font_size = narrow ? 24 : 16,
+                                       .line_height = narrow ? 32 : 20};
+    assert(cui_set_text_defaults_v2(ui, type));
+    o.shared_selection = manager;
+    assert(cui_text_view(ui, 77, &theme, &a->state, o));
+    assert(cui_text_view(ui, 78, &theme, &b->state, o));
+    cui_end_box(ui);
+    cui_end_focus_scope(ui);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void test_active_shared_drag_during_reflow(bool scrollable) {
+    static fixture a, b;
+    setup(&a, CUI_TEXT_VIEW_MARKDOWN);
+    setup(&b, CUI_TEXT_VIEW_MARKDOWN);
+    const char document[] = "one two three four five six seven";
+    assert(cui_text_view_set_text(&a.state, text(document)) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_set_text(&b.state, text("second")) == CUI_TEXT_VIEW_OK);
+    cui_text_view_selection_member storage[2];
+    cui_text_view_selection manager;
+    assert(cui_text_view_selection_init(&manager, storage, 2));
+    assert(cui_text_view_selection_register(
+        &manager,
+        (cui_text_view_selection_member){&a.state, 77, 900, 10, CUI_TEXT_VIEW_TABLE_WRAP, true}));
+    assert(cui_text_view_selection_register(
+        &manager,
+        (cui_text_view_selection_member){&b.state, 78, 900, 20, CUI_TEXT_VIEW_TABLE_WRAP, true}));
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    cui_text_view_options o = cui_text_view_default();
+    const cui_scrollbar_style scrollbar = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    o.scrollable = scrollable;
+    o.scrollbar_style = &scrollbar;
+    o.height = 30;
+    shared_reflow_frame(ui, &a, &b, &manager, o, 300);
+    const cui_rect initial = a.glyphs[8].bounds;
+    assert(a.glyphs[8].text.begin == 8 && initial.y == 0);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = a.state.viewport.x + initial.x + initial.w * .25f,
+                                           .y = a.state.viewport.y + initial.y + initial.h * .5f}));
+    shared_reflow_frame(ui, &a, &b, &manager, o, 100);
+    assert(manager.dragging && manager.owner == 77 && cui_focused(ui) == 77);
+    assert(a.state.width == 100 && a.state.viewport.x > 0 && a.glyphs[8].bounds.y >= 32);
+    if (scrollable)
+        assert(a.glyphs[8].bounds.y >= a.state.viewport.h);
+
+    const cui_rect target = a.glyphs[scrollable ? 1 : 22].bounds;
+    const float x = a.state.viewport.x + target.x + target.w * (scrollable ? .25f : .75f);
+    const float y = a.state.viewport.y + target.y + target.h * .5f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = x, .y = y}));
+    shared_reflow_frame(ui, &a, &b, &manager, o, 100);
+    assert(manager.dragging && manager.dragged && cui_event_consumed(ui, 0));
+    assert(a.state.anchor == 8 && a.state.cursor == (scrollable ? 1u : 23u));
+    assert(b.state.anchor == b.state.cursor);
+
+    /* Release against the displayed narrow geometry while both views widen. */
+    const cui_rect peer_last = b.glyphs[b.state.glyph_count - 1].bounds;
+    const float release_x = scrollable ? x : b.state.viewport.x + peer_last.x + peer_last.w * .75f;
+    const float release_y = scrollable ? y : b.state.viewport.y + peer_last.y + peer_last.h * .5f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = release_x,
+                                           .y = release_y}));
+    shared_reflow_frame(ui, &a, &b, &manager, o, 300);
+    assert(!manager.dragging && cui_event_consumed(ui, 0) && a.state.width == 300);
+    assert(a.state.anchor == 8 && a.state.cursor == (scrollable ? 1 : sizeof document - 1));
+    assert(b.state.cursor == (scrollable ? 0u : 6u));
+    char copy[128];
+    size_t length;
+    assert(cui_text_view_selection_copy(&manager, CUI_TEXT_VIEW_COPY_PLAIN, copy, sizeof copy,
+                                        &length) == CUI_TEXT_VIEW_OK);
+    assert(!strcmp(copy, scrollable ? "ne two \n" : "three four five six seven\n\nsecond\n"));
+
+    /* A fresh drag cannot continue against discarded viewport or source geometry. */
+    const cui_rect again = a.glyphs[2].bounds;
+    const float down_x = a.state.viewport.x + again.x + again.w * .2f;
+    const float down_y = a.state.viewport.y + again.y + again.h * .5f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = down_x,
+                                           .y = down_y}));
+    shared_reflow_frame(ui, &a, &b, &manager, o, 300);
+    assert(manager.dragging && manager.owner == 77);
+    if (scrollable) {
+        shared_reflow_frame(ui, &a, &b, &manager, o, 0);
+        assert(!manager.dragging && a.state.glyph_count == 0);
+    } else {
+        assert(cui_text_view_set_text(&a.state, text("Replacement document")) == CUI_TEXT_VIEW_OK);
+        assert(a.state.glyph_count == 0);
+    }
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = down_x + 35,
+                                           .y = down_y}));
+    shared_reflow_frame(ui, &a, &b, &manager, o, 300);
+    assert(!manager.dragging && !cui_event_consumed(ui, 0));
+    assert(a.state.anchor == a.state.cursor && b.state.anchor == b.state.cursor);
+    cui_destroy(ui);
+}
+
 static bool collapsed_view_image(cui_str uri, cui_bitmap *bitmap, void *user) {
     (void)uri;
     (void)bitmap;
@@ -4517,6 +4637,8 @@ int main(void) {
     test_pointer_selection_during_reflow();
     test_active_drag_during_reflow(false);
     test_active_drag_during_reflow(true);
+    test_active_shared_drag_during_reflow(false);
+    test_active_shared_drag_during_reflow(true);
     test_definite_column_collapse(false);
     test_definite_column_collapse(true);
     test_pointer_selection_during_table_mode_change();

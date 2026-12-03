@@ -135,7 +135,7 @@ typedef struct {
     bool selecting, dragged, clamped, stream_fade, reduced_motion, selection_projected,
         selection_override, multi_click_release;
     float pointer_x, pointer_y, press_x, press_y;
-    float selection_x, selection_y; /* Standalone drag origin in document coordinates. */
+    float selection_x, selection_y; /* Pointer drag origin in document coordinates. */
     cui_id secondary_link;
     float time, fade_duration, fade_stagger, width, height;
     cui_text_view_fade_easing fade_easing;
@@ -296,8 +296,9 @@ typedef struct {
 } cui_text_view_options;
 cui_text_view_options cui_text_view_default(void);
 /* Call once after begin_frame and before any member is painted. Uses retained layout;
- * first-frame members cannot be hit until they have submitted geometry. Clipboard options
- * are read from options; member selection flags/lifetimes come from registration. */
+ * first-frame members cannot be hit until they have submitted geometry. The origin glyph of
+ * a pointer drag follows reflow in its view. Dropping its geometry ends the gesture.
+ * Clipboard options are read from options; member flags/lifetimes come from registration. */
 bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
                                     cui_text_view_options);
 /* Retained per-view selection and document render. The containing box supplies
@@ -2167,6 +2168,9 @@ size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y
 void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
                                          bool scrollable, float anchor_x, float anchor_y,
                                          float cursor_x, float cursor_y);
+bool cui_text_view_project_shared_drag(cui_text_view_selection *, const cui_text_view_state *owner,
+                                       float anchor_x, float anchor_y, float cursor_x,
+                                       float cursor_y);
 #endif
 
 #include <math.h>
@@ -5406,6 +5410,37 @@ void cui_text_view_project_document_drag(cui_text_view_state *s, cui_text_view_t
     if (isfinite(ax) && isfinite(ay) && isfinite(bx) && isfinite(by))
         (void)cui_text_view_project_member(s, mode, true, scrollable, ax, ay, bx, by);
 }
+static bool cui_text_view_project_members(cui_text_view_selection *m,
+                                          const cui_text_view_state *owner, float ax, float ay,
+                                          float bx, float by) {
+    float peer_x = ax, peer_y = ay;
+    if (owner) {
+        /* An offscreen glyph still anchors selection in its own document.
+         * Neighboring documents use the origin view's visible edge. */
+        const cui_rect view = owner->viewport;
+        peer_x = fminf(fmaxf(ax, view.x), nextafterf(view.x + view.w, view.x));
+        peer_y = fminf(fmaxf(ay, view.y), nextafterf(view.y + view.h, view.y));
+    }
+    bool changed = false;
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *p = &m->members[i];
+        if (p->scope == m->scope) {
+            const bool owns_drag = p->state == owner;
+            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, owns_drag,
+                                                    owns_drag ? ax : peer_x,
+                                                    owns_drag ? ay : peer_y, bx, by);
+        }
+    }
+    return changed;
+}
+bool cui_text_view_project_shared_drag(cui_text_view_selection *m, const cui_text_view_state *owner,
+                                       float ax, float ay, float bx, float by) {
+    if (!isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by))
+        return false;
+    m->cursor_x = bx;
+    m->cursor_y = by;
+    return cui_text_view_project_members(m, owner, ax, ay, bx, by);
+}
 bool cui_text_view_selection_project(cui_text_view_selection *m, cui_id scope, float ax, float ay,
                                      float bx, float by) {
     if (!m || !isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by))
@@ -5416,14 +5451,7 @@ bool cui_text_view_selection_project(cui_text_view_selection *m, cui_id scope, f
     m->cursor_x = bx;
     m->cursor_y = by;
     m->active = true;
-    bool changed = false;
-    for (size_t i = 0; i < m->count; ++i) {
-        const cui_text_view_selection_member *p = &m->members[i];
-        if (p->scope == scope)
-            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, false, ax,
-                                                    ay, bx, by);
-    }
-    return changed;
+    return cui_text_view_project_members(m, NULL, ax, ay, bx, by);
 }
 static bool cui_text_view_selection_has_copy(const cui_text_view_state *s,
                                              cui_text_view_copy_format format) {
@@ -5517,6 +5545,9 @@ size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y
 void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
                                          bool scrollable, float anchor_x, float anchor_y,
                                          float cursor_x, float cursor_y);
+bool cui_text_view_project_shared_drag(cui_text_view_selection *, const cui_text_view_state *owner,
+                                       float anchor_x, float anchor_y, float cursor_x,
+                                       float cursor_y);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -6059,6 +6090,16 @@ static float cui_text_view_table_offset(const cui_text_view_state *s, float y,
         }
     return 0;
 }
+static void cui_text_view_record_anchor(cui_text_view_state *s, cui_text_view_table_mode mode,
+                                        float x, float y) {
+    s->selection_y = y - s->viewport.y + s->scroll.y;
+    s->selection_x = x - s->viewport.x + cui_text_view_table_offset(s, s->selection_y, mode);
+}
+static void cui_text_view_window_anchor(const cui_text_view_state *s, cui_text_view_table_mode mode,
+                                        float *x, float *y) {
+    *x = s->viewport.x + s->selection_x - cui_text_view_table_offset(s, s->selection_y, mode);
+    *y = s->viewport.y + s->selection_y - s->scroll.y;
+}
 static size_t cui_text_view_pointer_hit(const cui_text_view_state *s, float x, float y,
                                         cui_text_view_table_mode mode) {
     return cui_text_view_hit(s, x + cui_text_view_table_offset(s, y, mode), y);
@@ -6148,6 +6189,17 @@ static bool cui_text_view_multi_click(cui_text_view_state *s, cui_text_view_tabl
     s->multi_click_release = true;
     return true;
 }
+static const cui_text_view_selection_member *
+cui_text_view_shared_drag_owner(cui_context *ui, const cui_text_view_selection *m) {
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *p = &m->members[i];
+        if (p->id == m->owner && p->scope == m->scope && p->enabled && p->state->glyph_count &&
+            p->state->viewport.w > 0 && p->state->viewport.h > 0 &&
+            cui_core_previous_pointer_region(ui, p->id))
+            return p;
+    }
+    return NULL;
+}
 bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                                     cui_text_view_options o) {
     if (!ui || !m)
@@ -6185,6 +6237,7 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                     break;
                 }
                 changed |= cui_text_view_selection_project(m, p->scope, e->x, e->y, e->x, e->y);
+                cui_text_view_record_anchor(p->state, p->table_mode, e->x, e->y);
                 m->dragging = true;
                 cui_focus(ui, p->id);
                 break;
@@ -6192,15 +6245,17 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
         } else if (m->dragging && (e->type == CUI_EVENT_POINTER_MOVE ||
                                    (e->type == CUI_EVENT_POINTER_UP &&
                                     e->pointer_button == CUI_POINTER_PRIMARY))) {
-            if (!cui_pointer_scope_allowed(ui, m->scope)) {
+            const cui_text_view_selection_member *owner = cui_text_view_shared_drag_owner(ui, m);
+            if (!owner || !cui_pointer_scope_allowed(ui, m->scope)) {
                 m->dragging = false;
                 continue;
             }
             if (fabsf(e->x - m->anchor_x) > 2 || fabsf(e->y - m->anchor_y) > 2)
                 m->dragged = true;
             if (m->dragged) {
-                changed |= cui_text_view_selection_project(m, m->scope, m->anchor_x, m->anchor_y,
-                                                           e->x, e->y);
+                float ax, ay;
+                cui_text_view_window_anchor(owner->state, owner->table_mode, &ax, &ay);
+                changed |= cui_text_view_project_shared_drag(m, owner->state, ax, ay, e->x, e->y);
                 (void)cui_cancel_event_activation(ui, i);
                 (void)cui_consume_event(ui, i);
             }
@@ -6251,9 +6306,8 @@ static bool cui_text_view_shared_selection_has_text(const cui_text_view_selectio
 }
 static void cui_text_view_project_pointer(cui_text_view_state *s, cui_text_view_table_mode mode,
                                           bool scrollable, float x, float y) {
-    const float ax =
-        s->viewport.x + s->selection_x - cui_text_view_table_offset(s, s->selection_y, mode);
-    const float ay = s->viewport.y + s->selection_y - s->scroll.y;
+    float ax, ay;
+    cui_text_view_window_anchor(s, mode, &ax, &ay);
     cui_text_view_project_document_drag(s, mode, scrollable, ax, ay, x, y);
 }
 static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyph previous) {
@@ -6358,9 +6412,7 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                 s->dragged = false;
                 s->pointer_x = s->press_x = e->x;
                 s->pointer_y = s->press_y = e->y;
-                s->selection_y = e->y - s->viewport.y + s->scroll.y;
-                s->selection_x =
-                    e->x - s->viewport.x + cui_text_view_table_offset(s, s->selection_y, mode);
+                cui_text_view_record_anchor(s, mode, e->x, e->y);
                 if (e->modifiers & CUI_MOD_SHIFT)
                     for (size_t j = 0; j < s->glyph_count; ++j) {
                         const cui_text_view_glyph *g = &s->workspace.glyphs[j];
@@ -7089,6 +7141,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
         return false;
     if (o.custom_motion && !cui_text_view_set_motion(s, o.motion))
         return false;
+    cui_text_view_selection *shared = o.shared_selection;
+    const bool owns_drag = shared && shared->dragging && shared->owner == id;
     float allocated;
     const bool definite = o.width < 0 && cui_core_query_column_inner_width(ui, &allocated);
     if (definite && allocated == 0) {
@@ -7101,6 +7155,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
         s->selecting = s->dragged = s->multi_click_release = false;
         s->secondary_link = 0;
         s->scroll.dragging_x = s->scroll.dragging_y = false;
+        if (owns_drag)
+            shared->dragging = false;
         return true;
     }
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
@@ -7179,6 +7235,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
     /* Core routes queued pointer events against the last displayed bounds. */
     const bool previous_layout =
         o.selectable && !o.disabled && s->glyph_count && cui_core_previous_pointer_region(ui, id);
+    if (owns_drag && !previous_layout)
+        shared->dragging = false;
     if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return false;
     (void)cui_interact(ui, id, CUI_ROLE_GROUP, cui_text_view_rendered_text(s), o.disabled, false,
@@ -7191,7 +7249,7 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
                                .cursor = o.selectable ? CUI_CURSOR_TEXT : CUI_CURSOR_DEFAULT});
     cui_set_tab_stop(ui, id, false);
     cui_text_view_reduce(ui, id, s, o, previous_layout);
-    const size_t drag_glyph = s->selecting && !o.shared_selection
+    const size_t drag_glyph = ((!shared && s->selecting) || (owns_drag && previous_layout))
                                   ? cui_text_view_nearest_glyph(s, s->selection_x, s->selection_y)
                                   : SIZE_MAX;
     const cui_text_view_glyph previous_drag_glyph =

@@ -20,4 +20,7 @@ size_t cui_text_view_nearest_glyph(const cui_text_view_state *, float x, float y
 void cui_text_view_project_document_drag(cui_text_view_state *, cui_text_view_table_mode,
                                          bool scrollable, float anchor_x, float anchor_y,
                                          float cursor_x, float cursor_y);
+bool cui_text_view_project_shared_drag(cui_text_view_selection *, const cui_text_view_state *owner,
+                                       float anchor_x, float anchor_y, float cursor_x,
+                                       float cursor_y);
 #endif

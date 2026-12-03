@@ -3239,6 +3239,37 @@ void cui_text_view_project_document_drag(cui_text_view_state *s, cui_text_view_t
     if (isfinite(ax) && isfinite(ay) && isfinite(bx) && isfinite(by))
         (void)cui_text_view_project_member(s, mode, true, scrollable, ax, ay, bx, by);
 }
+static bool cui_text_view_project_members(cui_text_view_selection *m,
+                                          const cui_text_view_state *owner, float ax, float ay,
+                                          float bx, float by) {
+    float peer_x = ax, peer_y = ay;
+    if (owner) {
+        /* An offscreen glyph still anchors selection in its own document.
+         * Neighboring documents use the origin view's visible edge. */
+        const cui_rect view = owner->viewport;
+        peer_x = fminf(fmaxf(ax, view.x), nextafterf(view.x + view.w, view.x));
+        peer_y = fminf(fmaxf(ay, view.y), nextafterf(view.y + view.h, view.y));
+    }
+    bool changed = false;
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *p = &m->members[i];
+        if (p->scope == m->scope) {
+            const bool owns_drag = p->state == owner;
+            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, owns_drag,
+                                                    owns_drag ? ax : peer_x,
+                                                    owns_drag ? ay : peer_y, bx, by);
+        }
+    }
+    return changed;
+}
+bool cui_text_view_project_shared_drag(cui_text_view_selection *m, const cui_text_view_state *owner,
+                                       float ax, float ay, float bx, float by) {
+    if (!isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by))
+        return false;
+    m->cursor_x = bx;
+    m->cursor_y = by;
+    return cui_text_view_project_members(m, owner, ax, ay, bx, by);
+}
 bool cui_text_view_selection_project(cui_text_view_selection *m, cui_id scope, float ax, float ay,
                                      float bx, float by) {
     if (!m || !isfinite(ax) || !isfinite(ay) || !isfinite(bx) || !isfinite(by))
@@ -3249,14 +3280,7 @@ bool cui_text_view_selection_project(cui_text_view_selection *m, cui_id scope, f
     m->cursor_x = bx;
     m->cursor_y = by;
     m->active = true;
-    bool changed = false;
-    for (size_t i = 0; i < m->count; ++i) {
-        const cui_text_view_selection_member *p = &m->members[i];
-        if (p->scope == scope)
-            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, false, ax,
-                                                    ay, bx, by);
-    }
-    return changed;
+    return cui_text_view_project_members(m, NULL, ax, ay, bx, by);
 }
 static bool cui_text_view_selection_has_copy(const cui_text_view_state *s,
                                              cui_text_view_copy_format format) {

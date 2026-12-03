@@ -10708,11 +10708,7 @@ float gallery_semantic(unsigned i, unsigned field) {
     case 39:
         return (float)cui_semantic_column_span_v1(ui, i);
     case 40:
-        if (s->id == root_dialog_surface.overlay.id)
-            return root_dialog_surface.overlay.modal;
-        if (s->id == root_sheet_surface.overlay.id)
-            return root_sheet_surface.overlay.modal;
-        return s->id == root_activity_surface.overlay.id && root_activity_surface.overlay.modal;
+        return (float)cui_semantic_modal_state_v1(ui, i);
     case 41:
         return (float)cui_semantic_popup_v1(ui, i);
     default:

@@ -238,6 +238,15 @@
           "scope": "A native AT-SPI client verifies Modal state, exclusion of background nodes, activation inside the active scope and restoration after leaving nested Dialog and AlertDialog semantics. The native fixture submits Core roles and logical scopes directly. Retained composition tests verify the active modal projection through nested surfaces. The native token tests cover pending action retirement and bounded snapshot admission. Physical screen-reader acceptance remains open."
         },
         {
+          "name": "browser modal accessibility navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_root_notifications.py",
+            "docs/ACCESSIBILITY.md#read-modal-scope-in-a-c-host"
+          ],
+          "scope": "AlertDialog is the modal accessibility root. Chromium verifies that the gallery hides the opener while the alert is active, exposes the alert actions and restores opener focus on dismissal."
+        },
+        {
           "name": "retained removal restores the surviving opener",
           "status": "tested",
           "evidence": [
@@ -9346,6 +9355,16 @@
             "docs/NATIVE_ACCESSIBILITY.md#modal-navigation"
           ],
           "scope": "A native AT-SPI client verifies Modal state, exclusion of background nodes, activation inside the active scope and restoration after leaving nested Dialog and AlertDialog semantics. The native fixture submits Core roles and logical scopes directly. Retained composition tests verify the active modal projection through nested surfaces. The native token tests cover pending action retirement and bounded snapshot admission. Physical screen-reader acceptance remains open."
+        },
+        {
+          "name": "browser modal accessibility navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_root_notifications.py",
+            "tests/web/test_choice_panel_width.py",
+            "docs/ACCESSIBILITY.md#read-modal-scope-in-a-c-host"
+          ],
+          "scope": "Chromium verifies that a nested dialog replaces its parent in the gallery accessibility tree, limits Tab navigation to the active dialog and restores opener focus at each dismissal. A Combobox listbox and its focused query remain exposed inside the dialog."
         },
         {
           "name": "retained removal restores the surviving opener",

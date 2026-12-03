@@ -3,16 +3,66 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Root-owned Dialog, Sheet and responsive notifications in WASM on two viewports."""
+"""Modal navigation, Root surfaces and responsive notifications in WASM."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from test_touch_components import Audit
+
+
+def assert_modal_navigation(audit):
+    page = audit.page
+    mirror = page.locator('#accessible')
+    audit.route('Dialog')
+    opener = mirror.get_by_role('button', name='Edit preferences', exact=True)
+    parent = mirror.get_by_role('dialog', name='Notification preferences', exact=True)
+    child = mirror.get_by_role('dialog', name='Advanced preferences', exact=True)
+    nested_opener = parent.get_by_role('button', name='Advanced preferences', exact=True)
+
+    audit.tap(audit.target('Edit preferences', 1))
+    expect(parent).to_have_attribute('aria-modal', 'true')
+    expect(opener).to_have_count(0)
+    audit.tap(audit.target('Advanced preferences', 1))
+    expect(child).to_have_attribute('aria-modal', 'true')
+    expect(parent).to_have_count(0)
+    assert page.locator('#accessible > [role=dialog]').count() == 1
+    snapshot = mirror.aria_snapshot()
+    assert 'checkbox "Preview releases"' in snapshot
+    assert 'Notification preferences' not in snapshot
+    assert 'Edit preferences' not in snapshot
+
+    visited = set()
+    for _ in range(4):
+        frame = page.evaluate('cuiGallery.frame')
+        page.keyboard.press('Tab')
+        page.wait_for_function('(frame)=>cuiGallery.frame>frame', arg=frame)
+        focused = [node['name'] for node in audit.snapshot() if node['f'][7]]
+        assert len(focused) == 1
+        visited.update(focused)
+    assert visited == {'Close', 'Preview releases'}
+    page.keyboard.press('Escape')
+    expect(child).to_have_count(0)
+    expect(parent).to_have_attribute('aria-modal', 'true')
+    expect(nested_opener).to_have_count(1)
+    assert audit.target('Advanced preferences', 1)['f'][7]
+    page.keyboard.press('Escape')
+    expect(opener).to_have_count(1)
+    assert audit.target('Edit preferences', 1)['f'][7]
+
+    audit.route('AlertDialog')
+    audit.tap(audit.target('Delete workspace', 1))
+    alert = mirror.get_by_role('alertdialog', name='Delete workspace?', exact=True)
+    expect(alert).to_have_attribute('aria-modal', 'true')
+    expect(alert.get_by_role('button', name='Keep workspace')).to_have_count(1)
+    expect(mirror.get_by_role('button', name='Delete workspace', exact=True)).to_have_count(0)
+    audit.tap(audit.target('Keep workspace', 1))
+    expect(alert).to_have_count(0)
+    assert audit.target('Delete workspace', 1)['f'][7]
 
 
 def assert_notice_geometry(audit):
@@ -120,8 +170,17 @@ def main():
                     page.evaluate('(f)=>cuiGallery.exports.gallery_root_stats(f)', f) > 0
                     for f in (1, 2, 3, 4)
                 )
+                mirror = page.locator('#accessible')
+                open_dialog = mirror.get_by_role('button', name='Open root dialog', exact=True)
+                notify = mirror.get_by_role('button', name='Notify workspace', exact=True)
+                old_opener = open_dialog.element_handle()
                 audit.tap(audit.target('Open root dialog', 1))
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(8)===1')
+                expect(mirror.get_by_role('dialog', name='Root dialog')).to_have_attribute(
+                    'aria-modal', 'true')
+                expect(open_dialog).to_have_count(0)
+                expect(notify).to_have_count(0)
+                assert not old_opener.evaluate('(element)=>element.isConnected')
                 assert page.evaluate('cuiGallery.exports.gallery_root_stats(5)') > 0
                 applied = audit.target('Apply root dialog', 1)
                 option = audit.target('Enable plugin option')
@@ -133,6 +192,8 @@ def main():
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(11)===1')
                 audit.tap(audit.target('Apply root dialog', 1))
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(8)===0')
+                expect(open_dialog).to_have_count(1)
+                expect(notify).to_have_count(1)
                 assert 'cui_root_dialog_open_composed_v1' in page.locator('#snippet').text_content()
                 # CDP touch never introduces mouse hover: Close must already exist.
                 audit.tap(audit.target('Notify workspace', 1))
@@ -150,6 +211,7 @@ def main():
                 panel = audit.target('Root sheet')
                 assert page.get_by_role('dialog', name='Root sheet', exact=True).get_attribute(
                     'aria-modal') == 'false'
+                expect(notify).to_have_count(1)
                 guides = audit.target('Show layout guides')
                 footer = audit.target('Close root sheet', 1)
                 assert guides['f'][2] + guides['f'][4] <= footer['f'][2]
@@ -193,6 +255,7 @@ def main():
                 assert_scoped_notification(audit)
                 if width == 1280:
                     assert_notification_resize(audit)
+                    assert_modal_navigation(audit)
                 assert not audit.errors, audit.errors
                 page.close()
                 print(f'PASS: Root surfaces and scoped Notification touch at {width}px', flush=True)

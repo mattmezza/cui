@@ -2329,6 +2329,7 @@ const semanticNodes = new Map();
 let semanticStory = null;
 const roles=['','button','checkbox','switch','radio','slider','textbox','text','tab','group','tablist','tabpanel','list','listbox','option','menu','menuitem','dialog','alert','status','img','progressbar','tree','treeitem','menuitemcheckbox','menuitemradio','table','row','cell','columnheader','gridcell','grid','scrollbar','rowheader','rowgroup','alertdialog','link','listitem','log','toolbar','separator','region','radiogroup','group','spinbutton'];
 const timeInputRole=43;
+const semanticModalRoot=2,semanticModalBlocked=3;
 const interactiveRoles=[1,2,3,4,5,6,8,14,16,23,24,25,29,30,32,33,36];
 function semanticTextValue(i){
  return stringAt(wasm.gallery_semantic_text_value(i),wasm.gallery_semantic_text_value_length(i));
@@ -2349,15 +2350,17 @@ function setSemanticIdRef(element,attribute,id){
 function syncSemantics(){
  const root=$('accessible'),seen=new Set(),entries=[];
  const trappedSheet=selected.name==='Sheet'&&sheetInput.value==='2'&&Boolean(wasm.gallery_keyboard_trapped());
- let hasScrollablePanel=false;
+ let hasScrollablePanel=false,modalRoot=null;
  if(semanticStory!==selected.name){root.replaceChildren();semanticNodes.clear();semanticStory=selected.name;}
  for(let i=0;i<wasm.gallery_semantic_count();i++){
-  const f=n=>wasm.gallery_semantic(i,n),baseRole=roles[f(0)],popupKind=f(41);
+  const f=n=>wasm.gallery_semantic(i,n),baseRole=roles[f(0)],modalState=f(40);
+  if(f(17)&&(f(20)>0||f(21)>0))hasScrollablePanel=true;
+  if(!baseRole||modalState===semanticModalBlocked)continue;
+  const popupKind=f(41);
   const editableCombo=baseRole==='textbox'&&popupKind===2;
   const role=editableCombo?'combobox':baseRole;
-  if(f(17)&&(f(20)>0||f(21)>0))hasScrollablePanel=true;
-  if(!role)continue;
   const id=`cui-semantic-${wasm.gallery_semantic_id(i)}`;seen.add(id);
+  if(modalState===semanticModalRoot)modalRoot=id;
   let el=semanticNodes.get(id);
   if(!el){el=document.createElement(interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox'].includes(role)?'button':'div');el.id=id;if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}semanticNodes.set(id,el);}
   if(role==='text')el.removeAttribute('role');else el.setAttribute('role',role);
@@ -2386,7 +2389,15 @@ function syncSemantics(){
     }
    };
    el.onkeydown=null;
-  }else if(!activeMirror&&!orderedFocus&&!trappedSheet&&f(33)&&el.tagName!=='BUTTON'){el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));el.onfocus=()=>{if(!f(5)){wasm.gallery_focus(i);requestFrame();}};el.onkeydown=e=>{const key=keyIdentity(e.key);if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}};}else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
+  }else if(!activeMirror&&!orderedFocus&&!trappedSheet&&f(33)&&el.tagName!=='BUTTON'){
+   el.tabIndex=-1;el.setAttribute('aria-disabled',String(Boolean(f(5))));
+   el.onfocus=()=>{if(el.isConnected&&!f(5)){wasm.gallery_focus(i);requestFrame();}};
+   el.onkeydown=e=>{
+    if(!el.isConnected)return;
+    const key=keyIdentity(e.key);
+    if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}
+   };
+  }else{if(el.tagName!=='BUTTON')el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
   const description=f(0)===timeInputRole?semanticTextValue(i):
    stringAt(wasm.gallery_semantic_description(i),wasm.gallery_semantic_description_length(i));
   if(description)el.setAttribute('aria-description',description);else el.removeAttribute('aria-description');
@@ -2396,8 +2407,9 @@ function syncSemantics(){
   }
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
+   if(!el.isConnected)return;
    if(choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet||disclosureTrigger||popupKind||(accountTrigger&&$('popover-trigger').value==='1')){
-    if(el.isConnected&&wasm.gallery_accessibility_activate(i))requestFrame();
+    if(wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }
    wasm.gallery_event(1,f(1)+f(3)/2,f(2)+f(4)/2,0,0,0,0,1);
@@ -2424,9 +2436,7 @@ function syncSemantics(){
   if(role==='gridcell'||role==='columnheader'||role==='row'||role==='rowheader')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(role==='columnheader')el.setAttribute('aria-sort',f(8)===1?'ascending':f(8)===2?'descending':'none');
   if((role==='dialog'||role==='alertdialog')&&!trappedSheet){
-   const modal=selected.name==='Root View'?Boolean(f(40)):
-     selected.name==='Sheet'?Boolean(wasm.gallery_modal()):selected.name!=='Popover';
-   el.setAttribute('aria-modal',String(modal));
+   el.setAttribute('aria-modal',String(modalState===semanticModalRoot));
   }else el.removeAttribute('aria-modal');
   if(role==='textbox'){el.setAttribute('aria-readonly',String(Boolean(f(26))));el.setAttribute('aria-required',String(Boolean(f(27))));el.setAttribute('aria-invalid',String(Boolean(f(28))));el.setAttribute('aria-multiline',String(Boolean(f(29))));}
   if(editableCombo){el.setAttribute('aria-autocomplete','list');el.setAttribute('aria-disabled',String(Boolean(f(5))));el.setAttribute('aria-invalid',String(Boolean(f(28))));}
@@ -2447,6 +2457,11 @@ function syncSemantics(){
  if(!pageTouches.size&&hoverPointerCapture===null)
   for(const id of ['scrollbar-policy','scrollbar-width','scrollbar-radius','scrollbar-track-control'])$(id).hidden=!hasScrollablePanel;
  for(const [id,el] of semanticNodes)if(!seen.has(id)){el.remove();semanticNodes.delete(id);}
+ // Portaled content can lose its semantic parent when the background is omitted.
+ for(const entry of entries){
+  if(entry.el.id===modalRoot)entry.parent=null;
+  else if(!seen.has(entry.parent))entry.parent=modalRoot;
+ }
  const byId=new Map(entries.map(entry=>[entry.el.id,entry]));
  const depth=(entry,visited=new Set())=>{if(visited.has(entry.el.id))return 0;visited.add(entry.el.id);const parent=byId.get(entry.parent);return parent?1+depth(parent,visited):0;};
  entries.sort((a,b)=>depth(a)-depth(b));

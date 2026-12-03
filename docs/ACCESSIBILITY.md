@@ -16,8 +16,13 @@ uses CUI's logical focus scopes, so a child composed in a portal still belongs
 to its original scope. Keep the previous valid snapshot if the query returns
 `CUI_SEMANTIC_MODAL_UNAVAILABLE`.
 
-The optional Linux AccessKit adapter applies this projection automatically.
-The gallery continues to use its existing dialog attributes.
+The Linux AccessKit adapter and the browser gallery apply this projection
+automatically. Within the gallery preview, assistive navigation is limited to
+the active modal dialog. A nested modal temporarily replaces its parent in
+the accessibility tree. Dismissal restores the parent and its opener focus.
+Nonmodal and keyboard-only sheets keep the surrounding controls in the tree.
+Menu and listbox scopes preserve the dialog and its popup relationships.
+Website navigation and gallery settings remain available outside the preview.
 [Linux modal navigation](NATIVE_ACCESSIBILITY.md#modal-navigation)
 
 ## Focused browser text controls

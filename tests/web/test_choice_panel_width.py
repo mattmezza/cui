@@ -266,6 +266,8 @@ def combobox_in_dialog(audit, touch):
         panel = mirror.get_by_role('listbox', name=field, exact=True)
         press(audit, audit.target(field, 6), touch)
         expect(panel).to_have_count(1)
+        expect(dialog).to_have_attribute('aria-modal', 'true')
+        expect(mirror.get_by_role('button', name=opener, exact=True)).to_have_count(0)
         assert audit.target(field, 6)['f'][7]
         proxy = dialog.get_by_role('combobox', name=field, exact=True)
         expect(proxy).to_be_focused()

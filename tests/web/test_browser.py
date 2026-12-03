@@ -3214,7 +3214,9 @@ def main():
             page.wait_for_function('(i)=>cuiGallery.exports.gallery_semantic(i,19)===0', arg=body)
             click_semantic('Advanced preferences')
             page.wait_for_function('cuiGallery.exports.gallery_surface_open(4)===1')
-            assert page.locator('#accessible [role=dialog][aria-modal=true]').count() == 2
+            assert page.locator('#accessible [role=dialog][aria-modal=true]').count() == 1
+            assert page.get_by_role('dialog', name='Advanced preferences', exact=True).count() == 1
+            assert page.get_by_role('dialog', name='Notification preferences', exact=True).count() == 0
             for _ in range(5):
                 page.keyboard.press('Tab')
                 page.wait_for_timeout(20)

@@ -1,22 +1,25 @@
 # Shared by the optional root target and standalone language projects.
 get_filename_component(CUI_BRIDGE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
-add_library(cui_bridge SHARED ${CUI_BRIDGE_ROOT}/src/bridge/cui_bridge.c)
-target_compile_definitions(cui_bridge PRIVATE CUI_BRIDGE_BUILD=1)
-target_include_directories(cui_bridge PUBLIC ${CUI_BRIDGE_ROOT}/include PRIVATE ${CUI_BRIDGE_ROOT}/src/bridge)
-target_link_libraries(cui_bridge PRIVATE cui)
-if(TARGET cui_sdl3)
- target_sources(cui_bridge PRIVATE ${CUI_BRIDGE_ROOT}/src/bridge/cui_bridge_sdl.c)
- target_compile_definitions(cui_bridge PRIVATE CUI_BRIDGE_WITH_SDL=1)
- target_link_libraries(cui_bridge PRIVATE cui_sdl3)
- if(TARGET cui_accessibility)
-  target_compile_definitions(cui_bridge PRIVATE CUI_BRIDGE_WITH_ACCESSKIT=1)
-  target_link_libraries(cui_bridge PRIVATE cui_accessibility)
-  target_link_options(cui_bridge PRIVATE
-   "LINKER:--exclude-libs,libaccesskit.a" "LINKER:--exclude-libs,libcui_accessibility.a")
+function(cui_add_bridge target)
+ add_library(${target} SHARED ${ARGN} ${CUI_BRIDGE_ROOT}/src/bridge/cui_bridge.c)
+ target_compile_definitions(${target} PRIVATE CUI_BRIDGE_BUILD=1)
+ target_include_directories(${target} PUBLIC ${CUI_BRIDGE_ROOT}/include PRIVATE ${CUI_BRIDGE_ROOT}/src/bridge)
+ target_link_libraries(${target} PRIVATE cui)
+ if(TARGET cui_sdl3)
+  target_sources(${target} PRIVATE ${CUI_BRIDGE_ROOT}/src/bridge/cui_bridge_sdl.c)
+  target_compile_definitions(${target} PRIVATE CUI_BRIDGE_WITH_SDL=1)
+  target_link_libraries(${target} PRIVATE cui_sdl3)
+  if(TARGET cui_accessibility)
+   target_compile_definitions(${target} PRIVATE CUI_BRIDGE_WITH_ACCESSKIT=1)
+   target_link_libraries(${target} PRIVATE cui_accessibility)
+   target_link_options(${target} PRIVATE
+    "LINKER:--exclude-libs,libaccesskit.a" "LINKER:--exclude-libs,libcui_accessibility.a")
+  endif()
  endif()
-endif()
-cui_warnings(cui_bridge)
+ cui_warnings(${target})
+endfunction()
+cui_add_bridge(cui_bridge)
 if(TARGET cui_sdl3 AND TARGET cui_accessibility AND PkgConfig_FOUND
    AND CUI_ACCESSKIT_DBUS AND CUI_ACCESSKIT_XVFB AND CUI_ACCESSKIT_GDBUS)
  pkg_check_modules(CUI_BRIDGE_ATSPI QUIET IMPORTED_TARGET atspi-2 gobject-2.0)
@@ -1873,6 +1876,13 @@ add_test(NAME bridge_python_workspace COMMAND ${CMAKE_COMMAND} -E env
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/workspace.py --headless)
 
 if(TARGET cui_sdl3 AND CUI_BRIDGE_NATIVE_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ # Exercise the current bridge dependencies with the older ABI1 export set.
+ set(visibility_exports ${CUI_BRIDGE_ROOT}/bindings/tests/window_visibility_legacy.map)
+ cui_add_bridge(cui_bridge_visibility_legacy EXCLUDE_FROM_ALL)
+ target_link_options(cui_bridge_visibility_legacy PRIVATE
+  "LINKER:-z,defs" "LINKER:--version-script=${visibility_exports}")
+ set_target_properties(cui_bridge_visibility_legacy PROPERTIES
+  LINK_DEPENDS "${visibility_exports}" OUTPUT_NAME visibility-legacy PREFIX "")
  if(CUI_TEST_FONT)
   add_test(NAME bridge_components_clipboard_sdl COMMAND ${CMAKE_COMMAND} -E env
    CUI_BRIDGE_NATIVE_FONT=${CUI_TEST_FONT} SDL_RENDER_DRIVER=software

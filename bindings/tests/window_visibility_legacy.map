@@ -1,0 +1,9 @@
+{
+  global: cui_bridge_*;
+  local:
+    cui_bridge_create_with_window_options;
+    cui_bridge_window_options_size;
+    cui_bridge_set_window_visible;
+    cui_bridge_get_window_visible;
+    *;
+};

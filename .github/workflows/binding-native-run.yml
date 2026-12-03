@@ -58,7 +58,7 @@ jobs:
             -DCUI_BUILD_LINUX_PREFERENCES=ON \
             -DCMAKE_BUILD_RPATH="$RUNNER_TEMP/cui-run-deps/lib" \
             -DCUI_TEST_FONT="$PWD/third_party/inter/Inter-Regular.otf"
-          cmake --build "$RUNNER_TEMP/cui-run-native" --target cui_bridge test_bridge_components test_bridge_notification_idle_sdl test_bridge_window_close_guard_sdl test_sdl3_linux_preferences bridge_system_preferences_example --parallel 4
+          cmake --build "$RUNNER_TEMP/cui-run-native" --target cui_bridge cui_bridge_visibility_legacy test_bridge_components test_bridge_notification_idle_sdl test_bridge_window_close_guard_sdl test_sdl3_linux_preferences bridge_system_preferences_example --parallel 4
       - name: Verify clipboard, idle notifications, guarded close and system preferences
         run: python scripts/test_local.py --build-dir "$RUNNER_TEMP/cui-run-native" -R '^(sdl3_linux_preferences|bridge_(system_preferences_example|components_clipboard_sdl|notification_idle_sdl|window_close_guard_(manual|callback)))$'
       - name: Validate all ten static and dynamic callback cases in private Xvfb

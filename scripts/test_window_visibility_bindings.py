@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Focused Linux hidden-window proof using one existing native bridge build.
 
-No downloads or dependency installs. Compiles only the addon, fixture and dynamic
-Go/Rust tests; TypeScript is compiled then executed separately. All runtime tests
-run through test_local.py/private Xvfb. Pass the existing --build-dir; this helper
-does not configure or build another CUI tree. The native proof requires installed
-SDL3/X11 development headers and the X11 runtime already used by private Xvfb. Run under nice/taskset as desired.
+No downloads or dependency installs. Pass the existing --build-dir after building
+cui_bridge and cui_bridge_visibility_legacy. The helper builds the addon, X11 fixture
+and language tests. Runtime tests run through test_local.py/private Xvfb and require
+SDL3/X11 development headers and the X11 runtime.
 """
 import argparse
 import json
@@ -36,6 +35,7 @@ def main():
         parser.error('Linux private-Xvfb validation only')
     build = args.build_dir.resolve(strict=True)
     library = (build / 'libcui_bridge.so').resolve(strict=True)
+    legacy = (build / 'visibility-legacy.so').resolve(strict=True)
     font = args.font.resolve(strict=True)
     env = dict(os.environ)
     for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'MIR_SOCKET', 'SDL_VIDEODRIVER',
@@ -73,19 +73,6 @@ def main():
     run([*compiler, '--strict', '--target', 'ES2020', '--module', 'commonjs', '--outDir', tsout,
          ROOT / 'bindings/typescript/window_visibility_native.ts'], ROOT, env)
     (tsout / 'index.js').write_text('module.exports = require(' + json.dumps(str(ROOT / 'bindings/node')) + ');\n')
-    # Relink the same verified objects with only new exports hidden. This models
-    # an older ABI1 dynamic library without rebuilding the engine or packages.
-    version_script = build / 'visibility-legacy.map'
-    version_script.write_text('{ global: cui_bridge_*; local: cui_bridge_create_with_window_options; '
-                              'cui_bridge_window_options_size; cui_bridge_set_window_visible; '
-                              'cui_bridge_get_window_visible; *; };\n')
-    legacy = build / 'visibility-legacy.so'
-    dependencies = subprocess.check_output(['pkg-config', '--libs', 'sdl3', 'freetype2', 'harfbuzz'], text=True).split()
-    run(['cc', '-shared', '-Wl,--version-script=' + str(version_script), '-o', legacy,
-         build / 'CMakeFiles/cui_bridge.dir/src/bridge/cui_bridge.c.o',
-         build / 'CMakeFiles/cui_bridge.dir/src/bridge/cui_bridge_sdl.c.o',
-         build / 'libcui.a', build / 'libcui_sdl3.a', build / 'libcui_text.a',
-         build / 'libcui.a', build / 'libcui_bidi.a', *dependencies, '-lm'], ROOT, env)
     tests = []
     common = {'CUI_TEST_FONT': font, 'LD_PRELOAD': fixture, 'LD_LIBRARY_PATH': build}
     def add(name, command, extra, native=True):

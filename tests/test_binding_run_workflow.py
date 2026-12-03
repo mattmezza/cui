@@ -24,7 +24,7 @@ def validate(text):
         '-DCUI_REQUIRE_NATIVE=ON', '-DCUI_BUILD_NATIVE=ON',
         '-DCUI_BUILD_BRIDGE=ON', '-DCUI_SANITIZE=OFF', '-DCUI_BUILD_LINUX_PREFERENCES=ON',
         'libglib2.0-dev dbus-daemon', 'test_sdl3_linux_preferences bridge_system_preferences_example',
-        '--target cui_bridge', 'xvfb xauth xdotool x11-utils x11-apps imagemagick',
+        '--target cui_bridge cui_bridge_visibility_legacy', 'xvfb xauth xdotool x11-utils x11-apps imagemagick',
         'LD_RUN_PATH=$RUNNER_TEMP/cui-run-deps/lib',
         'rustup run 1.85.1 python scripts/test_binding_run.py',
         '--source-root "$PWD"', '--build-dir "$RUNNER_TEMP/cui-binding-run"',

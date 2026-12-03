@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Drive real Chromium keyboard clipboard actions against the WASM gallery."""
+"""Drive Chromium shortcut and direct clipboard actions against the WASM gallery."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +34,84 @@ def write_clipboard(page, value):
 
 def expect_length(page, stat, expected):
     page.wait_for_function(f'n=>cuiGallery.exports.{stat}===n', arg=len(expected.encode()))
+
+
+def browser_paste(audit):
+    # Blink dispatches a trusted browser editing command without a Ctrl/Meta+V.
+    audit.session.send('Input.dispatchKeyEvent', {
+        'type': 'rawKeyDown', 'key': 'Unidentified', 'commands': ['Paste'],
+    })
+
+
+def check_direct_clipboard(audit):
+    page = audit.page
+    stat = 'gallery_input_selection(2)'
+    audit.route('Input')
+    focus_field(audit, 'Display name')
+    proxy = page.locator('#cui-ime-input')
+    page.keyboard.press('Control+a')
+    phrase = 'A e\u0301👩‍💻 Z'
+    selection = 'e\u0301👩‍💻'
+    write_clipboard(page, phrase)
+    browser_paste(audit)
+    expect_length(page, stat, phrase)
+    assert proxy.input_value() == phrase
+    write_clipboard(page, 'clipboard sentinel')
+    proxy.evaluate("""(field, selection) => {
+        const start = field.value.indexOf(selection);
+        field.setSelectionRange(start, start + selection.length, 'backward');
+        document.execCommand('copy');
+    }""", selection)
+    assert read_clipboard(page) == selection and proxy.input_value() == phrase
+    proxy.evaluate("""(field) => field.dispatchEvent(new ClipboardEvent('cut', {
+        bubbles: true, cancelable: true, clipboardData: new DataTransfer()
+    }))""")
+    assert proxy.input_value() == phrase
+    write_clipboard(page, 'clipboard sentinel')
+    proxy.evaluate("() => document.execCommand('cut')")
+    expect_length(page, stat, 'A  Z')
+    assert proxy.input_value() == 'A  Z' and read_clipboard(page) == selection
+    page.keyboard.press('Control+z')
+    expect_length(page, stat, phrase)
+    assert proxy.input_value() == phrase
+
+    page.keyboard.press('Control+a')
+    write_clipboard(page, '')
+    browser_paste(audit)
+    assert proxy.input_value() == phrase
+
+    audit.configure('input-mode', 1)
+    focus_field(audit, 'Display name', readonly=True)
+    page.keyboard.press('Control+a')
+    write_clipboard(page, 'readonly clipboard sentinel')
+    page.evaluate("document.execCommand('copy')")
+    assert read_clipboard(page) == phrase
+    page.evaluate("document.execCommand('cut')")
+    assert page.locator('#cui-readonly-input').input_value() == phrase
+
+    audit.configure('input-mode', 4)
+    focus_field(audit)
+    write_clipboard(page, 'private text')
+    page.keyboard.press('Control+a')
+    page.keyboard.press('Control+v')
+    expect_length(page, stat, 'private text')
+    write_clipboard(page, 'protected clipboard sentinel')
+    page.evaluate("document.execCommand('cut')")
+    assert read_clipboard(page) == 'protected clipboard sentinel'
+    expect_length(page, stat, 'private text')
+
+    audit.route('Textarea')
+    focus_field(audit)
+    page.keyboard.press('Control+a')
+    value = 'first\ncafé\n😀 last'
+    write_clipboard(page, value)
+    browser_paste(audit)
+    expect_length(page, 'gallery_textarea_stats(0)', value)
+    write_clipboard(page, 'new\n')
+    proxy.evaluate("(field) => field.setSelectionRange(6, 11, 'backward')")
+    browser_paste(audit)
+    expect_length(page, 'gallery_textarea_stats(0)', 'first\nnew\n😀 last')
+    assert proxy.input_value() == 'first\nnew\n😀 last'
 
 
 def round_trip(audit, component, name, stat, value):
@@ -186,6 +264,9 @@ def check_number(audit):
     write_clipboard(page, '12x')
     press('Control+v')
     assert '12.50' in audit.texts()
+    write_clipboard(page, 'invalid direct paste')
+    browser_paste(audit)
+    assert page.locator('#cui-ime-input').input_value() == '12.50'
     press('Control+x')
     assert read_clipboard(page) == '12.50'
     assert '12.50' not in audit.texts()
@@ -263,6 +344,7 @@ def main():
                 browser = playwright.chromium.launch(headless=True, **launch)
                 audit = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                 audit.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+                check_direct_clipboard(audit)
                 check_input(audit)
                 round_trip(audit, 'Textarea', None, 'gallery_textarea_stats(0)', 'café\n😀 row')
                 round_trip(audit, 'Editor', 'C code editor', 'gallery_editor_stat(2)', 'éclair\n😀 code')
@@ -274,7 +356,7 @@ def main():
                 browser.close()
         finally:
             server.shutdown()
-    print('WASM gallery keyboard clipboard, readonly and masked input, and ordinary DOM editing: PASS')
+    print('WASM gallery shortcut and direct clipboard, readonly and masked input, and ordinary DOM editing: PASS')
 
 
 if __name__ == '__main__':

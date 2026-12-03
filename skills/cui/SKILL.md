@@ -934,7 +934,8 @@ NumberInput to the system clipboard. An empty clipboard preserves text and
 selection. Password fields allow paste and block copy and cut. Immediate C
 can set a context default with `cui_set_edit_clipboard` from
 `cui_platform.h`. Explicit field providers take precedence. The WASM gallery
-uses trusted keyboard clipboard events. See `docs/INPUT.md` for setup and
+uses trusted shortcut and direct browser clipboard events on focused public
+text fields. See `docs/INPUT.md` for setup and
 `docs/NUMERIC.md` for numeric draft validation.
 For focused public Input and Textarea, the Linux AccessKit adapter reads the
 opt-in Core value and selection, and routes caret and selection changes through

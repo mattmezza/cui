@@ -214,6 +214,16 @@ export function createSecureInputBridge({parent, text, composition, selection, k
       config.decorate?.(element);
       if (document.activeElement !== element) element.focus({preventScroll: true});
     },
+    clipboardSelection() {
+      if (!current || current.readonly || current.composing || current.ended) return null;
+      const {element, publicText, owner, generation} = current;
+      if (!publicText?.byteOffset || document.activeElement !== element ||
+          element.value !== publicText.value) return null;
+      const start = publicText.byteOffset(element.selectionStart);
+      const end = publicText.byteOffset(element.selectionEnd);
+      if (start === null || end === null || !publishSelection(current)) return null;
+      return {committed: publicText.committed, start, end, owner, generation};
+    },
     matchesSession,
     reset, dispose() { reset(); disposed = true; },
     get element() { return current?.element ?? null; }

@@ -2873,6 +2873,7 @@ let composing=false;
 const boundImeTargets=new WeakSet();
 const editClipboardStories=new Set(['Input','Input Group','Form','Textarea','Editor','Toolbar','Command','Combobox','NumberInput']);
 const clipboardActions={c:'copy',x:'cut',v:'paste'};
+const clipboardCommands={copy:0,cut:1,paste:2};
 const clipboardByteLimit=64*1024;
 let pendingClipboardKey=null, clipboardTransfer=null;
 
@@ -2910,13 +2911,26 @@ function clipboardWrite(pointer,length){
  }catch{return 0;}
 }
 
+function queueDirectClipboard(event,selection,pointer,length){
+ const packed=value=>{
+  const [high,low]=value.split(':').map(BigInt);
+  return (high<<32n)|low;
+ };
+ return withUtf8(encoder.encode(selection.committed),(expected,size)=>
+  wasm.gallery_owned_clipboard(clipboardCommands[event.type],expected,size,selection.start,
+   selection.end,pointer,length,packed(selection.owner),packed(selection.generation)));
+}
+
 function handleEditClipboard(event){
- const key=pendingClipboardKey;
- if(clipboardTransfer||!key||key.action!==event.type||key.story!==selected?.name||
-    event.target!==key.target||document.activeElement!==key.target||
-    !event.isTrusted||event.defaultPrevented||!event.clipboardData||!event.cancelable)return;
- pendingClipboardKey=null;
+ if(clipboardTransfer||!event.isTrusted||event.defaultPrevented||!event.clipboardData||
+    !event.cancelable||event.target!==document.activeElement)return;
+ const pending=pendingClipboardKey;
+ const key=pending?.action===event.type&&pending.story===selected?.name&&
+    pending.target===event.target?pending:null;
  try{
+  const selection=!key&&event.target===secureInput.element?secureInput.clipboardSelection():null;
+  if(!key&&!selection)return;
+  pendingClipboardKey=null;
   let bytes=new Uint8Array();
   if(event.type==='paste'){
    const value=event.clipboardData.getData('text/plain');
@@ -2927,9 +2941,14 @@ function handleEditClipboard(event){
   withUtf8(bytes,(pointer,length)=>{
    clipboardTransfer={event,pointer,length};
    try{
-    // Use the original browser key and the CUI reducer during the clipboard event.
-    wasm.gallery_keyboard_event(3,key.key,key.modifiers,key.repeat,0,0);
-    render();
+    if(key){
+     // Preserve the original key for control-specific clipboard behavior.
+     wasm.gallery_keyboard_event(3,key.key,key.modifiers,key.repeat,0,0);
+     render();
+    }else{
+     event.preventDefault();
+     if(queueDirectClipboard(event,selection,pointer,length))render();
+    }
    }finally{
     clipboardTransfer=null;
     if(length)new Uint8Array(wasm.memory.buffer,pointer,length).fill(0);

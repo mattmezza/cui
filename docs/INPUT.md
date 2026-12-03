@@ -58,6 +58,10 @@ The drawing-free `cui_base_input_ex` accepts a host-defined pointer-to-byte-offs
 
 Control/Meta+C copies the selection; X removes it only after a successful copy; V validates and inserts the returned UTF-8 text atomically. Missing/rejected clipboard access reports `CUI_EDIT_CLIPBOARD_UNAVAILABLE`, preserving the text. Control/Meta+Z, Shift+Z and Y use bounded editor history. `cui_edit_apply_event` lets other compound inputs preserve their own event ordering. Clipboard integration belongs to the host. The [WASM gallery](WEB_GALLERY.md) uses trusted browser copy, cut and paste events for these shortcuts in its text fields. The separate [IME guide](IME.md) covers preedit, commit and host caret geometry.
 
+The gallery also accepts direct browser clipboard commands on a focused
+public Input with a single selection. It routes Cut and Paste through the
+same CUI validation and undo history used by other edits.
+
 For work triggered by Enter, use the [retained Submit event](INPUT_SUBMIT.md).
 Change reports applied edits. Use `on_text_change` in Python, JavaScript,
 TypeScript and Rust or `OnTextChange` in Go to receive a copied text snapshot

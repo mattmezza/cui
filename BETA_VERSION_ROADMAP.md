@@ -1235,8 +1235,11 @@ subsets keep their compatibility checks and documented limitations.
    override individual shortcuts. The retained APIs cover Input, Textarea,
    Editor, Input Group and NumberInput. Composed and segmented controls keep
    their own key policies. Headless Chromium verifies clipboard shortcuts,
-   Unicode and Undo in the WASM gallery. Browser context-menu and mobile
-   clipboard actions remain open.
+   Unicode and Undo in the WASM gallery. Trusted browser clipboard commands
+   also copy, cut and replace the current public selection. Headless
+   Chromium verifies Input and Textarea, including direct paste validation
+   for NumberInput. Canvas context menus and physical mobile clipboard
+   actions remain open.
    [Keyboard editing guide](docs/INPUT.md#default-keyboard-editing)
    List, Select, nested Menu and Tree match Unicode label prefixes from host
    text events. Linux headless checks verify cycling, Tree's automatic and manual

@@ -63,6 +63,12 @@ Retired proxies and password fields do not submit selection requests. Physical
 screen-reader checks remain open.
 [Selection API](https://w3c.github.io/selection-api/#selectionchange-event)
 
+On a focused public field, a trusted browser Copy or Cut submits the current
+selection to CUI's typed clipboard queue. Browser Paste submits a range
+replacement for that selection. Both revalidate the committed value and the
+focus generation. Read-only fields can copy from their DOM projection.
+[Browser clipboard behavior](WEB_GALLERY.md#text-editing-and-clipboard)
+
 Focused NumberInput uses the same value and selection path. On the
 NumberInput demo, Chromium's native text Set Value goes through the
 numeric draft validator. The focused field reflects the accepted draft

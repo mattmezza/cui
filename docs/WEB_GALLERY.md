@@ -83,6 +83,8 @@ CI may use `playwright install --with-deps chromium` on its disposable runner. A
 
 Canvas text uses browser system fonts rather than native FreeType/HarfBuzz. The focused IME proxy covers composition in the tested fields. Mobile soft keyboard and complete screen-reader focus synchronization and browser accessibility parity remain open. The host mirrors current interactive semantics into hidden ARIA elements, but that is experimental and does not establish a complete accessibility bridge. Images, shadows, device-loss handling and unrelated unimplemented draw capabilities are not simulated.
 
+## Text editing and clipboard
+
 The Clipboard story bridges actual CUI buttons to `navigator.clipboard` and
 reports denied or unavailable access. Secure context and browser permission
 rules apply.
@@ -95,8 +97,14 @@ field applies its own validation and capacity. Empty and oversized clipboard
 payloads leave the field unchanged. Read-only Input can copy and masked Input
 can paste. Masked text cannot be copied or cut. The Chromium test drives real
 Ctrl shortcuts, including Unicode, Undo and Editor paste across selections.
-Context-menu routing, mobile clipboard actions and physical Command shortcuts
-remain unverified.
+Trusted browser Copy, Cut and Paste commands can also act on a focused public
+field with one committed selection. The gallery validates the current owner,
+generation and UTF-8 grapheme range. Cut copies before attempting deletion.
+Paste applies through normal field validation, replacing the selection in
+one edit. Headless Chromium verifies Copy and Cut through browser commands,
+Paste through its editing command, and read-only and password protections.
+Physical mobile clipboard actions, canvas context menus and physical Command
+shortcuts remain unverified.
 
 Focus Trap demonstrates a core modal scope with Tab cycling and focus
 restoration when dismissed with Escape or Close.

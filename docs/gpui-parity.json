@@ -7415,7 +7415,7 @@
             "tests/unit/test_input.c",
             "tests/web/test_edit_clipboard_gallery.py"
           ],
-          "scope": "Headless Chromium exercises trusted Ctrl copy, cut and paste, read-only copy, masked copy/cut denial, oversized paste rejection and Undo. Context-menu and mobile clipboard actions remain open."
+          "scope": "Headless Chromium exercises trusted Ctrl shortcuts and direct browser clipboard commands, read-only copy, masked copy/cut denial, oversized paste rejection and Undo. Canvas context menus and physical mobile clipboard actions remain open."
         },
         {
           "name": "current-width horizontal scroll, caret and IME during grow resize",

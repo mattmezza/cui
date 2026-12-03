@@ -5026,12 +5026,15 @@ int gallery_owned_text(int phase, const char *text, size_t length, unsigned anch
                     .composition_anchor = anchor,
                     .composition_cursor = cursor});
 }
+static bool gallery_matches_focused_text(const char *expected, size_t length) {
+    cui_text_input_value_v1 value;
+    return cui_get_text_input_value_v1(ui, &value) && value.value.length == length &&
+           (!length || (expected && memcmp(expected, value.value.data, length) == 0));
+}
 int gallery_owned_selection(const char *expected, size_t length, unsigned anchor, unsigned cursor,
                             uint32_t owner_low, uint32_t owner_high, uint32_t generation_low,
                             uint32_t generation_high) {
-    cui_text_input_value_v1 value;
-    if (!cui_get_text_input_value_v1(ui, &value) || value.value.length != length ||
-        (length && (!expected || memcmp(expected, value.value.data, length) != 0)))
+    if (!gallery_matches_focused_text(expected, length))
         return 0;
     cui_id owner = owner_low | ((cui_id)owner_high << 32);
     uint64_t generation = generation_low | ((uint64_t)generation_high << 32);
@@ -5039,6 +5042,19 @@ int gallery_owned_selection(const char *expected, size_t length, unsigned anchor
 }
 int gallery_owned_replace(const char *text, size_t length, cui_id owner, uint64_t generation) {
     return cui_queue_accessibility_text_replace_v1(ui, generation, owner, (cui_str){text, length});
+}
+int gallery_owned_clipboard(unsigned operation, const char *expected, size_t expected_length,
+                            size_t start, size_t end, const char *paste, size_t paste_length,
+                            cui_id owner, uint64_t generation) {
+    if (!gallery_matches_focused_text(expected, expected_length))
+        return 0;
+    if (operation == 2 && paste_length)
+        return cui_queue_accessibility_text_replace_range_v1(ui, generation, owner, start, end,
+                                                             (cui_str){paste, paste_length});
+    if (operation > 1)
+        return 0;
+    const cui_event_type type = operation == 0 ? CUI_EVENT_TEXT_COPY : CUI_EVENT_TEXT_CUT;
+    return cui_queue_accessibility_text_clipboard_v1(ui, generation, owner, type, start, end);
 }
 float gallery_ime_rect(unsigned field) {
     cui_rect rect;

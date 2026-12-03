@@ -107,7 +107,7 @@ prototype_stats prototype_get_stats(cui_context *ui) {
         stats.links = state->header.bodies;
         if (ui->scroll_layout == &state->header && (state->header.flags & CUI_CORE_SL_READY))
             for (size_t i = 0; i < state->header.bodies; ++i)
-                stats.commits += !state->clamps[state->bodies[i].body_clamp].flags;
+                stats.commits += !state->clamps[state->bodies[i].body_clamp].inactive;
     }
     return stats;
 }

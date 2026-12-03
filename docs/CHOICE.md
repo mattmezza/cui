@@ -39,6 +39,14 @@ and a positive `options.bar_extent`. The gallery and SDL3 adapter route
 Shift-wheel horizontally when the wheel supplies only a vertical delta. Ordinary
 vertical wheel works on vertical strips. See [scroll input and boundary handoff](TABS_SCROLL_CHAINING.md).
 
+With the optional Linux accessibility provider, AT-SPI ScrollTo can reveal a
+mounted tab in a bounded strip, even with hidden scrollbars. The request moves
+the strip and leaves focus, selection and the active panel unchanged. Immediate
+C hosts can use `cui_queue_accessibility_scroll_into_view_v1` with the tab's
+stable ID. The applied offset sets `cui_tab_scroll_state.changed` without
+producing a selection event. See the
+[Core action timing](ACCESSIBILITY_ACTIONS.md#scroll-into-view).
+
 As in GPUI Kit's documented closable-tab example, a custom tab body can compose a
 separate small close button beside its label. Give the close button a distinct
 stable ID, a meaningful accessible name/description and the tab's disabled state.

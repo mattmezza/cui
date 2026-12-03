@@ -194,6 +194,7 @@ enum {
 typedef struct {
     cui_choice_popup select, menu, combo;
     cui_menu_tree_state dropdown;
+    cui_tab_scroll_state tabs_scroll;
     cui_id menu_action, dropdown_action;
     cui_edit *combo_query;
 } choice_controls;
@@ -235,7 +236,9 @@ static void render_choices(cui_context *ui, choice_controls *choices, report *st
     const cui_choice_item tabs[] = {{TAB_FIRST, {"First tab", 9}, false},
                                     {TAB_SECOND, {"Second tab", 10}, false}};
     cui_tabs(ui, TABS, &theme, tabs, sizeof tabs / sizeof *tabs, &state->selected_tab,
-             (cui_tabs_options){.manual_activation = true}, NULL, NULL);
+             (cui_tabs_options){
+                 .manual_activation = true, .scroll = &choices->tabs_scroll, .bar_extent = 110},
+             NULL, NULL);
     cui_end_box(ui);
 
     const cui_choice_item suggestions[] = {{SUGGESTION_FIRST, {"Apple suggestion", 16}, false},
@@ -944,6 +947,30 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
 
     AtspiAccessible *tab = wait_for_choice(desktop, "Second tab");
     assert(atspi_accessible_get_role(tab, &error) == ATSPI_ROLE_PAGE_TAB && !error);
+    AtspiAccessible *viewport = wait_for_choice(desktop, "Tab viewport");
+    AtspiComponent *rail = atspi_accessible_get_component_iface(viewport);
+    AtspiComponent *clipped = atspi_accessible_get_component_iface(tab);
+    assert(rail && clipped);
+    AtspiRect *visible = atspi_component_get_extents(rail, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(visible && !error);
+    AtspiRect *bounds = atspi_component_get_extents(clipped, ATSPI_COORD_TYPE_WINDOW, &error);
+    assert(bounds && !error && bounds->x + bounds->width > visible->x + visible->width);
+    assert(atspi_component_scroll_to(clipped, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    for (int attempt = 0; bounds->x + bounds->width > visible->x + visible->width && attempt < 40;
+         ++attempt) {
+        g_free(bounds);
+        sleep_ms(25);
+        bounds = atspi_component_get_extents(clipped, ATSPI_COORD_TYPE_WINDOW, &error);
+        assert(bounds && !error);
+    }
+    assert(bounds->x >= visible->x && bounds->x + bounds->width == visible->x + visible->width);
+    state = latest(output);
+    assert(state.focus == DROPDOWN_TRIGGER && state.selected_tab == TAB_FIRST);
+    g_free(bounds);
+    g_free(visible);
+    g_object_unref(clipped);
+    g_object_unref(rail);
+    g_object_unref(viewport);
     focus_choice(tab);
     sleep_ms(150);
     state = latest(output);

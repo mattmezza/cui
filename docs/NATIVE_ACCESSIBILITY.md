@@ -403,9 +403,10 @@ Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
-Mounted descendants of styled Scrollable, VirtualList and the Sidebar body
-accept ScrollTo, including when the scrollbar is hidden. Document-wide ranges
-and scroll actions for other scrolling component families remain open.
+Mounted descendants of styled Scrollable, VirtualList, the Sidebar body and
+bounded Tabs accept ScrollTo, including when the scrollbar is hidden.
+Document-wide ranges and scroll actions for other scrolling component families
+remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 ### Scrollbar value
@@ -558,7 +559,9 @@ row has no action. It activates both Link controls of a DropdownButton and
 confirms that the trigger opens the menu without emitting a command. Actual
 Menu and DropdownButton commands report accessibility as their input source.
 A manual Tabs strip keeps its selection on native Focus and selects the
-requested tab on Click. The standalone harness exercises the Core transport.
+requested tab on Click. The client first reveals the clipped tab in the bounded
+strip using ScrollTo and verifies its geometry, unchanged selection and focus.
+The standalone harness exercises the Core transport.
 The retained shared-provider fixture checks that a native Checkbox Click
 queues one typed Change. A Tree row Click queues selection followed by
 invocation with the selected Item handle and accessibility source. A DataTable

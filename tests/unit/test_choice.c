@@ -2263,6 +2263,49 @@ static void test_tab_scrolling(void) {
         cui_destroy(ui);
     }
 }
+static void test_tabs_accessibility_scroll_into_view(void) {
+    for (int vertical = 0; vertical < 2; ++vertical) {
+        cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+        assert(ui);
+        cui_tab_scroll_state scroll = {0};
+        cui_id selected = 10;
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        cui_focus(ui, selected);
+        const cui_rect viewport = scroll.viewport, before = cui_bounds(ui, 30);
+        const float end = vertical ? viewport.y + viewport.h : viewport.x + viewport.w;
+        assert((vertical ? before.y + before.h : before.x + before.w) > end);
+        assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        assert(!tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3));
+        assert(!scroll.changed && scroll.offset == 0 && cui_event_target(ui, 0) == 30);
+        assert(cui_event_consumed(ui, 0) && !cui_event_activation(ui, 0));
+        assert(cui_get_redraw_schedule(ui).immediate);
+        assert(!tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3));
+        const cui_rect after = cui_bounds(ui, 30);
+        const float revealed_offset = scroll.offset;
+        assert(scroll.changed && revealed_offset > 0 && revealed_offset <= scroll.maximum);
+        assert(fabsf((vertical ? after.y + after.h : after.x + after.w) - end) < .01f);
+        assert(selected == 10 && cui_focused(ui) == 10);
+        assert(!tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3) && !scroll.changed);
+
+        assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        tab_scroll_scene(ui, &scroll, &selected, vertical, true, 3);
+        assert(!scroll.changed && scroll.offset == revealed_offset);
+        assert(!cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        assert(!scroll.changed && scroll.offset == revealed_offset);
+
+        scroll.offset = scroll.maximum;
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        scroll.offset = scroll.maximum + 25;
+        tab_scroll_scene(ui, &scroll, &selected, vertical, false, 3);
+        assert(!scroll.changed && scroll.offset == scroll.maximum);
+        cui_destroy(ui);
+    }
+}
 static bool tab_overflow_scene(cui_context *ui, cui_tab_scroll_state *scroll,
                                cui_tab_overflow *overflow, cui_id *value, float extent,
                                size_t count) {
@@ -5404,6 +5447,7 @@ int main(void) {
     test_dropdown_action_tooltip();
     test_tab_max_width();
     test_tab_scrolling();
+    test_tabs_accessibility_scroll_into_view();
     test_tab_overflow_menu();
     test_tab_drag_reorder();
     test_long_tab_label_measurement();

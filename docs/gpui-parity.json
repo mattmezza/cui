@@ -11873,6 +11873,7 @@
         "tests/unit/test_choice.c",
         "tests/integration/test_sdl_tabs_wheel.c",
         "tests/integration/test_sdl_tabs_overflow.c",
+        "tests/integration/test_accessibility_native.c",
         "tests/unit/test_bridge_choice_sizes.c",
         "tests/unit/test_bridge_scrollbar_style.c",
         "tests/web/test_design_sizes.py",
@@ -11921,6 +11922,16 @@
             "tests/integration/test_accessibility_native.c"
           ],
           "scope": "Both modes accept exact enabled activation and focus without selection. Chromium verifies selection and offscreen reveal. Linux AT-SPI verifies manual activation. Screen-reader and retained host integration remain open."
+        },
+        {
+          "name": "Targeted scroll into view for bounded Tabs",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/integration/test_accessibility_native.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless C verifies both orientations, hidden bars, the scroll result, and disabled-target retirement. Private Linux AT-SPI reveals a clipped tab without moving focus or selecting it. Physical screen-reader acceptance remains open."
         },
         {
           "name": "retained applied selection callbacks in all five language builders",

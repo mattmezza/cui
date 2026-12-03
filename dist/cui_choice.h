@@ -4147,6 +4147,16 @@ cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_PAINT_INTERNAL_H
 #define CUI_TEXT_PAINT_INTERNAL_H
 
@@ -4969,9 +4979,10 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
 
     } else
         options.scroll = NULL;
+    const bool reveal = scrollable && !options.disabled && options.scroll->maximum > 0;
     const cui_id drag_scope = scrollable ? list_id : 0;
-    const float previous_offset =
-        scrollable && isfinite(options.scroll->offset) ? options.scroll->offset : 0;
+    const float authored_offset = scrollable ? options.scroll->offset : 0;
+    const float previous_offset = isfinite(authored_offset) ? authored_offset : 0;
     bool changed;
     if (events) {
         *events = cui_base_tabs_observe(ui, container, items, count, selected, options, handler,
@@ -4984,6 +4995,15 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
     cui_rect drag_viewport = {0};
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
+        /* Preserve an explicit offset even if the reducer clamps it to the old position. */
+        if (reveal && scroll->offset == authored_offset) {
+            float before = scroll->offset, cross_offset = 0;
+            cui_core_apply_scroll_reveal(ui, viewport_id,
+                                         options.vertical ? &cross_offset : &scroll->offset,
+                                         options.vertical ? &scroll->offset : &cross_offset);
+            scroll->offset = fminf(scroll->maximum, fmaxf(0, scroll->offset));
+            scroll->changed |= before != scroll->offset;
+        }
         if (last_focus) {
             cui_id focused = cui_focused(ui);
             if (focused && focused != *last_focus && !scroll->reveal_id && !options.disabled)
@@ -5076,6 +5096,8 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                       .height = options.vertical ? options.bar_extent : theme->control_height,
                       .offset_x = options.vertical ? 0 : -options.scroll->offset,
                       .offset_y = options.vertical ? -options.scroll->offset : 0});
+        if (reveal)
+            cui_core_mark_scroll_reveal_viewport(ui, viewport_id);
     }
     cui_tab_animation *animation =
         options.variant == CUI_TAB_SEGMENTED && options.shadow_policy == CUI_TAB_SHADOW_SOURCE_TAB

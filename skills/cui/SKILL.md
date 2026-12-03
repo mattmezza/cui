@@ -1538,6 +1538,9 @@ SDL3 support Shift-wheel for horizontal scrolling. See
 `docs/TABS_SCROLL_CHAINING.md` for input ownership and host limitations.
 Set `reveal_selected` to scroll newly selected tabs into view, including
 keyboard and touch selection from the optional overflow menu.
+On Linux with the optional accessibility provider, AT-SPI ScrollTo reveals a
+mounted tab in a bounded strip while preserving selection and focus. See
+`docs/CHOICE.md`.
 Use the SDL window interface for TitleBar. Decorated Cocoa windows report
 native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.

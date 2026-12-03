@@ -581,6 +581,16 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SIDEBAR_TEXT_INTERNAL_H
 #define CUI_SIDEBAR_TEXT_INTERNAL_H
 /* SPDX-License-Identifier: MIT */
@@ -1261,9 +1271,13 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     cui_scroll_geometry geometry = cui_scroll_layout(scroll);
     float bar = geometry.maximum_y > 0 ? width - geometry.viewport.width : 0;
     scroll.hide_scrollbars |= bar <= 0;
+    if (geometry.maximum_y > 0)
+        cui_core_apply_scroll_reveal(ui, body, &s->scroll.x, &s->scroll.y);
     cui_sidebar_reveal_focus(ui, s, body, content, geometry.viewport.height);
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
+    if (geometry.maximum_y > 0)
+        cui_core_mark_scroll_reveal_viewport(ui, body);
     cui_track_bounds(ui, body, &s->viewport);
     if (fixed_height && total == 0)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});

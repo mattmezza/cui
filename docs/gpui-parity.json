@@ -11593,6 +11593,7 @@
       "tests": [
         "tests/unit/test_sidebar.c",
         "tests/unit/test_sidebar_events.c",
+        "tests/integration/test_bridge_accessibility.c",
         "tests/unit/test_bridge_selection_notifications.c",
         "tests/unit/test_bridge_sidebar_slots.c",
         "tests/unit/test_bridge_responsive_panes.c",
@@ -11612,6 +11613,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Targeted reveal of mounted Sidebar navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sidebar.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Headless C verifies top-edge reveal of a mounted overscan row with hidden bars, preserving focus and pinned positions. Private Linux AT-SPI verifies nearest reveal while another row has focus and a separate route is selected. Unmounted rows and physical screen-reader acceptance remain open."
+        },
         {
           "name": "retained rail width in responsive Rows",
           "status": "tested",

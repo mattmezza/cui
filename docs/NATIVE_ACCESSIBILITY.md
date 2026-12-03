@@ -125,6 +125,9 @@ exposes neither Click nor Selectable.
 
 The client reads Expandable and Expanded on the branch row and its caret.
 Leaf rows omit both states. The disabled descendant omits Enabled and Sensitive.
+The client also sends Component ScrollTo to reveal an overscan row in the body
+with hidden scrollbars. It checks the new row bounds, unchanged focus and
+selection, and an empty retained interaction queue.
 Wayland and physical screen-reader announcements need separate acceptance.
 
 ## Focused public text
@@ -400,9 +403,9 @@ Tree branch buttons also accept Activate to expand or collapse. Mounted
 DataTable cells, row headers and eligible column headers support targeted
 actions. [Focused public text](#focused-public-text) supports reading the value.
 Editable fields support changing the selection and replacing the entire value.
-Mounted descendants of styled Scrollable and VirtualList accept ScrollTo,
-including when the scrollbar is hidden. Document-wide ranges and scroll
-actions for other scrolling component families remain open.
+Mounted descendants of styled Scrollable, VirtualList and the Sidebar body
+accept ScrollTo, including when the scrollbar is hidden. Document-wide ranges
+and scroll actions for other scrolling component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 ### Scrollbar value

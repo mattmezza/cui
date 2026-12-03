@@ -38,6 +38,15 @@ The reveal uses the previous completed geometry and applies only to controls
 ordered under the body, including nested rows and custom content. Header and
 footer controls keep their fixed positions.
 
+On Linux with the optional accessibility provider, AT-SPI ScrollTo can reveal
+a mounted row or another mounted descendant of the scrolling body. The action
+also works with hidden scrollbars. It leaves keyboard focus and route selection
+unchanged and keeps the header and footer pinned. An immediate C host can
+request the same action through `cui_queue_accessibility_scroll_into_view_v1`
+using the descendant's semantic ID. Requests follow the
+[Core scroll action timing](ACCESSIBILITY_ACTIONS.md#scroll-into-view). Rows
+outside the mounted range remain outside the accessibility tree.
+
 The scrollbar lane uses the configured thickness after the normal geometry
 clamp. Set `scrollbar_style` to override the theme. Hidden bars and non-overflowing
 bodies use the full row width and omit the scrollbar control. An auto-hide bar

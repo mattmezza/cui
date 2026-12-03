@@ -2108,6 +2108,8 @@ For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus
 reveal mounted controls using the previous completed geometry. A targeted
 accessibility Activate invokes the mounted Item by ID and preserves focus.
+On Linux, AT-SPI ScrollTo with the optional provider reveals a mounted body
+row while preserving focus, selection and pinned controls.
 Pass a `scrollbar_style` to configure the lane. In retained C, check
 `cui_bridge_scrollbar_style_supported_v1` and copy a per-node override with
 `cui_bridge_set_scrollbar_style_v1`. A null record restores the theme. See

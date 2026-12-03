@@ -3,6 +3,7 @@
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui_sidebar_text_internal.h"
 #include <math.h>
 #include <string.h>
@@ -583,9 +584,13 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     cui_scroll_geometry geometry = cui_scroll_layout(scroll);
     float bar = geometry.maximum_y > 0 ? width - geometry.viewport.width : 0;
     scroll.hide_scrollbars |= bar <= 0;
+    if (geometry.maximum_y > 0)
+        cui_core_apply_scroll_reveal(ui, body, &s->scroll.x, &s->scroll.y);
     cui_sidebar_reveal_focus(ui, s, body, content, geometry.viewport.height);
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
+    if (geometry.maximum_y > 0)
+        cui_core_mark_scroll_reveal_viewport(ui, body);
     cui_track_bounds(ui, body, &s->viewport);
     if (fixed_height && total == 0)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});

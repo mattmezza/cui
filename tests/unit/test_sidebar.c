@@ -417,6 +417,27 @@ static void test_focus_reveal_and_scrollbar_width(void) {
     render_frame(ui, &t, &s, entries, 6, o);
     assert(cui_focused(ui) == rows[5].control && s.scroll.y > 0);
     assert(cui_bounds(ui, rows[5].control).y + rows[5].height <= bottom + .01f);
+
+    /* Scrolling an overscan row into view must leave the pinned controls and focus alone. */
+    const float before_reveal = s.scroll.y;
+    assert(cui_bounds(ui, rows[0].control).y < s.viewport.y);
+    assert(!cui_accessibility_action_supported(ui, header.control,
+                                               CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(!cui_accessibility_action_supported(ui, footer.control,
+                                               CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_queue_accessibility_scroll_into_view_v1(ui, rows[0].control,
+                                                       CUI_ACCESSIBILITY_SCROLL_TOP_EDGE));
+    render_frame(ui, &t, &s, entries, 6, o);
+    closef(s.scroll.y, before_reveal);
+    assert(cui_event_target(ui, 0) == rows[0].control && cui_event_consumed(ui, 0));
+    assert(cui_get_redraw_schedule(ui).immediate);
+    render_frame(ui, &t, &s, entries, 6, o);
+    closef(cui_bounds(ui, rows[0].control).y, s.viewport.y);
+    closef(cui_bounds(ui, header.control).y, pinned_header.y);
+    closef(cui_bounds(ui, footer.control).y, pinned_footer.y);
+    assert(s.scroll.y < before_reveal && cui_focused(ui) == rows[5].control);
+    assert(!cui_event_activation(ui, 0));
+
     skin.visibility = CUI_SCROLLBAR_VISIBLE;
     for (unsigned pass = 0; pass < 2; pass++)
         render_frame(ui, &t, &s, entries, 1, o);

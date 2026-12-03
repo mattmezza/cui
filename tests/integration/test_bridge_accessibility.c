@@ -274,6 +274,12 @@ static void check_native_sidebar(cui_bridge_app *app, cui_bridge_node root, int 
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SIDEBAR, "Sidebar", &sidebar) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, sidebar, 260, 180) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, sidebar, &style) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_ITEM, "home", &home) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_ITEM, "projects", &branch) ==
            CUI_BRIDGE_OK);
@@ -286,6 +292,14 @@ static void check_native_sidebar(cui_bridge_app *app, cui_bridge_node root, int 
     assert(cui_bridge_set_text(app, item, sidebar_item_label) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, disabled, sidebar_disabled_label) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_disabled(app, disabled, 1) == CUI_BRIDGE_OK);
+    const char *tail[] = {"Calendar", "Archive", "People", "Sidebar destination", "About"};
+    cui_bridge_node rows[sizeof tail / sizeof *tail];
+    for (size_t i = 0; i < sizeof tail / sizeof *tail; ++i) {
+        assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_ITEM, tail[i], &rows[i]) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, rows[i], tail[i]) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node destination = rows[3];
     assert(cui_bridge_set_selected(app, sidebar, home) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
@@ -324,6 +338,23 @@ static void check_native_sidebar(cui_bridge_app *app, cui_bridge_node root, int 
     cui_bridge_notification_v1 extra;
     char text[128];
     uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, 'n');
+
+    expect_byte(command, 'n');
+    cui_bridge_rect before, after;
+    assert(cui_bridge_node_bounds(app, destination, &before) == CUI_BRIDGE_OK);
+    after = before;
+    for (int attempt = 0; after.y == before.y && attempt < 100; ++attempt) {
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_node_bounds(app, destination, &after) == CUI_BRIDGE_OK);
+        if (after.y == before.y)
+            SDL_Delay(10);
+    }
+    assert(after.y < before.y);
+    assert(cui_bridge_get_selected(app, sidebar, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == item.slot && selected.generation == item.generation);
     assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
                                            &required) == CUI_BRIDGE_EMPTY);
     send_byte(output, 'n');
@@ -1270,6 +1301,31 @@ static void check_sidebar_actions(AtspiAccessible *desktop, int command, int out
     expect_byte(output, 'n');
     assert(has_state(home, ATSPI_STATE_FOCUSED) && !has_state(home, ATSPI_STATE_SELECTED));
     assert(has_state(item, ATSPI_STATE_SELECTED) && !has_state(item, ATSPI_STATE_FOCUSED));
+
+    AtspiAccessible *body = find_named(sidebar, "Scrollable content", 0);
+    AtspiAccessible *destination =
+        find_named_role(sidebar, "Sidebar destination", 0, ATSPI_ROLE_TREE_ITEM);
+    assert(body && destination &&
+           !find_named_role(body, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR));
+    assert(!has_state(destination, ATSPI_STATE_SELECTED));
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(body);
+    component = atspi_accessible_get_component_iface(destination);
+    assert(viewport && component);
+    const AtspiRect bounds = component_bounds(viewport);
+    assert(component_bounds(component).y >= bounds.y + bounds.height);
+    GError *error = NULL;
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_ANYWHERE, &error) && !error);
+    send_byte(command, 'n');
+    expect_byte(output, 'n');
+    const AtspiRect revealed = component_bounds(component);
+    assert(revealed.y >= bounds.y && revealed.y + revealed.height == bounds.y + bounds.height);
+    assert(has_state(home, ATSPI_STATE_FOCUSED) && has_state(item, ATSPI_STATE_SELECTED));
+    assert(!has_state(destination, ATSPI_STATE_FOCUSED) &&
+           !has_state(destination, ATSPI_STATE_SELECTED));
+    g_object_unref(component);
+    g_object_unref(viewport);
+    g_object_unref(destination);
+    g_object_unref(body);
     g_object_unref(item);
     g_object_unref(home);
     g_object_unref(branch);

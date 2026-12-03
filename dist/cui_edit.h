@@ -6300,6 +6300,46 @@ cui_edit_result cui_edit_redo(cui_edit *e) {
     e->change_valid = true;
     return CUI_EDIT_OK;
 }
+static cui_edit_result cui_edit_apply_host_replacement(cui_edit *e, cui_event event) {
+    if (event.text_length && !event.text_data)
+        return CUI_EDIT_INVALID_ARGUMENT;
+    size_t expected = event.composition_anchor;
+    size_t start = 0, end = expected, replacement_offset = expected;
+    if (event.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
+        const char *separator =
+            event.text_length ? memchr(event.text_data, 0, event.text_length) : NULL;
+        if (!separator)
+            return CUI_EDIT_INVALID_ARGUMENT;
+        expected = (size_t)(separator - event.text_data);
+        replacement_offset = expected + 1;
+        start = event.composition_anchor;
+        end = event.composition_cursor;
+    }
+    if (replacement_offset > event.text_length || start > end || end > expected)
+        return CUI_EDIT_INVALID_ARGUMENT;
+    if (e->token_count || e->selection_count > 1 || expected != e->length ||
+        (expected && memcmp(e->config.buffer, event.text_data, expected)))
+        return CUI_EDIT_OK;
+    const size_t length = event.text_length - replacement_offset;
+    const cui_str replacement = {length ? event.text_data + replacement_offset : NULL, length};
+    if (length == end - start &&
+        (!length || !memcmp(e->config.buffer + start, replacement.data, length)))
+        return CUI_EDIT_OK;
+    /* A host replacement has its own history entry. Preserve grouping if rejected. */
+    cui_edit_result result = cui_edit_replace_range(e, start, end, replacement);
+    if (result == CUI_EDIT_OK) {
+        /* A changed range can join graphemes at the caret. Keep it addressable
+         * by both the editor and the host's next text snapshot. */
+        cui_str text = cui_edit_get_text(e);
+        if (event.type == CUI_EVENT_TEXT_RANGE_REPLACE &&
+            !cui_edit_private_boundary_valid(text, e->cursor)) {
+            size_t caret = cui_grapheme_next(text, e->cursor);
+            (void)cui_edit_select(e, caret, caret);
+        } else
+            cui_edit_break_coalescing(e);
+    }
+    return result;
+}
 cui_edit_result cui_edit_apply_event(cui_edit *e, cui_event v) {
     if (cui_edit_private_callback_guard(e))
         return CUI_EDIT_INVALID_ARGUMENT;
@@ -6308,21 +6348,8 @@ cui_edit_result cui_edit_apply_event(cui_edit *e, cui_event v) {
     if (v.type == CUI_EVENT_KEY_DOWN && (v.ime_composing || v.prefer_character_input))
         return CUI_EDIT_OK;
     cui_edit_result r = CUI_EDIT_OK;
-    if (v.type == CUI_EVENT_TEXT_REPLACE) {
-        size_t expected = v.composition_anchor;
-        if (expected > v.text_length || (v.text_length && !v.text_data))
-            return CUI_EDIT_INVALID_ARGUMENT;
-        if (e->token_count || e->selection_count > 1 || expected != e->length ||
-            (expected && memcmp(e->config.buffer, v.text_data, expected)))
-            return CUI_EDIT_OK;
-        size_t length = v.text_length - expected;
-        cui_str replacement = {length ? v.text_data + expected : NULL, length};
-        if (length == expected && (!length || !memcmp(e->config.buffer, replacement.data, length)))
-            return CUI_EDIT_OK;
-        /* A host replacement has its own history entry. Preserve grouping if rejected. */
-        r = cui_edit_replace_range(e, 0, expected, replacement);
-        if (r == CUI_EDIT_OK)
-            cui_edit_break_coalescing(e);
+    if (v.type == CUI_EVENT_TEXT_REPLACE || v.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
+        r = cui_edit_apply_host_replacement(e, v);
     } else if (v.type == CUI_EVENT_TEXT && v.text_data) {
         r = cui_edit_type(e, (cui_str){v.text_data, v.text_length});
     } else if (v.type == CUI_EVENT_TEXT) {

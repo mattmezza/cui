@@ -206,8 +206,10 @@ AccessKit. All pending replacements together can hold 4097 bytes, including
 terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
-Read the next snapshot to observe the result. The pinned Unix adapter leaves
-AT-SPI insertion, range deletion and clipboard methods unsupported.
+Read the next snapshot to observe the result. C hosts can submit
+[range edits](ACCESSIBILITY.md#request-a-selection-from-a-c-host) through the
+portable input queue. AT-SPI insertion, range deletion and clipboard methods
+remain unsupported by the pinned Unix adapter.
 [Pinned EditableText implementation](https://github.com/AccessKit/accesskit/commit/df0a19bab9125026ce2c2f6ac0f464909626563d)
 
 ## Modal navigation

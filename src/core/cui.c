@@ -1776,17 +1776,21 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
         return false;
     }
     char *copy = NULL;
-    if (e.text_data || e.text_length || suffix.length) {
+    const size_t separator = e.type == CUI_EVENT_TEXT_RANGE_REPLACE;
+    if (e.text_data || e.text_length || suffix.length || separator) {
         size_t available = ui->config.event_text_bytes - ui->queued_text_bytes;
         if ((e.text_length && !e.text_data) || (suffix.length && !suffix.data) ||
-            e.text_length > available || suffix.length > available - e.text_length) {
-            cui_core_capacity(
-                ui, "event text bytes", 0, ui->queued_text_bytes,
-                e.text_length > SIZE_MAX - suffix.length ? SIZE_MAX : e.text_length + suffix.length,
-                ui->config.event_text_bytes);
+            separator > available || e.text_length > available - separator ||
+            suffix.length > available - separator - e.text_length) {
+            const size_t prefix =
+                e.text_length > SIZE_MAX - separator ? SIZE_MAX : e.text_length + separator;
+            const size_t requested =
+                prefix > SIZE_MAX - suffix.length ? SIZE_MAX : prefix + suffix.length;
+            cui_core_capacity(ui, "event text bytes", 0, ui->queued_text_bytes, requested,
+                              ui->config.event_text_bytes);
             return false;
         }
-        size_t length = e.text_length + suffix.length;
+        size_t length = e.text_length + separator + suffix.length;
         if (length) {
             copy = malloc(length);
             if (!copy) {
@@ -1795,8 +1799,10 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
             }
             if (e.text_length)
                 memcpy(copy, e.text_data, e.text_length);
+            if (separator)
+                copy[e.text_length] = '\0';
             if (suffix.length)
-                memcpy(copy + e.text_length, suffix.data, suffix.length);
+                memcpy(copy + e.text_length + separator, suffix.data, suffix.length);
         }
         e.text_data = copy;
         e.text_length = length;
@@ -1812,6 +1818,7 @@ static bool cui_core_queue_event(cui_context *ui, cui_event e, const double *num
 }
 bool cui_queue_event(cui_context *ui, cui_event e) {
     return e.type != CUI_EVENT_TEXT_SELECTION && e.type != CUI_EVENT_TEXT_REPLACE &&
+           e.type != CUI_EVENT_TEXT_RANGE_REPLACE &&
            cui_core_queue_event(ui, e, NULL, (cui_str){0});
 }
 static void cui_core_tag_queued_text(cui_context *ui) {
@@ -2260,7 +2267,8 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                                 ui->text_input_focus_generation != ui->focus_generation ||
                                 ui->ordered_text_changed);
         bool public_edit_blocked =
-            (e.type == CUI_EVENT_TEXT_SELECTION || e.type == CUI_EVENT_TEXT_REPLACE) &&
+            (e.type == CUI_EVENT_TEXT_SELECTION || e.type == CUI_EVENT_TEXT_REPLACE ||
+             e.type == CUI_EVENT_TEXT_RANGE_REPLACE) &&
             (!tagged || ui->composition_owner == ui->focus);
         if (stale || public_edit_blocked ||
             (composition && !tagged &&
@@ -7938,13 +7946,17 @@ bool cui_queue_text_input_selection_v1(cui_context *ui, uint64_t generation, cui
     cui_core_tag_queued_text(ui);
     return true;
 }
-bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generation, cui_id owner,
-                                             cui_str replacement) {
+static bool cui_core_queue_text_replace(cui_context *ui, uint64_t generation, cui_id owner,
+                                        size_t start, size_t end, cui_str replacement, bool range) {
     cui_text_input_value_v1 current;
     cui_text_input_state input;
     if (!owner || !cui_get_text_input_config(ui, &input) || owner != input.owner ||
         generation != input.generation || !ui->text_input_value_replaceable ||
         !cui_get_text_input_value_v1(ui, &current) || (replacement.length && !replacement.data))
+        return false;
+    if (range && (start > end || end > current.value.length ||
+                  !cui_core_selection_boundary(current.value, start) ||
+                  !cui_core_selection_boundary(current.value, end)))
         return false;
     const unsigned char *bytes = (const unsigned char *)replacement.data;
     for (size_t i = 0; i < replacement.length;) {
@@ -7953,15 +7965,25 @@ bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generatio
             return false;
         i += width;
     }
-    cui_event request = {.type = CUI_EVENT_TEXT_REPLACE,
+    cui_event request = {.type = range ? CUI_EVENT_TEXT_RANGE_REPLACE : CUI_EVENT_TEXT_REPLACE,
                          .text_data = current.value.data,
                          .text_length = current.value.length,
                          .composition_target = owner,
-                         .composition_anchor = current.value.length};
+                         .composition_anchor = range ? start : current.value.length,
+                         .composition_cursor = range ? end : 0};
     if (!cui_core_queue_event(ui, request, NULL, replacement))
         return false;
     cui_core_tag_queued_text(ui);
     return true;
+}
+bool cui_queue_accessibility_text_replace_v1(cui_context *ui, uint64_t generation, cui_id owner,
+                                             cui_str replacement) {
+    return cui_core_queue_text_replace(ui, generation, owner, 0, 0, replacement, false);
+}
+bool cui_queue_accessibility_text_replace_range_v1(cui_context *ui, uint64_t generation,
+                                                   cui_id owner, size_t start, size_t end,
+                                                   cui_str replacement) {
+    return cui_core_queue_text_replace(ui, generation, owner, start, end, replacement, true);
 }
 void cui_set_text_input_rect(cui_context *ui, cui_id owner, cui_rect bounds) {
     if (!cui_core_mutation(ui))

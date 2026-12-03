@@ -98,14 +98,19 @@ static bool reject_public_replacement(void *user, cui_str candidate) {
     ++*calls;
     return candidate.length != 3 || memcmp(candidate.data, "bad", 3) != 0;
 }
+typedef struct {
+    const char *expected;
+    unsigned calls;
+} public_replacement_observation;
+
 static void observe_public_replacement(void *user, const cui_component_text_event *event) {
-    unsigned *calls = user;
-    ++*calls;
+    public_replacement_observation *observation = user;
+    ++observation->calls;
     assert(event->event.kind == CUI_COMPONENT_EVENT_CHANGE);
     assert(event->event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert(event->event.target == 1 && event->has_text);
-    assert(event->text.length == strlen("é new") &&
-           memcmp(event->text.data, "é new", event->text.length) == 0);
+    assert(event->text.length == strlen(observation->expected) &&
+           memcmp(event->text.data, observation->expected, event->text.length) == 0);
 }
 static void replace_public_value(void) {
     cui_context *ui = cui_create((cui_config){.event_text_bytes = 24});
@@ -137,13 +142,13 @@ static void replace_public_value(void) {
     assert(
         cui_queue_accessibility_text_replace_v1(ui, owner.generation, 1, cui_string(replacement)));
     replacement[0] = 'x';
-    unsigned changes = 0;
+    public_replacement_observation observation = {.expected = "é new"};
     assert(cui_begin_frame(ui, 400, 200, .016f));
     cui_begin_box(ui, 1, (cui_box){.width = 200, .height = 40});
-    cui_input_event_result observed =
-        cui_base_input_events(ui, 1, cui_string("Input"), edit, &state, options,
-                              (cui_component_text_handler){observe_public_replacement, &changes});
-    assert(changes == 1 && observed.change_count == 1 && observed.submit_count == 0);
+    cui_input_event_result observed = cui_base_input_events(
+        ui, 1, cui_string("Input"), edit, &state, options,
+        (cui_component_text_handler){observe_public_replacement, &observation});
+    assert(observation.calls == 1 && observed.change_count == 1 && observed.submit_count == 0);
     cui_end_box(ui);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
@@ -160,6 +165,82 @@ static void replace_public_value(void) {
     options.content_type = CUI_TEXT_INPUT_PURPOSE_PASSWORD;
     assert(!base_frame(ui, edit, &state, options).changed && buffer[0] == 0);
     assert(!cui_queue_accessibility_text_replace_v1(ui, owner.generation, 1, cui_string("hidden")));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+static void replace_public_range(void) {
+    cui_context *ui = cui_create((cui_config){.event_text_bytes = 32});
+    char buffer[32] = "a👩‍💻z";
+    const size_t cluster_end = strlen(buffer) - 1;
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = buffer,
+                                                       .capacity = sizeof buffer,
+                                                       .history_bytes = 1024,
+                                                       .max_history_steps = 10});
+    cui_input_behavior_state state = {0};
+    unsigned validations = 0;
+    cui_base_input_options options = {.validate = reject_public_replacement,
+                                      .validate_user = &validations};
+    assert(ui && edit && cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+    base_frame(ui, edit, &state, options);
+    cui_focus(ui, 1);
+    assert(cui_edit_select(edit, cluster_end, 1) == CUI_EDIT_OK);
+    base_frame(ui, edit, &state, options);
+    cui_text_input_state owner;
+    assert(cui_get_text_input_config(ui, &owner));
+    assert(!cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT_RANGE_REPLACE}));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation ^ 1, 1, 1, 1,
+                                                          cui_string("x")));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 5, 5,
+                                                          cui_string("x")));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, cluster_end, 1,
+                                                          cui_string("x")));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, SIZE_MAX,
+                                                          cui_string("x")));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, 1,
+                                                          (cui_str){"a\0b", 3}));
+
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, 1,
+                                                          cui_string("0123456789012345678")));
+    assert(cui_last_error(ui) == CUI_ERROR_CAPACITY);
+    cui_clear_error(ui);
+    char insertion[] = "é";
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, 1,
+                                                         cui_string(insertion)));
+    insertion[0] = 'x';
+    /* The second request was based on the same old text. */
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, cluster_end,
+                                                         (cui_str){0}));
+    public_replacement_observation observation = {.expected = "aé👩‍💻z"};
+    assert(cui_begin_frame(ui, 400, 200, .016f));
+    cui_begin_box(ui, 1, (cui_box){.width = 200, .height = 40});
+    cui_input_event_result observed = cui_base_input_events(
+        ui, 1, cui_string("Input"), edit, &state, options,
+        (cui_component_text_handler){observe_public_replacement, &observation});
+    assert(observation.calls == 1 && observed.change_count == 1 && observed.submit_count == 0);
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(observed.control.changed && !observed.control.rejected && !observed.control.submitted);
+    assert(!strcmp(buffer, "aé👩‍💻z") && cui_edit_get_state(edit).cursor == strlen("aé"));
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    assert(base_frame(ui, edit, &state, options).changed && !strcmp(buffer, "a👩‍💻z"));
+    assert(cui_edit_get_state(edit).anchor == cluster_end && cui_edit_get_state(edit).cursor == 1);
+
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 0, strlen(buffer),
+                                                         cui_string("bad")));
+    cui_input_result result = base_frame(ui, edit, &state, options);
+    assert(!result.changed && result.rejected && !strcmp(buffer, "a👩‍💻z"));
+    assert(cui_edit_get_state(edit).anchor == cluster_end && cui_edit_get_state(edit).cursor == 1);
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, cluster_end,
+                                                         (cui_str){0}));
+    assert(base_frame(ui, edit, &state, options).changed && !strcmp(buffer, "az"));
+    assert(cui_edit_get_state(edit).cursor == 1);
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 0, 2,
+                                                         cui_string("hidden")));
+    options.readonly = true;
+    assert(!base_frame(ui, edit, &state, options).changed && !strcmp(buffer, "az"));
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 1, 1, 1,
+                                                          cui_string("hidden")));
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -1186,6 +1267,7 @@ static void scoped_masked_input_typography(void) {
 int main(void) {
     publish_public_value();
     replace_public_value();
+    replace_public_range();
     override_keyboard_shortcut();
     single_event_reduction();
     token_pointer_selection();

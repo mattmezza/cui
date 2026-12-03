@@ -978,7 +978,7 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
     if (options.disabled || cui_event_consumed(ui, i) || cui_event_target(ui, i) != id ||
         (event.type == CUI_EVENT_KEY_DOWN && (event.ime_composing || event.prefer_character_input)))
         return result;
-    if (event.type == CUI_EVENT_TEXT_REPLACE) {
+    if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE) {
         (void)cui_consume_event(ui, i);
         if (cui_focused(ui) == id && cui_frame_input_snapshot_ready(ui) && !options.readonly &&
             !options.masked && options.content_type == CUI_TEXT_INPUT_PURPOSE_UNSPECIFIED &&
@@ -1182,7 +1182,7 @@ static void cui_input_notify(cui_context *ui, cui_id id, cui_edit *edit,
     else if (type == CUI_EVENT_POINTER_DOWN || type == CUI_EVENT_POINTER_UP ||
              type == CUI_EVENT_POINTER_MOVE)
         source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
-    else if (type == CUI_EVENT_TEXT_REPLACE)
+    else if (type == CUI_EVENT_TEXT_REPLACE || type == CUI_EVENT_TEXT_RANGE_REPLACE)
         source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
     (void)cui_component_event_init(&event.event, kind, id, source);
     (void)cui_component_event_set_frame_index(&event.event, cui_frame_sequence(ui), index);

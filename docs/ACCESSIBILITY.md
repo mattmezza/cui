@@ -140,6 +140,30 @@ as the event source. Textarea retains its frame-level change aggregation. A
 replacement produces no Submit callback. The optional Linux adapter uses this
 API for [AT-SPI SetTextContents](NATIVE_ACCESSIBILITY.md#focused-public-text).
 
+A C host can also submit an atomic edit of a specific range. Use the same
+finalized owner and value as for a selection request. This example replaces the
+currently selected range regardless of the selection direction.
+
+```c
+cui_text_input_state editor;
+cui_text_input_value_v1 value;
+if (cui_get_text_input_config(ui, &editor) && cui_get_text_input_value_v1(ui, &value)) {
+    size_t start = value.anchor < value.cursor ? value.anchor : value.cursor;
+    size_t end = value.anchor > value.cursor ? value.anchor : value.cursor;
+    bool enqueued = cui_queue_accessibility_text_replace_range_v1(
+        ui, editor.generation, editor.owner, start, end, cui_string("Reviewed"));
+    (void)enqueued;
+}
+```
+
+Use half-open UTF-8 byte ranges at grapheme boundaries. Equal offsets insert
+and an empty replacement deletes. The queue also charges one separator byte
+against `event_text_bytes`. A successful edit places the caret after the
+replacement, advancing over any joined grapheme. It can be undone as a single edit. Identical replacements leave
+the selection as it was. Input reports one accessibility Change for each
+accepted mutation. Textarea uses its existing frame result. The range function
+is for C host integration. AT-SPI and the browser gallery do not call it yet.
+
 ## Menu and listbox triggers
 
 Menu and DropdownButton expose a menu popup on the trigger and on rows that

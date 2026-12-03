@@ -7131,7 +7131,7 @@
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy; unsupported formatted or token content and password types retain their existing paths."
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits with grapheme validation, stale-value rejection, undo and an accessibility Change. Password, formatted and token content retain their existing paths. AT-SPI range actions remain open."
         },
         {
           "name": "focused text and selection on Linux AT-SPI",
@@ -8626,10 +8626,11 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_core.c",
+            "tests/unit/test_textarea.c",
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. Chromium verifies backward selection and native IME replacement across emoji and CRLF. Chromium exposes the normalized read-only Textarea value once and verifies keyboard selection, protection against DOM edits and retirement when leaving the gallery."
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. They can queue atomic range edits across lines with validation of grapheme boundaries and single-step undo. AT-SPI range actions remain open. Chromium verifies backward selection and native IME replacement across emoji and CRLF. Chromium exposes the normalized read-only Textarea value once and verifies keyboard selection, protection against DOM edits and retirement when leaving the gallery."
         },
         {
           "name": "focused text and selection on Linux AT-SPI",

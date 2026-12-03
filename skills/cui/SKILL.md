@@ -910,7 +910,10 @@ opt-in Core value and selection, and routes caret and selection changes through
 and the current text-owner generation. The AccessKit-enabled retained SDL
 provider reserves the value buffer automatically. AT-SPI SetTextContents uses
 `cui_queue_accessibility_text_replace_v1` for undoable whole-value edits through
-the normal editor rules. `cui_get_text_input_line_starts_v1` returns Textarea's
+the normal editor rules. C hosts can use
+`cui_queue_accessibility_text_replace_range_v1` for atomic insertion, deletion
+or replacement at UTF-8 grapheme boundaries. AT-SPI range editing remains open.
+`cui_get_text_input_line_starts_v1` returns Textarea's
 resolved visual row starts for native AT-SPI line queries. AT-SPI word queries
 use the editor's Unicode segmentation, including across wrapped and long lines.
 Styled Input and visible Textarea rows expose native extents and point queries

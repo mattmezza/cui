@@ -50,6 +50,45 @@ static void text(cui_context *ui, const char *string) {
     memcpy(event.text, string, strlen(string) + 1);
     assert(cui_queue_event(ui, event));
 }
+static void test_host_text_range_replacement(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    char buffer[64] = "A\r\n👩‍💻\nZ";
+    const size_t end = strlen(buffer) - 1;
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[16];
+    cui_textarea_state state;
+    cui_textarea_options options = {.width = 170, .rows = 2};
+    assert(ui && cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+    assert(cui_textarea_state_init(&state, lines, 16));
+    frame(ui, edit, &state, options);
+    cui_focus(ui, 10);
+    frame(ui, edit, &state, options);
+    cui_text_input_state owner;
+    assert(cui_get_text_input_config(ui, &owner) && owner.owner == 10);
+    assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 10, 2, end,
+                                                          (cui_str){0}));
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 10, 1, end,
+                                                         cui_string("\né\n")));
+    assert(frame(ui, edit, &state, options).changed && !strcmp(buffer, "A\né\nZ"));
+    cui_text_input_value_v1 value;
+    assert(cui_get_text_input_value_v1(ui, &value) && value.anchor == 5 && value.cursor == 5);
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    assert(frame(ui, edit, &state, options).changed && !strcmp(buffer, "A\r\n👩‍💻\nZ"));
+    assert(cui_edit_replace_range(edit, 0, strlen(buffer), cui_string("A\n\xcc\x81Z")) ==
+           CUI_EDIT_OK);
+    frame(ui, edit, &state, options);
+    assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 10, 1, 2,
+                                                         (cui_str){0}));
+    assert(frame(ui, edit, &state, options).changed && !strcmp(buffer, "A\xcc\x81Z"));
+    assert(cui_get_text_input_value_v1(ui, &value) && value.anchor == 3 && value.cursor == 3);
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    assert(frame(ui, edit, &state, options).changed && !strcmp(buffer, "A\n\xcc\x81Z"));
+    key(ui, CUI_KEY_Y, CUI_MOD_CTRL);
+    assert(frame(ui, edit, &state, options).changed && !strcmp(buffer, "A\xcc\x81Z"));
+    assert(cui_get_text_input_value_v1(ui, &value) && value.anchor == 3 && value.cursor == 3);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_host_text_selection(void) {
     cui_context *ui = cui_create((cui_config){0});
     char buffer[128] = "A\n👩‍💻\nNotes\n";
@@ -2409,6 +2448,7 @@ static void test_overlay_scrollbars(void) {
 }
 int main(void) {
     test_host_text_selection();
+    test_host_text_range_replacement();
     test_public_visual_lines();
     test_resolved_viewport_width();
     test_flexible_row_rewrap();

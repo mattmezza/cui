@@ -151,6 +151,10 @@ closed, and links `aria-controls` when the target is present. See the [WAI-ARIA
 menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) and
 [submenu pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/).
 
+The optional Linux adapter exposes HasPopup and Expandable on the trigger, plus
+Expanded and ControllerFor while its popup is open. Linux AT-SPI tests also
+listen for Menu expansion events. [Native popup evidence](NATIVE_ACCESSIBILITY.md#popup-triggers)
+
 Custom C controls can call `cui_set_semantic_popup_v1` after `cui_interact`.
 Use `CUI_SEMANTIC_POPUP_MENU` for a Button, Link or MenuItem, or
 `CUI_SEMANTIC_POPUP_LISTBOX` for a Button or public single-line Textbox. Set

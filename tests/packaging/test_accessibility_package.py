@@ -39,6 +39,10 @@ def main():
         assert receipt["commit"] == pin["commit"]
         assert receipt["library_sha256"] == hashlib.sha256((relocated / "lib/libaccesskit.a").read_bytes()).hexdigest()
         assert (notices / "extension.json").read_bytes() == (ROOT / "backends/accesskit/extension.json").read_bytes()
+        patch = (notices / "atspi_popup_states.rs").read_bytes()
+        assert patch == (ROOT / "backends/accesskit/atspi_popup_states.rs").read_bytes()
+        extension = json.loads((notices / "extension.json").read_text())
+        assert receipt["atspi_popup_patch_sha256"] == extension["atspi_popup_patch_sha256"] == hashlib.sha256(patch).hexdigest()
         symbols = run(["nm", "-g", "--defined-only", str(relocated / "lib/libcui_accessibility.a")])
         assert "cui_accessibility_test_" not in symbols
         consumer = work / "consumer"

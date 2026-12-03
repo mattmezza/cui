@@ -617,6 +617,16 @@ static void test_focused_text(AtspiAccessible *desktop, int commands, int output
 }
 
 #ifdef CUI_A11Y_TEST_CHOICES
+static void assert_popup_states(AtspiAccessible *trigger, bool has_popup, bool expanded) {
+    atspi_accessible_clear_cache_single(trigger);
+    AtspiStateSet *states = atspi_accessible_get_state_set(trigger);
+    assert(states);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_HAS_POPUP) == has_popup);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_EXPANDABLE) == has_popup);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_EXPANDED) == expanded);
+    g_object_unref(states);
+}
+
 static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
     GError *error = NULL;
     GArray *relations = atspi_accessible_get_relation_set(trigger, &error);
@@ -636,10 +646,32 @@ static void assert_popup_relation(AtspiAccessible *trigger, AtspiRole role, bool
     g_array_unref(relations);
 }
 
+static void assert_popup(AtspiAccessible *trigger, AtspiRole role, bool expanded) {
+    assert_popup_states(trigger, true, expanded);
+    assert_popup_relation(trigger, role, expanded);
+}
+
+typedef struct {
+    AtspiAccessible *trigger;
+    unsigned count;
+} popup_expansion_log;
+
+static void record_popup_expansion(AtspiEvent *event, void *user) {
+    popup_expansion_log *log = user;
+    if (event->source == log->trigger) {
+        assert(log->count < 2);
+        assert((event->detail1 != 0) == (log->count == 0));
+        ++log->count;
+    }
+    g_boxed_free(ATSPI_TYPE_EVENT, event);
+}
+
 static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *select = wait_for_choice(desktop, "Native options");
+    assert_popup(select, ATSPI_ROLE_LIST_BOX, false);
     click(select);
     AtspiAccessible *second = wait_for_choice(desktop, "Second option");
+    assert_popup(select, ATSPI_ROLE_LIST_BOX, true);
     focus_choice(second);
     sleep_ms(150);
     report state = latest(output);
@@ -649,22 +681,29 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     sleep_ms(150);
     state = latest(output);
     assert(state.selected_option == OPTION_FIRST && state.focus == SELECT);
+    assert_popup(select, ATSPI_ROLE_LIST_BOX, false);
     g_object_unref(second);
     g_object_unref(first);
     click(select);
     second = wait_for_choice(desktop, "Second option");
+    assert_popup(select, ATSPI_ROLE_LIST_BOX, true);
     click(second);
     sleep_ms(150);
     state = latest(output);
     assert(state.selected_option == OPTION_SECOND && state.focus == SELECT);
+    assert_popup(select, ATSPI_ROLE_LIST_BOX, false);
     g_object_unref(second);
     g_object_unref(select);
 
     AtspiAccessible *menu = wait_for_choice(desktop, "Native commands");
-    assert_popup_relation(menu, ATSPI_ROLE_MENU, false);
+    assert_popup(menu, ATSPI_ROLE_MENU, false);
+    const char *expanded_event = "object:state-changed:expanded";
+    popup_expansion_log expansion = {.trigger = menu};
+    AtspiEventListener *listener = atspi_event_listener_new(record_popup_expansion, &expansion, NULL);
+    assert(listener && atspi_event_listener_register(listener, expanded_event, NULL));
     click(menu);
     AtspiAccessible *command = wait_for_choice(desktop, "Second command");
-    assert_popup_relation(menu, ATSPI_ROLE_MENU, true);
+    assert_popup(menu, ATSPI_ROLE_MENU, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.focus == COMMAND_FIRST && state.commands == 0);
@@ -682,7 +721,16 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     state = latest(output);
     assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
     assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
-    assert_popup_relation(menu, ATSPI_ROLE_MENU, false);
+    assert_popup(menu, ATSPI_ROLE_MENU, false);
+    for (unsigned attempt = 0; attempt < 100 && expansion.count < 2; ++attempt) {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        if (expansion.count < 2)
+            sleep_ms(20);
+    }
+    assert(expansion.count == 2);
+    assert(atspi_event_listener_deregister(listener, expanded_event, NULL));
+    g_object_unref(listener);
     g_object_unref(command);
     g_object_unref(menu);
 
@@ -690,15 +738,16 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     AtspiAccessible *trigger = wait_for_choice(desktop, "Export formats");
     assert(atspi_accessible_get_role(action, &error) == ATSPI_ROLE_LINK && !error);
     assert(atspi_accessible_get_role(trigger, &error) == ATSPI_ROLE_LINK && !error);
+    assert_popup_states(action, false, false);
     assert_popup_relation(action, ATSPI_ROLE_MENU, false);
-    assert_popup_relation(trigger, ATSPI_ROLE_MENU, false);
+    assert_popup(trigger, ATSPI_ROLE_MENU, false);
     click(action);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
     click(trigger);
     AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
-    assert_popup_relation(trigger, ATSPI_ROLE_MENU, true);
+    assert_popup(trigger, ATSPI_ROLE_MENU, true);
     sleep_ms(150);
     state = latest(output);
     assert(state.primary_actions == 1 && state.commands == 1);
@@ -708,7 +757,7 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert(state.focus == DROPDOWN_TRIGGER && state.primary_actions == 1 && state.commands == 2);
     assert(state.menu_command == DROPDOWN_COMMAND &&
            state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
-    assert_popup_relation(trigger, ATSPI_ROLE_MENU, false);
+    assert_popup(trigger, ATSPI_ROLE_MENU, false);
     g_object_unref(format);
     g_object_unref(trigger);
     g_object_unref(action);
@@ -754,7 +803,7 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     char *description = atspi_accessible_get_description(combo, &error);
     assert(description && !error && !strcmp(description, "ap"));
     g_free(description);
-    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, false);
     assert_no_native_text(combo);
     focus_choice(combo);
     sleep_ms(150);
@@ -764,17 +813,17 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     assert(query && atspi_text_set_caret_offset(query, 1, &error) && !error);
     sleep_ms(150);
     assert_native_text(combo, "ap", 1, 1, 1);
-    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, false);
     assert(write(commands, "o", 1) == 1);
     AtspiAccessible *second = wait_for_choice(desktop, "Apricot suggestion");
-    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, true);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
     assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
     assert(!native_option_has_state(second, ATSPI_STATE_SELECTED));
     assert(latest(output).focus == COMBOBOX);
     assert(atspi_text_add_selection(query, 0, 2, &error) && !error);
     sleep_ms(150);
     assert_native_text(combo, "ap", 2, 0, 2);
-    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, true);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
     assert(native_option_has_state(second, ATSPI_STATE_FOCUSED));
     AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
     if (editable) {
@@ -787,7 +836,7 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     sleep_ms(150);
     report state = latest(output);
     assert(state.focus == COMBOBOX && state.selected_suggestion == SUGGESTION_SECOND);
-    assert_popup_relation(combo, ATSPI_ROLE_LIST_BOX, false);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, false);
     assert(write(commands, "g", 1) == 1);
     sleep_ms(150);
     assert_native_text(combo, "ap👩‍💻", 5, 5, 5);

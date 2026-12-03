@@ -12,7 +12,7 @@ Windows/macOS adapters and Wayland screen extents are not implemented here.
 
 Ordinary builds keep `CUI_BUILD_ACCESSIBILITY=OFF` and do not inspect the cache,
 invoke Rust or fetch dependencies. Explicitly prebuild the pinned archive with
-Rust 1.85+/Cargo, then enable the optional Linux adapter:
+Python 3.11+ and Rust 1.85+/Cargo, then enable the optional Linux adapter:
 
 ```sh
 python3 scripts/build_accesskit.py
@@ -22,12 +22,11 @@ python scripts/test_local.py --build-dir build -R accessibility
 cmake --install build --prefix /your/local/prefix
 ```
 
-CMake imports the existing archive; it never invokes Cargo or downloads a missing
-dependency. Missing or mismatched archive, lock, ownership extension or private
-header fail configuration. The binary SHA is recorded in installed
-`share/cui/licenses/accesskit/accesskit-build.json`; it identifies the local
-artifact, rather than claiming a reproducible upstream binary. Run the pinned
-builder before configuring to establish its provenance. This is a host-built
+CMake imports the existing archive and verifies its SHA-256 against the build
+receipt. It also checks the pinned source archive, lockfile, extensions and
+private header. Rerun the builder to refresh a cache created before the popup
+extension. The installed `share/cui/licenses/accesskit/accesskit-build.json`
+identifies the local binary and popup patch by checksum. This is a host-built
 Linux package; cross compilation is rejected. Native runtime tests additionally
 require SDL3/Freetype/HarfBuzz, libAT-SPI, DBus/gdbus and Xvfb. CMake reports when
 those tests are omitted, while the portable snapshot/action tests remain available.
@@ -37,9 +36,11 @@ The standalone harness also remains available via
 harness rather than the installation/package entry point.
 Use `--cache PATH` and `-DACCESSKIT_CACHE=PATH` together for another private cache.
 Nothing installs globally. The script verifies the archive, every cached source
-file and Cargo.lock, and uses `cargo build --release --locked`. The private
-ownership module and exact entry-point extension have separate hashes in
-`backends/accesskit/extension.json` and the cache's `cui-extension.json`.
+file and Cargo.lock, and uses `cargo build --release --locked`. A private Cargo
+path override adds popup states to the locked `accesskit_atspi_common` crate.
+The override keeps the locked dependency graph. The local extensions have
+checksums in `backends/accesskit/extension.json` and the cache's
+`cui-extension.json`. [Cargo path overrides](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#paths-overrides)
 See [dependency metadata](../third_party/accesskit/README.md) for licenses and
 binary-distribution notice requirements.
 
@@ -356,11 +357,17 @@ but an AT-SPI LabelledBy claim would be false. Installed libAT-SPI 2.62.1 also
 warns about AccessKit's cache signal signatures; direct query/actions pass after
 explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
 
+### Popup triggers
+
 Menu and listbox triggers supply popup type and current expansion state to
-AccessKit. The pinned AT-SPI backend exposes the relation to the mounted popup.
-Its state and attribute mappings omit the popup type and expansion fields.
-The Linux AT-SPI client test observes ControllerFor appear and disappear as
-Menu and DropdownButton open and close, including the Link-style split trigger.
+AccessKit. CUI's pinned Linux build exposes HasPopup and Expandable while the
+trigger is present, plus Expanded and ControllerFor while its popup is open.
+The Linux AT-SPI client queries those states for Menu, the Link-style
+DropdownButton trigger, Select and Combobox. It also receives the Menu's
+Expanded state changes in open-then-close order. Open targets expose their own
+Menu or ListBox role. The HasPopup bit is generic, and the Linux adapter still
+omits a popup type attribute. Non-popup disclosures such as Tree branches
+still need native expansion state coverage.
 The adapter projects a Textbox with a listbox popup as AccessKit's editable
 Combobox. The independent Linux client verifies the Combobox role, mounted
 listbox relation, active suggestion and targeted selection. With focused-value

@@ -362,6 +362,8 @@ On Linux, focused plain Input and Textarea publish read-only text to AT-SPI
 through the same bounded value reservation as editable fields. Native edit
 and selection requests require an editable field. See
 `docs/NATIVE_ACCESSIBILITY.md#focused-public-text`.
+The WASM gallery also exposes the focused read-only value and keyboard
+selection. See `docs/ACCESSIBILITY.md#focused-browser-text-controls`.
 Use the opt-in adapter and keep numeric requests separate from confirmed values.
 For responsive UI, derive available space from the host. Use
 `cui_responsive_columns` for fixed and flexible column widths before submission,

@@ -9,6 +9,7 @@
 #include "../src/core/cui_background_prepare_internal.h"
 #include "../src/core/cui_focus_entry_internal.h"
 #include "../src/core/cui_ordered_input_internal.h"
+#include "../src/core/cui_text_input_internal.h"
 #include "gallery_avatars.h"
 #include "touch_page_host.h"
 static cui_touch_page_host page_touch_host;
@@ -4966,17 +4967,31 @@ unsigned gallery_text_config(unsigned field) {
         return 0;
     }
 }
-uintptr_t gallery_text_value(void) {
-    cui_text_input_value_v1 value;
-    if (!cui_get_text_input_value_v1(ui, &value))
-        return 0;
-    /* A single host call retrieves the wasm32 pointer, length and selection. */
-    static uint32_t fields[4];
+static uintptr_t gallery_text_snapshot(cui_text_input_value_v1 value, unsigned index) {
+    /* A single host call retrieves the wasm32 pointer, length and selection.
+     * The last field identifies the read-only semantic owner when requested. */
+    static uint32_t fields[5];
     fields[0] = (uint32_t)(uintptr_t)value.value.data;
     fields[1] = (uint32_t)value.value.length;
     fields[2] = (uint32_t)value.anchor;
     fields[3] = (uint32_t)value.cursor;
+    fields[4] = index;
     return (uintptr_t)fields;
+}
+uintptr_t gallery_text_value(void) {
+    cui_text_input_value_v1 value;
+    return cui_get_text_input_value_v1(ui, &value) ? gallery_text_snapshot(value, 0) : 0;
+}
+uintptr_t gallery_readonly_text_value(void) {
+    cui_text_input_value_v1 value;
+    if (!cui_core_get_focused_text(ui, &value))
+        return 0;
+    for (unsigned i = 0; i < semantic_count; ++i)
+        if (semantics[i].role == CUI_ROLE_TEXTBOX && semantics[i].focused &&
+            semantics[i].details.readonly &&
+            cui_semantic_modal_state_v1(ui, i) != CUI_SEMANTIC_MODAL_BLOCKED)
+            return gallery_text_snapshot(value, i);
+    return 0;
 }
 void gallery_composition_bytes(int phase, const char *text, size_t length, unsigned anchor,
                                unsigned cursor, unsigned owner_low, unsigned owner_high) {

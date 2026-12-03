@@ -558,6 +558,63 @@ def check_public_value_selection(page, session, multiline):
     page.wait_for_function('value => document.activeElement.value === value', arg=before)
 
 
+def check_readonly_text_projection(page, session, name, expected, multiline=False):
+    mirror = page.locator(f'#accessible [role="textbox"][aria-label="{name}"]')
+    mirror.focus()
+    page.wait_for_function('''() => document.activeElement.id === 'cui-readonly-input' &&
+        cuiGallery.exports.gallery_text_config(0) === 0 &&
+        cuiGallery.exports.gallery_text_value() === 0''')
+    proxy = page.locator('#cui-readonly-input')
+    assert proxy.evaluate('(field) => field.readOnly')
+    assert proxy.evaluate('(field) => field.localName') == ('textarea' if multiline else 'input')
+    assert proxy.input_value() == expected
+    assert mirror.get_attribute('aria-hidden') == 'true'
+
+    nodes = session.send('Accessibility.getFullAXTree')['nodes']
+    fields = [node for node in nodes if node.get('role', {}).get('value') == 'textbox'
+              and node.get('name', {}).get('value') == name]
+    assert len(fields) == 1, fields
+    assert fields[0].get('value', {}).get('value') == expected
+    properties = {prop['name']: prop['value']['value'] for prop in fields[0]['properties']}
+    assert properties['focused'] and properties['readonly']
+
+    page.keyboard.press('Control+a')
+    page.wait_for_function('''() => document.activeElement.selectionStart === 0 &&
+        document.activeElement.selectionEnd === document.activeElement.value.length''')
+    assert page.evaluate('''() => {
+        const e = cuiGallery.exports, p = e.gallery_readonly_text_value();
+        const [,length,anchor,cursor] = new Uint32Array(e.memory.buffer, p, 4);
+        return length > 0 && anchor === 0 && cursor === length;
+    }''')
+    proxy.evaluate('''field => {
+        field.value = 'synthetic edit';
+        field.dispatchEvent(new InputEvent('input', {data:'synthetic edit', bubbles:true}));
+        field.dispatchEvent(new CompositionEvent('compositionstart', {bubbles:true}));
+        field.dispatchEvent(new CompositionEvent('compositionend', {data:'late', bubbles:true}));
+    }''')
+    page.keyboard.type('ignored')
+    page.wait_for_function('value => document.activeElement.value === value', arg=expected)
+
+
+def check_readonly_textarea(page, session):
+    page.keyboard.press('Control+a')
+    page.evaluate('''text => {
+        const e = cuiGallery.exports, bytes = new TextEncoder().encode(text);
+        const p = e.malloc(bytes.length);
+        new Uint8Array(e.memory.buffer, p, bytes.length).set(bytes);
+        e.gallery_text(p, bytes.length);
+        e.free(p);
+        cuiGallery.render();
+    }''', 'A\r\n😀B')
+    page.wait_for_function('value => document.activeElement.value === value', arg='A\n😀B')
+    page.locator('#textarea-readonly').check()
+    check_readonly_text_projection(page, session, 'Project notes', 'A\n😀B', multiline=True)
+    retired = page.locator('#cui-readonly-input').element_handle()
+    page.evaluate('location.hash = "home"')
+    page.wait_for_function('document.body.classList.contains("home-route")')
+    assert retired.evaluate('field => !field.isConnected && field.value === ""')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -660,6 +717,7 @@ def main():
                     check_textarea_details_layout(page)
                     check_textarea_details_scrollbar(page)
                     check_textarea_details_scrollbar(page, no_wrap=True)
+                    check_readonly_textarea(page, session)
             check_input_group_typography(page)
             page.evaluate('location.hash="Form"')
             page.wait_for_function('cuiGallery.renderedComponent==="Form"')
@@ -716,10 +774,9 @@ def main():
             proxy = page.locator('#cui-ime-input')
             assert proxy.get_attribute('aria-required') == 'true'
             assert proxy.get_attribute('aria-invalid') == 'true'
+            committed = proxy.input_value()
             page.locator('#input-mode').select_option('1')
-            page.wait_for_selector('#accessible [role="textbox"][aria-readonly="true"]', state='attached')
-            page.mouse.click(box['x'],box['y'])
-            page.wait_for_function('document.activeElement.id==="preview"&&cuiGallery.exports.gallery_text_config(0)===0')
+            check_readonly_text_projection(page, session, 'Display name', committed)
             assert page.locator('#cui-ime-input').count() == 0
             readonly_before=page.evaluate('cuiGallery.exports.gallery_input_selection(2)')
             # The finalized readonly configuration stops host text input. A late
@@ -750,6 +807,7 @@ def main():
         server.shutdown()
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Chromium exposed the focused field once and retired the Form proxy on Tab.')
+    print('Chromium exposed read-only Input and Textarea values and CUI keyboard selection.')
     print('Browser caret and backward selection reached CUI, including CRLF and same-task insertion.')
     print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')

@@ -4,7 +4,7 @@
  * The proxy is transient by default. A host may present a public
  * committed value for assistive technology. Password proxies always stay transient. */
 export function createSecureInputBridge({parent, text, composition, selection, key, focusLost,
-                                        changed, id = 'cui-secure-input'}) {
+                                        changed, id = 'cui-secure-input', readonlyId = id}) {
   const encoder = new TextEncoder();
   let current = null, disposed = false;
   const bytes = value => encoder.encode(value);
@@ -66,13 +66,19 @@ export function createSecureInputBridge({parent, text, composition, selection, k
     session.element.remove();
     if (session.composing && notify) emit(session, 'cancel');
   }
+  function matchesSession(config) {
+    return !!config && !!current && current.owner === config.owner &&
+      current.generation === config.generation && current.readonly === !!config.readonly;
+  }
   function create(config) {
     const element = document.createElement(config.multiline ? 'textarea' : 'input');
     const session = {element, owner: config.owner, generation: config.generation,
+                     readonly: !!config.readonly,
                      anchor: config.anchor ?? null, composing: false, ended: null, serial: 0,
                      publicText: null, requestedSelection: null, beforeEdit: null, preeditStart: 0};
     current = session;
-    element.id = id;
+    element.id = session.readonly ? readonlyId : id;
+    element.readOnly = session.readonly;
     if (session.anchor) element.tabIndex = -1;
     if (!config.multiline) element.type = config.type === 1 ? 'password' : 'text';
     element.autocomplete = config.purpose === 2 ? 'new-password' : config.purpose === 1 ? 'current-password' : 'off';
@@ -84,6 +90,21 @@ export function createSecureInputBridge({parent, text, composition, selection, k
     const on = (name, callback) => element.addEventListener(name, event => {
       if (current === session) callback(event);
     });
+    on('keydown', event => {
+      if (session.composing || event.isComposing || event.keyCode === 229) return;
+      if (!session.readonly) publishSelection(session);
+      if (key(event, session.owner)) { event.preventDefault(); changed(); }
+    });
+    on('blur', event => {
+      if (session.composing) emit(session, 'cancel');
+      session.composing = false; session.ended = null; clear(element);
+      focusLost(session.owner, session.generation, event); changed();
+    });
+    if (session.readonly) {
+      on('beforeinput', event => event.preventDefault());
+      on('input', () => restore(session));
+      return;
+    }
     for (const name of ['selectionchange', 'select']) on(name, () => publishSelection(session));
     on('compositionstart', () => {
       publishSelection(session);
@@ -154,20 +175,10 @@ export function createSecureInputBridge({parent, text, composition, selection, k
       if (value) { text(bytes(value), session.owner, session.generation, session.anchor); changed(); }
       restore(session);
     });
-    on('keydown', event => {
-      if (session.composing || event.isComposing || event.keyCode === 229) return;
-      publishSelection(session);
-      if (key(event, session.owner)) { event.preventDefault(); changed(); }
-    });
     for (const name of ['copy', 'cut']) on(name, event => {
       // A hidden proxy has no committed content. Deny native clipboard extraction
       // as well as forwarding the shortcut to the checked CUI reducer.
       if (config.type === 1) event.preventDefault();
-    });
-    on('blur', event => {
-      if (session.composing) emit(session, 'cancel');
-      session.composing = false; session.ended = null; clear(element);
-      focusLost(session.owner, session.generation, event); changed();
     });
   }
   return {
@@ -175,11 +186,10 @@ export function createSecureInputBridge({parent, text, composition, selection, k
       if (disposed) return;
       if (!config || !config.owner) { reset(); return; }
       if (![0, 1, 2].includes(config.type) || ![0, 1, 2].includes(config.purpose) ||
-          (config.multiline && (config.type !== 0 || config.purpose !== 0))) {
+          ((config.multiline || config.readonly) && (config.type !== 0 || config.purpose !== 0))) {
         reset(); throw new TypeError('Invalid finalized CUI text input configuration');
       }
-      if (!current || current.owner !== config.owner || current.generation !== config.generation ||
-          current.anchor !== (config.anchor ?? null)) {
+      if (!matchesSession(config) || current.anchor !== (config.anchor ?? null)) {
         reset();
         create(config);
       }
@@ -195,10 +205,7 @@ export function createSecureInputBridge({parent, text, composition, selection, k
       config.decorate?.(element);
       if (document.activeElement !== element) element.focus({preventScroll: true});
     },
-    matchesSession(config) {
-      return !!config && current?.owner === config.owner &&
-        current.generation === config.generation;
-    },
+    matchesSession,
     reset, dispose() { reset(); disposed = true; },
     get element() { return current?.element ?? null; }
   };

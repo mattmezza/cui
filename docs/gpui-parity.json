@@ -7106,7 +7106,7 @@
             "tests/web/test_password_gallery.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Focused plain Input exposes a bounded committed value and single selection. Chromium verifies DOM caret and backward selection requests, same-task replacement and stale-request rejection. Hidden and revealed password modes keep committed values out of the proxy."
+          "scope": "Chromium AX exposes the focused field once with its CUI name. The editing proxy carries required and invalid state. Focused plain Input exposes a bounded committed value and single selection. Chromium verifies DOM caret and backward selection requests, same-task replacement and stale-request rejection. Hidden and revealed password modes keep committed values out of the proxy. Read-only Input exposes its value and keyboard selection in a native read-only field while keeping DOM edits and composition disabled."
         },
         {
           "name": "retained editing row allocation",
@@ -8583,7 +8583,7 @@
             "tests/web/test_ime.py",
             "docs/ACCESSIBILITY.md"
           ],
-          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. Chromium verifies backward selection and native IME replacement across emoji and CRLF."
+          "scope": "Opt-in C hosts read the focused committed value and UTF-8 selection from a bounded copy. Chromium verifies backward selection and native IME replacement across emoji and CRLF. Chromium exposes the normalized read-only Textarea value once and verifies keyboard selection, protection against DOM edits and retirement when leaving the gallery."
         },
         {
           "name": "focused text and selection on Linux AT-SPI",

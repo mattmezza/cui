@@ -2184,11 +2184,11 @@ function render(){
   ctx.setTransform(scale,0,0,scale,0,0);
  }
  // Release the old input before reconciling a scope that may remove its DOM parent.
- const imeConfig=galleryImeConfig();
- if(secureInput.element&&!secureInput.matchesSession(imeConfig))releaseImeTarget();
+ const textConfig=galleryTextTargetConfig();
+ if(secureInput.element&&!secureInput.matchesSession(textConfig))releaseTextTarget();
  canvas.style.cursor=['default','pointer','text','ew-resize','ns-resize','move','not-allowed','crosshair','grab','grabbing','zoom-in','zoom-out','wait','help'][wasm.gallery_cursor()]||'default';
  syncSemantics();
- if(imeConfig)syncImeTarget(imeConfig);
+ if(textConfig)syncTextTarget(textConfig);
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.drain();
  if(selected.name==='Button'||selected.name==='Input'){
   const mode=Number($(selected.name==='Button'?'button-collection':'input-mode').value);
@@ -2373,6 +2373,7 @@ function syncSemantics(){
   if(role==='text')el.textContent=name;
   el.setAttribute('aria-label',name);
   const orderedFocus=f(0)===timeInputRole||role==='spinbutton';
+  const readonlyTextbox=role==='textbox'&&f(26);
   const activeMirror=secureInput.element?.dataset.cuiSemanticId===id;
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
   const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
@@ -2380,7 +2381,7 @@ function syncSemantics(){
   const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
   const tableControl=(selected.name==='DataTable'&&['grid','columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if(((orderedFocus||commandQuery||editableCombo)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet)&&f(38)){
+  if(((orderedFocus||commandQuery||editableCombo||readonlyTextbox)&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl||trappedSheet)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
@@ -2565,6 +2566,10 @@ $('icon-catalog-embedded').addEventListener('change',renderIconCatalog);
 function route(){
  if(!['Video','VideoPlayer'].includes(location.hash.slice(1)||document.body.dataset.route))videoHost.stop();
  const raw=location.hash.slice(1)||document.body.dataset.route||'home';
+ if((raw==='home'||raw.startsWith('docs/'))&&secureInput.element){
+  releaseTextTarget(false);
+  wasm.gallery_focus(0xffffffff);
+ }
  document.body.classList.toggle('home-route',raw==='home');
  if(!raw||raw==='home'){
   sliderControls.hidden=true;stepperControls.hidden=true;resetStepperControls();selected=null;$('home-page').hidden=false;$('docs-page').hidden=true;$('gallery-page').hidden=true;$('catalog').hidden=false;$('docs-nav').hidden=true;
@@ -2875,6 +2880,7 @@ function withUtf8(bytes, callback){
  finally {if(pointer)wasm.free(pointer);}
 }
 const secureInput=createSecureInputBridge({parent:document.body,id:'cui-ime-input',
+ readonlyId:'cui-readonly-input',
  text:(bytes,owner,generation)=>withUtf8(bytes,(pointer,length)=>{
   queueOwnedInput(-1,pointer,length,0,0,owner,generation);
  }),
@@ -2947,7 +2953,12 @@ function publicImeText(pointer,length,anchor,cursor,multiline,editableSelection=
  }
  return result;
 }
-function textboxImeSemantics(input,anchor,config){
+function projectedText(snapshot,multiline,editableSelection){
+ if(!snapshot)return;
+ const [pointer,length,anchor,cursor]=new Uint32Array(wasm.memory.buffer,snapshot,4);
+ return publicImeText(pointer,length,anchor,cursor,multiline,editableSelection);
+}
+function textboxTargetSemantics(input,anchor,config){
  const combo=anchor.getAttribute('role')==='combobox';
  const decorate=element=>{
   element.dataset.cuiSemanticId=anchor.id;
@@ -2956,33 +2967,36 @@ function textboxImeSemantics(input,anchor,config){
    'aria-invalid','aria-controls','aria-activedescendant','aria-autocomplete','aria-haspopup','aria-expanded'])
    setSemanticIdRef(element,attribute,anchor.getAttribute(attribute));
  };
- let publicText;
- if(config.type===0&&config.purpose===0){
+ let publicText=config.publicText;
+ if(!config.readonly&&config.type===0&&config.purpose===0){
   if(combo&&selected.name==='Combobox'){
    publicText=publicImeText(wasm.gallery_semantic_text_value(input),wasm.gallery_semantic_text_value_length(input),
     wasm.gallery_combobox_query_selection(0),wasm.gallery_combobox_query_selection(1),false);
-  }else{
-   const snapshot=wasm.gallery_text_value();
-   if(snapshot){
-    const [pointer,length,selectionAnchor,selectionCursor]=new Uint32Array(wasm.memory.buffer,snapshot,4);
-    publicText=publicImeText(pointer,length,selectionAnchor,selectionCursor,config.multiline,!combo);
-   }
-  }
+  }else publicText=projectedText(wasm.gallery_text_value(),config.multiline,!combo);
  }
  return {anchor,decorate,publicText};
 }
-function galleryImeConfig(){
- if(!wasm?.gallery_text_config(0))return null;
- const f=n=>wasm.gallery_text_config(n)>>>0;
- return {owner:`${f(2)}:${f(1)}`,generation:`${f(4)}:${f(3)}`,
-  id:BigInt.asIntN(64,(BigInt(f(2))<<32n)|BigInt(f(1))),type:f(5),purpose:f(6),multiline:!!f(7)};
+function galleryTextTargetConfig(){
+ if(!wasm)return null;
+ if(wasm.gallery_text_config(0)){
+  const f=n=>wasm.gallery_text_config(n)>>>0;
+  return {owner:`${f(2)}:${f(1)}`,generation:`${f(4)}:${f(3)}`,
+   id:BigInt.asIntN(64,(BigInt(f(2))<<32n)|BigInt(f(1))),type:f(5),purpose:f(6),multiline:!!f(7)};
+ }
+ const snapshot=wasm.gallery_readonly_text_value();
+ if(!snapshot)return null;
+ const index=new Uint32Array(wasm.memory.buffer,snapshot,5)[4];
+ const id=wasm.gallery_semantic_id(index),multiline=!!wasm.gallery_semantic(index,29);
+ const publicText=projectedText(snapshot,multiline,false);
+ return publicText?{owner:String(id),generation:'readonly',id,type:0,purpose:0,multiline,
+  readonly:true,publicText}:null;
 }
-function releaseImeTarget(){
+function releaseTextTarget(restoreFocus=true){
  const element=secureInput.element;
  if(!element)return;
  // Keep keyboard navigation on the canvas when the focused CUI owner changes.
  let returnToCanvas=orderedTimeField();
- const proxyFocused=document.activeElement===element;
+ const proxyFocused=restoreFocus&&document.activeElement===element;
  if(proxyFocused&&!returnToCanvas)for(let i=0;i<wasm.gallery_semantic_count();i++){
   if(wasm.gallery_semantic(i,7)){returnToCanvas=true;break;}
  }
@@ -2991,18 +3005,20 @@ function releaseImeTarget(){
  if(mirror)mirror.removeAttribute('aria-hidden');
  if(proxyFocused&&returnToCanvas)canvas.focus({preventScroll:true});
 }
-function syncImeTarget(config=galleryImeConfig()){
+function syncTextTarget(config=galleryTextTargetConfig()){
  if(!config||(document.activeElement!==canvas&&document.activeElement!==secureInput.element)){
-  releaseImeTarget();
+  releaseTextTarget();
   return;
  }
  const index=semanticIndex(config.id),mirror=semanticNodes.get(`cui-semantic-${config.id}`);
  const role=mirror?.getAttribute('role');
  const presentation=orderedTimeField()&&index>=0?{anchor:canvas,decorate:orderedImeSemantics(index)}:
-  role==='textbox'||role==='combobox'?textboxImeSemantics(index,mirror,config):{};
+  role==='textbox'||role==='combobox'?textboxTargetSemantics(index,mirror,config):{};
  const rect=canvas.getBoundingClientRect();
+ const [x,y,h]=config.readonly?[1,2,4].map(f=>wasm.gallery_semantic(index,f)):
+  [0,1,3].map(f=>wasm.gallery_ime_rect(f));
  secureInput.sync({...config,label:'Canvas text input',...presentation},
-  {x:rect.left+Math.max(0,wasm.gallery_ime_rect(0)),y:rect.top+Math.max(0,wasm.gallery_ime_rect(1)),h:wasm.gallery_ime_rect(3)});
+  {x:rect.left+Math.max(0,x),y:rect.top+Math.max(0,y),h});
  const imeTarget=secureInput.element;
  if(mirror&&imeTarget?.dataset.cuiSemanticId===mirror.id)setSemanticIdRef(mirror,'aria-hidden','true');
  if(imeTarget&&!boundImeTargets.has(imeTarget)){
@@ -3110,7 +3126,7 @@ canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')pointerPre
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('click',()=>{suppressCompatibilityMouse=false;});
 canvas.parentElement.addEventListener('scroll',()=>{
- if(secureInput.element)syncImeTarget();
+ if(secureInput.element)syncTextTarget();
 },{passive:true});
 function cancelPageTouches(){for(const [id,t] of pageTouches)if(!t.owned)wasm?.gallery_touch(7,0,0,id,1);pageTouches.clear();requestFrame();}
 window.addEventListener('blur',()=>{cancelPageTouches();pointerFocusLoss();secureInput.reset();composing=false;wasm?.gallery_focus(0xffffffff);requestFrame();});window.addEventListener('hashchange',cancelPageTouches);
@@ -3140,7 +3156,7 @@ function handleCanvasKey(e,type){
   if(!focusedHandlesTab&&!wasm.gallery_modal()&&!wasm.gallery_keyboard_trapped()&&(!enabled.length||(e.shiftKey&&focused===0)||(!e.shiftKey&&focused===enabled.length-1&&focused>=0)))return;
  }
  if(key){if(!composing&&!e.isComposing)e.preventDefault();wasm.gallery_keyboard_event(type,key,mods(e),Number(e.repeat),Number(e.isComposing||composing),Number(prefersCharacterInput(e)));}
- if(type===3 && e.key.length===1 && !composing && !e.isComposing && !e.ctrlKey&&!e.metaKey&&!e.altKey && (prefersCharacterInput(e)||selected.name==='Input'||selected.name==='Form'||selected.name==='Input Group'||selected.name==='OtpInput'||selected.name==='Editor'||selected.name==='NumberInput'||selected.name==='Combobox'||selected.name==='TimeField'||selected.name==='Toolbar'||selected.name==='Textarea'||selected.name==='Settings'||selected.name==='Command'||selected.name==='Questionnaire'||['Tree','List','Select','Menu','ContextMenu','DropdownButton'].includes(selected.name))){
+ if(type===3 && !e.target.readOnly && e.key.length===1 && !composing && !e.isComposing && !e.ctrlKey&&!e.metaKey&&!e.altKey && (prefersCharacterInput(e)||selected.name==='Input'||selected.name==='Form'||selected.name==='Input Group'||selected.name==='OtpInput'||selected.name==='Editor'||selected.name==='NumberInput'||selected.name==='Combobox'||selected.name==='TimeField'||selected.name==='Toolbar'||selected.name==='Textarea'||selected.name==='Settings'||selected.name==='Command'||selected.name==='Questionnaire'||['Tree','List','Select','Menu','ContextMenu','DropdownButton'].includes(selected.name))){
   e.preventDefault();const bytes=encoder.encode(e.key),pointer=wasm.malloc(bytes.length);new Uint8Array(wasm.memory.buffer,pointer,bytes.length).set(bytes);wasm.gallery_text(pointer,bytes.length);wasm.free(pointer);
  }requestFrame();
 }

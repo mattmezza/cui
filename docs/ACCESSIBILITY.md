@@ -44,9 +44,14 @@ Direct text and composition events carry the finalized CUI input owner and
 generation. Focused plain Input and Textarea fields also present the committed
 value and single selection, including in composed forms. The editable Combobox
 described below presents its public committed query. Password proxies remain
-transient in hidden and revealed modes. Read-only fields keep their semantic
-mirror. The Input demo retains separate plain and password editing models
-when switching modes.
+transient in hidden and revealed modes. The Input demo retains separate plain
+and password editing models when switching modes.
+
+Focused read-only plain Input and Textarea use a native read-only field to
+expose the same bounded committed value and selection. CUI applies keyboard
+navigation and selection. The editable proxy alone submits DOM edits,
+composition and selection requests. Unfocused or unsupported fields
+keep their semantic mirror. Leaving the preview clears and retires the proxy.
 Chromium tests exercise Input, Textarea, Editor, Questionnaire, Form field
 handoff, Password and the modal ColorPicker hex field. For focused plain Input
 and Textarea, a browser caret or selection change is a request to CUI. The gallery

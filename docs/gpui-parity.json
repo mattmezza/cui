@@ -9209,7 +9209,16 @@
           "scope": "Core applies Set Value in queue order and validates the whole time. Direct C tests cover focus, rounding, rejection, omission and stale IME. Private X11 AT-SPI checks the real Styled field's localized value, read-only state, and one observer notification."
         },
         {
-          "name": "ordered browser value editing and physical screen-reader validation",
+          "name": "ordered browser segment value editing",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_time_field.py",
+            "docs/design/TIME_FIELD_NUMERIC_INPUT.md#browser-transport"
+          ],
+          "scope": "Headless Chromium exercises focused and passive segment input, rounding, focus preservation, disabled and detached mirrors, and stale composition in the same input batch. A private Linux AT-SPI client sent actual Set Value requests to the focused and passive Chromium controls."
+        },
+        {
+          "name": "other browser engines and physical screen-reader validation for ordered TimeField",
           "status": "not_started",
           "evidence": []
         },

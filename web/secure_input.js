@@ -161,6 +161,13 @@ export function createSecureInputBridge({parent, text, composition, selection, k
       }
     });
     on('input', event => {
+      // Chromium's accessibility Set Value on a native text field sends a
+      // plain form input event. Text editing sends an InputEvent.
+      if (session.replaceValue && !(event instanceof InputEvent)) {
+        session.replaceValue(element.value);
+        if (!session.composing) restore(session);
+        return;
+      }
       if (session.composing || event.isComposing) return;
       if (session.beforeEdit?.rejected) {
         session.beforeEdit = null;
@@ -194,6 +201,8 @@ export function createSecureInputBridge({parent, text, composition, selection, k
         create(config);
       }
       const element = current.element;
+      current.replaceValue = config.type === 0 && config.purpose === 0 && !config.multiline
+        ? config.replaceValue : undefined;
       const publicText = config.type === 0 && config.purpose === 0
         ? config.publicText ?? null : null;
       if (publicText || current.publicText) {

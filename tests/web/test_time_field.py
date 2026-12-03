@@ -251,7 +251,7 @@ def ordered_ime_preview(page):
     minute_mirror.focus()
     page.wait_for_function('document.activeElement.getAttribute("aria-label")==="End time, Minute"')
     assert_focused_value('End time, Minute', 45, '45', '10:45')
-    assert minute_mirror.get_attribute('tabindex') is None
+    assert minute_mirror.get_attribute('tabindex') == '-1'
     assert hour_mirror.get_attribute('tabindex') == '-1'
     page.keyboard.press('ArrowUp')
     wait_for_paint(page, '46')
@@ -264,6 +264,83 @@ def ordered_ime_preview(page):
     assert ordered_segment(page, 'End time', 'Hour')['value'] == 11
     assert ordered_segment(page, 'End time', 'Minute')['value'] == 46
     assert ordered_segment(page, 'Start time', 'Minute')['value'] == 41
+
+
+def ordered_value_preview(page):
+    page.locator('#time-field-tab-mode').select_option('ordered')
+    hour = page.locator('#accessible [aria-label="Start time"] [role=spinbutton][aria-label=Hour]')
+    minute = page.locator('#accessible [aria-label="Start time"] [role=spinbutton][aria-label=Minute]')
+    end_minute = page.locator('#accessible [aria-label="End time"] [role=spinbutton][aria-label=Minute]')
+    assert hour.evaluate('(node)=>node.type') == 'text'
+
+    def replace(element, value):
+        # Chromium's native text AX Set Value emits plain input and change.
+        # Exercise that DOM transport here, independently of the OS AT client.
+        element.evaluate('(node,value)=>{node.value=value;'
+                         'node.dispatchEvent(new Event("input",{bubbles:true,composed:true}));'
+                         'node.dispatchEvent(new Event("change",{bubbles:true}));}', str(value))
+
+    def confirmed(element, value):
+        page.wait_for_function('([selector,value])=>document.querySelector(selector)'
+                               '?.getAttribute("aria-valuenow")===String(value)', arg=[
+            element.evaluate('(node)=>"#"+node.id'), value])
+
+    def after_frame(previous):
+        page.wait_for_function('previous=>cuiGallery.frame>previous', arg=previous)
+
+    original_focus = page.evaluate('document.activeElement.id')
+    replace(hour, 13.6)
+    confirmed(hour, 14)
+    assert page.evaluate('document.activeElement.id') == original_focus
+    assert hour.input_value() == '14'
+
+    hour.focus()
+    page.wait_for_function('document.activeElement.getAttribute("aria-label")==="Start time, Hour"')
+    proxy = page.locator('#cui-ime-input')
+    replace(proxy, 18)
+    confirmed(hour, 18)
+    assert proxy.get_attribute('aria-valuenow') == '18' and proxy.input_value() == ''
+    assert proxy.get_attribute('aria-label') == 'Start time, Hour'
+
+    # A disabled or hidden mirror must never act as a second editable peer.
+    replace(hour, 20)
+    replace(proxy, '0x12')
+    assert proxy.input_value() == ''
+    page.keyboard.press('ArrowUp')
+    confirmed(hour, 19)
+
+    cdp = page.context.new_cdp_session(page)
+    set_candidate(cdp, '22')
+    wait_for_paint(page, '22')
+    page.evaluate('window.holdTimeFieldFrame()')
+    try:
+        replace(minute, 37)
+        cdp.send('Input.insertText', {'text': '22'})
+    finally:
+        page.evaluate('window.restoreTimeFieldFrame()')
+    confirmed(minute, 37)
+    wait_for_paint(page, '22', present=False)
+    assert ordered_segment(page, 'Start time', 'Hour')['value'] == 19
+    assert proxy.get_attribute('aria-label') == 'Start time, Hour'
+
+    replace(end_minute, 67)
+    confirmed(end_minute, 59)
+    assert proxy.get_attribute('aria-label') == 'Start time, Hour'
+    assert ordered_segment(page, 'Start time', 'Minute')['value'] == 37
+
+    frame = page.evaluate('cuiGallery.frame')
+    retired = end_minute.element_handle()
+    page.locator('#disabled').check()
+    after_frame(frame)
+    assert end_minute.get_attribute('aria-disabled') == 'true'
+    assert end_minute.evaluate('(node)=>node.tagName') == 'DIV'
+    assert not retired.evaluate('(node)=>node.isConnected')
+    replace(retired, 3)
+    retired.dispose()
+    frame = page.evaluate('cuiGallery.frame')
+    page.locator('#disabled').uncheck()
+    after_frame(frame)
+    assert end_minute.input_value() == '59'
 
 
 def main():
@@ -412,6 +489,15 @@ def main():
             assert not errors, errors
             page.close()
 
+            page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            hold_frame_delivery(page)
+            page.goto(f'http://127.0.0.1:{server.server_port}/cui/#TimeField')
+            page.wait_for_function('window.cuiGallery?.renderedComponent==="TimeField"')
+            ordered_value_preview(page)
+            assert not errors, errors
+            page.close()
+
             page = browser.new_page(viewport={'width': 390, 'height': 880}, device_scale_factor=2,
                                     is_mobile=True, has_touch=True)
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -457,7 +543,7 @@ def main():
             }''')
             assert not errors, errors
             browser.close()
-            print('PASS: TimeField sizes, density, touch, keyboard, ordered Tab, H12/Arabic locale, and IME')
+            print('PASS: TimeField sizes, density, touch, keyboard, ordered Tab and values, H12/Arabic locale, and IME')
     finally:
         server.shutdown()
         server.server_close()

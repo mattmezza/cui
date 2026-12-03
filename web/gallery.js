@@ -2348,6 +2348,14 @@ function syncSpinbutton(element,index){
   ['disabled',Boolean(f(5))]
  ])element.setAttribute(`aria-${name}`,String(value));
 }
+function orderedValueRequest(index){
+ const id=wasm.gallery_semantic_id(index);
+ return value=>{
+  if(!orderedTimeField()||value.length>64||
+     !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return;
+  if(wasm.gallery_accessibility_set_value(index,id,Number(value)))requestFrame();
+ };
+}
 function setSemanticIdRef(element,attribute,id){
  if(element.getAttribute(attribute)===id)return;
  if(id)element.setAttribute(attribute,id);else element.removeAttribute(attribute);
@@ -2381,16 +2389,20 @@ function syncSemantics(){
   const semanticId=wasm.gallery_semantic_id(i),id=`cui-semantic-${semanticId}`;seen.add(id);
   const controls=wasm.gallery_semantic_controls(i),rangeMode=f(44);
   const rangeIdentity=rangeMode?`${controls}:${f(16)}`:undefined;
+  const spinEditable=role==='spinbutton'&&Boolean(f(45));
+  const spinIdentity=spinEditable?`${wasm.gallery_semantic_parent(i)}:${f(12)}:${f(13)}`:undefined;
   if(modalState===semanticModalRoot)modalRoot=id;
   let el=semanticNodes.get(id);
-  if(el&&el.dataset.rangeIdentity!==rangeIdentity){el.remove();el=null;}
+  if(el&&(el.dataset.rangeIdentity!==rangeIdentity||el.dataset.spinIdentity!==spinIdentity)){el.remove();el=null;}
   if(!el){
-   el=document.createElement(rangeMode?'input':interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox','scrollbar'].includes(role)?'button':'div');
+   el=document.createElement(rangeMode||spinEditable?'input':interactiveRoles.includes(f(0))&&!['treeitem','columnheader','combobox','scrollbar'].includes(role)?'button':'div');
    el.id=id;
    if(rangeMode){
     el.type='range';el.step='any';el.tabIndex=-1;el.dataset.rangeIdentity=rangeIdentity;
     el.style.pointerEvents='none';
     el.style.writingMode=f(16)===2?'vertical-lr':'horizontal-tb';
+   }else if(spinEditable){
+    el.type='text';el.autocomplete='off';el.tabIndex=-1;el.dataset.spinIdentity=spinIdentity;
    }else if(el.tagName==='BUTTON'){el.type='button';el.tabIndex=-1;}
    semanticNodes.set(id,el);
   }
@@ -2428,7 +2440,7 @@ function syncSemantics(){
     const key=keyIdentity(e.key);
     if(key&&!f(5)){e.preventDefault();wasm.gallery_keyboard_event(3,key,mods(e),Number(e.repeat),Number(e.isComposing),Number(role==='textbox'&&plainCharacterInput(e)));requestFrame();}
    };
-  }else{if(el.tagName!=='BUTTON'&&!rangeMode)el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
+  }else{if(el.tagName!=='BUTTON'&&!rangeMode&&!spinEditable)el.removeAttribute('tabindex');el.onfocus=null;el.onkeydown=null;}
   const description=f(0)===timeInputRole?semanticTextValue(i):
    stringAt(wasm.gallery_semantic_description(i),wasm.gallery_semantic_description_length(i));
   if(description)el.setAttribute('aria-description',description);else el.removeAttribute('aria-description');
@@ -2484,6 +2496,15 @@ function syncSemantics(){
   if(scrollbar)el.setAttribute('aria-disabled',String(Boolean(f(5))));
   if(role==='spinbutton'){
    syncSpinbutton(el,i);
+   if(spinEditable){
+    const confirmed=String(f(8)),replace=orderedValueRequest(i);
+    if(el.value!==confirmed)el.value=confirmed;
+    el.oninput=event=>{
+     if(!el.isConnected)return;
+     if(el.getAttribute('aria-hidden')!=='true'&&!(event instanceof InputEvent))replace(el.value);
+     el.value=confirmed;
+    };
+   }
   }else if(role==='slider'&&selected.name==='VideoPlayer'&&name==='Volume')el.setAttribute('aria-valuetext',description);
   else el.removeAttribute('aria-valuetext');
   setSemanticIdRef(el,'aria-hidden',activeMirror?'true':null);
@@ -3058,7 +3079,10 @@ function syncTextTarget(config=galleryTextTargetConfig()){
  }
  const index=semanticIndex(config.id),mirror=semanticNodes.get(`cui-semantic-${config.id}`);
  const role=mirror?.getAttribute('role');
- const presentation=orderedTimeField()&&index>=0?{anchor:canvas,decorate:orderedImeSemantics(index)}:
+ const presentation=orderedTimeField()&&index>=0?{
+  anchor:canvas,decorate:orderedImeSemantics(index),
+  replaceValue:wasm.gallery_semantic(index,45)?orderedValueRequest(index):undefined
+ }:
   role==='textbox'||role==='combobox'?textboxTargetSemantics(index,mirror,config):{};
  const rect=canvas.getBoundingClientRect();
  const [x,y,h]=config.readonly?[1,2,4].map(f=>wasm.gallery_semantic(index,f)):

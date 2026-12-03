@@ -380,8 +380,10 @@ next queued input. The receipt keeps the segment ID and uses the ordinary
 unconsumed Focus convention. The AccessKit bridge reports the selected
 segment as focused to Linux AT-SPI. An eligible gallery mirror can request
 that same focus and hands subsequent keyboard input to the active proxy.
-Editable ordered segments also accept direct numeric Set Value through Core
-and the optional Linux AT-SPI adapter. The edit leaves the focused field and
-selected segment alone. Direct browser editing and physical screen-reader
-qualification remain open.
-[TimeField C guide](TIME_FIELD_LOCALIZED.md)
+Editable ordered segments also accept direct numeric Set Value through Core,
+the optional Linux AT-SPI adapter, and the Chromium gallery transport. The edit
+leaves the focused field and selected segment in place. Private AT-SPI checks
+cover the native C field and the focused and passive browser spinbuttons.
+Other browser engines and physical screen-reader qualification remain open.
+[TimeField C guide](TIME_FIELD_LOCALIZED.md) ·
+[Browser transport](CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport)

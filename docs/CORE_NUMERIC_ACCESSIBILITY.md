@@ -109,6 +109,17 @@ scrollbars retain their Separator and Scrollbar roles and support keyboard
 adjustment. Their direct browser value setters and physical screen-reader
 acceptance remain open.
 
+Ordered TimeField publishes each editable segment through a text input with
+the spinbutton role. The focused segment uses its existing IME proxy.
+Chromium's native Set Value replaces the control's value and sends a plain
+DOM input event. That event queues a finite number for the exact CUI
+segment. Keystrokes, paste and composition keep their existing text route.
+Each native segment reflects the completed CUI frame and a hidden mirror
+cannot edit the segment behind the active proxy. Headless Chromium tests
+cover that DOM boundary. A Linux AT-SPI client also exercised the native
+browser setter on focused and passive segments.
+[TimeField units and validation](TIME_FIELD_LOCALIZED.md#set-an-ordered-segments-value)
+
 ## Memory, ABI and verification scope
 
 No existing public struct grows; old enum values 0/1 remain. Private idle cost is

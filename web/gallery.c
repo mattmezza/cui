@@ -5090,9 +5090,15 @@ static gallery_range_mode gallery_accessibility_range(unsigned index) {
         return GALLERY_RANGE_DISABLED;
     return GALLERY_RANGE_NONE;
 }
+static bool gallery_accessibility_spinbutton(unsigned index) {
+    return previous_story == GALLERY_ORDERED_TIME && index < semantic_count &&
+           semantics[index].role == CUI_ROLE_SPINBUTTON &&
+           cui_accessibility_action_supported(ui, semantics[index].id, CUI_ACCESSIBILITY_SET_VALUE);
+}
 int gallery_accessibility_set_value(unsigned index, cui_id expected, double value) {
     if (index >= semantic_count || semantics[index].id != expected || !isfinite(value) ||
-        gallery_accessibility_range(index) != GALLERY_RANGE_EDITABLE)
+        (gallery_accessibility_range(index) != GALLERY_RANGE_EDITABLE &&
+         !gallery_accessibility_spinbutton(index)))
         return 0;
     const cui_accessibility_set_value_v1 request = {.version = CUI_ACCESSIBILITY_NUMERIC_INPUT_V1,
                                                     .value = value};
@@ -10778,6 +10784,8 @@ float gallery_semantic(unsigned i, unsigned field) {
         return cui_semantic_toggle_button_v1(ui, i);
     case 44:
         return (float)gallery_accessibility_range(i);
+    case 45:
+        return gallery_accessibility_spinbutton(i);
     default:
         return 0;
     }

@@ -270,9 +270,13 @@ A request for a segment removed or made read-only before admission is dropped.
 An hour request queued for a different hour cycle is also dropped. Omission
 of the admitted field discards its staged edit. As with the rest of the ordered
 route, effects of later layout changes follow the existing frame contract.
-Linux AT-SPI exposes the setter through the optional numeric adapter. Direct
-browser value edits and physical screen-reader verification remain open.
-[Native verification](NATIVE_ACCESSIBILITY.md#timefield-segment-values)
+Linux AT-SPI exposes the setter through the optional numeric adapter. The
+gallery's **One stop per field** story also routes direct numeric edits from
+focused and passive segments in Chromium. Direct edits keep the active segment
+and Tab order. Headless Linux Chromium was checked with an AT-SPI client. Other
+browser and screen-reader combinations still need verification.
+[Native verification](NATIVE_ACCESSIBILITY.md#timefield-segment-values) ·
+[Browser transport](CORE_NUMERIC_ACCESSIBILITY.md#browser-gallery-transport)
 
 For ordered C editing with IME, set `CUI_TIME_FIELD_IME_V1` in each field's
 options before admission. Keyboard focus stays on the field root. After a

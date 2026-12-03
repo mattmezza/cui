@@ -57,3 +57,31 @@ batches, domain changes, whole-time validation, omission, read-only/disabled
 state, focus and IME retirement. Use the actual ordered C widget in the
 private Linux AT-SPI fixture. Leave platform browser value editing and
 physical screen-reader acceptance open.
+
+## Browser transport
+
+The focused proxy must keep native text editing to host the browser's IME.
+Switching it to a number control would remove its text selection interface.
+Editable passive segments use native text inputs with a SpinButton role, so
+the browser can perform Set Value there too. The passive mirror is hidden
+while the focused proxy represents its segment.
+[ARIA in HTML](https://www.w3.org/TR/html-aria/)
+
+Chromium's native accessibility setter replaces the text field's value and
+fires plain input and change events. The gallery handles one request on the
+input event. Browser typing and IME use the existing InputEvent and
+composition listeners. Parse a bounded decimal string, then queue the
+existing qualified Set Value with the completed semantic index and ID. Core
+still owns rounding, range validation, focus and input ordering. Withdraw
+the passive native input when eligibility or its range changes.
+[Chromium native setter](https://chromium.googlesource.com/chromium/src/+/refs/tags/149.0.7827.55/third_party/blink/renderer/modules/accessibility/ax_node_object.cc) ·
+[Chromium form input event](https://chromium.googlesource.com/chromium/src/+/refs/tags/149.0.7827.55/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc)
+
+Run `uv run tests/web/test_time_field.py --directory build/web` after building
+the gallery. This headless test covers the DOM event, ordered navigation and
+real browser composition. For the platform check, a private D-Bus session
+with the AT-SPI registry and full Chromium 149 in headless mode sent native
+Set Value to the passive Start time Minute and the focused Start time Hour.
+Both produced trusted input events and updated the WASM value in place.
+The separate Chromium headless shell used by Pages covers the DOM boundary.
+Other browser engines and physical screen readers remain open.

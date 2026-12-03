@@ -487,6 +487,11 @@ Use an enclosing box's text defaults for Command query and row sizing or
 ordinary foreground. Retained C uses the same Row or Column setter.
 Selected, muted and disabled parts keep their theme colors. See
 `docs/COMMAND.md#inherit-size-and-foreground-from-the-containing-box`.
+For matched TextView body and inline code baselines, configure the same
+font and metric providers you render with. In a FreeType host register
+`cui_font_text_line_baseline` with `cui_set_text_line_baseline_provider`
+between frames. The retained SDL host already configures it. See
+`docs/TEXT_VIEW.md`.
 Settings matches Unicode lowercase substrings in titles, descriptions and
 keywords. Search preserves query whitespace and also controls filtered reset.
 Use an item matcher for a custom policy. Set Settings width to `-1` in

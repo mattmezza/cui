@@ -150,6 +150,7 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
     config->text_geometry = cui_font_text_geometry;
     config->text_geometry_line = cui_font_text_geometry_line;
     config->font_metrics = cui_font_get_metrics;
+    app->text_line_baseline = cui_font_text_line_baseline;
     config->measure_user = native->font;
     return CUI_BRIDGE_OK;
 }

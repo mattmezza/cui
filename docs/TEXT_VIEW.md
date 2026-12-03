@@ -379,6 +379,15 @@ The body baseline is `(line_height - ascent - descent) / 2 + ascent`. Ready stan
 images use this formula and retain a separate logical row extent for list prefixes
 and following blocks. Pure layout accepts validated optional body metrics. Without
 a valid provider, images retain top alignment; no size-derived baseline is synthesized.
+
+TextView aligns inline code, emphasis and body glyphs to the same alphabetic
+baseline when the host supplies both font metrics and a text line baseline
+provider. The latter includes the ascent of the actual native fallback run.
+The visible glyphs move independently of the selection, link and inline
+code backgrounds, which retain their logical line boxes. The retained SDL
+bridge and WASM gallery supply both measurements. Other hosts can register
+their own provider and unavailable metrics use the normal renderer placement.
+[Font baseline provider](TEXT.md#styled-text-and-font-faces)
 Mixed Markdown images now occupy atomic one-byte span slots. Their host bitmaps
 reserve horizontal space among text runs and wrap at object boundaries. Default
 inline height is 75% of the logical line height, with loaded aspect ratio or a

@@ -68,6 +68,9 @@ static void hb_reference(cui_font *font, const char *primary, const char *fallba
     cui_text_layout *line = layout(font, text, 14, 0, SIZE_MAX);
     cui_text_layout_view view;
     assert(cui_text_layout_get(line, &view) && view.run_count == 1 && (view.runs[0].level & 1));
+    float baseline;
+    assert(cui_font_text_line_baseline(font, text, 14, 24, (cui_text_style){0}, &baseline));
+    assert(fabsf(baseline - (view.ascent + (24 - view.height) * .5f)) < .01f);
     FT_Library library;
     FT_Face face;
     assert(!FT_Init_FreeType(&library));

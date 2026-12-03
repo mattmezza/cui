@@ -4288,6 +4288,79 @@ static void test_scoped_typography_and_definite_width(void) {
     cui_destroy(ui);
 }
 
+static bool mixed_font_metrics(void *user, float size, cui_text_style face,
+                               cui_font_metrics *out) {
+    (void)user;
+    *out = (cui_font_metrics){size * (face.monospace ? .5f : .75f), size * .25f, size};
+    return true;
+}
+static bool mixed_line_baseline(void *user, cui_str line, float size, float height,
+                                cui_text_style face, float *out) {
+    assert(line.data && line.length);
+    cui_font_metrics metrics;
+    assert(mixed_font_metrics(user, size, face, &metrics));
+    *out = metrics.ascent + (height > 0 ? (height - metrics.line_height) * .5f : 0);
+    return true;
+}
+
+static void test_mixed_font_baselines(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("Body `code` tail")) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(&f.state, 5, 9));
+    cui_context *ui = cui_create((cui_config){.max_elements = 512,
+                                              .font_metrics = mixed_font_metrics,
+                                              .measure_styled = scoped_view_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 240;
+    options.custom_style = true;
+    options.style = cui_text_view_style_from_theme(&theme);
+    options.style.font_size = 20;
+    options.style.line_height = 26;
+
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        const bool aligned = pass == 1;
+        assert(cui_set_text_line_baseline_provider(ui, aligned ? mixed_line_baseline : NULL));
+        float ignored = 167;
+        assert(!cui_measure_text_line_baseline(ui, text("a\nb"), 20, 26,
+                                               (cui_text_style){0}, &ignored));
+        assert(ignored == 167);
+
+        assert(cui_begin_frame(ui, 300, 180, .016f));
+        assert(!cui_set_text_line_baseline_provider(ui, NULL));
+        assert(cui_text_view_with_code_family_v1(ui, 77, &theme, &f.state, options, 9,
+                                                 (cui_text_view_link_handler){0}));
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(f.glyphs[0].bounds.y == f.glyphs[5].bounds.y);
+        assert(f.glyphs[0].bounds.h == 26 && f.glyphs[5].bounds.h == 26);
+        assert(cui_text_view_hit(&f.state, f.glyphs[5].bounds.x + 1,
+                                 f.glyphs[5].bounds.y + 1) == 5);
+
+        float body = NAN, code = NAN;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *paint = &draw.commands[i];
+            if (paint->type != CUI_DRAW_TEXT)
+                continue;
+            float baseline;
+            assert(mixed_line_baseline(NULL, paint->text, paint->font_size, 0,
+                                        paint->text_style, &baseline));
+            baseline += paint->bounds.y;
+            if (paint->text.length >= 4 && !memcmp(paint->text.data, "Body", 4))
+                body = baseline;
+            if (paint->text.length == 4 && !memcmp(paint->text.data, "code", 4))
+                code = baseline;
+        }
+        assert(isfinite(body) && isfinite(code));
+        assert(aligned ? fabsf(body - code) < .02f : body - code > 1);
+        const cui_str selected = cui_text_view_selected_text(&f.state);
+        assert(selected.length == 4 && !memcmp(selected.data, "code", 4));
+    }
+    cui_destroy(ui);
+}
+
 static void test_code_family(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4396,6 +4469,7 @@ int main(void) {
     test_selection_preserves_text_runs();
     test_scoped_typography_and_definite_width();
     test_code_family();
+    test_mixed_font_baselines();
     test_pointer_selection_during_reflow();
     test_active_drag_during_reflow(false);
     test_active_drag_during_reflow(true);

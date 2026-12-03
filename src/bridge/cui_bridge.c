@@ -2305,6 +2305,8 @@ cui_bridge_app *cui_bridge_create_with_window_options(const cui_bridge_options *
         status = CUI_BRIDGE_OUT_OF_MEMORY;
         goto failed;
     }
+    if (app->text_line_baseline)
+        cui_set_text_line_baseline_provider(app->ui, app->text_line_baseline);
     if (out_status)
         *out_status = CUI_BRIDGE_OK;
     return app;

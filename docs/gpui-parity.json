@@ -14371,6 +14371,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "shared alphabetic baseline for text and inline code",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/integration/test_native_text_geometry.c",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Styled and retained TextView use the renderer line baseline when supplied alongside font metrics. Native FreeType includes the ascent of a selected fallback. The WASM gallery verifies body and inline code baselines with different actual Canvas faces. Selection and link hit geometry continue to follow the laid-out row."
+        },
+        {
           "name": "retained reading pane width and reflow",
           "status": "tested",
           "evidence": [

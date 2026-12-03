@@ -1958,7 +1958,7 @@ bool cui_text_view_advance(cui_text_view_state *s, float dt) {
             return true;
     return s->reveal_pending;
 }
-static unsigned cui_text_view_block_flags(const cui_text_view_block *b) {
+unsigned cui_text_view_block_flags(const cui_text_view_block *b) {
     return b->kind == CUI_TEXT_VIEW_HEADING      ? (b->level == 1   ? CUI_TEXT_VIEW_BOLD
                                                     : b->level == 6 ? CUI_TEXT_VIEW_MEDIUM
                                                                     : CUI_TEXT_VIEW_SEMIBOLD)

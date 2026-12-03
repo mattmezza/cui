@@ -79,6 +79,9 @@ cui_size cui_font_measure(void *font, cui_str text, float size);
 /* Capability bits for cui_config.text_capabilities; tracking requires Bidi build. */
 uint32_t cui_font_text_capabilities(void);
 cui_size cui_font_measure_styled(void *font, cui_str text, float size, cui_text_style style);
+/* Matches native FreeType paint, including the face ascent used by fallback shaping. */
+bool cui_font_text_line_baseline(void *font, cui_str line, float size, float line_height,
+                                 cui_text_style style, float *out);
 /* Optional owned visual session factory for cui_config.text_geometry; shares font user. */
 cui_text_layout_status cui_font_text_geometry(void *font, cui_str text, float size,
                                               cui_text_style style, cui_text_geometry *out);

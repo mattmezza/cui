@@ -360,6 +360,7 @@ int main(int argc, char **argv) {
         cui_font_close(font);
         return 1;
     }
+    cui_set_text_line_baseline_provider(ui, cui_font_text_line_baseline);
     char workspace_name[128] = "Personal workspace";
     cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = workspace_name,
                                                        .capacity = sizeof(workspace_name),

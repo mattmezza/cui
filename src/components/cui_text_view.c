@@ -87,6 +87,26 @@ static bool cui_text_view_core_font_metrics(void *user, float font, unsigned fla
         measure->ui, font, cui_text_view_text_style(measure->face, measure->code_family, flags),
         out);
 }
+/* Keep the interaction rect at the laid-out line position. Only move ink. */
+static float cui_text_view_ink_offset(cui_context *ui, cui_str line,
+                                      const cui_text_view_glyph *glyph,
+                                      const cui_text_view_block *block,
+                                      cui_text_view_presentation p, cui_text_style face) {
+    float baseline;
+    if (!cui_measure_text_line_baseline(ui, line, glyph->font_size, glyph->line_height, face,
+                                        &baseline))
+        return 0;
+    unsigned flags = cui_text_view_block_flags(block);
+    float size = glyph->font_size;
+    if ((glyph->flags & CUI_TEXT_VIEW_CODE) && !(flags & CUI_TEXT_VIEW_CODE))
+        size /= .875f;
+    cui_font_metrics body;
+    if (!cui_measure_font_metrics(ui, size, cui_text_view_text_style(p.face, p.code_family, flags),
+                                  &body) ||
+        body.ascent + body.descent > 10000000 || body.line_height > 10000000)
+        return 0;
+    return (glyph->line_height - body.ascent - body.descent) * .5f + body.ascent - baseline;
+}
 static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
                                                  : (cui_str){0};
@@ -1177,8 +1197,17 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             cui_text_view_range_background(
                 ui, leaf ^ UINT64_C(0x521e8438), r, text_left, first, last,
                 s->selection_projected ? block->projected_selection : selection, style.selection);
-        cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, r);
-        if (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
+        const bool inline_image = (span->flags & CUI_TEXT_VIEW_INLINE_IMAGE) != 0;
+        const cui_str line = cui_text_view_slice(
+            cui_text_view_rendered_text(s),
+            (cui_text_view_range){first->text.begin, last->text.end});
+        const cui_text_style face = cui_text_view_text_style(p.face, p.code_family, first->flags);
+        const float ink_offset =
+            inline_image ? 0 : cui_text_view_ink_offset(ui, line, first, block, p, face);
+        cui_rect ink = r;
+        ink.y += ink_offset;
+        cui_begin_absolute_box(ui, leaf, (cui_box){.custom_opacity = true, .opacity = opacity}, ink);
+        if (inline_image) {
             if (span->image_ready && span->image_bounds.w > 0 && span->image_bounds.h > 0) {
                 cui_rect image = span->image_bounds;
                 image.x -= first->bounds.x;
@@ -1191,18 +1220,13 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                 cui_end_box(ui);
             }
         } else
-            cui_text_line(
-                ui,
-                cui_text_view_slice(cui_text_view_rendered_text(s),
-                                    (cui_text_view_range){first->text.begin, last->text.end}),
-                first->font_size, color, first->line_height,
-                cui_text_view_text_style(p.face, p.code_family, first->flags));
-        if (is_link && !(span->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
+            cui_text_line(ui, line, first->font_size, color, first->line_height, face);
+        if (is_link && !inline_image)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x756e646572000000),
-                               (cui_rect){0, r.h - 2, r.w, 1}, color);
-        if ((first->flags & CUI_TEXT_VIEW_STRIKE) && !(span->flags & CUI_TEXT_VIEW_INLINE_IMAGE))
+                               (cui_rect){0, r.h - 2 - ink_offset, r.w, 1}, color);
+        if ((first->flags & CUI_TEXT_VIEW_STRIKE) && !inline_image)
             cui_text_view_quad(ui, leaf ^ UINT64_C(0x737472696b000000),
-                               (cui_rect){0, r.h * .5f, r.w, 1}, color);
+                               (cui_rect){0, r.h * .5f - ink_offset, r.w, 1}, color);
         cui_end_box(ui);
         if (cell)
             cui_end_box(ui);

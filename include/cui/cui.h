@@ -613,6 +613,10 @@ typedef struct {
 } cui_font_metrics;
 typedef bool (*cui_font_metrics_fn)(void *user, float font_size, cui_text_style style,
                                     cui_font_metrics *out);
+/* A renderer's alphabetic baseline, relative to the origin of a single line
+ * submitted with the same line height, size and style. The line is borrowed. */
+typedef bool (*cui_text_line_baseline_fn)(void *user, cui_str line, float size, float line_height,
+                                         cui_text_style style, float *out);
 typedef enum { CUI_TEXT_UPSTREAM, CUI_TEXT_DOWNSTREAM } cui_text_affinity;
 typedef struct {
     size_t byte_offset, run_index;
@@ -673,6 +677,13 @@ typedef struct {
     uint32_t text_capabilities;
 } cui_config;
 uint32_t cui_text_capabilities(const cui_context *);
+/* Set between frames. The optional provider shares config.measure_user and
+ * must match the renderer and measurement callbacks. NULL clears it. */
+bool cui_set_text_line_baseline_provider(cui_context *, cui_text_line_baseline_fn);
+/* Queries one nonempty UTF-8 line (at most 64 KiB). Zero height means natural spacing.
+ * A missing, unsupported or invalid provider result leaves out unchanged. */
+bool cui_measure_text_line_baseline(cui_context *, cui_str, float size, float line_height,
+                                     cui_text_style, float *out);
 cui_str cui_string(const char *s);
 cui_context *cui_create(cui_config config);
 void cui_destroy(cui_context *ui);

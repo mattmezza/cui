@@ -15,6 +15,27 @@ variants, and missing variants follow the normal fallback chain.
 
 The native gallery and renderer swap examples register the provider. Core tests cover unavailable providers, style and fractional-size forwarding, live metric changes, invalid results and output preservation; native tests compare selected variants to their underlying faces and check metric scaling against measured line height. This is infrastructure for inline-object layout; it does not by itself implement TextView's mixed text/image flow or complete shaping-aware selection.
 
+Use `cui_set_text_line_baseline_provider` after creating a context to describe
+where its renderer paints the alphabetic baseline of a line. For the native
+FreeType provider that uses `cui_font_measure_styled` and
+`cui_font_get_metrics`, install `cui_font_text_line_baseline` with the same
+`measure_user` font. The retained SDL bridge installs it automatically.
+
+```c
+cui_context *ui = cui_create(config);
+if (ui)
+    cui_set_text_line_baseline_provider(ui, cui_font_text_line_baseline);
+```
+
+A custom provider receives a borrowed, nonempty UTF-8 line and the exact
+size, style and requested line height. Return the signed baseline offset
+from the submitted line origin in logical pixels. Zero line height requests
+natural spacing. The callback runs synchronously and must match the same
+renderer and measurement provider used for the frame. It must not mutate
+the context or retain the line. Return false when the offset is unavailable.
+Set or clear the provider between frames. The public
+`cui_measure_text_line_baseline` query leaves its output alone on failure.
+
 
 For example, choose a stable application ID such as `7`, register its regular
 face with `(cui_text_style){.family = 7}`, and register its bold face with

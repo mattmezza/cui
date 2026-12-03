@@ -735,6 +735,10 @@ selection highlights, right-to-left and mixed-direction hits and dragging, and
 reflow that splits a ligature. Browser tracking, bidi across styled spans and
 lines, foreground paint splits and shared selection across reflow remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
+TextView shares a baseline across body and code fonts when the host supplies
+exact line baselines. Headless native tests cover FreeType fallback, and
+Chromium checks body and inline Geist Mono layout against Canvas metrics.
+[TextView typography](docs/TEXT_VIEW.md)
 C TextView and its retained setter reparse the same source at runtime without
 replacing the document. Headless C covers keeping a Markdown or plain-text
 selection by its source range, clearing HTML selection, and capacity rollback.

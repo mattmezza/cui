@@ -210,6 +210,7 @@ struct cui_context {
     void *arena;
     Clay__ScrollContainerDataInternal *clip_containers;
     cui_config config;
+    cui_text_line_baseline_fn text_line_baseline;
     cui_core_text_source *text_sources;
     size_t text_source_count;
     cui_core_text_style *text_styles;
@@ -637,6 +638,39 @@ bool cui_measure_font_metrics(cui_context *ui, float size, cui_text_style style,
         !isfinite(result.ascent + result.descent))
         return false;
     *out = result;
+    return true;
+}
+bool cui_set_text_line_baseline_provider(cui_context *ui, cui_text_line_baseline_fn provider) {
+    if (!cui_core_mutation(ui) || !ui || ui->in_frame)
+        return false;
+    if (ui->text_line_baseline != provider) {
+        ui->text_line_baseline = provider;
+        cui_invalidate(ui);
+    }
+    return true;
+}
+bool cui_measure_text_line_baseline(cui_context *ui, cui_str text, float size, float line_height,
+                                     cui_text_style style, float *out) {
+    if (!ui || !out || !ui->text_line_baseline || !text.data || !text.length ||
+        text.length > 65536 ||
+        !isfinite(size) || size <= 0 || size > 65535 || !isfinite(line_height) ||
+        line_height < 0 || line_height > 65535 || !cui_core_text_style_valid(style) ||
+        !cui_core_tracking_supported(ui, style))
+        return false;
+    size_t offset = 0;
+    while (offset < text.length) {
+        uint32_t cp;
+        if (!cui_core_text_scalar(text, &offset, &cp) || cui_text_line_separator(cp))
+            return false;
+    }
+    float baseline = 0;
+    ++ui->measuring_depth;
+    bool measured = ui->text_line_baseline(ui->config.measure_user, text, size, line_height,
+                                           style, &baseline);
+    --ui->measuring_depth;
+    if (!measured || !isfinite(baseline) || fabsf(baseline) > 10000000)
+        return false;
+    *out = baseline;
     return true;
 }
 cui_size cui_measure_text(cui_context *ui, cui_str text, float size) {

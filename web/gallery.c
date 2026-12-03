@@ -4227,6 +4227,16 @@ static bool measure_font_metrics(void *user, float size, cui_text_style style,
     *out = (cui_font_metrics){metrics[0], metrics[1], metrics[2]};
     return true;
 }
+static bool measure_line_baseline(void *user, cui_str text, float size, float line_height,
+                                  cui_text_style style, float *out) {
+    (void)text;
+    cui_font_metrics metrics;
+    if (!measure_font_metrics(user, size, style, &metrics))
+        return false;
+    float height = line_height > 0 ? line_height : metrics.line_height;
+    *out = (height - metrics.ascent - metrics.descent) * .5f + metrics.ascent;
+    return true;
+}
 int gallery_font_metrics(float size, int weight, int italic, int monospace, float *out) {
     if (!out)
         return 0;
@@ -4547,6 +4557,8 @@ int gallery_init(void) {
                                  .measure = measure,
                                  .measure_styled = measure_styled,
                                  .font_metrics = measure_font_metrics});
+    if (ui)
+        cui_set_text_line_baseline_provider(ui, measure_line_baseline);
     edit = cui_edit_create((cui_edit_config){.buffer = input_buffer,
                                              .capacity = sizeof(input_buffer),
                                              .history_bytes = 8192,

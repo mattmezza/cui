@@ -36,6 +36,27 @@ def text_view_typography(page):
     page.wait_for_function(matches_type, arg=['A ', 2, 18, 0])
     page.wait_for_function(matches_type, arg=['cui_text_view(', 5, None, 1])
     page.wait_for_function(matches_type, arg=['inline code', 5, None, 1])
+    assert page.evaluate('''() => {
+        const e = cuiGallery.exports, decode = new TextDecoder();
+        const ctx = document.createElement('canvas').getContext('2d');
+        const baselines = new Map();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            const length = e.gallery_command_length(i);
+            if (!length || e.gallery_command(i, 0) !== 2) continue;
+            const text = decode.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), length)).trim();
+            if (text !== 'and' && text !== 'inline code') continue;
+            const size = e.gallery_command(i, 11);
+            const family = e.gallery_command_family(i);
+            ctx.font = family === 5 ? `${size}px "Geist Mono"`
+                                    : `${size}px Georgia, "Times New Roman", serif`;
+            const {fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent} =
+                ctx.measureText('');
+            baselines.set(text, e.gallery_command(i, 2) + (1.25 * size - ascent - descent) / 2 + ascent);
+        }
+        return baselines.size === 2 &&
+            Math.abs(baselines.get('and') - baselines.get('inline code')) < .05;
+    }''')
     assert page.evaluate("""() => [...document.fonts].some(
         face => face.family.replaceAll('"', '') === 'Geist Mono' && face.status === 'loaded')
     """)

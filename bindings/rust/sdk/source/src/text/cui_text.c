@@ -454,6 +454,39 @@ cui_size cui_font_measure_styled(void *font, cui_str s, float size, cui_text_sty
     return result;
 #endif
 }
+bool cui_font_text_line_baseline(void *user, cui_str line, float size, float line_height,
+                                 cui_text_style style, float *out) {
+    cui_font *font = user;
+    if (!font || !out || !line.data || !line.length || !isfinite(line_height) ||
+        line_height < 0 || !valid_style(style) ||
+        (style.letter_spacing != 0 && !cui_font_text_capabilities()))
+        return false;
+    float ascent, natural;
+#ifdef CUI_TEXT_BIDI
+    if (font->fallback_count) {
+        cui_text_layout *layout = NULL;
+        if (cui_font_layout_line(font, line, size, style, CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL,
+                                 &layout) != CUI_TEXT_LAYOUT_OK)
+            return false;
+        cui_text_layout_view view;
+        bool valid = cui_text_layout_get(layout, &view);
+        cui_text_layout_destroy(layout);
+        if (!valid)
+            return false;
+        ascent = view.ascent;
+        natural = view.height;
+    } else
+#endif
+    {
+        cui_font_metrics metrics;
+        if (!cui_font_get_metrics(font, size, style, &metrics))
+            return false;
+        ascent = metrics.ascent;
+        natural = metrics.line_height;
+    }
+    *out = ascent + (line_height > 0 ? (line_height - natural) * .5f : 0);
+    return true;
+}
 cui_size cui_font_measure(void *font, cui_str s, float size) {
     return cui_font_measure_styled(font, s, size, (cui_text_style){0});
 }

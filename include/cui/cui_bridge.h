@@ -99,8 +99,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_theme_preset(const cui_bridge_ap
  * Returns BACKEND_UNAVAILABLE on headless apps. Invalid pairs leave policy and
  * palette intact. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_follow_system_theme_v1(cui_bridge_app *,
-                                                                  uint32_t light_preset,
-                                                                  uint32_t dark_preset);
+                                                                   uint32_t light_preset,
+                                                                   uint32_t dark_preset);
 /* Clipboard calls must run on the SDL owner thread, outside a bridge step.
  * Headless apps report BACKEND_UNAVAILABLE. Reads copy before native storage expires. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_clipboard_set(cui_bridge_app *, const char *text_utf8);

@@ -335,7 +335,7 @@ static int provider(int commands, int output) {
                     ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
             if (cmd == 'g')
                 assert(cui_edit_replace_range(choices.combo_query, 0, 2,
-                                               cui_string("ap👩‍💻")) == CUI_EDIT_OK);
+                                              cui_string("ap👩‍💻")) == CUI_EDIT_OK);
 #endif
             if (cmd == 'h')
                 hold = true;
@@ -699,7 +699,8 @@ static void test_choice_controls(AtspiAccessible *desktop, int output) {
     assert_popup(menu, ATSPI_ROLE_MENU, false);
     const char *expanded_event = "object:state-changed:expanded";
     popup_expansion_log expansion = {.trigger = menu};
-    AtspiEventListener *listener = atspi_event_listener_new(record_popup_expansion, &expansion, NULL);
+    AtspiEventListener *listener =
+        atspi_event_listener_new(record_popup_expansion, &expansion, NULL);
     assert(listener && atspi_event_listener_register(listener, expanded_event, NULL));
     click(menu);
     AtspiAccessible *command = wait_for_choice(desktop, "Second command");

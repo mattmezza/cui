@@ -2573,9 +2573,9 @@ static bool bridge_read_system_theme(cui_bridge_app *app, cui_platform_appearanc
 static cui_bridge_status bridge_apply_system_theme(cui_bridge_app *app,
                                                    cui_system_appearance appearance,
                                                    uint32_t light_preset, uint32_t dark_preset) {
-    bool dark = appearance == CUI_SYSTEM_APPEARANCE_DARK ||
-                (appearance == CUI_SYSTEM_APPEARANCE_UNKNOWN && app->follow_system_theme &&
-                 app->theme.dark);
+    bool dark =
+        appearance == CUI_SYSTEM_APPEARANCE_DARK || (appearance == CUI_SYSTEM_APPEARANCE_UNKNOWN &&
+                                                     app->follow_system_theme && app->theme.dark);
     uint32_t index = dark ? dark_preset : light_preset;
     if (app->theme_preset_index == index)
         return CUI_BRIDGE_OK;

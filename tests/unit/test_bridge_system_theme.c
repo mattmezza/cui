@@ -65,7 +65,8 @@ int main(void) {
     assert(cui_bridge_follow_system_theme_v1(app, light, alternate_dark) == CUI_BRIDGE_OK);
     expect_preset(app, alternate_dark);
     assert(cui_bridge_follow_system_theme_v1(app, dark, light) == CUI_BRIDGE_INVALID_ARGUMENT);
-    assert(cui_bridge_follow_system_theme_v1(app, light, UINT32_MAX) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_follow_system_theme_v1(app, light, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_set_theme_preset(app, UINT32_MAX) == CUI_BRIDGE_INVALID_ARGUMENT);
     expect_preset(app, alternate_dark);
 

@@ -236,8 +236,6 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 /* src/base/cui_base.c */
 /* SPDX-License-Identifier: MIT */
 
-
-
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_INPUT_INTERNAL_H
 #define CUI_TEXT_INPUT_INTERNAL_H
@@ -270,6 +268,8 @@ void cui_core_track_text_input_row(cui_context *, cui_id owner, cui_core_text_in
  * at the next frame, value capacity change or context destruction. */
 const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *count);
 #endif
+
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_EDIT_KEY_INTERNAL_H

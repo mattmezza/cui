@@ -29,7 +29,8 @@ typedef struct {
 static void expect_system_preset(const fixture *test) {
     uint32_t expected = SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK ? test->dark : test->light;
     uint32_t applied;
-    assert(cui_bridge_get_theme_preset(test->app, &applied) == CUI_BRIDGE_OK && applied == expected);
+    assert(cui_bridge_get_theme_preset(test->app, &applied) == CUI_BRIDGE_OK &&
+           applied == expected);
 }
 
 static cui_bridge_status after_frame(void *user) {
@@ -53,8 +54,8 @@ int main(void) {
     assert(test.app && status == CUI_BRIDGE_OK);
     assert(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
     cui_bridge_node root;
-    assert(cui_bridge_node_create(test.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
-           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(test.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root",
+                                  &root) == CUI_BRIDGE_OK);
     assert(cui_bridge_follow_system_theme_v1(test.app, test.light, test.dark) == CUI_BRIDGE_OK);
     expect_system_preset(&test);
     SDL_Event event = {.type = SDL_EVENT_SYSTEM_THEME_CHANGED};

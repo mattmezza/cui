@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_base.h"
+#include "../core/cui_text_input_internal.h"
 #include "cui/cui_slider_events.h"
 #include "cui/cui_text_input_events.h"
-#include "../core/cui_text_input_internal.h"
 #include "cui_edit_key_internal.h"
 #include "cui_input_events_internal.h"
 #include "cui_input_list_query_internal.h"

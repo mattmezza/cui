@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_components.h"
 #include "../../src/core/cui_text_input_internal.h"
+#include "cui/cui_components.h"
 #include <assert.h>
 #include <math.h>
 #include <stdlib.h>

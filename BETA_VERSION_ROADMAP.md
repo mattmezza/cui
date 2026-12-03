@@ -1,6 +1,6 @@
 # CUI beta roadmap
 
-Updated: **2026-12-02** · Status: **working alpha; beta scope unfinished**.
+Updated: **2026-12-03** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
@@ -20,7 +20,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.22**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.22) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `ac10e55d` passed the live site, TextView typography and matching native starter checks. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | Interactive WASM gallery and docs at alpha.22. Production revision `bd7556eea` passed all three browser shards. The live homepage, gallery, docs, headers and native starter match that deployment. [Live build metadata](https://matteo.merola.co/cui/build-info.json) · [Pages run](https://github.com/mattmezza/cui/actions/runs/47007550972) |
 | Unreleased control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.22 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -738,6 +738,9 @@ lines, foreground paint splits and shared selection across reflow remain open.
 TextView shares a baseline across body and code fonts when the host supplies
 exact line baselines. Headless native tests cover FreeType fallback, and
 Chromium checks body and inline Geist Mono layout against Canvas metrics.
+List markers and passive task boxes follow the first text line when an inline
+image makes that line taller. Headless C also covers resizing the image onto
+a later line. The WASM gallery demonstrates the numbered item.
 [TextView typography](docs/TEXT_VIEW.md)
 C TextView and its retained setter reparse the same source at runtime without
 replacing the document. Headless C covers keeping a Markdown or plain-text

@@ -1580,6 +1580,7 @@ reveal keep their own APIs. See `docs/TEXT_VIEW.md`. The bridge and language
 builders omit this observer. Use box text defaults for a TextView reading pane.
 Mixed text and image links use one focus stop per visible line and include
 the image alt text in the accessible name.
+List markers follow the first text row if an inline image enlarges that row.
 TextView honors Unicode line and paragraph separators in rendered text.
 Triple-click selects the logical line. Copying across lines preserves the
 separator bytes.

@@ -3404,6 +3404,48 @@ static void test_list_image_paint(void) {
            f.blocks[3].list_number == 11 && f.blocks[0].text.end - f.blocks[0].text.begin == 1);
     cui_destroy(ui);
 }
+static void test_list_marker_inline_image_alignment(void) {
+    fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(
+               &f.state, text("1. Lead <img src='asset' alt='diagram' width='48' height='56'> body\n\n"
+                              "- [ ] Task <img src='asset' alt='diagram' width='48' height='56'> body")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_font_metrics metrics = {8, 2, 10};
+    cui_context *ui = cui_create(
+        (cui_config){.max_elements = 512, .font_metrics = image_metrics, .measure_user = &metrics});
+    assert(ui);
+    cui_text_view_options o = cui_text_view_default();
+    o.image = image_loaded;
+    for (size_t pass = 0; pass < 2; ++pass) {
+        o.width = pass == 0 ? 200 : 64;
+        cui_draw_list draw = frame(ui, &f, o);
+        float marker = NAN, leading = NAN, task_mark = NAN, task_label = NAN;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = &draw.commands[i];
+            if (command->type == CUI_DRAW_BORDER && command->bounds.w == 14 &&
+                command->bounds.h == 14)
+                task_mark = command->bounds.y;
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            const cui_str value = command->text;
+            if (value.length == 3 && !memcmp(value.data, "1. ", 3))
+                marker = command->bounds.y;
+            if (value.length >= 4 && !memcmp(value.data, "Lead", 4))
+                leading = command->bounds.y;
+            if (value.length >= 4 && !memcmp(value.data, "Task", 4))
+                task_label = command->bounds.y;
+        }
+        assert(f.state.block_count == 2 && f.blocks[1].task);
+        const float shift = pass == 0 ? 18 : 0;
+        assert(f.glyphs[0].bounds.y == f.blocks[0].bounds.y + shift);
+        assert(fabsf(marker - leading) < .01f);
+        assert(fabsf((task_label - leading) - (f.blocks[1].bounds.y - f.blocks[0].bounds.y)) <
+               .01f);
+        assert(task_mark == f.state.viewport.y + f.blocks[1].bounds.y + shift + 3);
+    }
+    cui_destroy(ui);
+}
 static void test_quote_paragraph_paint(void) {
     fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4512,6 +4554,7 @@ int main(void) {
     test_list_nonparagraph_paint();
     test_quote_paragraph_paint();
     test_list_image_paint();
+    test_list_marker_inline_image_alignment();
     test_wrapped_link_decoration_ids();
     test_nested_table_paint();
     test_first_list_table_paint();

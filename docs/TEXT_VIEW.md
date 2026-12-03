@@ -391,7 +391,10 @@ their own provider and unavailable metrics use the normal renderer placement.
 Mixed Markdown images now occupy atomic one-byte span slots. Their host bitmaps
 reserve horizontal space among text runs and wrap at object boundaries. Default
 inline height is 75% of the logical line height, with loaded aspect ratio or a
-square unloaded slot, matching the frozen source. Selection maps each slot to
+square unloaded slot, matching the frozen source. Bullets, numbers and passive
+task boxes follow the first text line of a list item when an inline image on
+that line expands its height. Wrapping the image onto a later line leaves the
+marker beside the first line. Selection maps each slot to
 the entire image source syntax, and Source copy preserves that syntax. Title tooltips,
 standalone-image dimensions and custom object renderers remain unimplemented. Bare root HTML image blocks still retain their earlier alt-text ranges.
 

@@ -4331,7 +4331,8 @@ static bool gallery_text_view_load(void) {
         "Read the [CUI guide](https://example.com/cui).\n\n"
         "[Preview the <img src='lake' alt='lake' width='56' height='32'> reference]"
         "(https://example.com/reference).\n\n"
-        "- First task\n- Second task\n\n"
+        "1. First task <img src='lake' alt='location preview' width='52' height='44'>\n"
+        "2. Second task\n\n"
         "> A portable interface starts with clear content.\n\n"
         "| Stage | Owner |\n| --- | --- |\n| Design | Ada |\n| Test | Lin |\n",
         "<h1>Project notes</h1><p>A <strong>bold</strong> idea with <em>emphasis</em> "

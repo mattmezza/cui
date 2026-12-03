@@ -45,7 +45,7 @@ def text_view_typography(page):
             if (!length || e.gallery_command(i, 0) !== 2) continue;
             const text = decode.decode(new Uint8Array(e.memory.buffer,
                 e.gallery_command_text(i), length)).trim();
-            if (text !== 'and' && text !== 'inline code') continue;
+            if (!['and', 'inline code', '1.', 'First task'].includes(text)) continue;
             const size = e.gallery_command(i, 11);
             const family = e.gallery_command_family(i);
             ctx.font = family === 5 ? `${size}px "Geist Mono"`
@@ -54,8 +54,9 @@ def text_view_typography(page):
                 ctx.measureText('');
             baselines.set(text, e.gallery_command(i, 2) + (1.25 * size - ascent - descent) / 2 + ascent);
         }
-        return baselines.size === 2 &&
-            Math.abs(baselines.get('and') - baselines.get('inline code')) < .05;
+        return baselines.size === 4 &&
+            Math.abs(baselines.get('and') - baselines.get('inline code')) < .05 &&
+            Math.abs(baselines.get('1.') - baselines.get('First task')) < .05;
     }''')
     assert page.evaluate("""() => [...document.fonts].some(
         face => face.family.replaceAll('"', '') === 'Geist Mono' && face.status === 'loaded')

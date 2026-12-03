@@ -6638,6 +6638,29 @@ static void cui_text_view_link(cui_context *ui, cui_id owner, cui_id id,
     if (captured == id)
         dispatch->next_secondary = id;
 }
+static float cui_text_view_list_line_shift(const cui_text_view_state *s, size_t block) {
+    const cui_text_view_glyph *glyphs = s->workspace.glyphs;
+    /* Layout appends glyphs in block order, even when runs are visually reordered. */
+    size_t first = 0, end = s->glyph_count;
+    while (first < end) {
+        const size_t middle = first + (end - first) / 2;
+        if (glyphs[middle].block < block)
+            first = middle + 1;
+        else
+            end = middle;
+    }
+    const float top = s->workspace.blocks[block].bounds.y;
+    for (size_t i = first; i < s->glyph_count && glyphs[i].block == block &&
+                           glyphs[i].line_top == top;
+         ++i) {
+        /* An image expands the hit region to the whole row. The text cell
+         * preserves the body line's actual vertical shift. */
+        if (!(glyphs[i].flags & CUI_TEXT_VIEW_INLINE_IMAGE))
+            return glyphs[i].bounds.y - top;
+    }
+    return 0;
+}
+
 static void cui_text_view_paint_list_prefix(cui_context *ui, cui_id part,
                                             const cui_text_view_block *b, cui_rect r,
                                             float prefix_width, cui_text_view_presentation p) {
@@ -6750,6 +6773,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
         else if (b->kind == CUI_TEXT_VIEW_RULE)
             cui_text_view_quad(ui, part, r, style.border);
         else if (b->kind == CUI_TEXT_VIEW_LIST_ITEM || b->list_repeat_marker) {
+            r.y += cui_text_view_list_line_shift(s, i);
             cui_text_view_paint_list_prefix(ui, part, b, r, b->text_inset, p);
         } else if (b->kind == CUI_TEXT_VIEW_IMAGE && b->image_ready) {
             cui_begin_absolute_box(ui, part, (cui_box){0}, r);

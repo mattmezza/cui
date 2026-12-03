@@ -128,6 +128,16 @@ that disabling the divider prevents further changes. Physical screen-reader
 acceptance remains open.
 [Resizable](RESIZABLE.md#set-a-divider-position-with-assistive-technology)
 
+### Sheet resize values
+
+A styled Sheet's resize handle exposes its adjustable width or height as a
+Slider in logical pixels. With numeric actions enabled, AT-SPI Set Current
+Value applies to Styled C, Root-managed and retained Sheet layouts. An
+independent AT-SPI client on private X11 and D-Bus reads the limits, sets a
+fractional width and verifies that focus and the saved width survive a fixed
+range. Physical screen-reader acceptance remains open.
+[Sheet resize](SURFACES.md#resize-a-sheet-with-assistive-technology)
+
 ### Sidebar actions
 
 The retained SDL fixture uses an independent libAT-SPI client on private X11

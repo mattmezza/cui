@@ -41,7 +41,7 @@ typedef struct {
     cui_id selected_option, menu_command, selected_tab, selected_suggestion;
     cui_component_event_source command_source;
     unsigned commands, primary_actions, palette_activations, selected_date_day, rating_changes;
-    float rating, divider_position;
+    float rating, divider_position, sheet_size;
     unsigned divider_changes, divider_commits;
 #endif
 } report;
@@ -262,6 +262,21 @@ static void render_divider(cui_context *ui, cui_resizable_state *split, report *
     cui_end_box(ui);
 }
 
+static void render_sheet(cui_context *ui, cui_surface_state *sheet, report *state, bool fixed) {
+    const cui_theme theme = cui_theme_light();
+    const cui_surface_options options = {.viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT},
+                                         .width = 160,
+                                         .hide_close = true,
+                                         .sheet_minimum = 120,
+                                         .sheet_maximum = fixed ? 120 : 240};
+    if (!sheet->overlay.open)
+        cui_surface_open(ui, sheet, 0);
+    if (cui_sheet_present_nonmodal_v1(ui, &theme, sheet, cui_string("Native inspector"),
+                                      (cui_str){0}, options, (cui_sheet_presentation_v1){0}))
+        cui_surface_end(ui);
+    state->sheet_size = sheet->sheet_size;
+}
+
 static void render_choices(cui_context *ui, choice_controls *choices, report *state) {
     const cui_theme theme = cui_theme_light();
     const cui_choice_popup_options popup = {
@@ -442,6 +457,9 @@ static int provider(int commands, int output) {
     cui_resizable_slot split_slots[3];
     assert(cui_resizable_state_init(&split, split_slots, 3));
     char split_mode = '}';
+    char sheet_mode = 'J';
+    cui_surface_state sheet;
+    cui_surface_init(&sheet, 750, CUI_SURFACE_SHEET);
     char popup_view = 0;
     cui_hover_state card = {0};
     cui_surface_state popover;
@@ -466,6 +484,8 @@ static int provider(int commands, int output) {
                 rating_readonly = true;
             if (strchr("()}", cmd))
                 split_mode = cmd;
+            if (strchr("wWJ", cmd))
+                sheet_mode = cmd;
             if (cmd == 'p')
                 show_palette = true;
             if (cmd == 'H' || cmd == 'O' || cmd == 'D')
@@ -594,6 +614,8 @@ static int provider(int commands, int output) {
             state.selected_date_day = (unsigned)date_selection.start.day;
         } else
             render_choices(ui, &choices, &state);
+        if (sheet_mode != 'J')
+            render_sheet(ui, &sheet, &state, sheet_mode == 'W');
 #endif
         render_dialogs(ui, dialog_mode, &state);
         cui_end_box(ui);
@@ -1006,6 +1028,39 @@ static void test_divider_value(AtspiAccessible *desktop, int commands_fd, int ou
     g_object_unref(value);
     g_object_unref(divider);
     g_object_unref(pane);
+}
+
+static void test_sheet_value(AtspiAccessible *desktop, int commands_fd, int output) {
+    assert(write(commands_fd, "w", 1) == 1);
+    AtspiAccessible *handle = wait_for_choice(desktop, "Sheet width");
+    GError *error = NULL;
+    assert(atspi_accessible_get_role(handle, &error) == ATSPI_ROLE_SLIDER && !error);
+    AtspiValue *value = atspi_accessible_get_value_iface(handle);
+    assert(value && atspi_value_get_current_value(value, &error) == 160 && !error);
+    assert(atspi_value_get_minimum_value(value, &error) == 120 && !error);
+    assert(atspi_value_get_maximum_value(value, &error) == 240 && !error);
+    assert(!native_has_state(handle, ATSPI_STATE_READ_ONLY));
+    cui_id focus = latest(output).focus;
+
+    assert(atspi_value_set_current_value(value, 196.5, &error) && !error);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.sheet_size == 196.5f && state.focus == focus);
+    assert(atspi_value_get_current_value(value, &error) == 196.5 && !error);
+
+    assert(write(commands_fd, "W", 1) == 1);
+    for (unsigned i = 0; i < 40 && native_has_state(handle, ATSPI_STATE_ENABLED); i++)
+        sleep_ms(25);
+    assert(!native_has_state(handle, ATSPI_STATE_ENABLED));
+    (void)atspi_value_set_current_value(value, 230, &error);
+    g_clear_error(&error);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.sheet_size == 196.5f && state.focus == focus);
+    assert(atspi_value_get_current_value(value, &error) == 120 && !error);
+    assert(write(commands_fd, "J", 1) == 1);
+    g_object_unref(value);
+    g_object_unref(handle);
 }
 
 static void test_choice_controls(AtspiAccessible *desktop, int commands_fd, int output) {
@@ -1604,6 +1659,7 @@ int main(int argc, char **argv) {
     test_disclosure_marker(button, command[1]);
     test_rating_value(desktop, command[1], output[0]);
     test_divider_value(desktop, command[1], output[0]);
+    test_sheet_value(desktop, command[1], output[0]);
     test_choice_controls(desktop, command[1], output[0]);
     test_combobox(desktop, command[1], output[0]);
     test_hover_card(desktop, command[1]);

@@ -1424,6 +1424,13 @@ static void nested_popover_pointer(void) {
     cui_destroy(ui);
 }
 
+#ifndef CUI_SURFACE_BASE_ONLY
+static void queue_sheet_size(cui_context *ui, cui_id handle, double size) {
+    const cui_accessibility_set_value_v1 input = {.version = 1, .value = size};
+    assert(cui_queue_accessibility_set_value_v1(ui, handle, sizeof(input), &input));
+}
+#endif
+
 static void resize_sheets(void) {
 #ifdef CUI_SURFACE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -1448,6 +1455,9 @@ static void resize_sheets(void) {
             cui_surface_open(ui, &s, 1);
             scene(ui, &themes[theme], &s, o, false);
             cui_id resize = cui_surface_part_id(100, 5);
+#ifdef CUI_SURFACE_BASE_ONLY
+            assert(!cui_accessibility_action_supported(ui, resize, CUI_ACCESSIBILITY_SET_VALUE));
+#endif
             cui_rect handle = cui_bounds(ui, resize);
             assert(handle.w > 0 && handle.h > 0);
             float x = handle.x + handle.w / 2, y = handle.y + handle.h / 2;
@@ -1540,6 +1550,9 @@ static void sheet_resize_capture_loss(void) {
         move.type = CUI_EVENT_POINTER_MOVE;
         move.x += 40;
         assert(cui_queue_event(ui, move));
+#ifndef CUI_SURFACE_BASE_ONLY
+        queue_sheet_size(ui, resize, 150);
+#endif
         scene(ui, &theme, &sheet, options, false);
         assert(sheet.resizing && sheet.sheet_size == 340);
 
@@ -1661,6 +1674,152 @@ static void sheet_resize_unavailable(void) {
         cui_destroy(ui);
     }
 }
+
+#ifndef CUI_SURFACE_BASE_ONLY
+typedef struct {
+    cui_surface_state *sheet;
+    float observed[3];
+    unsigned count;
+    bool accept;
+} sheet_size_at_close;
+
+static bool sheet_observe_size_at_close(void *user, cui_surface_result reason) {
+    sheet_size_at_close *p = user;
+    assert(reason == CUI_SURFACE_CANCELLED || reason == CUI_SURFACE_CLOSED);
+    assert(p->count < sizeof(p->observed) / sizeof(p->observed[0]));
+    p->observed[p->count++] = p->sheet->sheet_size;
+    return p->accept;
+}
+
+static void sheet_numeric_resize_order(void) {
+    const cui_theme theme = cui_theme_light();
+    for (unsigned edge = 0; edge < 4; ++edge) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state sheet;
+        cui_surface_init(&sheet, 100, CUI_SURFACE_SHEET);
+        sheet_size_at_close probe = {.sheet = &sheet};
+        const cui_surface_options options = {.viewport = {0, 0, 600, 400},
+                                             .width = 240,
+                                             .height = 240,
+                                             .edge = (cui_sheet_edge)edge,
+                                             .sheet_minimum = 120,
+                                             .sheet_maximum = 350,
+                                             .decide = sheet_observe_size_at_close,
+                                             .decision_user = &probe};
+        const bool vertical = edge == CUI_SHEET_TOP || edge == CUI_SHEET_BOTTOM;
+        const cui_id handle = cui_surface_part_id(100, 5);
+        cui_surface_open(ui, &sheet, 1);
+        scene(ui, &theme, &sheet, options, false);
+        assert(cui_accessibility_action_supported(ui, handle, CUI_ACCESSIBILITY_SET_VALUE));
+        assert(!cui_accessibility_action_supported(ui, handle, CUI_ACCESSIBILITY_INCREMENT));
+        assert(cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_FOCUS));
+        queue_sheet_size(ui, handle, 260.5);
+        key(ui, CUI_KEY_ESCAPE);
+        queue_sheet_size(ui, handle, 1e100);
+        scene(ui, &theme, &sheet, options, false);
+        assert(probe.count == 1 && probe.observed[0] == 260.5f);
+        assert(sheet.overlay.open && sheet.sheet_size == 350 && cui_focused(ui) == 20);
+        const cui_rect bounds = cui_bounds(ui, sheet.overlay.id);
+        assert((vertical ? bounds.h : bounds.w) == 350);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        size_t index = 0;
+        while (index < count && nodes[index].id != handle)
+            ++index;
+        assert(index < count && nodes[index].role == CUI_ROLE_SLIDER && nodes[index].value == 350);
+
+        queue_sheet_size(ui, handle, 220);
+        queue_sheet_size(ui, handle, 350);
+        consume_first = true;
+        scene(ui, &theme, &sheet, options, false);
+        consume_first = false;
+        assert(sheet.sheet_size == 350 && cui_focused(ui) == 20);
+
+        probe.accept = true;
+        queue_sheet_size(ui, handle, 210);
+        key(ui, CUI_KEY_ESCAPE);
+        queue_sheet_size(ui, handle, 310);
+        scene(ui, &theme, &sheet, options, false);
+        assert(probe.count == 2 && probe.observed[1] == 210 && sheet.sheet_size == 210);
+        assert(!sheet.overlay.open && cui_surface_take_result(&sheet) == CUI_SURFACE_CANCELLED);
+
+        cui_surface_open(ui, &sheet, 1);
+        scene(ui, &theme, &sheet, options, false);
+        queue_sheet_size(ui, handle, 300);
+        cui_surface_request_close(ui, &sheet, CUI_SURFACE_CLOSED);
+        scene(ui, &theme, &sheet, options, false);
+        assert(probe.count == 3 && probe.observed[2] == 210 && sheet.sheet_size == 210);
+        assert(!sheet.overlay.open && cui_surface_take_result(&sheet) == CUI_SURFACE_CLOSED);
+        cui_destroy(ui);
+    }
+}
+
+static void sheet_numeric_submit(cui_context *ui, cui_surface_state *sheet,
+                                 cui_surface_options options) {
+    const cui_theme theme = cui_theme_dark();
+    if (cui_sheet_begin_composed_v2(
+            ui, &theme, sheet, cui_string("Inspector"), (cui_str){0}, options,
+            (cui_sheet_composition_v2){.input = CUI_SHEET_INPUT_TRAPPED_FOCUS_V1}))
+        cui_surface_end(ui);
+}
+
+static void sheet_numeric_resize_admission(void) {
+    enum { MATCH, REPARENTED, NEW_AXIS, FIXED, INERT, COVERED, ENTERING, OMITTED, SCOPES_FULL };
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(ui);
+    cui_surface_state sheet;
+    cui_surface_init(&sheet, 100, CUI_SURFACE_SHEET);
+    const cui_id handle = cui_surface_part_id(100, 5);
+    cui_surface_options options = {.viewport = {0, 0, 600, 400}, .width = 240, .height = 240};
+    cui_surface_open(ui, &sheet, 1);
+    for (unsigned stage = MATCH; stage <= SCOPES_FULL; ++stage) {
+        assert(cui_begin_frame(ui, 600, 400, .016f));
+        assert(cui_begin_focus_scope(ui, 800, true));
+        sheet_numeric_submit(ui, &sheet, options);
+        cui_end_focus_scope(ui);
+        cui_end_frame(ui);
+        const cui_id focus = cui_focused(ui);
+        queue_sheet_size(ui, handle, 190.5);
+
+        assert(cui_begin_frame(ui, 600, 400, .016f));
+        assert(cui_begin_focus_scope(ui, stage == REPARENTED ? 801 : 800, true));
+        cui_surface_options current = options;
+        if (stage == NEW_AXIS)
+            current.edge = CUI_SHEET_TOP;
+        if (stage == FIXED)
+            current.sheet_maximum = 120;
+        if (stage == INERT)
+            cui_begin_box(ui, 0, (cui_box){.inert = true});
+        if (stage == COVERED) {
+            /* A modal sibling was admitted ahead of the inspector this time. */
+            assert(cui_begin_focus_scope(ui, 802, true));
+            cui_end_focus_scope(ui);
+        }
+        if (stage == ENTERING)
+            current.sheet_animation_seconds = 10;
+        if (stage == SCOPES_FULL) {
+            for (cui_id id = 1000; id < 1255; ++id) {
+                assert(cui_begin_focus_scope(ui, id, false));
+                cui_end_focus_scope(ui);
+            }
+        }
+        if (stage != OMITTED)
+            sheet_numeric_submit(ui, &sheet, current);
+        if (stage == INERT)
+            cui_end_box(ui);
+        cui_end_focus_scope(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == (stage == SCOPES_FULL ? CUI_ERROR_CAPACITY : CUI_OK));
+        assert(sheet.sheet_size == (stage == MATCH ? 190.5f : 200));
+        if (stage == MATCH) {
+            assert(cui_focused(ui) == focus);
+            sheet.sheet_size = 200;
+        }
+    }
+    cui_destroy(ui);
+}
+#endif
 typedef struct {
     cui_context *ui;
     cui_surface_state *surface;
@@ -2501,6 +2660,10 @@ int main(void) {
     resize_sheets();
     sheet_resize_capture_loss();
     sheet_resize_unavailable();
+#ifndef CUI_SURFACE_BASE_ONLY
+    sheet_numeric_resize_order();
+    sheet_numeric_resize_admission();
+#endif
     nested_surfaces();
     nested_popover_pointer();
     nested_escape_routing();

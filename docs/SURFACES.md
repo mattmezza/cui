@@ -34,6 +34,21 @@ and keyboard resizing. The panel can clamp to the available size while retaining
 the saved user size. It uses that size again once the range allows it. A new
 press begins a fresh resize.
 
+### Resize a Sheet with assistive technology
+
+Styled C, including Root-managed and retained C Sheets, exposes its resize
+handle as a Slider. On Linux with the [numeric accessibility adapter](NATIVE_ACCESSIBILITY.md#numeric-slider-actions),
+Set Current Value changes the Sheet's width or height in logical pixels. It
+applies at the request's position in the frame's input order. Values clamp to
+the current range and preserve focus. A live pointer drag owns sizing until it
+ends. A fixed range, hidden handle or blocked scope leaves the saved size in
+place. Close decisions see any earlier applied size. The existing close
+result and completion callback keep their behavior.
+
+Custom Base layouts using `cui_base_surface_submit_resize` and the browser
+gallery support keyboard resize. A direct numeric request from a physical
+screen reader still needs acceptance testing.
+
 `test_surface` exercises actual styled confirmation buttons, rejected acceptance, pointer cancellation, all four themes, all four sheet edges, header close, Escape, outside dismissal, nested focus isolation/restoration and portal escape from an ancestor clip. The same behavior fixtures also run as `surface_base_only`, linking only core, models, overlay and surface base sources. Those fixtures emit only their own clipping commands, demonstrating no theme or component dependency in surface behavior.
 
 This is partial GPUI Kit 0.7.1 parity. Composed Dialog and AlertDialog accept a custom or clear modal backdrop. Remaining scope includes animated transitions and host lifecycle coverage. Composed Dialog and AlertDialog scroll the Body to reveal a newly focused child while keeping the Footer fixed. Popover supports both legacy flip placement and explicit anchor/offset/arrow placement. Native platform accessibility and IME behavior remain separate unfinished requirements.

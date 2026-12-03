@@ -425,6 +425,43 @@ void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replac
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_LAYOUT_BOUNDS_INTERNAL_H
+#define CUI_LAYOUT_BOUNDS_INTERNAL_H
+
+/* Final named box from the latest successful layout only. The box need not
+ * have semantics. Missing, inert and layout-only boxes produce no bounds. */
+bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* A named, paint-capable box in the current submission. This is not visibility. */
+bool cui_core_has_paint_box(const cui_context *, cui_id);
+/* Opt the current box's descendants into geometry-based omission.
+ * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
+ * Ancestor mode includes enclosing clips even if this box has no clip. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
+/* A live, enabled, clipped pointer region in the preceding input snapshot. */
+bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+/* Positive inner height of the current fixed-height Row, or zero. */
+float cui_core_fixed_row_inner_height(cui_context *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCOPED_NUMERIC_INTERNAL_H
+#define CUI_SCOPED_NUMERIC_INTERNAL_H
+
+/* A managed surface owns the scope and resize portal it will submit after
+ * its ordered reducer. label is the optional automatic title semantic. */
+typedef struct {
+    cui_id handle, scope, label;
+    cui_orientation orientation;
+    bool modal, trap_focus;
+} cui_core_scoped_numeric_target;
+
+/* Validate the intended scope and claim one Set Value without mounting it.
+ * Only for a caller that owns both subsequent scope and handle submission. */
+bool cui_core_claim_scoped_set_value(cui_context *, cui_core_scoped_numeric_target, cui_rect,
+                                     size_t event_index, double *value);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_FOCUS_INTERNAL_H
 #define CUI_SCROLL_FOCUS_INTERNAL_H
 
@@ -507,7 +544,9 @@ bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, 
                                    cui_surface_options, cui_popover_outside_focus,
                                    const cui_dialog_close_observer *,
                                    cui_popover_control_submission *, cui_sheet_input_v1,
-                                   bool custom_header);
+                                   bool custom_header, bool managed_resize);
+void cui_base_sheet_submit_managed_resize(cui_context *, const cui_surface_state *,
+                                          cui_surface_options);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
@@ -945,6 +984,21 @@ static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_
         cui_invalidate(ui);
     }
 }
+static void cui_sheet_resize_set_value(cui_context *ui, cui_surface_state *s, cui_surface_options o,
+                                       cui_core_scoped_numeric_target target, size_t i,
+                                       float minimum, float maximum) {
+    double requested;
+    if (s->resizing || !cui_core_claim_scoped_set_value(ui, target, cui_surface_resize_bounds(s, o),
+                                                        i, &requested))
+        return;
+    const float size = (float)fmax(minimum, fmin(maximum, requested));
+    const cui_rect bounds = cui_surface_current_geometry(s, o);
+    const float previous = cui_surface_vertical_sheet(o) ? bounds.h : bounds.w;
+    if (size != previous) {
+        s->sheet_size = size;
+        cui_invalidate(ui);
+    }
+}
 static bool cui_surface_approve_close(cui_context *ui, const cui_surface_state *s,
                                       const cui_surface_options *o,
                                       cui_popover_control_submission *control,
@@ -1021,7 +1075,8 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                                      cui_dialog_close_evidence *out,
                                      cui_popover_control_submission *control,
                                      const cui_dialog_close_observer *observer,
-                                     cui_sheet_input_v1 sheet_input) {
+                                     cui_sheet_input_v1 sheet_input,
+                                     const cui_core_scoped_numeric_target *resize_target) {
     bool nonmodal_sheet = sheet_input != CUI_SHEET_INPUT_MODAL_V1;
     if (!ui || !s || !cui_surface_popover_valid(s, o))
         return false;
@@ -1101,8 +1156,14 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         return false;
     for (size_t i = 0; i < count && s->overlay.open && !s->sheet_closing; ++i) {
         cui_event e = events[i];
-        if (resize_available)
-            cui_surface_resize_event(ui, s, o, e, i, resize_minimum, resize_maximum);
+        if (resize_available) {
+            if (resize_target && e.type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+                e.accessibility_action == CUI_ACCESSIBILITY_SET_VALUE)
+                cui_sheet_resize_set_value(ui, s, o, *resize_target, i, resize_minimum,
+                                           resize_maximum);
+            else
+                cui_surface_resize_event(ui, s, o, e, i, resize_minimum, resize_maximum);
+        }
         if (cui_event_consumed(ui, i))
             continue;
         if (!composed && e.type == CUI_EVENT_SCROLL && isfinite(e.dy) &&
@@ -1170,13 +1231,13 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
 }
 bool cui_base_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o) {
     return cui_surface_update_route(ui, s, o, false, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-                                    NULL, NULL, NULL, CUI_SHEET_INPUT_MODAL_V1);
+                                    NULL, NULL, NULL, CUI_SHEET_INPUT_MODAL_V1, NULL);
 }
 bool cui_dialog_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o,
                                const cui_dialog_close_observer *observer) {
     return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
                                     observer ? observer->completed : NULL, NULL, observer,
-                                    CUI_SHEET_INPUT_MODAL_V1);
+                                    CUI_SHEET_INPUT_MODAL_V1, NULL);
 }
 bool cui_base_surface_begin(cui_context *ui, cui_surface_state *s, cui_str title,
                             cui_str description, cui_surface_options o) {
@@ -1187,7 +1248,7 @@ bool cui_base_surface_begin_with_outside_focus(cui_context *ui, cui_surface_stat
                                                cui_str description, cui_surface_options o,
                                                cui_popover_outside_focus outside_focus) {
     return cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, NULL, NULL,
-                                         CUI_SHEET_INPUT_MODAL_V1, false);
+                                         CUI_SHEET_INPUT_MODAL_V1, false, false);
 }
 bool cui_base_sheet_begin_nonmodal_v1(cui_context *ui, cui_surface_state *s, cui_str title,
                                       cui_str description, cui_surface_options o) {
@@ -1200,7 +1261,7 @@ bool cui_base_sheet_begin_with_input_v1(cui_context *ui, cui_surface_state *s, c
     return s && s->kind == CUI_SURFACE_SHEET &&
            cui_base_surface_begin_routed(ui, s, title, description, o,
                                          CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
-                                         sheet_input, false);
+                                         sheet_input, false, false);
 }
 void cui_base_popover_sync_open(cui_context *ui, cui_surface_state *s,
                                 cui_popover_control_v1 control) {
@@ -1221,14 +1282,24 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
                                    cui_popover_outside_focus outside_focus,
                                    const cui_dialog_close_observer *observer,
                                    cui_popover_control_submission *control,
-                                   cui_sheet_input_v1 sheet_input, bool custom_header) {
+                                   cui_sheet_input_v1 sheet_input, bool custom_header,
+                                   bool managed_resize) {
     if (!ui || !s || !cui_surface_popover_valid(s, o) || sheet_input < CUI_SHEET_INPUT_MODAL_V1 ||
         sheet_input > CUI_SHEET_INPUT_TRAPPED_FOCUS_V1 ||
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
         return false;
+    const cui_core_scoped_numeric_target target = {
+        .handle = cui_surface_part_id(s->overlay.id, 5),
+        .scope = s->overlay.id,
+        .label = custom_header ? 0 : cui_surface_part_id(s->overlay.id, 4),
+        .orientation =
+            cui_surface_vertical_sheet(o) ? CUI_ORIENTATION_VERTICAL : CUI_ORIENTATION_HORIZONTAL,
+        .modal = sheet_input == CUI_SHEET_INPUT_MODAL_V1,
+        .trap_focus = sheet_input == CUI_SHEET_INPUT_TRAPPED_FOCUS_V1};
     cui_surface_update_route(ui, s, o, false, outside_focus, observer ? observer->completed : NULL,
-                             control, observer, sheet_input);
+                             control, observer, sheet_input,
+                             managed_resize && s->kind == CUI_SURFACE_SHEET ? &target : NULL);
     bool nonmodal_sheet = sheet_input != CUI_SHEET_INPUT_MODAL_V1;
     cui_focus_scope_options_v1 scope = {.modal = s->overlay.modal};
     if (s->kind == CUI_SURFACE_POPOVER && !scope.modal && s->overlay.trigger != s->overlay.id)
@@ -1310,8 +1381,8 @@ bool cui_popover_link_trigger(cui_context *ui, const cui_surface_state *s, cui_i
     return true;
 }
 
-void cui_base_surface_submit_resize(cui_context *ui, const cui_surface_state *s,
-                                    cui_surface_options o) {
+static void cui_surface_submit_resize(cui_context *ui, const cui_surface_state *s,
+                                      cui_surface_options o, bool managed) {
     if (!ui || !s || !s->overlay.open)
         return;
     if (s->kind == CUI_SURFACE_SHEET && !o.no_sheet_resize) {
@@ -1331,7 +1402,18 @@ void cui_base_surface_submit_resize(cui_context *ui, const cui_surface_state *s,
                                    .maximum = maximum,
                                    .orientation = vertical ? CUI_ORIENTATION_VERTICAL
                                                            : CUI_ORIENTATION_HORIZONTAL});
+        if (managed && maximum > minimum && cui_core_has_paint_box(ui, resize))
+            (void)cui_set_accessibility_numeric_actions(ui, resize,
+                                                        CUI_ACCESSIBILITY_NUMERIC_SET_VALUE);
     }
+}
+void cui_base_surface_submit_resize(cui_context *ui, const cui_surface_state *s,
+                                    cui_surface_options o) {
+    cui_surface_submit_resize(ui, s, o, false);
+}
+void cui_base_sheet_submit_managed_resize(cui_context *ui, const cui_surface_state *s,
+                                          cui_surface_options o) {
+    cui_surface_submit_resize(ui, s, o, true);
 }
 
 void cui_base_surface_submit_body(cui_context *ui, cui_surface_state *s) {
@@ -1403,7 +1485,9 @@ bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, 
                                    cui_surface_options, cui_popover_outside_focus,
                                    const cui_dialog_close_observer *,
                                    cui_popover_control_submission *, cui_sheet_input_v1,
-                                   bool custom_header);
+                                   bool custom_header, bool managed_resize);
+void cui_base_sheet_submit_managed_resize(cui_context *, const cui_surface_state *,
+                                          cui_surface_options);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
@@ -1825,7 +1909,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
         !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, observer,
-                                       control, composition.input, composition.header != NULL))
+                                       control, composition.input, composition.header != NULL,
+                                       true))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -1841,7 +1926,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
         cui_begin_portal(ui, resize,
                          (cui_box){.background = cui_focused(ui) == resize ? t->focus : t->border},
                          handle, (int16_t)(layer + 2));
-        cui_base_surface_submit_resize(ui, s, o);
+        cui_base_sheet_submit_managed_resize(ui, s, o);
         cui_end_box(ui);
     }
     if (s->overlay.modal && backdrop.a) {

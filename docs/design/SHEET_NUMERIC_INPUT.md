@@ -1,7 +1,9 @@
-# Direct assistive Sheet resizing proposal
+# Direct assistive Sheet resizing
 
-Sheet exposes a focusable Slider for its width or height. Assistive clients
-can focus it and use the existing resize keys. Direct Set Value is still open.
+Sheet exposes a focusable Slider for its width or height. Styled C now
+supports direct Set Value through Core and the optional Linux numeric adapter.
+Custom Base layouts use their existing resize keys.
+[Consumer contract](../SURFACES.md#resize-a-sheet-with-assistive-technology)
 
 | Path | Input and state today | Submission order |
 | --- | --- | --- |

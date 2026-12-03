@@ -1261,9 +1261,14 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         cui_str value = cui_semantic_text_value_v1(ui, i);
         if (value.length)
             r->text_value = copy_string(next, &offset, value);
-        /* A queued divider offset belongs to the published axis and pane. */
+        /* A controlled size or divider offset belongs to the published axis
+         * and controlled object. Retire queued actions when either changes. */
+        const bool controlled_range =
+            sem[i].role == CUI_ROLE_SEPARATOR ||
+            (sem[i].role == CUI_ROLE_SLIDER &&
+             (sem[i].details.controls || (previous && previous->semantic.details.controls)));
         if (previous && previous->semantic.role == sem[i].role &&
-            (!a->numeric_values || sem[i].role != CUI_ROLE_SEPARATOR ||
+            (!a->numeric_values || !controlled_range ||
              (previous->semantic.details.orientation == sem[i].details.orientation &&
               previous->semantic.details.controls == sem[i].details.controls)))
             r->token = previous->token;

@@ -1916,7 +1916,10 @@ Sheet resize preserves the last applied thickness when it loses pointer
 capture. A consumed release ends the drag without using its coordinates.
 A fixed effective range cancels resizing and preserves the saved thickness for
 when the range opens again.
-See `docs/SURFACES.md`.
+The opt-in Linux numeric adapter also delivers Set Value to the resize handle
+of a Styled, Root-managed or retained C Sheet. The value is a width or height
+in logical pixels. Custom Base layouts support the pointer and resize keys.
+See `docs/SURFACES.md#resize-a-sheet-with-assistive-technology`.
 Use `cui_root_sheet_replace_composed_v2` from Root's next application-content
 pass to replace a mounted Sheet with a separate closed Sheet. This preserves
 the original opener and synchronously completes the old Sheet's close.

@@ -232,7 +232,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
         !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, observer,
-                                       control, composition.input, composition.header != NULL))
+                                       control, composition.input, composition.header != NULL,
+                                       true))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -248,7 +249,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
         cui_begin_portal(ui, resize,
                          (cui_box){.background = cui_focused(ui) == resize ? t->focus : t->border},
                          handle, (int16_t)(layer + 2));
-        cui_base_surface_submit_resize(ui, s, o);
+        cui_base_sheet_submit_managed_resize(ui, s, o);
         cui_end_box(ui);
     }
     if (s->overlay.modal && backdrop.a) {

@@ -494,7 +494,9 @@ bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, 
                                    cui_surface_options, cui_popover_outside_focus,
                                    const cui_dialog_close_observer *,
                                    cui_popover_control_submission *, cui_sheet_input_v1,
-                                   bool custom_header);
+                                   bool custom_header, bool managed_resize);
+void cui_base_sheet_submit_managed_resize(cui_context *, const cui_surface_state *,
+                                          cui_surface_options);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 bool cui_sheet_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,

@@ -1178,7 +1178,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal or trapped-keyboard input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard, explicit close result and trapped-focus configuration are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open.",
+        "Matching retained providers retire nested surfaces on parent close and report that parent Close. Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal or trapped-keyboard input, panel and backdrop style, a conditional panel shadow, fixed Header and Footer Rows and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. The guard, explicit close result and trapped-focus configuration are currently C-only. Dedicated configuration, styling, fixed row and inset helpers remain open. The optional Linux numeric host can deliver Set Value to the managed handle through the C provider. The language builders continue to expose their existing Close entry points.",
         "Retained C Sheet accepts box-scoped heading and description typography from a parent Row or Column. The full scope for font face and line height is authored in C."
       ]
     },

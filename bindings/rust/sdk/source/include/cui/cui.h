@@ -1353,6 +1353,11 @@ bool cui_publish_text_input_value_v1(cui_context *, cui_id owner, cui_text_input
 /* Returns the finalized public value. Borrow until the next frame, capacity
  * change or context destruction. Failure leaves out unchanged. */
 bool cui_get_text_input_value_v1(const cui_context *, cui_text_input_value_v1 *out);
+/* Resolved visual row starts for the same focused public value. UTF-8 byte
+ * offsets include zero and may include an empty final row. The borrowed
+ * array expires with the value snapshot. On failure, outputs are unchanged.
+ * Optional data fall back to unavailable if layout or resources are insufficient. */
+bool cui_get_text_input_line_starts_v1(const cui_context *, const size_t **starts, size_t *count);
 /* Ask the focused public editor to move its selection, without changing text.
  * Between frames, use the current cui_text_input_state owner/generation and
  * UTF-8 byte offsets at grapheme boundaries in the published value. Core copies

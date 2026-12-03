@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_textarea.h"
+#include "../core/cui_prepaint_bounds_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui_edit_key_internal.h"
@@ -1206,15 +1207,29 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     return result;
 }
 
-static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edit) {
+void cui_textarea_publish_lines(cui_context *ui, cui_id id, cui_str value,
+                                const cui_textarea_state *state) {
+    if (!state->initialized || state->error != CUI_TEXTAREA_OK || state->layout_composing ||
+        state->layout_fold_count || state->layout_token_count || !state->count ||
+        state->lines[state->count - 1].next != value.length)
+        return;
+    size_t *starts = cui_core_text_input_line_buffer(ui, id, value, state->count);
+    if (starts)
+        for (size_t i = 0; i < state->count; ++i)
+            starts[i] = state->lines[i].start;
+}
+static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edit,
+                                       const cui_textarea_state *state, bool deferred) {
     size_t count = 0;
     (void)cui_edit_get_selections(edit, &count);
     if (count > 1 || cui_edit_get_content(edit).token_count)
         return;
     const cui_edit_state selection = cui_edit_get_state(edit);
-    (void)cui_publish_text_input_value_v1(
-        ui, id,
-        (cui_text_input_value_v1){cui_edit_get_text(edit), selection.anchor, selection.cursor});
+    cui_str value = cui_edit_get_text(edit);
+    if (cui_publish_text_input_value_v1(
+            ui, id, (cui_text_input_value_v1){value, selection.anchor, selection.cursor}) &&
+        state->revision == selection.revision && (!deferred || !state->layout_wrap))
+        cui_textarea_publish_lines(ui, id, value, state);
 }
 
 cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
@@ -1223,14 +1238,14 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
     cui_textarea_result result = cui_base_textarea_in_viewport(ui, id, name, edit, state, options,
                                                                metrics, (cui_size){0}, NULL);
     if (result.error == CUI_TEXTAREA_OK)
-        cui_textarea_publish_value(ui, id, edit);
+        cui_textarea_publish_value(ui, id, edit, state, false);
     return result;
 }
 
 cui_multiline_event_result cui_base_textarea_events_in_viewport(
     cui_context *ui, cui_id id, cui_str name, cui_edit *edit, cui_textarea_state *state,
     cui_textarea_options options, cui_textarea_metrics metrics, cui_component_text_handler handler,
-    cui_size viewport, cui_textarea_view_intent *intent) {
+    cui_size viewport, cui_textarea_view_intent *intent, bool defer_rows) {
     cui_multiline_event_result result = {0};
     bool notify = ui && edit && handler.callback;
     cui_edit_state before = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
@@ -1251,7 +1266,7 @@ cui_multiline_event_result cui_base_textarea_events_in_viewport(
         result.change_count = 1;
     }
     if (result.control.error == CUI_TEXTAREA_OK)
-        cui_textarea_publish_value(ui, id, edit);
+        cui_textarea_publish_value(ui, id, edit, state, defer_rows);
     return result;
 }
 
@@ -1261,7 +1276,7 @@ cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, 
                                                     cui_textarea_metrics metrics,
                                                     cui_component_text_handler handler) {
     return cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics,
-                                                handler, (cui_size){0}, NULL);
+                                                handler, (cui_size){0}, NULL, false);
 }
 
 bool cui_textarea_visual_selection(cui_context *ui, cui_str text, cui_textarea_line line,

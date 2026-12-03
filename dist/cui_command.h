@@ -1807,6 +1807,10 @@ bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command 
 /* Publish a textbox's current scroll range after resolving its viewport. */
 void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offset,
                                    cui_size maximum);
+/* Frame producers write all row starts immediately when storage is available.
+ * The committed bytes must match the public value already submitted by owner. */
+enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
+size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
 
 

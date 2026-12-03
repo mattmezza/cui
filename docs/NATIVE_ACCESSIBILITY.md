@@ -139,16 +139,19 @@ when focused. The main retained Input and Textarea renderers use the node key
 as their accessible name when no separate label is set. AT-SPI clients can
 read the text, character count, caret and normalized selection. Range and caret
 offsets are Unicode scalar indices. Newlines, including CRLF, stay in the text.
-Multiline fields expose logical lines separated by LF, including an empty
-last line after a trailing LF.
+The AT-SPI line query follows Textarea's resolved visual rows, including soft
+wrapping that changes on the resize frame. The adapter uses logical LF lines
+when visual rows are unavailable. A trailing LF preserves the empty last row.
+[AT-SPI line granularity](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_string_at_offset.html)
 
 Each snapshot copies at most 4096 value bytes. The copy, its terminator and
 one byte per grapheme use the adapter's existing string bank. Admission reserves
 room for the worst case of two bytes per value byte plus the terminator. Each
-logical line uses one available node from the existing `max_nodes` budget. If
-capacity is exceeded, a grapheme exceeds 255 UTF-8 bytes, or an endpoint falls
-inside a grapheme, the field keeps its semantics and the Text interface is
-withdrawn. Losing field or window focus, entering a password mode, removing the
+line uses one available node from the existing `max_nodes` budget. The adapter
+stores two additional bytes per visual row in that string bank. Invalid row
+boundaries or exhausted row storage fall back to logical lines. If those lines
+also exceed capacity, a grapheme exceeds 255 UTF-8 bytes, or a selection endpoint
+falls inside a grapheme, the field keeps its semantics and withdraws Text. Losing field or window focus, entering a password mode, removing the
 field or rejecting a snapshot also withdraws the value. IME preedit, read-only
 fields, formatted values, inline tokens, multiple selections and Combobox are
 outside this projection. The plain single-selection Editor path shares the
@@ -157,7 +160,7 @@ Textarea model.
 AT-SPI SetCaretOffset and selection changes route through the UI thread and
 the normal CUI input queue. The adapter translates AccessKit run positions to
 UTF-8 bytes and rejects requests if their run IDs, focus generation or published
-text have expired. The editor applies a selection only if the committed bytes
+text have expired. Reflow retires the old run IDs when line boundaries change. The editor applies a selection only if the committed bytes
 still match at that point in the input order. While IME composition is active,
 the existing selection stays with the editor. A transport acknowledgement only
 confirms submission. Read the next snapshot to observe the applied selection.
@@ -168,8 +171,7 @@ terminators, within the normal action count limit. The editor processes the
 request in input order and applies its own acceptance and capacity checks.
 A stale request, rejected value or protected editor keeps its current text.
 Read the next snapshot to observe the result. AT-SPI insertion, range deletion,
-clipboard actions, word boundaries, wrapped visual rows and glyph geometry
-remain open.
+clipboard actions, word boundaries and glyph geometry remain open.
 
 ## Ownership, generations and actions
 

@@ -65,6 +65,13 @@ tokens and multiple selections use their existing semantic paths. The optional L
 adapter uses the snapshot for [AT-SPI text queries](NATIVE_ACCESSIBILITY.md#focused-public-text).
 Hosts opt in through C or the retained SDL provider.
 
+`cui_get_text_input_line_starts_v1` reads the focused Textarea's resolved visual
+row starts after the same frame. The borrowed array holds UTF-8 byte offsets
+into the committed value, including zero and the offset of any empty final
+row. CUI reserves at most 256 offsets from `resource_bytes`. Active composition,
+folded or tokenized rows and exhausted storage can omit the array while the
+committed value stays available. The Linux adapter uses it for AT-SPI line queries.
+
 The browser maps byte endpoints to DOM UTF-16 offsets and projects Textarea
 line endings as LF. CUI remains authoritative for edits and selection.
 [HTML text-control selection](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection)

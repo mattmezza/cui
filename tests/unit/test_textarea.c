@@ -85,6 +85,40 @@ static void test_host_text_selection(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_public_visual_lines(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    char buffer[128] = "Alpha beta gamma delta epsilon zeta eta theta.\r\nEnd\n";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    cui_textarea_options options = {.width = -1, .rows = 4};
+    assert(ui && cui_textarea_state_init(&state, lines, 32));
+    frame_in_panel(ui, edit, &state, options, 144);
+    cui_focus(ui, 10);
+    frame_in_panel(ui, edit, &state, options, 144);
+    const size_t *starts = NULL;
+    size_t count = 0;
+    assert(!cui_get_text_input_line_starts_v1(ui, &starts, &count) && !starts && !count);
+    assert(cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
+    const size_t second_line = (size_t)(strstr(buffer, "End") - buffer);
+    frame_in_panel(ui, edit, &state, options, 144);
+    assert(cui_get_text_input_line_starts_v1(ui, &starts, &count));
+    assert(count == state.count && count > 3 && starts[1] < second_line);
+    for (size_t i = 0; i < count; ++i)
+        assert(starts[i] == state.lines[i].start);
+    frame_in_panel(ui, edit, &state, options, 500);
+    assert(cui_get_text_input_line_starts_v1(ui, &starts, &count));
+    assert(count == 3 && starts[0] == 0 && starts[1] == second_line && starts[2] == strlen(buffer));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_COMPOSITION_START}));
+    frame_in_panel(ui, edit, &state, options, 144);
+    cui_text_input_value_v1 value;
+    assert(cui_get_text_input_value_v1(ui, &value) && value.value.length == strlen(buffer));
+    assert(!cui_get_text_input_line_starts_v1(ui, &starts, &count));
+    assert(cui_set_text_input_value_capacity_v1(ui, 0));
+    assert(!cui_get_text_input_line_starts_v1(ui, &starts, &count));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_metrics_and_layout(void) {
     cui_textarea_metrics metrics;
     assert(cui_textarea_measure(cui_textarea_default(), 16, &metrics));
@@ -662,6 +696,7 @@ static void test_opt_in_reflow(void) {
     const cui_textarea_options options = {
         .width = -1, .auto_grow = true, .scrollbar_style = &reflow_hidden};
     cui_set_reduced_motion(ui, true);
+    assert(cui_set_text_input_value_capacity_v1(ui, sizeof buffer));
 
     const float siblings[] = {140, 40, 140};
     for (size_t i = 0; i < sizeof siblings / sizeof siblings[0]; ++i) {
@@ -703,6 +738,12 @@ static void test_opt_in_reflow(void) {
         }
         assert(painted == expected_rows);
         if (i > 0) {
+            const size_t *starts;
+            size_t count;
+            assert(cui_get_text_input_line_starts_v1(ui, &starts, &count));
+            assert(count == expected_rows);
+            for (size_t row = 0; row < count; ++row)
+                assert(starts[row] == lines[row].start);
             cui_rect ime;
             assert(cui_text_input_rect(ui, &ime));
             assert(ime.y == state.viewport.y + (expected_rows - 1) * 20);
@@ -2368,6 +2409,7 @@ static void test_overlay_scrollbars(void) {
 }
 int main(void) {
     test_host_text_selection();
+    test_public_visual_lines();
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
     test_flexible_row_keeps_submitted_text();

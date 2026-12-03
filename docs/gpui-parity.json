@@ -8574,7 +8574,7 @@
             "tests/unit/test_textarea.c",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. The adapter exposes logical lines. Visual wrapping and other editing operations remain open."
+          "scope": "Linux AT-SPI verifies committed multiline text, backward selection across CRLF and LF, a trailing newline, an empty value and setting the selection across retained Textarea lines. Headless C verifies caret reveal and rejection after earlier edits. The retained native client replaces the entire value through SetTextContents and verifies CRLF and trailing-newline preservation. Native line queries follow resolved soft rows on the resize frame and keep character offsets stable. Logical lines are the fallback for unavailable visual rows. Other editing operations remain open."
         },
         {
           "name": "focused semantic name in the browser",

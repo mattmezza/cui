@@ -197,6 +197,9 @@ static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void 
     cui_textarea_state *state = flow->state;
     const float line_height = state->line_height;
     cui_textarea_reflow_viewport(flow, info->bounds);
+    if (state->layout_wrap && flow->focused && info->bounds.w > 0)
+        cui_textarea_publish_lines(flow->ui, flow->id,
+                                   flow->placeholder ? (cui_str){0} : flow->text, state);
     if (info->bounds.w > 0 && info->bounds.h > 0 &&
         ((flow->bars[0].start_idle && state->maximum_x > 0) ||
          (flow->bars[1].start_idle && state->maximum_y > 0)))
@@ -325,9 +328,11 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     if (state->composition && state->composition_owned)
         state->composition->grow_view = true;
     cui_textarea_view_intent intent = CUI_TEXTAREA_KEEP_VISIBLE_CARET;
+    const bool defer_rows =
+        reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
     cui_multiline_event_result input = cui_base_textarea_events_in_viewport(
         ui, id, name, edit, state, options, metrics, handler,
-        (cui_size){width, fmaxf(0, height - 2 * py)}, reflow ? &intent : NULL);
+        (cui_size){width, fmaxf(0, height - 2 * py)}, reflow ? &intent : NULL, defer_rows);
     if (events)
         *events = input;
     result = input.control;
@@ -368,7 +373,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
+    reflow = defer_rows;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||

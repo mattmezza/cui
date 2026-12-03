@@ -320,6 +320,8 @@ struct cui_context {
     cui_text_input_value_v1 text_input_value;
     char *text_input_value_buffer;
     size_t text_input_value_capacity;
+    size_t *text_input_lines;
+    size_t text_input_line_count, text_input_line_capacity;
     cui_id text_input_value_owner;
     uint64_t text_input_value_focus_generation;
     bool text_input_exhausted;
@@ -945,6 +947,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->semantic_active_options);
     free(ui->semantic_popups);
     free(ui->text_input_value_buffer);
+    free(ui->text_input_lines);
     free(ui->previous);
     free(ui->box_ids);
     free(ui->activations);
@@ -2467,6 +2470,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->semantic_count = ui->element_count = ui->scope_count = ui->depth = ui->string_used = 0;
     ui->semantic_snapshot_ready = false;
     ui->text_input_value_owner = 0;
+    ui->text_input_line_count = 0;
     ui->count = 0;
     cui_core_select_context(ui);
     Clay_SetLayoutDimensions((Clay_Dimensions){w, h});
@@ -7617,7 +7621,8 @@ bool cui_set_text_input_value_capacity_v1(cui_context *ui, size_t bytes) {
     const size_t previous = ui->text_input_value_capacity;
     if (bytes == previous)
         return true;
-    const size_t used = ui->resource_bytes - previous;
+    const size_t used = ui->resource_bytes - previous -
+                        ui->text_input_line_capacity * sizeof(*ui->text_input_lines);
     if (bytes > ui->config.resource_bytes - used)
         return false;
     char *buffer = bytes ? realloc(ui->text_input_value_buffer, bytes) : NULL;
@@ -7627,6 +7632,9 @@ bool cui_set_text_input_value_capacity_v1(cui_context *ui, size_t bytes) {
         free(ui->text_input_value_buffer);
     ui->text_input_value_buffer = buffer;
     ui->text_input_value_capacity = bytes;
+    free(ui->text_input_lines);
+    ui->text_input_lines = NULL;
+    ui->text_input_line_count = ui->text_input_line_capacity = 0;
     ui->resource_bytes = used + bytes;
     ui->text_input_value_owner = 0;
     return true;
@@ -7642,6 +7650,7 @@ bool cui_publish_text_input_value_v1(cui_context *ui, cui_id owner, cui_text_inp
         !cui_core_mutation(ui) || cui_core_inert(ui) || cui_core_layout_only(ui))
         return false;
     ui->text_input_value_owner = 0;
+    ui->text_input_line_count = 0;
     const cui_str value = input.value;
     if (value.length > ui->text_input_value_capacity || input.anchor > value.length ||
         input.cursor > value.length || (value.length && !value.data) ||
@@ -7672,6 +7681,37 @@ bool cui_get_text_input_value_v1(const cui_context *ui, cui_text_input_value_v1 
         !cui_core_public_text_input(cui_core_text_input_semantic(ui, state.owner)))
         return false;
     *out = ui->text_input_value;
+    return true;
+}
+size_t *cui_core_text_input_line_buffer(cui_context *ui, cui_id owner, cui_str text, size_t count) {
+    if (!ui->in_frame || !owner || owner != ui->text_input_value_owner || owner != ui->focus)
+        return NULL;
+    ui->text_input_line_count = 0;
+    cui_str value = ui->text_input_value.value;
+    if (!count || count > CUI_FOCUSED_TEXT_MAX_LINES || value.length != text.length ||
+        (text.length && (!text.data || memcmp(text.data, value.data, text.length))))
+        return NULL;
+    if (count > ui->text_input_line_capacity) {
+        size_t extra = (count - ui->text_input_line_capacity) * sizeof(*ui->text_input_lines);
+        if (extra > ui->config.resource_bytes - ui->resource_bytes)
+            return NULL;
+        size_t *lines = realloc(ui->text_input_lines, count * sizeof(*lines));
+        if (!lines)
+            return NULL;
+        ui->text_input_lines = lines;
+        ui->text_input_line_capacity = count;
+        ui->resource_bytes += extra;
+    }
+    ui->text_input_line_count = count;
+    return ui->text_input_lines;
+}
+bool cui_get_text_input_line_starts_v1(const cui_context *ui, const size_t **starts,
+                                       size_t *count) {
+    cui_text_input_value_v1 value;
+    if (!starts || !count || !cui_get_text_input_value_v1(ui, &value) || !ui->text_input_line_count)
+        return false;
+    *starts = ui->text_input_lines;
+    *count = ui->text_input_line_count;
     return true;
 }
 static bool cui_core_selection_boundary(cui_str value, size_t offset) {

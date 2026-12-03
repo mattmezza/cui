@@ -144,6 +144,31 @@ cui_textarea_result cui_textarea(cui_context *, cui_id, const cui_theme *, cui_s
 /* src/base/cui_textarea.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_PREPAINT_BOUNDS_INTERNAL_H
+#define CUI_PREPAINT_BOUNDS_INTERNAL_H
+
+/* Register an internal painter whose visible output is only known after layout.
+ * These painters share the command capacity left by fixed reservations. The
+ * payload follows the usual frame-copy rules. Capacity errors discard the frame. */
+bool cui_core_set_prepaint_shared(cui_context *, cui_prepaint_fn, const void *, size_t);
+
+/* Current, unclipped named box bounds within the paint owner's layer. */
+bool cui_core_prepaint_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
+/* Read-only layout observation across layers for positioned portals. */
+bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
+/* Reuse immutable text captured in the frame arena. Text color spans are
+ * unsupported here. The public writer still copies application text. */
+bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command *);
+/* Publish a textbox's current scroll range after resolving its viewport. */
+void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offset,
+                                   cui_size maximum);
+/* Frame producers write all row starts immediately when storage is available.
+ * The committed bytes must match the public value already submitted by owner. */
+enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
+size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -188,11 +213,10 @@ typedef enum {
 
 /* Reduce input for a styled viewport, then publish rows at the requested size.
  * A zero width keeps the caller's Base viewport. */
-cui_multiline_event_result
-cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
-                                     cui_textarea_state *, cui_textarea_options,
-                                     cui_textarea_metrics, cui_component_text_handler,
-                                     cui_size viewport, cui_textarea_view_intent *);
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport, cui_textarea_view_intent *,
+    bool defer_rows);
 /* Apply a resolved width. Wrapped rows rebuild from the submitted display,
  * token offsets and effective folds. Unwrapped rows keep their measurements. */
 cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_edit_content,
@@ -201,6 +225,7 @@ cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state 
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
+void cui_textarea_publish_lines(cui_context *, cui_id, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -1416,15 +1441,29 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
     return result;
 }
 
-static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edit) {
+void cui_textarea_publish_lines(cui_context *ui, cui_id id, cui_str value,
+                                const cui_textarea_state *state) {
+    if (!state->initialized || state->error != CUI_TEXTAREA_OK || state->layout_composing ||
+        state->layout_fold_count || state->layout_token_count || !state->count ||
+        state->lines[state->count - 1].next != value.length)
+        return;
+    size_t *starts = cui_core_text_input_line_buffer(ui, id, value, state->count);
+    if (starts)
+        for (size_t i = 0; i < state->count; ++i)
+            starts[i] = state->lines[i].start;
+}
+static void cui_textarea_publish_value(cui_context *ui, cui_id id, cui_edit *edit,
+                                       const cui_textarea_state *state, bool deferred) {
     size_t count = 0;
     (void)cui_edit_get_selections(edit, &count);
     if (count > 1 || cui_edit_get_content(edit).token_count)
         return;
     const cui_edit_state selection = cui_edit_get_state(edit);
-    (void)cui_publish_text_input_value_v1(
-        ui, id,
-        (cui_text_input_value_v1){cui_edit_get_text(edit), selection.anchor, selection.cursor});
+    cui_str value = cui_edit_get_text(edit);
+    if (cui_publish_text_input_value_v1(
+            ui, id, (cui_text_input_value_v1){value, selection.anchor, selection.cursor}) &&
+        state->revision == selection.revision && (!deferred || !state->layout_wrap))
+        cui_textarea_publish_lines(ui, id, value, state);
 }
 
 cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
@@ -1433,14 +1472,14 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
     cui_textarea_result result = cui_base_textarea_in_viewport(ui, id, name, edit, state, options,
                                                                metrics, (cui_size){0}, NULL);
     if (result.error == CUI_TEXTAREA_OK)
-        cui_textarea_publish_value(ui, id, edit);
+        cui_textarea_publish_value(ui, id, edit, state, false);
     return result;
 }
 
 cui_multiline_event_result cui_base_textarea_events_in_viewport(
     cui_context *ui, cui_id id, cui_str name, cui_edit *edit, cui_textarea_state *state,
     cui_textarea_options options, cui_textarea_metrics metrics, cui_component_text_handler handler,
-    cui_size viewport, cui_textarea_view_intent *intent) {
+    cui_size viewport, cui_textarea_view_intent *intent, bool defer_rows) {
     cui_multiline_event_result result = {0};
     bool notify = ui && edit && handler.callback;
     cui_edit_state before = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
@@ -1461,7 +1500,7 @@ cui_multiline_event_result cui_base_textarea_events_in_viewport(
         result.change_count = 1;
     }
     if (result.control.error == CUI_TEXTAREA_OK)
-        cui_textarea_publish_value(ui, id, edit);
+        cui_textarea_publish_value(ui, id, edit, state, defer_rows);
     return result;
 }
 
@@ -1471,7 +1510,7 @@ cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, 
                                                     cui_textarea_metrics metrics,
                                                     cui_component_text_handler handler) {
     return cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics,
-                                                handler, (cui_size){0}, NULL);
+                                                handler, (cui_size){0}, NULL, false);
 }
 
 bool cui_textarea_visual_selection(cui_context *ui, cui_str text, cui_textarea_line line,
@@ -1545,11 +1584,10 @@ typedef enum {
 
 /* Reduce input for a styled viewport, then publish rows at the requested size.
  * A zero width keeps the caller's Base viewport. */
-cui_multiline_event_result
-cui_base_textarea_events_in_viewport(cui_context *, cui_id, cui_str, cui_edit *,
-                                     cui_textarea_state *, cui_textarea_options,
-                                     cui_textarea_metrics, cui_component_text_handler,
-                                     cui_size viewport, cui_textarea_view_intent *);
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport, cui_textarea_view_intent *,
+    bool defer_rows);
 /* Apply a resolved width. Wrapped rows rebuild from the submitted display,
  * token offsets and effective folds. Unwrapped rows keep their measurements. */
 cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state *, cui_edit_content,
@@ -1558,6 +1596,7 @@ cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state 
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
+void cui_textarea_publish_lines(cui_context *, cui_id, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -1644,6 +1683,10 @@ bool cui_core_prepaint_frame_text(cui_prepaint_writer *, const cui_draw_command 
 /* Publish a textbox's current scroll range after resolving its viewport. */
 void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offset,
                                    cui_size maximum);
+/* Frame producers write all row starts immediately when storage is available.
+ * The committed bytes must match the public value already submitted by owner. */
+enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
+size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
 
 
@@ -1935,6 +1978,9 @@ static bool cui_textarea_paint_reflow(const cui_prepaint_info *info, const void 
     cui_textarea_state *state = flow->state;
     const float line_height = state->line_height;
     cui_textarea_reflow_viewport(flow, info->bounds);
+    if (state->layout_wrap && flow->focused && info->bounds.w > 0)
+        cui_textarea_publish_lines(flow->ui, flow->id,
+                                   flow->placeholder ? (cui_str){0} : flow->text, state);
     if (info->bounds.w > 0 && info->bounds.h > 0 &&
         ((flow->bars[0].start_idle && state->maximum_x > 0) ||
          (flow->bars[1].start_idle && state->maximum_y > 0)))
@@ -2063,9 +2109,11 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     if (state->composition && state->composition_owned)
         state->composition->grow_view = true;
     cui_textarea_view_intent intent = CUI_TEXTAREA_KEEP_VISIBLE_CARET;
+    const bool defer_rows =
+        reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
     cui_multiline_event_result input = cui_base_textarea_events_in_viewport(
         ui, id, name, edit, state, options, metrics, handler,
-        (cui_size){width, fmaxf(0, height - 2 * py)}, reflow ? &intent : NULL);
+        (cui_size){width, fmaxf(0, height - 2 * py)}, reflow ? &intent : NULL, defer_rows);
     if (events)
         *events = input;
     result = input.control;
@@ -2106,7 +2154,7 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
                                                                       : theme->text;
     size_t min_rows = cui_textarea_visible_rows(options, 0);
     size_t max_rows = cui_textarea_visible_rows(options, SIZE_MAX);
-    reflow = reflow && outer_width < 0 && available_width == 0 && cui_frame_paint_enabled(ui);
+    reflow = defer_rows;
     cui_str display = reflow ? cui_edit_composition_view(edit, state->composition) : (cui_str){0};
     bool placeholder = !display.length && options.placeholder.length;
     reflow = reflow && (!placeholder ||

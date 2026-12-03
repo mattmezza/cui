@@ -27,6 +27,8 @@ static const char input_label[] = "Retained contact name";
 static const char input_value[] = "Renée Doe";
 static const char notes_label[] = "Retained contact notes";
 static const char notes_value[] = "A\né\n";
+static const char wrapped_notes_value[] =
+    "Résumé alpha beta gamma delta epsilon zeta eta theta.\r\nEnd";
 typedef struct {
     const char *heading, *description, *announcement;
     uint32_t column, direction;
@@ -491,7 +493,17 @@ static int provider(int command, int output) {
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, notes_label, &notes) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, notes, notes_value) == CUI_BRIDGE_OK);
-    for (unsigned pass = 0; pass < 4; ++pass) {
+    for (unsigned pass = 0; pass < 7; ++pass) {
+        if (pass == 4)
+            assert(cui_bridge_set_text(app, notes, wrapped_notes_value) == CUI_BRIDGE_OK);
+        if (pass == 4 || pass == 5) {
+            const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                          .schema_version =
+                                                              CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                          .width = pass == 4 ? 132 : 440,
+                                                          .height = 100};
+            assert(cui_bridge_textarea_configure_layout_v1(app, notes, &layout) == CUI_BRIDGE_OK);
+        }
         assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
         send_byte(output, 'l');
         expect_byte(command, 'l');
@@ -889,6 +901,40 @@ int main(int argc, char **argv) {
     g_free(current);
     assert(atspi_text_get_caret_offset(notes_text, NULL) == 5);
     g_object_unref(notes_editable);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    const char *newline = strstr(wrapped_notes_value, "\r\n");
+    assert(newline);
+    const gint paragraph_end =
+        (gint)g_utf8_strlen(wrapped_notes_value, newline + 2 - wrapped_notes_value);
+    AtspiTextRange *line =
+        atspi_text_get_string_at_offset(notes_text, 0, ATSPI_TEXT_GRANULARITY_LINE, NULL);
+    assert(line && line->start_offset == 0 && line->end_offset > 0 &&
+           line->end_offset < paragraph_end);
+    const gint wrap_boundary = line->end_offset;
+    assert(g_utf8_strlen(line->content, -1) == wrap_boundary &&
+           strncmp(line->content, wrapped_notes_value, strlen(line->content)) == 0);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    line = atspi_text_get_string_at_offset(notes_text, wrap_boundary, ATSPI_TEXT_GRANULARITY_LINE,
+                                           NULL);
+    assert(line && line->start_offset == wrap_boundary && line->end_offset > wrap_boundary);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    assert(atspi_text_set_selection(notes_text, 0, wrap_boundary - 1, wrap_boundary + 1, NULL));
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
+    line = atspi_text_get_string_at_offset(notes_text, wrap_boundary, ATSPI_TEXT_GRANULARITY_LINE,
+                                           NULL);
+    assert(line && line->start_offset == 0 && line->end_offset == paragraph_end);
+    g_boxed_free(ATSPI_TYPE_TEXT_RANGE, line);
+    selection = atspi_text_get_selection(notes_text, 0, NULL);
+    assert(selection && selection->start_offset == wrap_boundary - 1 &&
+           selection->end_offset == wrap_boundary + 1);
+    g_boxed_free(ATSPI_TYPE_RANGE, selection);
+    current = atspi_text_get_text(notes_text, 0, -1, NULL);
+    assert(current && strcmp(current, wrapped_notes_value) == 0);
+    g_free(current);
+    send_byte(command[1], 'l');
+    expect_byte(output[0], 'l');
     send_byte(command[1], 'l');
     g_object_unref(notes_text);
     g_object_unref(notes);

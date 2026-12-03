@@ -8199,8 +8199,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node) || node->kind == CUI_BRIDGE_AVATAR ||
          node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
-         node->kind == CUI_BRIDGE_COLOR_PICKER || node->kind == CUI_BRIDGE_SCROLLABLE || number ||
-         pagination || layout) &&
+         node->kind == CUI_BRIDGE_ATTACHMENT || node->kind == CUI_BRIDGE_COLOR_PICKER ||
+         node->kind == CUI_BRIDGE_SCROLLABLE || number || pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -15336,15 +15336,16 @@ static void bridge_attachment_slot_render(cui_context *ui, cui_id id, void *user
     app->render_disabled = was_disabled;
 }
 
-static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record *node) {
+static cui_attachment_options bridge_attachment_options(cui_bridge_app *app,
+                                                        cui_bridge_node_record *node,
+                                                        cui_attachment_child children[3],
+                                                        cui_id *description_retry) {
     const cui_bridge_attachment_config_v1 *config = node->attachment_config;
     uint32_t flags = config ? config->flags : 0;
     cui_bridge_node_record *slots[CUI_BRIDGE_ATTACHMENT_SLOT_ACTIONS_V1 + 1] = {0};
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
         slots[app->nodes[child].attachment_role] = &app->nodes[child];
-    cui_attachment_child children[3];
     size_t count = 0;
-    bridge_attachment_binding binding = {.node = node};
     if ((!config && !node->first_child) || node->text[0]) {
         children[count] =
             (cui_attachment_child){.kind = CUI_ATTACHMENT_TITLE, .text = cui_string(node->text)};
@@ -15355,8 +15356,9 @@ static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record
         count++;
     }
     if (node->detail[0]) {
-        binding.description_retry =
-            cui_attachment_child_part_id(node->id, count, CUI_ATTACHMENT_CHILD_PART_RETRY);
+        if (description_retry)
+            *description_retry =
+                cui_attachment_child_part_id(node->id, count, CUI_ATTACHMENT_CHILD_PART_RETRY);
         children[count] = (cui_attachment_child){.kind = CUI_ATTACHMENT_DESCRIPTION,
                                                  .text = cui_string(node->detail)};
         if (config)
@@ -15392,8 +15394,7 @@ static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record
         options.actions_user = slots[CUI_BRIDGE_ATTACHMENT_SLOT_ACTIONS_V1];
         options.actions_width = slots[CUI_BRIDGE_ATTACHMENT_SLOT_ACTIONS_V1]->visual_width;
     }
-    uint32_t actions = node->disabled ? 0 : node->attachment_actions;
-    options.model.identified = actions != 0;
+    options.model.identified = !node->disabled && !app->render_disabled && node->attachment_actions;
     if (config && config->media_aspect)
         options.model.media_aspect = config->media_aspect;
     options.children = children;
@@ -15406,6 +15407,31 @@ static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record
         options.image_loader = bridge_image_loader;
         options.image_user = node;
     }
+    return options;
+}
+
+static bool bridge_measure_attachment_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                            float *width) {
+    cui_attachment_child children[3];
+    cui_attachment_options options =
+        bridge_attachment_options(app, &app->nodes[node->own_slot], children, NULL);
+    const uint32_t actions = options.model.identified ? node->attachment_actions : 0;
+    cui_attachment_plan plan;
+    if (!cui_attachment_presentation_plan(&app->theme, &options,
+                                          (actions & CUI_BRIDGE_ATTACHMENT_REMOVE_V1) != 0,
+                                          (actions & CUI_BRIDGE_ATTACHMENT_RETRY_V1) != 0, &plan))
+        return false;
+    *width = plan.width + plan.overhang;
+    return isfinite(*width);
+}
+
+static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const cui_bridge_attachment_config_v1 *config = node->attachment_config;
+    cui_attachment_child children[3];
+    bridge_attachment_binding binding = {.node = node};
+    cui_attachment_options options =
+        bridge_attachment_options(app, node, children, &binding.description_retry);
+    const uint32_t actions = options.model.identified ? node->attachment_actions : 0;
     cui_attachment_metadata_style metadata = {0};
     if (config) {
         metadata = (cui_attachment_metadata_style){
@@ -24161,6 +24187,8 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_IMAGE:
         *width = bridge_image_extent(node).width;
         return true;
+    case CUI_BRIDGE_ATTACHMENT:
+        return bridge_measure_attachment_width(app, node, width);
     case CUI_BRIDGE_SIDEBAR:
         *width = bridge_sidebar_extent(node).width;
         return true;

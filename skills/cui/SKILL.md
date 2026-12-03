@@ -1761,6 +1761,10 @@ on the first paint. Retained C can use `cui_bridge_attachment_configure_v1` and
 refinements and copied decoded pixels. Probe the capabilities separately.
 The bridge allocates presentation state only for live Attachment nodes.
 Check the node creation result before configuring the Attachment.
+In a definite retained Row, a growing TextView shares the width with an
+Attachment or a fitting Column containing one. Use default or explicit card
+widths. The row reserves any Remove overhang before wrapping the document. See
+`docs/MEDIA.md#place-a-file-card-beside-a-growing-document`.
 Python, JS/TS, Go and Rust provide typed options and independent probes for
 presentation and previews. Retained progress uses a fraction. See
 `docs/MEDIA.md#fit-file-names-and-descriptions` and

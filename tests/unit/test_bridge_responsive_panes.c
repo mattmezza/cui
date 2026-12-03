@@ -3592,7 +3592,102 @@ static void reading_reflows_beside_media(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_attachment(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 660,
+                                        .height = 430};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Review");
+    const cui_bridge_node document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Summary");
+    const cui_bridge_node pane = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Files") : row;
+    const cui_bridge_node card = add(app, pane, CUI_BRIDGE_ATTACHMENT, "Draft");
+    const cui_bridge_container_layout_v1 padding = {.struct_size = sizeof padding,
+                                                    .schema_version =
+                                                        CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                    .padding_left = 5,
+                                                    .padding_right = 7};
+    if (nested)
+        assert(cui_bridge_set_container_layout_v1(app, pane, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 280) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Review the full report with your team before you publish. "
+                               "Add the final photos and quotes to the case study. Let the "
+                               "team know when the page goes live so they can share it.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, card, "Report draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, card, CUI_BRIDGE_SIZE_MD) == CUI_BRIDGE_OK);
+    assert(cui_bridge_attachment_set_actions_v1(
+               app, card, CUI_BRIDGE_ATTACHMENT_OPEN_V1 | CUI_BRIDGE_ATTACHMENT_REMOVE_V1) ==
+           CUI_BRIDGE_OK);
+    const uint8_t preview[] = {0, 70, 100, 255};
+    assert(cui_bridge_attachment_set_preview_rgba_v1(app, card, preview, 1, 1, 4, sizeof preview) ==
+           CUI_BRIDGE_OK);
+    const cui_id card_id = bridge_node(app, card)->id;
+    const cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    step_width(app, options.width);
+    const cui_bridge_rect wide = bounds(app, document), attachment = bounds(app, card);
+    const float inset = nested ? 5 : 0, outer_inset = nested ? 12 : 0;
+    assert(wide.width + attachment.width + 6 + 10 + outer_inset == options.width - 32);
+    assert(state->viewport.w == wide.width);
+    assert(attachment.x == wide.x + wide.width + 10 + inset);
+    const float wide_height = state->height;
+    empty(app);
+
+    const cui_bridge_attachment_config_v1 vertical = {.struct_size = sizeof vertical,
+                                                      .schema_version = 1,
+                                                      .flags = CUI_BRIDGE_ATTACHMENT_VERTICAL_V1};
+    assert(cui_bridge_attachment_configure_v1(app, card, &vertical) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, card, 201, 0) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, card_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step_width(app, 448);
+    const cui_bridge_rect narrow = bounds(app, document), photo = bounds(app, card);
+    assert(photo.width == 201 && narrow.width == 448 - 32 - 10 - outer_inset - 6 - photo.width);
+    assert(photo.x == narrow.x + narrow.width + 10 + inset);
+    assert(state->viewport.w == narrow.width && state->height > wide_height);
+    cui_bridge_notification_v1 notice;
+    uint32_t needed;
+    char text[32];
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                 CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1, &notice,
+                                                 text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(notice.node.slot == card.slot && notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION &&
+           notice.payload.attachment_action.action == CUI_BRIDGE_ATTACHMENT_OPEN_V1 &&
+           notice.payload.attachment_action.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    empty(app);
+
+    assert(cui_bridge_set_disabled(app, card, true) == CUI_BRIDGE_OK);
+    step_width(app, 448);
+    assert(bounds(app, document).width == narrow.width + 6);
+    assert(state->viewport.w == narrow.width + 6);
+    empty(app);
+
+    assert(cui_bridge_set_visual_size(app, card, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_attachment_configure_v1(app, card, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, card, "") == CUI_BRIDGE_OK);
+    cui_bridge_node actions;
+    assert(cui_bridge_attachment_slot_create_v1(app, card, CUI_BRIDGE_ATTACHMENT_SLOT_ACTIONS_V1,
+                                                "Operations", 72, &actions) == CUI_BRIDGE_OK);
+    const cui_bridge_node button = add(app, actions, CUI_BRIDGE_BUTTON, "Details");
+    assert(cui_bridge_set_text(app, button, "Details") == CUI_BRIDGE_OK);
+    step_width(app, 448);
+    const float action_only_width = bounds(app, card).width;
+    assert(action_only_width > 72);
+    assert(bounds(app, document).width + action_only_width + 10 + outer_inset == 448 - 32);
+    assert(state->viewport.w == bounds(app, document).width);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    reading_reflows_beside_attachment(false);
+    reading_reflows_beside_attachment(true);
     editing_fields_share_a_responsive_row();
     number_fits_shared_row();
     automatic_number_reserves_its_current_row_width();

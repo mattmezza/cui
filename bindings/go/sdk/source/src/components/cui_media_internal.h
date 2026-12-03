@@ -11,6 +11,11 @@ enum {
     CUI_ATTACHMENT_RETAINED_SLOTS = 1u << 3
 };
 
+/* Resolve the same card and overhang geometry as the presenter. No slots
+ * or interaction handlers run during measurement. */
+bool cui_attachment_presentation_plan(const cui_theme *, cui_attachment_options *, bool remove,
+                                      bool retry, cui_attachment_plan *);
+
 /* Retained presentation uses the same renderer and action observer as the
  * immediate API. The interaction policy belongs to the submitter. */
 cui_attachment_event_result

@@ -464,6 +464,31 @@ static bool cui_media_metadata_style_valid(cui_text_style style, uint32_t capabi
            isfinite(style.letter_spacing) &&
            (!style.letter_spacing || (capabilities & CUI_TEXT_CAP_LETTER_SPACING));
 }
+bool cui_attachment_presentation_plan(const cui_theme *theme, cui_attachment_options *options,
+                                      bool remove, bool retry, cui_attachment_plan *plan) {
+    cui_attachment_model *model = &options->model;
+    model->root_font_size = model->design_size ? theme->font_size : theme->font_size / .875f;
+    model->content = options->child_count > 0;
+    model->actions = options->actions != NULL;
+    model->image = options->image_state && options->image_loader;
+    model->media = model->media || model->image || options->media_content;
+    model->remove = options->on_remove != NULL || remove;
+    model->retry = options->on_retry != NULL || retry;
+    if (!cui_base_attachment(*model, plan))
+        return false;
+    if (!model->vertical && !model->width && model->actions && !model->content)
+        plan->width += options->actions_width + (model->media ? plan->metrics.gap : 0);
+    if (!model->vertical && !model->width && model->content && model->design_size) {
+        /* The design chip width must reserve metadata in addition to media/actions. */
+        const cui_attachment_metrics m = plan->metrics;
+        plan->width =
+            fmaxf(plan->width,
+                  m.padding_start + m.padding_end + (model->media ? plan->media_width + m.gap : 0) +
+                      (model->actions ? options->actions_width + m.gap : 0) + 8 * m.text);
+    }
+    return true;
+}
+
 static cui_attachment_result
 cui_attachment_common(cui_context *ui, cui_id id, const cui_theme *t, cui_attachment_state *state,
                       cui_attachment_options o, cui_media_action_observer *observer,
@@ -501,34 +526,16 @@ cui_attachment_common(cui_context *ui, cui_id id, const cui_theme *t, cui_attach
                 return r;
         }
     }
-    o.model.root_font_size = o.model.design_size ? t->font_size : t->font_size / .875f;
-    o.model.content = o.child_count > 0;
-    o.model.actions = o.actions != NULL;
-    o.model.image = o.image_state && o.image_loader;
-    o.model.media = o.model.media || o.model.image || o.media_content;
-    o.model.remove = o.on_remove != NULL || (observer && observer->handler.on_remove);
     /* Persistent actions use the planner's existing always-visible layout. */
     o.model.touch |= (interaction_flags & CUI_ATTACHMENT_PERSISTENT_REMOVE) != 0;
-    o.model.retry = o.on_retry != NULL || (observer && observer->handler.on_retry);
     o.model.hovered = cui_hover_within(ui, id);
-    if (!cui_base_attachment(o.model, &r.plan))
+    if (!cui_attachment_presentation_plan(t, &o, observer && observer->handler.on_remove,
+                                          observer && observer->handler.on_retry, &r.plan))
         return r;
     if (!cui_begin_focus_scope_v1(ui, id, (cui_focus_scope_options_v1){.pass_escape = true}))
         return r;
     r.valid = true;
     cui_attachment_plan p = r.plan;
-    if (!o.model.vertical && !o.model.content && o.actions && !o.model.width) {
-        p.width += o.actions_width + (o.model.media ? p.metrics.gap : 0);
-        r.plan.width = p.width;
-    }
-    if (!o.model.vertical && o.model.content && !o.model.width && o.model.design_size) {
-        /* The design chip width must reserve metadata in addition to media/actions. */
-        p.width = fmaxf(p.width, p.metrics.padding_start + p.metrics.padding_end +
-                                     (o.model.media ? p.media_width + p.metrics.gap : 0) +
-                                     (o.actions ? o.actions_width + p.metrics.gap : 0) +
-                                     8 * p.metrics.text);
-        r.plan.width = p.width;
-    }
     bool retained_slots = (interaction_flags & CUI_ATTACHMENT_RETAINED_SLOTS) != 0;
     bool has_media = p.media_width > 0 && p.media_height > 0;
     const float action_inset = 12;

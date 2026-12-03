@@ -100,6 +100,43 @@ must shrink to fit. A vertical media-only card follows its explicit aspect
 ratio. Retained C can opt into fitted labels and supply a decoded preview
 through the bridge. [Retained Attachment](BRIDGE_COMPONENTS.md#configure-a-retained-attachment-from-c)
 
+### Place a file card beside a growing document
+
+In retained C, place the document and card in a Row with a definite width.
+Use `-1` as the TextView width to give it the space left by the card. The
+same layout works with an Attachment inside a fitting Column. That column's
+padding and the card's Remove-button overhang are included in the reservation.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status build_review_row(cui_bridge_app *app, cui_bridge_node row)
+{
+    cui_bridge_node summary, file;
+    cui_bridge_status status =
+        cui_bridge_node_create(app, row, CUI_BRIDGE_TEXT_VIEW, "Summary", &summary);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_visual_size(app, summary, -1, 220);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, summary,
+                                     "Review the **report** with your team before it goes live.");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, row, CUI_BRIDGE_ATTACHMENT, "Draft", &file);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, file, "Report draft.pdf");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_visual_size(app, file, 192, 0);
+    return status;
+}
+```
+
+Set the card width to zero to size it from its current presentation. Changing
+the width, design size, slot composition or Remove availability updates the
+document's wrapping in the same frame when the row fits. If the fixed card
+and document need usable space at phone widths, place each in a responsive
+pane and configure the parent to stack them before they run out of room.
+[Stack responsive panes](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
+
 ### Compose a file card with custom slots
 
 Open [Attachment in the gallery](https://matteo.merola.co/cui/components/attachment/)

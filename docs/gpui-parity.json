@@ -594,6 +594,7 @@
         "tests/unit/test_bridge_attachment.c",
         "tests/unit/test_bridge_attachment_actions.c",
         "tests/unit/test_bridge_attachment_slots.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/web/test_browser.py",
         "tests/unit/test_compound_shadow_parts.c",
         "tests/unit/test_compound_shadow_legacy.c"
@@ -637,6 +638,15 @@
             "docs/BRIDGE_COMPONENTS.md"
           ],
           "scope": "Headless draw geometry, copy and replacement, media aspect, status overrides, normalized progress and accessible full labels. Attachment presentation state is allocated at creation. The test verifies allocation failure, retry and slot reuse by another kind."
+        },
+        {
+          "name": "retained Attachment width reservation in responsive rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/MEDIA.md"
+          ],
+          "scope": "Retained C only. Definite Rows reserve the actual horizontal or vertical card width, including in a padded fitting Column, an actions slot and Remove overhang. The adjacent document reflows in the current frame while one Open notification is delivered."
         },
         {
           "name": "retained Attachment in language builders",

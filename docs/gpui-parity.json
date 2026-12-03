@@ -13409,6 +13409,19 @@
           ]
         },
         {
+          "name": "focused native search query editing and geometry",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_command_events.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/integration/test_native_text_geometry.c",
+            "tests/web/test_edit_clipboard_gallery.py",
+            "docs/NATIVE_ACCESSIBILITY.md#command-result-selection"
+          ],
+          "scope": "Styled Command exposes a focused plain single-line query to the C host text queue. Headless tests check stale values, selection, typed accessibility evidence, and geometry invalidation after Escape or a callback rewrite. Private Linux AT-SPI verifies query replacement, Unicode range edits and retained Query evidence. Headless Chromium checks the DOM query value and backward selection. Physical screen-reader acceptance remains open."
+        },
+        {
           "name": "retained Command query, selection and Item activation notifications",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/python/test_value_notifications_v1.py", "bindings/node/test/value-notifications-v1.test.cjs", "bindings/go/cui/value_notifications_v1_test.go", "bindings/rust/tests/value_notifications_v1.rs", "scripts/test_notification_bindings.py", "docs/BRIDGE_VALUE_NOTIFICATIONS.md"],

@@ -646,18 +646,20 @@ cui_choice_dropdown_submit(cui_context *, cui_id, cui_id, cui_str, cui_str, cons
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
-typedef struct {
+typedef struct cui_input_list_query_edits {
     /* One-based frame indices, zero when no such edit occurred. */
     size_t last_clipboard_or_host_edit, last_opening_edit;
+    size_t only_host_edit; /* Set when exactly one event changes text and it is a host edit. */
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Combobox supplies edit tracking and accepts
- * host edits. Command passes NULL and does not publish a host-editable value. */
+ * navigation to their result list. They accept host edits for published queries. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);
-/* Publish query text after any synchronous choice handler has run. */
+/* Publish the bounded focused value. Call again if a late edit changes the query. */
+void cui_base_publish_query_text(cui_context *, cui_id, const cui_edit *);
+/* Combobox also exposes its unfocused semantic query value. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
 
@@ -2947,14 +2949,7 @@ static bool cui_choice_contains(cui_str label, cui_str query, bool ascii_query) 
 void cui_base_combobox_publish_value(cui_context *ui, cui_id input, const cui_edit *query) {
     const cui_str text = cui_edit_get_text(query);
     (void)cui_set_semantic_text_value_v1(ui, input, text);
-    size_t selections;
-    (void)cui_edit_get_selections(query, &selections);
-    if (selections <= 1 && !cui_edit_get_content(query).token_count) {
-        cui_edit_state edit = cui_edit_get_state(query);
-        const cui_text_input_value_v1 snapshot = {text, edit.anchor, edit.cursor};
-        (void)cui_core_publish_query_text(ui, input, &snapshot);
-    } else
-        (void)cui_core_publish_query_text(ui, input, NULL);
+    cui_base_publish_query_text(ui, input, query);
 }
 static void cui_combobox_semantic_query(cui_context *ui, cui_id input, const cui_edit *query,
                                         const cui_choice_popup *state, cui_edit_result error) {
@@ -4104,18 +4099,20 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
-typedef struct {
+typedef struct cui_input_list_query_edits {
     /* One-based frame indices, zero when no such edit occurred. */
     size_t last_clipboard_or_host_edit, last_opening_edit;
+    size_t only_host_edit; /* Set when exactly one event changes text and it is a host edit. */
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Combobox supplies edit tracking and accepts
- * host edits. Command passes NULL and does not publish a host-editable value. */
+ * navigation to their result list. They accept host edits for published queries. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);
-/* Publish query text after any synchronous choice handler has run. */
+/* Publish the bounded focused value. Call again if a late edit changes the query. */
+void cui_base_publish_query_text(cui_context *, cui_id, const cui_edit *);
+/* Combobox also exposes its unfocused semantic query value. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
 

@@ -1097,13 +1097,37 @@ static void test_command_palette(AtspiAccessible *desktop, int commands, int out
     assert(native_has_state(first, ATSPI_STATE_FOCUSED) &&
            native_has_state(first, ATSPI_STATE_SELECTED) &&
            !native_has_state(second, ATSPI_STATE_FOCUSED));
+    AtspiAccessible *palette = wait_for_choice(desktop, "Native command palette");
+    GError *error = NULL;
+    AtspiAccessible *field = atspi_accessible_get_child_at_index(palette, 0, &error);
+    assert(field && !error);
+    assert_native_text(field, "", 0, 0, 0);
+    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(field);
+    assert(editable && atspi_editable_text_set_text_contents(editable, "Save", &error) && !error);
+    sleep_ms(150);
+    assert_native_text(field, "Save", 4, 4, 4);
+    assert(native_has_state(second, ATSPI_STATE_SELECTED));
+    assert(atspi_editable_text_insert_text(editable, 4, "é", -1, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(field, "Saveé", 5, 5, 5);
+    assert(atspi_editable_text_delete_text(editable, 4, 5, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(field, "Save", 4, 4, 4);
+    AtspiAccessible *current = wait_for_choice(desktop, "Native save file");
+    state = latest(output);
+    assert(state.palette_activations == 1 && state.focus == cui_command_input_id(PALETTE));
+    g_object_unref(editable);
     AtspiAccessible *checkbox = wait_for_choice(desktop, "Native checkbox");
     focus_choice(checkbox);
     sleep_ms(150);
     state = latest(output);
     assert(state.palette_activations == 1 && state.focus == 43);
-    assert(!native_has_state(first, ATSPI_STATE_FOCUSED) &&
-           native_has_state(first, ATSPI_STATE_SELECTED));
+    assert(!native_has_state(current, ATSPI_STATE_FOCUSED) &&
+           native_has_state(current, ATSPI_STATE_SELECTED));
+    assert_no_native_text(field);
+    g_object_unref(current);
+    g_object_unref(field);
+    g_object_unref(palette);
     g_object_unref(checkbox);
     g_object_unref(disabled);
     g_object_unref(second);

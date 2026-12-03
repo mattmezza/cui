@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_command_events_private.h"
+#include "../base/cui_input_list_query_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_prepaint_bounds_internal.h"
 #include "cui/cui_components.h"
@@ -443,6 +444,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             (void)cui_set_background(ui, brush);
     }
     const cui_id query_id = cui_command_input_id(id);
+    uint64_t painted_query_revision = 0;
     if (policy.replace_search) {
         if (!o.searchable) {
             /* The omitted editor no longer borrows its Core preedit resource. */
@@ -484,10 +486,12 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_command_icon(ui, cui_command_part_id(id, 1), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
-        cui_input_result result =
-            cui_input_list_query(ui, query_id, t, o.label, s->query, &input, query_options, &query);
+        cui_input_list_query_edits query_edits = {0};
+        cui_input_result result = cui_input_list_query(ui, query_id, t, o.label, s->query, &input,
+                                                       query_options, &query, &query_edits);
         s->input = input.behavior;
         s->input_scroll_x = input.scroll_x;
+        painted_query_revision = cui_edit_get_state(s->query).revision;
         if (s->loading)
             (void)cui_icon_spinner(
                 ui, cui_command_part_id(id, 2), t,
@@ -497,7 +501,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_end_box(ui);
         cui_end_box(ui);
         if (result.changed) {
-            cui_command_styled_events_cause(observer, cui_command_styled_events_frame(ui, id));
+            cui_component_event_metadata cause = cui_command_styled_events_frame(ui, id);
+            if (query_edits.only_host_edit && (cause.flags & CUI_COMPONENT_EVENT_HAS_FRAME)) {
+                (void)cui_component_event_set_frame_index(&cause, cause.frame_sequence,
+                                                          query_edits.only_host_edit - 1);
+                cause.source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
+                cause.flags |= CUI_COMPONENT_EVENT_HAS_SOURCE;
+            }
+            cui_command_styled_events_cause(observer, cause);
             q = cui_edit_get_text(s->query);
             if (!cui_command_events_private_rebuild(s, entries, n, q, true, o, observer)) {
                 cui_end_box(ui);
@@ -792,6 +803,12 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         const cui_id option = cui_command_publish_selection(ui, id, list, s, row_identity,
                                                             first_result, past_results);
         cui_command_link_active_option(ui, o.searchable ? query_id : id, list, option);
+    }
+    /* Escape and synchronous handlers can change the painted query. */
+    if (o.searchable) {
+        cui_base_publish_query_text(ui, query_id, s->query);
+        if (painted_query_revision != cui_edit_get_state(s->query).revision)
+            cui_invalidate(ui);
     }
     cui_end_box(ui);
     cui_end_focus_scope(ui);

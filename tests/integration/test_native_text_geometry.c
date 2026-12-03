@@ -365,7 +365,7 @@ static void assert_query_row(cui_context *ui, const char *query, const char *sta
     size_t count = 0;
     const cui_core_text_input_row *rows = cui_core_text_input_rows(ui, &count);
     if (!rows)
-        fprintf(stderr, "Missing shaped Combobox query row %s\n", stage);
+        fprintf(stderr, "Missing shaped query row %s\n", stage);
     assert(rows && count == 1 && rows[0].band.w > 0 && rows[0].band.h > 0);
     assert(rows[0].geometry && rows[0].source.paragraph.length == strlen(query) &&
            memcmp(rows[0].source.paragraph.data, query, strlen(query)) == 0);
@@ -414,6 +414,56 @@ static void combobox_case(cui_context *ui) {
     assert(combobox(ui, query, &popup, &selected, &chip, false).changed && !chip);
     assert(cui_focused(ui) == 20);
     assert_query_row(ui, "Dé", "after removing a chip");
+    cui_edit_destroy(query);
+}
+
+static void rewrite_command_query(cui_command_index index, void *user) {
+    (void)index;
+    cui_edit *query = user;
+    assert(cui_edit_replace_range(query, 0, cui_edit_get_state(query).length, cui_string("Dé")) ==
+           CUI_EDIT_OK);
+}
+
+static void command_scene(cui_context *ui, cui_command_state *state, cui_command_options options) {
+    const cui_theme theme = cui_theme_light();
+    const cui_command_entry entry = {.item = {.label = cui_string("Résumé")}};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    assert(cui_command(ui, 50, &theme, state, &entry, 1, options));
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void command_case(cui_context *ui) {
+    char buffer[32] = "Ré";
+    cui_edit *query =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    cui_command_state state;
+    cui_command_row row;
+    assert(query && cui_command_init(&state, &row, 1, query));
+    const cui_command_options options = {.searchable = true,
+                                         .width = 300,
+                                         .max_height = 100,
+                                         .on_confirm = rewrite_command_query,
+                                         .user = query};
+    command_scene(ui, &state, options);
+    cui_command_focus(ui, 50, options);
+    command_scene(ui, &state, options);
+    assert_query_row(ui, "Ré", "in the Command field");
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER}));
+    command_scene(ui, &state, options);
+    size_t rows;
+    cui_text_input_value_v1 snapshot;
+    assert(cui_get_text_input_value_v1(ui, &snapshot) && snapshot.value.length == sizeof "Dé" - 1 &&
+           !memcmp(snapshot.value.data, "Dé", sizeof "Dé" - 1));
+    assert(!cui_core_text_input_rows(ui, &rows));
+    command_scene(ui, &state, options);
+    assert_query_row(ui, "Dé", "after repainting a Command query edited by a handler");
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE}));
+    command_scene(ui, &state, options);
+    assert(cui_get_text_input_value_v1(ui, &snapshot) && !snapshot.value.length);
+    assert(!cui_core_text_input_rows(ui, &rows));
     cui_edit_destroy(query);
 }
 
@@ -472,6 +522,7 @@ int main(int argc, char **argv) {
     input_case(ui, font, "abc אבג 123");
     input_case(ui, font, "abc אבג");
     combobox_case(ui);
+    command_case(ui);
     if (arabic) {
         cui_text_layout *arabic_probe = NULL;
         if (cui_font_layout_line(font, cui_string("السَّلَامُ"), 14, (cui_text_style){0},

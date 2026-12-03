@@ -420,6 +420,50 @@ static void styled_old_measure_failure(cui_str text, void *user) {
     (void)text;
     f->fail_measure = true;
 }
+static void styled_host_query(void) {
+    styled_fixture f;
+    styled_init(&f, false);
+    assert(cui_set_text_input_value_capacity_v1(f.ui, sizeof f.buffer));
+    f.base.options.filterable = true;
+    styled_frame(&f, 0, true);
+    cui_text_input_value_v1 text;
+    assert(!cui_get_text_input_value_v1(f.ui, &text));
+
+    const cui_id field = cui_command_input_id(90);
+    cui_command_focus(f.ui, 90, f.base.options);
+    styled_frame(&f, 0, true);
+    cui_text_input_state owner;
+    assert(cui_get_text_input_config(f.ui, &owner) && owner.owner == field);
+    assert(cui_get_text_input_value_v1(f.ui, &text) && text.value.length == 0);
+    assert(
+        cui_queue_accessibility_text_replace_v1(f.ui, owner.generation, field, cui_string("Two")));
+    styled_frame(&f, 0, true);
+    assert(f.base.state.matched_count == 1 && f.base.state.rows[0].index.row == 1);
+    assert(f.result.query_count == 1 && !f.result.activation_count && !f.old_confirm_calls &&
+           !strcmp(f.base.copied, "Two"));
+    const cui_component_event_metadata event = f.events[f.calls - 1];
+    assert(event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY && event.target == 90 &&
+           (event.flags & CUI_COMPONENT_EVENT_HAS_INDEX) && event.event_index == 0);
+    assert(cui_get_text_input_value_v1(f.ui, &text) && text.cursor == 3 && text.anchor == 3);
+
+    assert(cui_queue_text_input_selection_v1(f.ui, owner.generation, field, 3, 1));
+    styled_frame(&f, 0, true);
+    assert(cui_get_text_input_value_v1(f.ui, &text) && text.cursor == 1 && text.anchor == 3);
+    assert(!f.result.query_count && !f.result.activation_count);
+    assert(cui_queue_accessibility_text_replace_v1(f.ui, owner.generation, field,
+                                                   cui_string("stale")));
+    assert(cui_edit_replace_range(f.base.edit, 0, 3, cui_string("One")) == CUI_EDIT_OK);
+    styled_frame(&f, 0, true);
+    assert(!strcmp(f.buffer, "One") && f.result.query_count == 1 &&
+           f.events[f.calls - 1].source == CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC);
+
+    styled_key(&f, CUI_KEY_ESCAPE);
+    styled_frame(&f, 0, true);
+    assert(cui_get_text_input_value_v1(f.ui, &text) && text.value.length == 0 && text.cursor == 0);
+    assert(!f.result.activation_count && !f.old_confirm_calls);
+    styled_finish(&f);
+}
+
 static void styled_cases(void) {
     styled_fixture a, b;
     styled_init(&a, true);
@@ -971,6 +1015,7 @@ static void host_owner_styled(void) {
 
 int main(void) {
     styled_cases();
+    styled_host_query();
     predicates();
     legacy_pairs();
     ordering_and_realloc();

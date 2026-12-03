@@ -81,7 +81,8 @@ if (text_value_enabled && cui_get_text_input_value_v1(ui, &text)) {
 }
 ```
 
-Input and Textarea publish committed text and selection. A custom C textbox
+Input, Textarea, and plain single-line Combobox and Command queries publish
+committed text and selection. A custom C textbox
 can call `cui_publish_text_input_value_v1` after submitting its focused
 editable field and processing edits. The snapshot follows the finalized
 focus, is owned by CUI and expires at the next frame, capacity change or

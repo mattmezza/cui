@@ -13,9 +13,11 @@ void cui_input_private_apply_typography(cui_context *, cui_input_options, cui_te
 void cui_input_private_paint(cui_context *, cui_id, const cui_theme *, cui_edit *,
                              cui_input_state *, cui_input_options, const cui_input_presentation *);
 
+struct cui_input_list_query_edits;
 cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                                       cui_input_state *, cui_input_options,
-                                      const cui_input_presentation *);
+                                      const cui_input_presentation *,
+                                      struct cui_input_list_query_edits *);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,

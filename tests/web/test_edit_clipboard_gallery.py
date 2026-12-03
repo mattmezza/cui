@@ -156,6 +156,16 @@ def check_compound_fields(audit):
         page.keyboard.press('Control+a')
         page.keyboard.press('Control+v')
         assert paint in audit.texts(), (component, audit.texts())
+        if component == 'Command':
+            proxy = page.locator('#cui-ime-input')
+            assert proxy.input_value() == value
+            proxy.evaluate("(field) => field.setSelectionRange(1, 3, 'backward')")
+            page.wait_for_function("""() => {
+                const e = cuiGallery.exports, address = e.gallery_text_value();
+                if (!address) return false;
+                const value = new Uint32Array(e.memory.buffer, address, 4);
+                return value[1] === 6 && value[2] === 3 && value[3] === 1;
+            }""")
         write_clipboard(page, 'clipboard sentinel')
         page.keyboard.press('Control+a')
         page.keyboard.press('Control+c')

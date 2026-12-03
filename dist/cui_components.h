@@ -1018,18 +1018,20 @@ size_t cui_base_input_measured_hit_test_styled(cui_input_hit_geometry *, cui_str
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
-typedef struct {
+typedef struct cui_input_list_query_edits {
     /* One-based frame indices, zero when no such edit occurred. */
     size_t last_clipboard_or_host_edit, last_opening_edit;
+    size_t only_host_edit; /* Set when exactly one event changes text and it is a host edit. */
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Combobox supplies edit tracking and accepts
- * host edits. Command passes NULL and does not publish a host-editable value. */
+ * navigation to their result list. They accept host edits for published queries. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);
-/* Publish query text after any synchronous choice handler has run. */
+/* Publish the bounded focused value. Call again if a late edit changes the query. */
+void cui_base_publish_query_text(cui_context *, cui_id, const cui_edit *);
+/* Combobox also exposes its unfocused semantic query value. */
 void cui_base_combobox_publish_value(cui_context *, cui_id, const cui_edit *);
 #endif
 
@@ -1439,9 +1441,11 @@ void cui_input_private_apply_typography(cui_context *, cui_input_options, cui_te
 void cui_input_private_paint(cui_context *, cui_id, const cui_theme *, cui_edit *,
                              cui_input_state *, cui_input_options, const cui_input_presentation *);
 
+struct cui_input_list_query_edits;
 cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
                                       cui_input_state *, cui_input_options,
-                                      const cui_input_presentation *);
+                                      const cui_input_presentation *,
+                                      struct cui_input_list_query_edits *);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
@@ -5683,7 +5687,8 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
                  cui_component_text_handler handler, cui_input_event_result *events, bool paint,
                  const cui_base_input_options *overrides, cui_input_behavior_state *behavior_owner,
                  cui_rect viewport, bool synthetic_hit, cui_input_options *final_options,
-                 const cui_input_presentation *resolved, const size_t *end_index) {
+                 const cui_input_presentation *resolved, const size_t *end_index,
+                 cui_input_list_query_edits *query_edits) {
     cui_input_behavior_state *behavior = behavior_owner ? behavior_owner
                                          : state        ? &state->behavior
                                                         : NULL;
@@ -5831,7 +5836,8 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
                                               end_index);
         result = events->control;
     } else if (paint && resolved) {
-        result = cui_base_input_list_query(ui, id, name, edit, behavior, base_options, NULL);
+        result = cui_base_input_list_query(ui, id, name, edit, behavior, base_options, query_edits);
+        cui_base_publish_query_text(ui, id, edit);
     } else {
         result = cui_base_input_ex(ui, id, name, edit, behavior, base_options);
     }
@@ -5857,15 +5863,17 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
 cui_input_result cui_input_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                               cui_edit *edit, cui_input_state *state, cui_input_options options) {
     return cui_input_common(ui, id, t, name, edit, state, options, (cui_component_text_handler){0},
-                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, NULL, NULL);
+                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, NULL, NULL, NULL);
 }
 
 cui_input_result cui_input_list_query(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                       cui_edit *edit, cui_input_state *state,
                                       cui_input_options options,
-                                      const cui_input_presentation *query) {
+                                      const cui_input_presentation *query,
+                                      cui_input_list_query_edits *query_edits) {
     return cui_input_common(ui, id, t, name, edit, state, options, (cui_component_text_handler){0},
-                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, query, NULL);
+                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, query, NULL,
+                            query_edits);
 }
 
 cui_input_event_result cui_input_events(cui_context *ui, cui_id id, const cui_theme *t,
@@ -5874,7 +5882,7 @@ cui_input_event_result cui_input_events(cui_context *ui, cui_id id, const cui_th
                                         cui_component_text_handler handler) {
     cui_input_event_result result = {0};
     result.control = cui_input_common(ui, id, t, name, edit, state, options, handler, &result, true,
-                                      NULL, NULL, (cui_rect){0}, false, NULL, NULL, NULL);
+                                      NULL, NULL, (cui_rect){0}, false, NULL, NULL, NULL, NULL);
     return result;
 }
 
@@ -5887,7 +5895,7 @@ cui_input_private_reduce(cui_context *ui, cui_id id, const cui_theme *theme, cui
     cui_input_event_result result = {0};
     result.control = cui_input_common(ui, id, theme, name, edit, state, *options, handler,
                                       handler.callback ? &result : NULL, false, overrides, behavior,
-                                      viewport, synthetic_hit, options, resolved, NULL);
+                                      viewport, synthetic_hit, options, resolved, NULL, NULL);
     return result;
 }
 
@@ -5898,7 +5906,7 @@ cui_input_private_reduce_until(cui_context *ui, cui_id id, const cui_theme *them
     cui_input_event_result result = {0};
     result.control =
         cui_input_common(ui, id, theme, name, edit, state, *options, handler, &result, false, NULL,
-                         NULL, (cui_rect){0}, false, options, NULL, end_index);
+                         NULL, (cui_rect){0}, false, options, NULL, end_index, NULL);
     return result;
 }
 

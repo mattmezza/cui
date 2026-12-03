@@ -514,7 +514,9 @@ measurement must accept zero and return a positive height. Reflow keeps a
 fully visible selection in view. Short custom lists retain the measured row
 width as the scrollbar track narrows. Default Command search matches Unicode
 lowercase substrings in labels and keywords. The immediate C API supports a
-custom matcher. Query callbacks see the raw input. In retained C, call
+custom matcher. Query callbacks see the raw input. Linux AT-SPI can read and
+edit the focused plain search field. A Query notice from one native edit
+carries accessibility evidence. In retained C, call
 `cui_bridge_command_group_create_v1` and add Item actions under the group.
 Pass width `-1` to `cui_bridge_set_visual_size` for a fill-width Command.
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.

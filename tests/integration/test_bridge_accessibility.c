@@ -452,6 +452,37 @@ static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int
     assert(cui_bridge_node_remove(app, combo) == CUI_BRIDGE_OK);
 }
 
+static void check_native_command(cui_bridge_app *app, cui_bridge_node root, int command,
+                                 int output) {
+    cui_bridge_node palette, option;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COMMAND, "Find an action", &palette) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, palette, 280, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, palette, CUI_BRIDGE_ITEM, "logs", &option) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, option, "Inspect logs") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'K');
+    expect_byte(command, 'K');
+    for (int attempt = 0; !SDL_HasEvents(SDL_EVENT_USER, SDL_EVENT_LAST) && attempt < 100;
+         ++attempt)
+        SDL_Delay(10);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'L');
+    expect_byte(command, 'L');
+    const cui_bridge_notification_v1 notice = await_notification(app, CUI_BRIDGE_VALUE_COMMAND_V1);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node.slot == palette.slot &&
+           notice.node.generation == palette.generation);
+    const cui_bridge_command_notice_v1 change = notice.payload.command;
+    assert(change.reason == CUI_BRIDGE_COMMAND_QUERY_V1 &&
+           change.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           (change.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) &&
+           change.related.slot == option.slot && change.related.generation == option.generation);
+    send_byte(output, 'M');
+    expect_byte(command, 'M');
+    assert(cui_bridge_node_remove(app, palette) == CUI_BRIDGE_OK);
+}
+
 static int provider(int command, int output) {
     assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
     assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
@@ -638,6 +669,7 @@ static int provider(int command, int output) {
     check_native_disclosures(app, root, command, output);
     check_native_scrollbar(app, root, command, output);
     check_native_combobox(app, root, command, output);
+    check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
     cui_bridge_node input;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, input_label, &input) ==
@@ -1019,6 +1051,30 @@ static void check_combobox_query_geometry(AtspiAccessible *desktop, int command,
     send_byte(command, 'J');
 }
 
+static void edit_native_command_query(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, 'K');
+    AtspiAccessible *field = find_named_role(desktop, "Find an action", 0, ATSPI_ROLE_ENTRY);
+    assert(field);
+    AtspiComponent *component = atspi_accessible_get_component_iface(field);
+    assert(component && atspi_component_grab_focus(component, NULL));
+    g_object_unref(component);
+    send_byte(command, 'K');
+    expect_byte(output, 'L');
+    atspi_accessible_clear_cache_single(field);
+    AtspiText *query = atspi_accessible_get_text_iface(field);
+    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(field);
+    assert(query);
+    assert(editable);
+    assert(atspi_editable_text_set_text_contents(editable, "Inspect", NULL));
+    send_byte(command, 'L');
+    expect_byte(output, 'M');
+    check_text_and_caret(query, "Inspect", 7);
+    g_object_unref(editable);
+    g_object_unref(query);
+    g_object_unref(field);
+    send_byte(command, 'M');
+}
+
 static void check_sidebar_actions(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, 'n');
     AtspiAccessible *sidebar = find_named(desktop, "Sidebar", 0);
@@ -1255,6 +1311,7 @@ int main(int argc, char **argv) {
     check_disclosure_focus(desktop, command[1], output[0]);
     check_scrollbar_value(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
+    edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'f');
     AtspiAccessible *input = find_named(desktop, input_label, 0);

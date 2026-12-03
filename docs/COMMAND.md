@@ -117,7 +117,10 @@ The searchable WASM demo puts `aria-activedescendant` on the focused input
 and exposes selection separately through `aria-selected`. The transient
 browser input continues to accept typing and composition. Native Linux
 AccessKit supplies the active option and selected state to AT-SPI. Custom
-hosts can read the relation with the Core snapshot accessor.
+hosts can read the relation with the Core snapshot accessor. With focused
+text storage enabled, Linux AT-SPI reads and edits the plain search query
+through the same editor queue as Input. The usual query and selection
+notifications reflect filtering. Activating a result takes a separate action.
 [Core semantics](ACCESSIBILITY.md#active-options) · [Native accessibility guide](NATIVE_ACCESSIBILITY.md#command-result-selection)
 
 ## Connect a palette to your app's actions

@@ -1,13 +1,24 @@
 #!/usr/bin/env python3
-"""Check the published gallery shell, docs and native downloads against one revision."""
+"""Check the published gallery shell, WASM, docs and native downloads against one revision."""
 import argparse
 import hashlib
 import io
 import json
+import re
 import tarfile
 import time
 from urllib.parse import urlencode, urljoin
 from urllib.request import urlopen
+
+
+def verify_gallery_wasm(fetch, script, digest):
+    if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Missing or invalid gallery WASM checksum in build metadata')
+    path = 'gallery.wasm?v=' + digest[:16]
+    if f"fetch('./{path}'".encode('ascii') not in script:
+        raise ValueError('Published gallery script points to a different WASM asset')
+    if hashlib.sha256(fetch(path)).hexdigest() != digest:
+        raise ValueError('Published gallery WASM differs from build metadata: ' + path)
 
 
 def verify(base, revision):
@@ -26,8 +37,13 @@ def verify(base, revision):
     if {path.partition('?')[0] for path in shell} != {'gallery.css', 'gallery.js'}:
         raise ValueError('Missing published gallery shell assets')
     for path, digest in shell.items():
-        if f'"./{path}"' not in home or hashlib.sha256(fetch(path)).hexdigest() != digest:
+        if f'"./{path}"' not in home:
+            raise ValueError('Published home points to a different gallery shell asset: ' + path)
+        asset = fetch(path)
+        if hashlib.sha256(asset).hexdigest() != digest:
             raise ValueError('Published gallery shell asset differs: ' + path)
+        if path.partition('?')[0] == 'gallery.js':
+            verify_gallery_wasm(fetch, asset, info.get('gallery_wasm_sha256'))
     catalog = json.loads(fetch('catalog.json'))
     if len(catalog['components']) != 78:
         raise ValueError('Published component catalog lost entries')
@@ -57,7 +73,7 @@ def verify(base, revision):
     for task in ('native-app', 'layout', 'debugging'):
         if not fetch('tasks/' + task + '.md').startswith(b'# CUI'):
             raise ValueError('Missing focused reading set: ' + task)
-    print(f'Verified published gallery shell, developer docs, 78 entries, API headers and native archive at {revision}.', flush=True)
+    print(f'Verified published gallery shell and WASM, developer docs, 78 entries, API headers and native archive at {revision}.', flush=True)
 
 
 def main():

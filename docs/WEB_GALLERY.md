@@ -15,7 +15,9 @@ Open `http://localhost:8080/`. Every asset uses a relative URL, so the same arti
 
 The generated HTML links to content-versioned gallery styles, scripts and fonts.
 Updated pages can load the new assets even when the previous versions are still in a browser cache.
-The Pages workflow checks the published stylesheet and script against `build-info.json` after deploying.
+The gallery script also loads a content-versioned `gallery.wasm`. After publication, the Pages
+workflow checks the stylesheet and script against `build-info.json`, then fetches the same
+WASM URL as the browser and verifies its full SHA-256 against that revision's build metadata.
 
 All 78 reference catalog entries appear in searchable navigation, with per-feature evidence statuses and links to the pinned comparison reference. All 78 entries have live CUI browser stories: Button, Checkbox, Switch, Toggle, Radio, Slider, Input, Label, Badge, Progress, Theme, Alert, Avatar, Bubble, Empty, GroupBox, Kbd, Skeleton, Spinner, Accordion, Collapsible, Tabs, List, Select, Menu, Combobox, NumberInput, Pagination, Rating, Stepper, Clipboard, Calendar, DatePicker, TimeField, ColorPicker, Tree, Scrollable, Table, DataTable, Tooltip, HoverCard, Dialog, AlertDialog, Sheet, Popover, DropdownButton, Form, Input Group, OtpInput, Tag, Marker, Notification, Shimmer, Message, MessageScroller, Image, Attachment, DescriptionList, StatusBar, Resizable, Icon, Toolbar, TitleBar, Sidebar, Textarea, Settings, Carousel, Command, Root View, TextView, Chart, Speech and Questionnaire, plus explicitly labeled partial base-model stories for Editor, VirtualList, Dock, Plot and Focus Trap. The navigation and feature table retain actual implementation status, including partial APIs. A browser story does not establish full reference parity. Skeleton and Spinner animate using browser frame time and respect prefers-reduced-motion. Tooltip and HoverCard demonstrate real delayed floating portals and Escape dismissal.
 
@@ -188,6 +190,10 @@ The browser host forwards mouse click counts from MouseEvent.detail because Poin
 The build generates a static page for every component and every published documentation entry. Component URLs use `/cui/components/checkbox/` and documentation URLs use `/cui/docs/start-here/`. Legacy fragment links continue to work; the browser updates the address to the matching real page. Each static page has its own canonical URL, title and description, Open Graph metadata and a large-image social card. These tags and fallback component/documentation content are present before JavaScript runs. `sitemap.xml` lists the generated routes, and `routes.json` provides their machine-readable index. Metadata follows the [Open Graph protocol](https://ogp.me/). Actual platform caching and preview appearance are controlled by the sharing service.
 
 The homepage's light and dark workspace images show the actual CUI WebAssembly renderer. The social card uses the same original product capture. `web/assets/PROVENANCE.md` documents their source and the pinned regeneration script. `scripts/build_sharing.py` validates the share image dimensions and rejects duplicate or unsafe routes; `tests/test_sharing.py` checks complete page coverage and crawler-visible tags.
+
+After WebAssembly initializes, the gallery opens the current URL. Links visited
+while it compiles can update the destination before the first preview renders.
+The headless developer-docs check holds compilation open and changes the route.
 
 Dock's gallery opts into `cui_dock_create_nary`: repeated horizontal splits become siblings under a stable split node. The browser suite splits three panes and drags the second divider, checking that only its two neighbors resize; reset, zoom and cross-region tab transfer remain covered. Existing applications retain binary/v1 behavior with `cui_dock_create`.
 

@@ -13,6 +13,32 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+def verify_navigation_during_compile(browser, base):
+    page = browser.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script('''(() => {
+        const compile = WebAssembly.compile.bind(WebAssembly);
+        WebAssembly.compile = async bytes => {
+            await new Promise(resolve => { window.finishGalleryCompile = resolve; });
+            return compile(bytes);
+        };
+    })()''')
+    try:
+        page.goto(base, wait_until='domcontentloaded')
+        page.wait_for_function('typeof window.finishGalleryCompile === "function"')
+        page.evaluate('''() => new Promise(resolve => {
+            window.addEventListener('hashchange', resolve, {once: true});
+            location.hash = 'Icon';
+        })''')
+        assert not errors, errors
+        page.evaluate('window.finishGalleryCompile()')
+        page.wait_for_function('window.cuiGallery?.renderedComponent === "Icon"')
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -28,10 +54,11 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
+            base = f'http://127.0.0.1:{server.server_port}/'
+            verify_navigation_during_compile(browser, base)
             page = browser.new_page(viewport={'width': 1280, 'height': 960}, permissions=['clipboard-read', 'clipboard-write'])
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            base = f'http://127.0.0.1:{server.server_port}/'
             page.goto(base + 'docs/layout_guide/')
             page.wait_for_function('window.cuiGallery?.documents && !document.querySelector("#docs-page").hidden')
             assert 'layout' in page.locator('#docs-title').inner_text().lower()

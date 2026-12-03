@@ -147,8 +147,8 @@ def main():
     shutil.copyfile(ROOT / 'examples/skeleton_recipes/scene.h', out / 'skeleton_recipes_example.h')
     index = (ROOT / 'web/index.html').read_text(encoding='utf-8')
     index = versioned_index(index, (ROOT / 'include/cui/cui.h').read_text(encoding='utf-8'))
-    wasm_version = hashlib.sha256((out / 'gallery.wasm').read_bytes()).hexdigest()[:16]
-    javascript = (ROOT / 'web/gallery.js').read_text(encoding='utf-8').replace('__CUI_WASM_VERSION__', wasm_version)
+    wasm_digest = hashlib.sha256((out / 'gallery.wasm').read_bytes()).hexdigest()
+    javascript = (ROOT / 'web/gallery.js').read_text(encoding='utf-8').replace('__CUI_WASM_VERSION__', wasm_digest[:16])
     attachment_example = (ROOT / 'web/attachment_slots_example.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_ATTACHMENT_SLOTS__'", json.dumps(attachment_example))
     badge_example = (ROOT / 'examples/badge_recipes/inbox.h').read_text(encoding='utf-8')
@@ -250,6 +250,7 @@ def main():
     info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(args.regex_library),
                              'target': 'wasm32-wasi', 'zig': version}
     info['shell_assets_sha256'] = shell_assets
+    info['gallery_wasm_sha256'] = wasm_digest
     info['downloads'] = {'downloads/cui-native.tar.gz': {'sha256': checksum, 'bytes': archive.stat().st_size}}
     (out / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     subprocess.run([sys.executable, str(ROOT / 'scripts/build_sharing.py'), '--output', str(out)], check=True)

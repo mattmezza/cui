@@ -463,10 +463,11 @@ static cui_str combo_clipboard_get(void *user) {
 }
 static void test_combobox_text_enter_order(void) {
     for (unsigned multi = 0; multi < 2; multi++) {
-        for (unsigned sequence = 0; sequence < 4; sequence++) {
-            bool enter_first = sequence % 2, paste = sequence >= 2;
+        for (unsigned sequence = 0; sequence < 8; sequence++) {
+            const bool enter_first = sequence % 2;
+            const unsigned edit_source = sequence / 2;
             cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
-            assert(ui);
+            assert(ui && cui_set_text_input_value_capacity_v1(ui, 32));
             char text[32] = "";
             cui_edit *query = cui_edit_create((cui_edit_config){.buffer = text,
                                                                 .capacity = sizeof(text),
@@ -483,13 +484,24 @@ static void test_combobox_text_enter_order(void) {
             assert(popup.overlay.open && popup.list.active == 10);
             if (enter_first)
                 key(ui, CUI_KEY_ENTER);
-            if (paste) {
+            if (edit_source == 1 || edit_source == 3) {
                 cui_platform host = {.capabilities = CUI_PLATFORM_CLIPBOARD,
                                      .clipboard_get = combo_clipboard_get};
                 assert(cui_set_edit_clipboard(ui, &host));
+            }
+            if (edit_source == 1) {
                 assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
                                                        .key = CUI_KEY_V,
                                                        .modifiers = CUI_MOD_CTRL}));
+            } else if (edit_source >= 2) {
+                cui_text_input_state owner;
+                assert(cui_get_text_input_config(ui, &owner) && owner.owner == 2);
+                if (edit_source == 2)
+                    assert(cui_queue_accessibility_text_replace_v1(ui, owner.generation, 2,
+                                                                   cui_string("Las")));
+                else
+                    assert(cui_queue_accessibility_text_clipboard_v1(ui, owner.generation, 2,
+                                                                     CUI_EVENT_TEXT_PASTE, 0, 0));
             } else
                 assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "Las"}));
             if (!enter_first)
@@ -4828,7 +4840,6 @@ static void test_combobox_host_selection(void) {
         cui_text_input_state owner;
         assert(cui_get_text_input_config(ui, &owner) && owner.owner == 2);
         assert(cui_get_text_input_value_v1(ui, &view) && view.cursor == 3 && view.anchor == 3);
-        assert(!cui_queue_accessibility_text_replace_v1(ui, owner.generation, 2, cui_string("No")));
         assert(!cui_queue_text_input_selection_v1(ui, owner.generation ^ 1, 2, 3, 1));
         assert(cui_queue_text_input_selection_v1(ui, owner.generation, 2, 3, 1));
         choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
@@ -4841,6 +4852,17 @@ static void test_combobox_host_selection(void) {
         choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
         assert(cui_get_text_input_value_v1(ui, &view) && view.anchor == 3 && view.cursor == 3);
         assert(!cui_queue_text_input_selection_v1(ui, owner.generation, 2, 2, 2));
+        assert(!cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 2, 1, 2,
+                                                              cui_string("One")));
+        assert(cui_queue_accessibility_text_replace_v1(ui, owner.generation, 2, cui_string("One")));
+        assert(cui_edit_replace_range(query, 0, 3, cui_string("Dé")) == CUI_EDIT_OK);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(strcmp(buffer, "Dé") == 0 && !selected && !chosen[0]);
+        assert(cui_queue_accessibility_text_replace_range_v1(ui, owner.generation, 2, 0, 3,
+                                                             cui_string("One")));
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(strcmp(buffer, "One") == 0 && !selected && !chosen[0]);
+        assert(popup.overlay.open && popup.list.active == 10);
         cui_edit_destroy(query);
         cui_destroy(ui);
     }

@@ -213,16 +213,16 @@ A stale request, rejected value or protected editor keeps its current text.
 Read the next snapshot to observe the result.
 
 AT-SPI `EditableText.InsertText` and `DeleteText` use the same ordered queue
-for focused plain Input and Textarea. Pass Unicode scalar offsets at grapheme
-boundaries. InsertText takes a UTF-8 byte count and rejects a count that cuts a
-scalar in half. A count of `-1` inserts the whole string. DeleteText removes the
+for focused plain Input, Textarea and Combobox queries. Pass Unicode scalar
+offsets at grapheme boundaries. InsertText takes a UTF-8 byte count and
+rejects a count that cuts a scalar in half. A count of `-1` inserts the whole string. DeleteText removes the
 half-open range without using the clipboard. Both operations use CUI's
 [atomic range edit](ACCESSIBILITY.md#request-a-selection-from-a-c-host), placing
 the caret at the edit. Retained Input and Textarea record the mutation as one
 undo step. The transport carries both end points along with the copied
 replacement. Stale run IDs, invalid ranges and fields
 that become read-only or lose focus cannot apply an edit. Acknowledgement
-confirms submission. Composed query replacements remain open.
+confirms submission. Native text replacement for Command search remains open.
 [AT-SPI InsertText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.insert_text.html) · [AT-SPI DeleteText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.delete_text.html)
 
 For those same editable fields, `CopyText` copies a half-open character range
@@ -239,7 +239,7 @@ The clipboard is accessed only on the UI thread after the queued request
 reaches the editor and its focus, text and composition still match. AT-SPI
 acknowledges submission. Read the next text snapshot or system clipboard to
 observe the effect. Read-only fields continue to support their local keyboard
-copy path. Protected text, composed queries and non-Linux accessibility
+copy path. Protected text, Command search and non-Linux accessibility
 adapters are outside this clipboard coverage.
 [AT-SPI CopyText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.copy_text.html) · [AT-SPI CutText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.cut_text.html) · [AT-SPI PasteText](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.EditableText.paste_text.html)
 
@@ -432,9 +432,14 @@ description. Styled queries use the same shaped character geometry as Input.
 The independent retained fixture checks a non-ASCII character's bounds and
 point-to-offset lookup before and after suggestion selection. Headless tests
 also verify multi-choice chip removal and withdraw the row geometry if a
-callback changes the query after paint. Whole-value replacement remains open.
-The pinned bridge may acknowledge a SetTextContents request before CUI drops
-it. Query text ranges are withdrawn when focus leaves the field.
+callback changes the query after paint. Whole-value replacement, range
+insertion and deletion, and clipboard requests use the same snapshot and
+editor checks as Input. Accepted replacements and pastes open or refilter
+suggestions, unless a later dismissal closes the popup. Edits keep the
+committed option until activation. The retained SDL fixture checks query
+notifications for replacement, cut and paste while keeping the selected
+option. Query text ranges are withdrawn when focus leaves the field.
+Physical screen-reader acceptance remains open.
 
 Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/tree/0824c4a1e3a4d13ce5582df20e394fba49485a15),
 [Unix adapter ownership](https://docs.rs/accesskit_unix/0.23.0/src/accesskit_unix/adapter.rs.html),

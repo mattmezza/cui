@@ -7832,7 +7832,7 @@ bool cui_core_publish_query_text(cui_context *ui, cui_id owner,
         ui->text_input_value.value.length == snapshot->value.length &&
         !memcmp(ui->text_input_value.value.data, snapshot->value.data, snapshot->value.length))
         painted_rows = ui->text_input_row_count;
-    if (!cui_core_publish_text_value(ui, owner, snapshot, false, false))
+    if (!cui_core_publish_text_value(ui, owner, snapshot, false, true))
         return false;
     ui->text_input_row_count = painted_rows;
     return true;

@@ -6162,7 +6162,18 @@
             "tests/web/test_ime_additional.py",
             "docs/NATIVE_ACCESSIBILITY.md"
           ],
-          "scope": "Focused plain Combobox queries publish committed text and a single selection in both choice modes. Linux AT-SPI verifies Unicode offsets, caret and selection while the suggestion stays active, and withdrawal on blur. The browser sends a backward DOM selection to CUI. Core rejects stale byte snapshots and whole-value replacement on query fields. Physical screen-reader acceptance remains open."
+          "scope": "Focused plain Combobox queries publish committed text and a single selection in both choice modes. Linux AT-SPI verifies Unicode offsets, caret and selection while the suggestion stays active, and withdrawal on blur. The browser sends a backward DOM selection to CUI. Core rejects stale byte snapshots. Physical screen-reader acceptance remains open."
+        },
+        {
+          "name": "native accessible query replacement and clipboard",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/NATIVE_ACCESSIBILITY.md#popup-triggers"
+          ],
+          "scope": "Focused plain queries in single and multi Combobox use the C input queue for whole-value and range edits and optional host clipboard requests. Headless C checks stale values and the ordering of Enter with replacements and paste. An independent Linux AT-SPI client verifies Styled whole and range edits and retained replacement, cut and paste. Retained C reports query changes independently of the committed option. Physical screen-reader acceptance remains open."
         },
         {
           "name": "shaped query character geometry",

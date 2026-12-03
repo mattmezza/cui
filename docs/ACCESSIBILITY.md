@@ -275,8 +275,11 @@ and request caret or selection changes through the focused editor. Linux
 AT-SPI uses that path for both selection modes. A styled query can also expose
 character bounds and point-to-offset queries through the shared Input geometry
 when the host provides shaping. Selecting an option or removing a chip
-preserves geometry for unchanged query text. Whole-value replacement remains
-open. [Native Combobox](NATIVE_ACCESSIBILITY.md#popup-triggers)
+preserves geometry for unchanged query text. Linux AT-SPI can replace the
+whole query, insert or delete a range, and use the host clipboard. An accepted
+edit updates the query and matching suggestions independently of the committed
+option. Retained C reports edits through its existing Query notification.
+[Native Combobox](NATIVE_ACCESSIBILITY.md#popup-triggers)
 
 The WASM gallery exposes the focused DOM input as a Combobox with list
 autocomplete. It carries the committed query and selection between native

@@ -5,11 +5,12 @@
 
 typedef struct {
     /* One-based frame indices, zero when no such edit occurred. */
-    size_t last_clipboard_edit, last_paste;
+    size_t last_clipboard_or_host_edit, last_opening_edit;
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Public delegation options remain explicit. */
+ * navigation to their result list. Combobox supplies edit tracking and accepts
+ * host edits. Command passes NULL and does not publish a host-editable value. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);

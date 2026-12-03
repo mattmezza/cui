@@ -428,7 +428,26 @@ static void check_native_combobox(cui_bridge_app *app, cui_bridge_node root, int
     cui_bridge_node selected;
     assert(cui_bridge_get_selected(app, combo, &selected) == CUI_BRIDGE_OK &&
            selected.slot == option.slot && selected.generation == option.generation);
+    assert(changed.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1);
     send_byte(output, 'J');
+    const char *expected[] = {"Résumé", "sumé", "Résumé"};
+    for (size_t i = 0; i < sizeof expected / sizeof *expected; ++i) {
+        expect_byte(command, 'J');
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        cui_bridge_notification_v1 notice;
+        char query[32];
+        uint32_t required;
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                     CUI_BRIDGE_VALUE_COMBOBOX_V1, &notice, query,
+                                                     sizeof query, &required) == CUI_BRIDGE_OK);
+        assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node.slot == combo.slot &&
+               notice.node.generation == combo.generation);
+        assert(notice.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_QUERY_V1 &&
+               strcmp(query, expected[i]) == 0);
+        assert(cui_bridge_get_selected(app, combo, &selected) == CUI_BRIDGE_OK &&
+               selected.slot == option.slot && selected.generation == option.generation);
+        send_byte(output, 'J');
+    }
     expect_byte(command, 'J');
     assert(cui_bridge_node_remove(app, combo) == CUI_BRIDGE_OK);
 }
@@ -979,6 +998,22 @@ static void check_combobox_query_geometry(AtspiAccessible *desktop, int command,
     assert(after.x == before.x && after.y == before.y && after.width == before.width &&
            after.height == before.height);
     check_character_point(query, 1, after);
+
+    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
+    assert(editable && atspi_editable_text_set_text_contents(editable, "Résumé", NULL));
+    send_byte(command, 'J');
+    expect_byte(output, 'J');
+    assert(has_state(combo, ATSPI_STATE_EXPANDED));
+    check_text_and_caret(query, "Résumé", 6);
+    assert(atspi_editable_text_cut_text(editable, 0, 2, NULL));
+    send_byte(command, 'J');
+    expect_byte(output, 'J');
+    check_text_and_caret(query, "sumé", 0);
+    assert(atspi_editable_text_paste_text(editable, 0, NULL));
+    send_byte(command, 'J');
+    expect_byte(output, 'J');
+    check_text_and_caret(query, "Résumé", 2);
+    g_object_unref(editable);
     g_object_unref(query);
     g_object_unref(combo);
     send_byte(command, 'J');

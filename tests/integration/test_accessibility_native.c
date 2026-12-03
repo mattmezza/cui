@@ -1016,18 +1016,33 @@ static void test_combobox(AtspiAccessible *desktop, int commands, int output) {
     assert_native_text(combo, "ap", 2, 0, 2);
     assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
     assert(native_has_state(second, ATSPI_STATE_FOCUSED));
-    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
-    if (editable) {
-        (void)atspi_editable_text_set_text_contents(editable, "ignored", NULL);
-        g_object_unref(editable);
-        sleep_ms(150);
-        assert_native_text(combo, "ap", 2, 0, 2);
-    }
     click(second);
     sleep_ms(150);
     report state = latest(output);
     assert(state.focus == COMBOBOX && state.selected_suggestion == SUGGESTION_SECOND);
     assert_popup(combo, ATSPI_ROLE_LIST_BOX, false);
+
+    AtspiEditableText *editable = atspi_accessible_get_editable_text_iface(combo);
+    assert(editable && atspi_editable_text_set_text_contents(editable, "Apple", &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "Apple", 5, 5, 5);
+    assert_popup(combo, ATSPI_ROLE_LIST_BOX, true);
+    AtspiAccessible *first = wait_for_choice(desktop, "Apple suggestion");
+    assert(native_has_state(first, ATSPI_STATE_FOCUSED));
+    g_object_unref(first);
+    assert(atspi_editable_text_delete_text(editable, 2, 5, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "Ap", 2, 2, 2);
+    assert(atspi_editable_text_insert_text(editable, 0, "é", -1, &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "éAp", 1, 1, 1);
+    assert(atspi_editable_text_set_text_contents(editable, "ap", &error) && !error);
+    sleep_ms(150);
+    assert_native_text(combo, "ap", 2, 2, 2);
+    state = latest(output);
+    assert(state.focus == COMBOBOX && state.selected_suggestion == SUGGESTION_SECOND);
+    g_object_unref(editable);
+
     assert(write(commands, "g", 1) == 1);
     sleep_ms(150);
     assert_native_text(combo, "ap👩‍💻", 5, 5, 5);

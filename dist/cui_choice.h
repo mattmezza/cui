@@ -648,11 +648,12 @@ cui_choice_dropdown_submit(cui_context *, cui_id, cui_id, cui_str, cui_str, cons
 
 typedef struct {
     /* One-based frame indices, zero when no such edit occurred. */
-    size_t last_clipboard_edit, last_paste;
+    size_t last_clipboard_or_host_edit, last_opening_edit;
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Public delegation options remain explicit. */
+ * navigation to their result list. Combobox supplies edit tracking and accepts
+ * host edits. Command passes NULL and does not publish a host-editable value. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);
@@ -3017,16 +3018,16 @@ static cui_combobox_result cui_choice_reduce_combobox(
     bool dismiss = false;
     if (!disabled)
         for (size_t e = first_open_event; e < event_count; e++) {
-            if (cui_event_consumed(ui, e))
-                continue;
-            if (cui_event_target(ui, e) != input)
+            /* The Input reducer consumes host edit events as it applies them. */
+            const bool query_edit = query_edits.last_opening_edit == e + 1;
+            if (!query_edit && (cui_event_consumed(ui, e) || cui_event_target(ui, e) != input))
                 continue;
             if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE &&
                 !events[e].ime_composing && !events[e].prefer_character_input)
                 dismiss = true;
             if ((events[e].type == CUI_EVENT_POINTER_DOWN &&
                  events[e].pointer_button == CUI_POINTER_PRIMARY) ||
-                events[e].type == CUI_EVENT_TEXT || query_edits.last_paste == e + 1 ||
+                events[e].type == CUI_EVENT_TEXT || query_edit ||
                 (events[e].type == CUI_EVENT_KEY_DOWN &&
                  (events[e].key == CUI_KEY_DOWN || events[e].key == CUI_KEY_UP))) {
                 if (!state->overlay.open)
@@ -3077,7 +3078,7 @@ static cui_combobox_result cui_choice_reduce_combobox(
             cui_consume_event(ui, e);
         }
         if (events[e].key == CUI_KEY_ENTER && !events[e].repeat) {
-            bool later_text = query_edits.last_clipboard_edit > e + 1;
+            bool later_text = query_edits.last_clipboard_or_host_edit > e + 1;
             for (size_t later = e + 1; !later_text && later < event_count; later++)
                 if (cui_event_target(ui, later) == input && events[later].type == CUI_EVENT_TEXT) {
                     later_text = true;
@@ -4105,11 +4106,12 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 
 typedef struct {
     /* One-based frame indices, zero when no such edit occurred. */
-    size_t last_clipboard_edit, last_paste;
+    size_t last_clipboard_or_host_edit, last_opening_edit;
 } cui_input_list_query_edits;
 
 /* Built-in query fields retain modified boundary editing while delegating
- * navigation to their result list. Public delegation options remain explicit. */
+ * navigation to their result list. Combobox supplies edit tracking and accepts
+ * host edits. Command passes NULL and does not publish a host-editable value. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
                                            cui_input_behavior_state *, cui_base_input_options,
                                            cui_input_list_query_edits *);

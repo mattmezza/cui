@@ -384,6 +384,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     }
     float inset = truncf(4 * density);
     float empty_height = fmaxf(76 * density, type.line_height + 2 * inset);
+    if (policy.empty_slot_height > 0)
+        empty_height = fmaxf(empty_height, policy.empty_slot_height + 2 * inset);
     cui_box frame = {.width = o.width,
                      .padding = o.bordered ? 1 : 0,
                      .inert = o.disabled,

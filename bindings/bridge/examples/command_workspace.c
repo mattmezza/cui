@@ -192,7 +192,23 @@ int main(int argc, char **argv) {
     if (mode != WORKSPACE_QUICK_ACTIONS) {
         require(cui_bridge_command_slot_create_v1(
             view.app, view.command, CUI_BRIDGE_COMMAND_FOOTER_V1, "Search tools", &footer));
-        view.clear = add(view.app, footer, CUI_BRIDGE_BUTTON, "Clear search");
+        cui_bridge_node advice = add(view.app, footer, CUI_BRIDGE_COLUMN, "Search tips");
+        cui_bridge_node tools = add(view.app, footer, CUI_BRIDGE_COLUMN, "Query actions");
+        cui_bridge_node caption =
+            add(view.app, advice, CUI_BRIDGE_LABEL, "Use a shorter search to see more actions.");
+        const cui_bridge_label_layout_v1 caption_layout = {
+            .struct_size = sizeof caption_layout,
+            .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+            .width = -1,
+        };
+        require(cui_bridge_label_configure_layout_v1(view.app, caption, &caption_layout));
+        view.clear = add(view.app, tools, CUI_BRIDGE_BUTTON, "Clear search");
+        const cui_bridge_responsive_pane_v1 panes[] = {
+            {.pane = advice, .minimum = 200, .grow = 1},
+            {.pane = tools, .minimum = 120},
+        };
+        require(cui_bridge_set_gap(view.app, footer, 12));
+        require(cui_bridge_set_responsive_panes_v1(view.app, footer, panes, 2));
     }
     require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
                                               "Empty results", &empty));

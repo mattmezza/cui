@@ -190,6 +190,9 @@ Rows and Columns for the group and its direct panes. Component-managed slots
 govern their own layout. The named Body of a retained Dialog or AlertDialog
 can use this policy at the dialog's current inner width.
 [Responsive dialog Body](DIALOG_COMPOSITION.md#stack-body-panes-when-the-dialog-narrows)
+Command Header, Footer and Empty also accept the policy. They size their
+panes to the palette's current inner width.
+[Responsive palette controls](COMMAND.md#stack-palette-controls-at-narrow-widths)
 
 The setter copies the hints for up to 32 panes. Unlisted panes and new children
 start at zero minimum with grow weight one. Clear the policy with

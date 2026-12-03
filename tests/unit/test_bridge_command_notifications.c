@@ -518,6 +518,7 @@ static void custom_item_content(void) {
            CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_command_item_content_create_v1(p.app, item, 42, "report content", &content) ==
            CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(p.app, content, -1, 0) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_command_item_content_create_v1(p.app, item, 0, "second slot", &out) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_node_create(p.app, content, CUI_BRIDGE_COLUMN, "report labels", &column) ==
@@ -772,6 +773,124 @@ static const cui_semantic *command_semantic(const palette *p, cui_id id) {
             return &semantics[i];
     return NULL;
 }
+
+static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
+    palette p = create_with_root(16, nested ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN);
+    cui_bridge_app *app = p.app;
+    const cui_bridge_node slot = command_slot(&p, role, "Preview slot");
+    cui_bridge_node layout = slot;
+    if (nested)
+        assert(cui_bridge_node_create(app, slot, CUI_BRIDGE_ROW, "Preview layout", &layout) ==
+               CUI_BRIDGE_OK);
+    cui_bridge_node reading, tools, description, button;
+    assert(cui_bridge_node_create(app, layout, CUI_BRIDGE_COLUMN, "Reading pane", &reading) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, layout, CUI_BRIDGE_COLUMN, "Tools pane", &tools) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, reading, CUI_BRIDGE_TEXT_VIEW, "Description",
+                                  &description) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, description, -1, 64) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, description,
+                               "Read these notes before choosing or publishing a report. You can "
+                               "preview workspace changes directly from the command palette.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, tools, CUI_BRIDGE_BUTTON, "More help", &button) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "More help") == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 inset = {.struct_size = sizeof inset,
+                                                  .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                  .padding_left = 6,
+                                                  .padding_right = 8};
+    assert(cui_bridge_set_container_layout_v1(app, layout, &inset) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, layout, 12) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = reading, .minimum = 200, .grow = 1},
+        {.pane = tools, .minimum = 116},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, layout, panes, 2) == CUI_BRIDGE_OK);
+    if (role == CUI_BRIDGE_COMMAND_EMPTY_V1) {
+        assert(cui_bridge_set_visual_size(app, slot, 0, 116) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, p.command, "no matching results") == CUI_BRIDGE_OK);
+    }
+
+    app->width = 532;
+    assert(cui_bridge_set_visual_size(app, p.command, nested ? -1 : 500, 240) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    if (role == CUI_BRIDGE_COMMAND_EMPTY_V1) {
+        cui_bridge_notification_v1 next_event;
+        uint32_t needed;
+        char payload[32];
+        while (poll(&p, CUI_BRIDGE_VALUE_COMMAND_V1, &next_event, payload, sizeof payload,
+                    &needed) == CUI_BRIDGE_OK)
+            assert(!strcmp(payload, "no matching results") &&
+                   next_event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND);
+    }
+    empty(&p);
+    const cui_id reading_id = bridge_node(app, reading)->id;
+    const cui_id tools_id = bridge_node(app, tools)->id;
+    const cui_id layout_id = bridge_node(app, layout)->id;
+    const cui_rect left = cui_bounds(app->ui, reading_id), right = cui_bounds(app->ui, tools_id);
+    const cui_rect wide = cui_bounds(app->ui, layout_id);
+    assert(wide.w > 450 && right.w == 116 && left.y == right.y);
+    assert(left.x == wide.x + 6 && right.x == left.x + left.w + 12);
+    assert(left.w + right.w + 12 + 6 + 8 == wide.w);
+    const cui_text_view_state *view = &bridge_node(app, description)->text_view->state;
+    assert(view->viewport.w == left.w);
+    const float initial_height = view->height;
+
+    app->width = 292;
+    if (!nested)
+        assert(cui_bridge_set_visual_size(app, p.command, 260, 240) == CUI_BRIDGE_OK);
+    const cui_id button_id = bridge_node(app, button)->id;
+    cui_focus(app->ui, button_id);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_rect top = cui_bounds(app->ui, reading_id), bottom = cui_bounds(app->ui, tools_id);
+    const cui_rect narrow = cui_bounds(app->ui, layout_id);
+    assert(narrow.w < wide.w && top.x == narrow.x + 6 && bottom.x == top.x);
+    assert(bottom.y == top.y + top.h + 12 && top.w == narrow.w - 6 - 8 && bottom.w == top.w);
+    assert(view->viewport.w == top.w && view->height > initial_height);
+    assert(cui_focused(app->ui) == button_id);
+    const cui_bridge_notification_v1 event = next(&p, 0, "");
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(event.node, button));
+    cui_bridge_notification_v1 other;
+    uint32_t needed;
+    char payload[32];
+    assert(poll(&p, 0, &other, payload, sizeof payload, &needed) == CUI_BRIDGE_EMPTY);
+    if (role == CUI_BRIDGE_COMMAND_EMPTY_V1) {
+        const cui_rect list =
+            cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+        const cui_rect target = cui_bounds(app->ui, button_id);
+        assert(list.h == 116 + 2 * truncf(4 * app->theme.font_size / 16));
+        assert(target.y >= list.y && target.y + target.h <= list.y + list.h);
+        const float x = target.x + target.w * .5f, y = target.y + target.h * .5f;
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const cui_bridge_notification_v1 click = next(&p, 0, "");
+        assert(click.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(click.node, button));
+        assert(poll(&p, 0, &other, payload, sizeof payload, &needed) == CUI_BRIDGE_EMPTY);
+    }
+
+    app->width = 532;
+    if (!nested)
+        assert(cui_bridge_set_visual_size(app, p.command, 500, 240) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, reading_id).w == left.w);
+    assert(cui_bounds(app->ui, tools_id).x == right.x);
+    assert(view->height == initial_height && cui_focused(app->ui) == button_id);
+    assert(poll(&p, 0, &other, payload, sizeof payload, &needed) == CUI_BRIDGE_EMPTY);
+    if (role == CUI_BRIDGE_COMMAND_EMPTY_V1) {
+        assert(cui_bridge_set_visual_size(app, p.command, 500, 90) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const cui_rect capped =
+            cui_bounds(app->ui, cui_command_list_id(bridge_node(app, p.command)->id));
+        assert(capped.h == 90);
+        assert(poll(&p, 0, &other, payload, sizeof payload, &needed) == CUI_BRIDGE_EMPTY);
+    }
+    cui_bridge_destroy(app);
+}
+
 static cui_id command_active_option(const palette *p, cui_id owner) {
     size_t count;
     const cui_semantic *nodes = cui_semantics(p->app->ui, &count);
@@ -2151,6 +2270,9 @@ int main(void) {
     grouped_capacity();
     slots_loading_and_input();
     slots_follow_current_palette_width();
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_HEADER_V1, false);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_FOOTER_V1, true);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_EMPTY_V1, false);
     cancel_order_and_compatibility();
     cancel_capacity_and_stale_origin();
     cancel_dialog_policy_and_focus();

@@ -13716,6 +13716,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "responsive retained palette slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_command_notifications.c",
+            "bindings/bridge/examples/command_workspace.c",
+            "docs/COMMAND.md#stack-palette-controls-at-narrow-widths"
+          ],
+          "scope": "Retained Header, Footer and Empty use the current palette width for their pane policy, including a policy on a nested Row. Headless C checks same-frame wrap, stable focus, one Button activation during resize and Empty pointer activation after stacking. Empty's authored height grows the available viewport up to the result cap."
+        },
+        {
           "name": "reveal mounted semantic descendants through ScrollTo",
           "status": "tested",
           "evidence": [

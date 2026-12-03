@@ -543,6 +543,10 @@ edit the focused plain search field. A Query notice from one native edit
 carries accessibility evidence. In retained C, call
 `cui_bridge_command_group_create_v1` and add Item actions under the group.
 Pass width `-1` to `cui_bridge_set_visual_size` for a fill-width Command.
+In retained C, apply `cui_bridge_set_responsive_panes_v1` to its named
+Header, Footer or Empty slot to stack controls as the palette shrinks.
+Set a positive Empty height to reserve room for stacked controls within
+the result viewport cap. See `docs/COMMAND.md#stack-palette-controls-at-narrow-widths`.
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.
 Use an enclosing box's text defaults for Command query and row sizing or
 ordinary foreground. Retained C uses the same Row or Column setter.

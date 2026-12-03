@@ -53,6 +53,7 @@ typedef struct {
     cui_command_row_paint_fn paint_result;
     cui_command_slot_render_fn render_slot;
     void *header_slot, *footer_slot, *empty_slot;
+    float empty_slot_height;
 } cui_command_render_policy;
 cui_command_event_result
 cui_command_events_private_render(cui_context *, cui_id, const cui_theme *, cui_command_state *,

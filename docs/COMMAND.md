@@ -821,6 +821,46 @@ width before a Command wraps its slots. If a sibling's intrinsic width is
 unavailable before submission, the ordinary width-settling rules apply.
 [Retained Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
+### Stack palette controls at narrow widths
+
+In retained C, give Header, Footer or Empty a responsive pane policy.
+Put one Column or Row under the slot for each pane. You can also apply the
+policy to a Row or Column directly inside the slot. The palette's current
+inner width drives the breakpoint, including the scrollbar gutter in Empty.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status fit_search_tools(cui_bridge_app *app, cui_bridge_node footer,
+                                   cui_bridge_node tip, cui_bridge_node actions) {
+    cui_bridge_status status = cui_bridge_set_gap(app, footer, 12);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = tip, .minimum = 200, .grow = 1},
+        {.pane = actions, .minimum = 120},
+    };
+    return cui_bridge_set_responsive_panes_v1(app, footer, panes, 2);
+}
+```
+
+With this policy, the panes sit beside each other at 332 logical units of
+inner width and stack below that. Children keep their focus and ordinary
+events as the layout changes. Put longer guidance in a wrapping Label, or
+use a TextView with width `-1` for a scrollable document.
+
+For an Empty layout with multiple controls, set a positive Empty height
+with `cui_bridge_set_visual_size(app, empty, 0, 116)` or the height your
+stacked content needs. The Command reserves this height plus insets when no
+results are visible, up to its configured maximum result height. The slot
+uses the default Empty viewport when its height is zero.
+
+The [Reports workspace](../bindings/bridge/examples/command_workspace.c)
+uses a wrapping search tip beside Clear search. Build it with
+`cmake --build build --target bridge_command_workspace_example` and run
+`./build/bridge_command_workspace_example --native third_party/inter/Inter-Regular.otf`.
+The pane-policy setter is available in retained C.
+
 ## Compose a retained Command result
 
 Keep the action's title on its Item and put the visible layout in a passive

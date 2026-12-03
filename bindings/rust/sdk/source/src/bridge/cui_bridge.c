@@ -1491,9 +1491,8 @@ static bool bridge_responsive_container(const cui_bridge_node_record *node) {
     return bridge_layout_kind(node->kind) && !node->attachment_role && !node->carousel_slot_role &&
            (!node->dialog_slot_role || node->dialog_slot_role == CUI_BRIDGE_DIALOG_BODY_V1) &&
            !node->message_slot_role && !node->notification_slot_role && !node->sheet_slot &&
-           !node->sidebar_slot_role && !node->table_content && !node->in_command_slot &&
-           !node->in_dock_toolbar && !node->in_passive_item_content &&
-           !node->settings_description_content;
+           !node->sidebar_slot_role && !node->table_content && !node->in_dock_toolbar &&
+           !node->in_passive_item_content && !node->settings_description_content;
 }
 
 static cui_border_edges bridge_layout_padding(const cui_bridge_node_record *node, bool root) {
@@ -12440,9 +12439,10 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->in_dock_toolbar && node->gap != gap)
         bridge_dock_toolbar_relayout(node);
-    const bool responsive_changed = node->responsive_panes && node->gap != gap;
+    const bool layout_changed =
+        (node->responsive_panes || node->in_command_slot) && node->gap != gap;
     node->gap = gap;
-    if (responsive_changed || node->table_content || node->sheet_slot ||
+    if (layout_changed || node->table_content || node->sheet_slot ||
         node->in_passive_item_content || node->in_dock_toolbar ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE)
         cui_invalidate(app->ui);
@@ -20910,12 +20910,14 @@ static void bridge_render_command_content(cui_context *ui, float width, void *us
     cui_bridge_app *app = slot->owner;
     float assigned_width = -1;
     /* Keep a fitting slot's natural width, including centered Empty content. */
-    if (width >= 0) {
-        for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling) {
-            if (bridge_row_requested_width(app, &app->nodes[child]) == -1) {
+    if (width >= 0 && slot->visual_width <= 0) {
+        if (slot->responsive_panes || slot->visual_width == -1)
+            assigned_width = width;
+        for (uint32_t child = slot->first_child; child && assigned_width < 0;
+             child = app->nodes[child].next_sibling) {
+            const cui_bridge_node_record *content = &app->nodes[child];
+            if (content->responsive_panes || bridge_row_requested_width(app, content) == -1)
                 assigned_width = width;
-                break;
-            }
         }
     }
     bridge_render_layout(app, slot->own_slot, assigned_width);
@@ -20981,6 +20983,7 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .header_slot = header ? &app->nodes[header] : NULL,
         .footer_slot = footer ? &app->nodes[footer] : NULL,
         .empty_slot = empty ? &app->nodes[empty] : NULL,
+        .empty_slot_height = empty ? app->nodes[empty].visual_height : 0,
     };
     cui_text_gradient_stop text_stops[CUI_COMMAND_RESULT_TEXT_DISABLED + 1][8];
     cui_text_paint text_paints[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];

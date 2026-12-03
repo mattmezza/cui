@@ -861,6 +861,11 @@ The native preferences example uses the same policy.
 Custom Command results use zero available width in the current frame when
 padding fills a definite column. Headless C verifies collapse and restore
 without selection or confirmation events.
+Retained Command Header, Footer and Empty support responsive panes at the
+palette's current inner width. Headless C covers nested layout, wrapping,
+single keyboard activation during resize and clicking an Empty action after
+stacking. An authored Empty height reserves room up to the result viewport cap.
+[Responsive Command slots](docs/COMMAND.md#stack-palette-controls-at-narrow-widths)
 Unresolved intrinsic widths still use follow-up measurement. In Command,
 a width change can change which virtual rows call the application's synchronous
 measure and content callbacks. Same-frame layout for those rows needs a

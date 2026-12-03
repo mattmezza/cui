@@ -566,7 +566,8 @@ Use an enclosing box's text defaults for Command query and row sizing or
 ordinary foreground. Retained C uses the same Row or Column setter.
 For per-state result title paint, use `cui_command_with_surfaces_v2` or
 `cui_bridge_command_set_result_text_gradient_v1` in retained C. The prefix
-and ellipsis share the gradient. See `docs/COMMAND.md#set-the-result-title-paint-by-state`.
+and ellipsis stay centered in the scoped line height and share the gradient.
+See `docs/COMMAND.md#set-the-result-title-paint-by-state`.
 For matched TextView body and inline code baselines, configure the same
 font and metric providers you render with. In a FreeType host register
 `cui_font_text_line_baseline` with `cui_set_text_line_baseline_provider`

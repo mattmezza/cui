@@ -658,10 +658,12 @@ static void test_builtin_labels_fit_after_sibling_resize(void) {
         const cui_draw_command *hint =
             check_command_text(draw, "Ctrl+P", theme.font_size * .8f, theme.text);
         assert(hint->bounds.x + hint->bounds.w <= row->bounds.x + row->bounds.w + .01f);
+        const float title_y = row->bounds.y + (row->bounds.h - 24) * .5f;
         if (pass != 1) {
             const cui_draw_command *label =
                 check_command_text(draw, item.label.data, 14, theme.accent_foreground);
             assert(label->bounds.h == 35 && label->bounds.x + label->bounds.w < hint->bounds.x);
+            assert(fabsf(label->bounds.y - title_y) < .01f);
             (void)check_command_text(draw, group.heading.data, 12, theme.muted);
             continue;
         }
@@ -675,6 +677,8 @@ static void test_builtin_labels_fit_after_sibling_resize(void) {
                    cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
             assert(cmd->bounds.x + cmd->bounds.w <
                    (cmd->font_size == 14 ? hint->bounds.x : row->bounds.x + row->bounds.w));
+            if (cmd->font_size == 14)
+                assert(fabsf(cmd->bounds.y - title_y) < .01f);
             tails++;
         }
         assert(tails == 2);
@@ -1808,13 +1812,14 @@ static void test_command_title_paint(void) {
     cui_command_options options = cui_command_default();
     options.width = 166;
     options.searchable = false;
-    (void)draw(ui, &state, entries, 3, options);
+    const cui_text_defaults_v2 scope = {.fields = CUI_TEXT_DEFAULT_LINE_HEIGHT, .line_height = 37};
+    (void)draw_scoped_command(ui, &theme, &state, entries, 3, options, scope);
     const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
     const cui_rect geometry = cui_bounds(ui, second);
     const cui_color selected = {34, 53, 83, 255}, disabled = {96, 105, 118, 255};
     cui_text_gradient_stop stops[] = {{0, {239, 30, 91, 255}}, {1, {26, 92, 244, 255}}};
     const cui_text_paint paints[] = {
-        {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2},
+        {.kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .y1 = 1, .stops = stops, .stop_count = 2},
         {.color = selected},
         {.color = disabled},
     };
@@ -1828,9 +1833,12 @@ static void test_command_title_paint(void) {
     options.header_user = stops;
     cui_command_surface_status_v2 status;
     assert(cui_begin_frame(ui, 500, 400, .016f));
+    cui_begin_box(ui, 55, (cui_box){.width = 470});
+    assert(cui_set_text_defaults_v2(ui, scope));
     assert(cui_command_with_surfaces_v2(ui, 42, &theme, &state, entries, 3, options, no_handlers,
                                         NULL, &style, &status)
                .control);
+    cui_end_box(ui);
     const cui_draw_list list = cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK && !status.rejected_text_phases);
     assert(same_rect(geometry, cui_bounds(ui, second)));
@@ -1856,20 +1864,34 @@ static void test_command_title_paint(void) {
            prefix->text_paint.x0 == ellipsis->text_paint.x0 &&
            prefix->text_paint.x1 == ellipsis->text_paint.x1 &&
            ellipsis->text_paint.x1 == ellipsis->bounds.x + ellipsis->bounds.w);
+    const float line_top = geometry.y + (geometry.h - scope.line_height) * .5f;
+    const float natural =
+        cui_measure_text_ex(ui, entries[1].item.label, prefix->font_size, prefix->text_style)
+            .height;
+    assert(fabsf(prefix->bounds.y - (line_top + (scope.line_height - natural) * .5f)) < .01f);
+    assert(prefix->bounds.y == ellipsis->bounds.y);
+    assert(prefix->text_paint.y0 == ellipsis->text_paint.y0 &&
+           prefix->text_paint.y1 == ellipsis->text_paint.y1 &&
+           fabsf(prefix->text_paint.y0 - line_top) < .01f &&
+           fabsf(prefix->text_paint.y1 - (line_top + scope.line_height)) < .01f);
 
     cui_text_paint invalid = paints[0];
     invalid.x1 = 0;
+    invalid.y1 = 0;
     style.result_text = &invalid;
     options.header = NULL;
     assert(cui_queue_accessibility_action(ui, second, CUI_ACCESSIBILITY_ACTIVATE));
     unsigned activations = 0;
     assert(cui_begin_frame(ui, 500, 400, .016f));
+    cui_begin_box(ui, 55, (cui_box){.width = 470});
+    assert(cui_set_text_defaults_v2(ui, scope));
     const cui_command_event_result result = cui_command_with_surfaces_v2(
         ui, 42, &theme, &state, entries, 3, options,
         (cui_command_event_handler){.on_activate = count_painted_activation, .user = &activations},
         NULL, &style, &status);
     assert(result.control && result.activation_count == 1 && activations == 1);
     assert(status.rejected_text_phases == (1u << CUI_COMMAND_RESULT_TEXT_NORMAL));
+    cui_end_box(ui);
     assert(cui_end_frame(ui).count && cui_last_error(ui) == CUI_OK);
     assert(same_rect(geometry, cui_bounds(ui, second)));
     cui_edit_destroy(edit);

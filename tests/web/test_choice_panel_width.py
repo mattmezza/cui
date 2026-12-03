@@ -552,11 +552,15 @@ def command_scoped_text(audit, touch):
             if(top<y || top>=y+height || left<x || left>=x+width)continue;
             runs.push({text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
                                                    e.gallery_command_length(i))),
+                       top,
                        right:left+e.gallery_command(i,3)});
         }
         return runs;
     }''', result['f'][1:5])
     assert fitted and all(run['right'] <= result['f'][1] + result['f'][3] for run in fitted), fitted
+    # The Canvas provider measures the natural line at 1.25 × 24px.
+    centered_top = result['f'][2] + (result['f'][4] - 30) / 2
+    assert all(abs(run['top'] - centered_top) < .01 for run in fitted), (fitted, result)
     displayed = ''.join(run['text'] for run in fitted)
     if touch:
         assert displayed.endswith('…') and long_name.startswith(displayed[:-1]), fitted

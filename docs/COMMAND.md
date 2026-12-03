@@ -353,6 +353,10 @@ displayed text ends with an ellipsis at a grapheme boundary. Search and
 accessibility use the full result name. Custom row content and labels
 containing line breaks keep their existing rendering.
 
+The fitted title and ellipsis share a baseline centered in the scoped line
+height. A gradient across the title covers the full line height, including
+the space above and below the face's natural line.
+
 Enable **Large serif text** in the gallery and search for `clipboard`.
 The result fits at desktop widths and shortens as the palette narrows.
 

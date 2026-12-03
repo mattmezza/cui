@@ -581,7 +581,8 @@ supplies the enabled title color.
 
 With scoped typography, the single-panel title fits its current lane.
 A long name shortens with a grapheme-safe ellipsis before the Close button or
-a title suffix. Its full name remains available to assistive technology.
+a title suffix. The shortened title keeps its vertical position and full
+accessible name.
 The Auto header remains 30 logical pixels tall. Tab strips use the existing
 `tab_height` option. Custom title and suffix callbacks still own their
 content and use their declared widths.

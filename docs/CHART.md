@@ -285,8 +285,9 @@ select **Bar** and enable **Bar values** and **Larger labels**.
 
 Radar's built-in dimension labels also use the scoped style. They follow the
 spokes and use the space available inside the chart at its current size.
-Long labels use an ellipsis. Labels that would overlap a preceding label or
-have too little room are omitted. The style leaves the raster and hit geometry
+Long labels use an ellipsis and stay centered in their line height. Labels
+that would overlap a preceding label or have too little room are omitted.
+The style leaves the raster and hit geometry
 as configured. A custom `radar_label_measure` / `radar_label_paint` pair
 continues to control its own labels. Try **Larger labels** with **Radar** in the
 gallery.

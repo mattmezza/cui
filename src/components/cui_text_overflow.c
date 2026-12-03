@@ -31,6 +31,7 @@ static bool cui_ellipsis_draw(const cui_prepaint_info *info, cui_prepaint_writer
     const cui_text_ellipsis_options o = label.options;
     cui_size natural = cui_prepaint_measure(writer, text, o.font_size, o.text_style);
     const float height = label.line_height > 0 ? label.line_height : natural.height;
+    const float text_y = info->bounds.y + (height - natural.height) * .5f;
     cui_str tail = cui_string("…");
     cui_ellipsis_prepaint_measurement measurement = {writer, o};
     cui_ellipsis_fit fit = cui_text_fit_ellipsis(text, info->bounds.w, natural.width, tail,
@@ -45,7 +46,7 @@ static bool cui_ellipsis_draw(const cui_prepaint_info *info, cui_prepaint_writer
     }
     cui_draw_command command = {
         .type = CUI_DRAW_TEXT,
-        .bounds = {info->bounds.x, info->bounds.y, fit.prefix_width, height},
+        .bounds = {info->bounds.x, text_y, fit.prefix_width, height},
         .color = color,
         .font_size = o.font_size,
         .text_style = o.text_style,

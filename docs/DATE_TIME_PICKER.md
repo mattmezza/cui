@@ -114,7 +114,8 @@ The time caption, hour, minute, optional second and AM/PM, separators and
 preset labels use the scoped face and line height. The time segments reserve
 room for every supported value in the current font. The popup uses those same
 measurements for its width and height on the opening frame and after a font
-change. Preset rows expand for larger type. The calendar still fits its cells
+change. A shortened time caption stays vertically centered in its line.
+Preset rows expand for larger type. The calendar still fits its cells
 to the available width. Theme colors distinguish normal, focused and disabled
 segments. Tracking needs a compatible text provider.
 

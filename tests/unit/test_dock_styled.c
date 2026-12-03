@@ -1527,6 +1527,7 @@ static void test_title_typography(void) {
     assert(label && label->font_size == 20 && label->text_style.family == 5 &&
            label->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD && label->text_style.italic &&
            label->bounds.h == 28);
+    const float title_y = label->bounds.y;
     assert(title_color_count(palette.foreground, CUI_DRAW_TEXT) == 1);
     assert(cui_bounds(ui, tab).h == 30 && cui_bounds(ui, 800).y == body_y);
     cui_rect close_after = cui_bounds(ui, close);
@@ -1538,6 +1539,7 @@ static void test_title_typography(void) {
     label = title_text("…");
     assert(label && label->font_size == 20 &&
            label->bounds.x + label->bounds.w <= cui_bounds(ui, close).x + .01f);
+    assert(label->bounds.h == 28 && fabsf(label->bounds.y - title_y) < .01f);
     size_t count;
     const cui_semantic *semantics = cui_semantics(ui, &count);
     size_t i = 0;

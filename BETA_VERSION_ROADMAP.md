@@ -367,6 +367,10 @@ DateTimePicker measures its caption, time row and preset height with the
 inherited typography. Its popup fits those measurements and keeps time edits
 and focus across a font change in immediate and retained C.
 [DateTimePicker typography](docs/DATE_TIME_PICKER.md#share-typography-across-the-calendar-and-time-controls)
+Fitted single-line text centers the face in its scoped line height.
+Command result text keeps its baseline and its full-height gradient during
+truncation. A Dock title stays vertically aligned when it shortens.
+[Fitted Command labels](docs/COMMAND.md#fit-long-result-labels-and-headings)
 Sheet ends a resize gesture when the current limits collapse. The saved
 thickness returns when space and constraints allow it. Base and Styled C
 cover mouse, touch and keyboard. Styled Sheet also supports direct value

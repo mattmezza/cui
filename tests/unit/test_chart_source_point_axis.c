@@ -553,11 +553,13 @@ static bool caption_matches(cui_str text, const char *expected) {
     return text.length == strlen(expected) && !memcmp(text.data, expected, text.length);
 }
 
-static void assert_caption_type_and_bounds(const cui_draw_command *cmd, float width, float height) {
+static void assert_caption_type_and_bounds(const cui_draw_command *cmd, float width, float height,
+                                           float leading) {
     assert(cmd->font_size == 14 && cmd->text_style.family == 7 &&
            cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD);
     assert(cmd->bounds.x >= -.01f && cmd->bounds.x + cmd->bounds.w <= width + .01f);
-    assert(cmd->bounds.y >= -.01f && cmd->bounds.y + cmd->bounds.h <= height + .01f);
+    const float top = cmd->bounds.y - leading * .5f;
+    assert(top >= -.01f && top + cmd->bounds.h <= height + .01f);
 }
 
 static void scoped_radar_captions(void) {
@@ -587,6 +589,7 @@ static void scoped_radar_captions(void) {
                            .disable_appear = true};
     assert(cui_chart_render(&state, &o) == CUI_PLOT_OK);
     memcpy(nominal, pixels, sizeof pixels);
+    float east_y = 0;
     for (unsigned pass = 0; pass < 3; ++pass) {
         if (pass == 1)
             o.logical_width = 110;
@@ -604,14 +607,19 @@ static void scoped_radar_captions(void) {
             const cui_draw_command *cmd = &draw.commands[i];
             if (cmd->type != CUI_DRAW_TEXT)
                 continue;
-            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height,
+                                           cmd->bounds.h - cmd->font_size);
             assert(cmd->color.r == 255 && cmd->color.g == 40);
             north |= caption_matches(cmd->text, "North");
             south |= caption_matches(cmd->text, "South");
             full |= caption_matches(cmd->text, "Release readiness");
+            if (caption_matches(cmd->text, "Release readiness"))
+                east_y = cmd->bounds.y;
             if (caption_matches(cmd->text, "…")) {
                 assert(cmd->bounds.x >= o.logical_width / 2 + 10);
                 assert(cmd->bounds.h == fitted_caption_type.line_height);
+                if (pass == 1)
+                    assert(fabsf(cmd->bounds.y - east_y) < .01f);
                 shortened = true;
             }
         }
@@ -671,7 +679,8 @@ static void scoped_passive_legend(void) {
             if (cmd->type != CUI_DRAW_TEXT)
                 continue;
             assert(pass < 2 && cmd->bounds.x >= o.logical_width / 2);
-            assert_caption_type_and_bounds(cmd, o.logical_width - 2, o.logical_height);
+            assert_caption_type_and_bounds(cmd, o.logical_width - 2, o.logical_height,
+                                           cmd->bounds.h - cmd->font_size);
             if (cmd->color.r == 255) {
                 assert(caption_matches(cmd->text, "Plan") && cmd->bounds.y < 14);
                 first = true;
@@ -776,7 +785,7 @@ static void scoped_pie_captions(cui_plot_interaction_mode interaction, unsigned 
             const cui_draw_command *cmd = &draw.commands[i];
             if (cmd->type != CUI_DRAW_TEXT)
                 continue;
-            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height, 0);
             assert(cmd->bounds.h == type.line_height && cmd->color.r == 255);
             assert(pass == 4 ? (cmd->color.a >= 126 && cmd->color.a <= 129) : cmd->color.a == 255);
             assert(!memchr(cmd->text.data, '\n', cmd->text.length));
@@ -881,7 +890,7 @@ static void scoped_bar_value_captions(cui_chart_bar_alignment alignment) {
             const cui_draw_command *cmd = &draw.commands[i];
             if (cmd->type != CUI_DRAW_TEXT)
                 continue;
-            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height);
+            assert_caption_type_and_bounds(cmd, o.logical_width, o.logical_height, 0);
             if (cmd->color.g == 40) {
                 const bool negative = caption_matches(cmd->text, "-9");
                 assert(negative || caption_matches(cmd->text, "9"));

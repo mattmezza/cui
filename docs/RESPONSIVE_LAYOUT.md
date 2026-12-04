@@ -625,6 +625,11 @@ width inside the action Row. Both containers contribute their current heights
 when their children are measurable. See the
 [action Row example](#fit-an-action-row-above-a-growing-workspace).
 
+The same layout can put a caption and a StatusBar in a footer Column. Give
+the footer a definite width and height `0`. Its padding, gap and wrapped
+status labels contribute to the space reserved below the document.
+[StatusBar footer](CHROME.md#use-a-statusbar-below-a-growing-viewport)
+
 ### Stack a header above a filling document
 
 Place a header Row or Column and a filling TextView in a definite Column.

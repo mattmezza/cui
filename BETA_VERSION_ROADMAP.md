@@ -446,9 +446,11 @@ C and the gallery. The status row follows the current bar allocation and wraps
 at narrower widths. Scoped window titles clip to the title lane and keep the
 native control slots in place. [Chrome typography](docs/CHROME.md#share-typography-with-window-and-status-chrome)
 A retained StatusBar in a definite Column reserves its current wrapped height
-when a viewport fills the remaining space. Headless C covers root and nested
-Columns, plain and scoped labels, empty and multiline text, and preserved
-viewport focus during resize. [StatusBar footer](docs/CHROME.md#use-a-statusbar-below-a-growing-viewport)
+when a viewport fills the remaining space. A content-sized footer can compose
+the bar with a caption and padding while keeping the viewport anchored.
+Headless C covers root and nested Columns, plain and scoped labels, empty and
+multiline text, and preserved viewport focus during resize.
+[StatusBar footer](docs/CHROME.md#use-a-statusbar-below-a-growing-viewport)
 Dock shares the font scope across grouped tabs, built-in labels beside custom
 titles and single-pane headers in immediate C. Retained C uses the scope in
 its tab strip. A single-pane title shortens during resize and keeps its full

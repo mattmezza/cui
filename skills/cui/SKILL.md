@@ -1738,7 +1738,8 @@ StatusBar and TitleBar labels accept box typography in immediate and retained
 C. Scoped status labels reflow within the current bar, and scoped title labels
 fit the clipped title lane. See `docs/CHROME.md#share-typography-with-window-and-status-chrome`.
 A retained StatusBar reserves its current wrapped height before a definite
-Column allocates space to a growing viewport. See
+Column allocates space to a growing viewport. It can sit inside a
+content-sized footer Column with a definite width, caption and padding. See
 `docs/CHROME.md#use-a-statusbar-below-a-growing-viewport`.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.

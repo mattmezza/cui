@@ -5535,7 +5535,7 @@ static void input_reserves_workspace_height(void) {
     cui_bridge_destroy(app);
 }
 
-static void status_bar_reserves_workspace_height(bool nested) {
+static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -5549,7 +5549,25 @@ static void status_bar_reserves_workspace_height(bool nested) {
     if (nested)
         assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
     const cui_bridge_node viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report");
-    const cui_bridge_node bar = add(app, page, CUI_BRIDGE_STATUS_BAR, "Report status");
+    const cui_bridge_node shell =
+        wrapped ? add(app, page, CUI_BRIDGE_COLUMN, "Report footer") : page;
+    cui_bridge_node caption = {0};
+    if (wrapped) {
+        const cui_bridge_container_layout_v1 padding = {
+            .struct_size = sizeof padding,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 7,
+            .padding_right = 11,
+            .padding_top = 5,
+            .padding_bottom = 6,
+        };
+        caption = add(app, shell, CUI_BRIDGE_LABEL, "Footer caption");
+        assert(cui_bridge_set_text(app, caption, "Activity and storage") == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, shell, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_container_layout_v1(app, shell, &padding) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, shell, 4) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node bar = add(app, shell, CUI_BRIDGE_STATUS_BAR, "Report status");
     const cui_bridge_node left = add(app, bar, CUI_BRIDGE_ITEM, "Branch");
     const cui_bridge_node center = add(app, bar, CUI_BRIDGE_ITEM, "Sync");
     const cui_bridge_node right = add(app, bar, CUI_BRIDGE_ITEM, "Position");
@@ -5590,9 +5608,16 @@ static void status_bar_reserves_workspace_height(bool nested) {
         app->height = i == 3 ? 310 : 410;
         step_width(app, widths[i]);
         const cui_bridge_rect footer = bounds(app, bar), content = bounds(app, viewport);
-        assert(fabsf(footer.y + footer.height - (app->height - 16)) < .01f);
-        assert(fabsf(content.y + content.height + 8 - footer.y) < .01f);
-        assert(footer.x == 16 && footer.width == widths[i] - 32 && content.height > 0);
+        const cui_bridge_rect area = wrapped ? bounds(app, shell) : footer;
+        assert(fabsf(area.y + area.height - (app->height - 16)) < .01f);
+        assert(fabsf(content.y + content.height + 8 - area.y) < .01f);
+        assert(area.x == 16 && area.width == widths[i] - 32 && content.height > 0);
+        if (wrapped) {
+            const cui_bridge_rect heading = bounds(app, caption);
+            assert(heading.y == area.y + 5 && footer.y == heading.y + heading.height + 4);
+            assert(footer.x == area.x + 7 && footer.width == area.width - 18);
+            assert(fabsf(footer.y + footer.height + 6 - area.y - area.height) < .01f);
+        }
         const cui_bridge_rect a = bounds(app, left);
         const cui_bridge_rect c = bounds(app, right), d = bounds(app, mode);
         assert(a.x >= footer.x && c.x + c.width <= d.x + .01f);
@@ -6458,8 +6483,10 @@ int main(void) {
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
     input_reserves_workspace_height();
-    status_bar_reserves_workspace_height(false);
-    status_bar_reserves_workspace_height(true);
+    status_bar_reserves_workspace_height(false, false);
+    status_bar_reserves_workspace_height(true, false);
+    status_bar_reserves_workspace_height(false, true);
+    status_bar_reserves_workspace_height(true, true);
     toolbar_reserves_workspace_height(false);
     toolbar_reserves_workspace_height(true);
     action_row_reserves_workspace_height(false, false, false);

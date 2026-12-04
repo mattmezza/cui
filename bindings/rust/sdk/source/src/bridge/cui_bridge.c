@@ -24513,7 +24513,10 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             }
         }
     } else if (node->kind == CUI_BRIDGE_STATUS_BAR || node->kind == CUI_BRIDGE_TITLE_BAR) {
-        bridge_render_chrome(app, node, -1);
+        const cui_bridge_node_record *parent = &app->nodes[node->parent];
+        const bool fit = node->kind == CUI_BRIDGE_STATUS_BAR && parent->kind == CUI_BRIDGE_COLUMN &&
+                         bridge_responsive_container(parent);
+        bridge_render_chrome(app, node, fit ? bridge_layout_parent_width(app, node) : -1);
     } else if (node->kind == CUI_BRIDGE_TOOLBAR) {
         bridge_render_toolbar(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_FORM) {
@@ -25924,6 +25927,8 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
                 app, child, type, bridge_column_label_width(child, available), &taken);
         else if (child->kind == CUI_BRIDGE_TOOLBAR)
             measured = bridge_measure_toolbar_height(app, child, type, &taken);
+        else if (child->kind == CUI_BRIDGE_STATUS_BAR)
+            measured = bridge_measure_status_bar_height(app, child, type, available, &taken);
         else
             measured = bridge_measure_flow_control_height(app, child, type, available, &taken);
         if (!measured)
@@ -26191,8 +26196,6 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (column.growers && item->kind == CUI_BRIDGE_LABEL && item->label_layout &&
                    item->label_layout->width < 0) {
             bridge_render_label(app, item, column_width);
-        } else if (column.growers && item->kind == CUI_BRIDGE_STATUS_BAR) {
-            bridge_render_chrome(app, item, column_width);
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

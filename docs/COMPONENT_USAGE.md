@@ -1129,7 +1129,7 @@ API: `cui_sidebar_state_init`, `cui_sidebar`, `cui_bridge_sidebar_slot_create_v1
 
 **Interaction:** cui_chrome_render_fn composes regions; child controls handle actions.
 
-**Usage:** Submit region content each frame or create retained text Items. Built-in labels inherit box typography. A retained StatusBar in a definite Column reserves its wrapped height beside a growing viewport.
+**Usage:** Submit region content each frame or create retained text Items. Built-in labels inherit box typography. A retained StatusBar in a definite Column reserves its wrapped height beside a growing viewport, including inside a content-sized footer with a caption and padding.
 
 API: `cui_status_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHROME.md).
 

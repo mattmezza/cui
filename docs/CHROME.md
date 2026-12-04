@@ -80,8 +80,14 @@ The status labels wrap at their current allocated widths. The Column reserves
 space for the tallest status label before sizing the viewport. Shorter labels
 keep their natural width where space permits, and window resize or a label
 update adjusts both sizes on the same frame. The viewport keeps its handle and
-focus while it has room to render. For custom immediate-mode item callbacks,
-the caller still owns the enclosing layout.
+focus while it has room to render.
+
+To add a caption above the StatusBar, put both inside a footer Column. Make
+the footer and viewport siblings in the page Column. Give the footer a
+definite width and a content-sized height. For a footer that spans the page,
+call `cui_bridge_set_visual_size(app, footer, -1, 0)`. The page accounts for
+the footer's padding and gap as well as the bar's wrapped height. For custom
+immediate-mode item callbacks, the caller still owns the enclosing layout.
 
 ## Title Bar
 

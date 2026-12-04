@@ -1,7 +1,7 @@
 """Offline mini-source producer closure; no canonical SDK generation or compiler.
 
-Not executed at this source checkpoint. Exercises actual snapshot/copy producers
-with a bounded tracked-file fixture containing the real new private header bytes.
+Exercises the snapshot and copy producers with a tracked-file fixture
+containing the TimeField private header and an optional native source.
 """
 import hashlib
 import importlib.util
@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 PRIVATE = 'src/bridge/cui_bridge_time_internal.h'
+NATIVE = 'backends/fontconfig/cui_system_fonts.c'
 
 
 def load(name):
@@ -29,10 +30,14 @@ class Closure(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'source'
             files = {PRIVATE: payload,
+                     NATIVE: b'/* optional native source fixture */\n',
                      'src/bridge/cui_bridge.c': b'#include "cui_bridge_time_internal.h"\n',
                      'include/cui/cui_bridge.h': b'/* public fixture */\n',
                      'LICENSE': b'fixture\n', 'third_party/dependencies.json': b'[]\n',
-                     'cmake/sources.json': b'{"modules":{"fixture":["src/bridge/cui_bridge.c"]}}\n'}
+                     'cmake/sources.json': json.dumps({
+                         'modules': {'fixture': ['src/bridge/cui_bridge.c']},
+                         'native': {'fontconfig': [NATIVE]},
+                     }).encode()}
             for name, data in files.items():
                 p = root / name
                 p.parent.mkdir(parents=True, exist_ok=True)
@@ -51,6 +56,8 @@ class Closure(unittest.TestCase):
             row = hashlib.sha256(payload).hexdigest() + '  ' + PRIVATE + '\n'
             self.assertIn(row.encode(), snapshot['SOURCE_FILES.sha256'])
             self.assertNotIn(PRIVATE, snapshot['CUI_SOURCES.cmake'].decode())
+            self.assertEqual(snapshot[NATIVE], files[NATIVE])
+            self.assertNotIn(NATIVE, snapshot['CUI_SOURCES.cmake'].decode())
             # The private header belongs inside its bridge TU, not a new module.
             for language in ('python', 'node'):
                 destination = Path(directory) / language

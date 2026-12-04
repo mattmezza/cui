@@ -1035,6 +1035,12 @@ resize while a neighboring document wraps at its current width.
 A horizontal parent-fill SliderModel can also share the remaining width with
 a growing document. Headless C checks same-frame wrapping and expiry of a
 drag receipt when the slider collapses. [Slider layout](docs/BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane)
+Definite Columns reserve caption, track and padding for Slider, marks and
+padding for Rating, and the height of fixed SliderModel controls. A vertical
+parent-fill SliderModel shares height with a filling document. Headless C
+checks size and typography changes, resize during keyboard input, and
+receipt expiry and cancellation when the fader collapses.
+[Vertical numeric controls](docs/RESPONSIVE_LAYOUT.md#fit-sliders-and-ratings-beside-a-filling-viewport)
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 participate in definite Rows. Headless C checks the width used to wrap the
 document on the first frame and during resize, including Table grid overflow

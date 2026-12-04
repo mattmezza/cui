@@ -4909,6 +4909,15 @@
           "scope": "Core accepts increment, decrement and Set Value for editable Rating. AT-SPI Set Value snaps to the configured step in immediate and retained C, keeps focus in place and preserves existing Change aggregation. The WASM gallery accepts direct native range input in stars. Headless Chromium verifies half-step snapping, disabled rejection and the existing keyboard and touch paths. Physical assistive technology remains open."
         },
         {
+          "name": "retained Rating height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#fit-sliders-and-ratings-beside-a-filling-viewport"
+          ],
+          "scope": "Headless retained C checks stock and configured mark sizes, a narrow strip with capped padding, and one keyboard Clear with focus restoration during resize."
+        },
+        {
           "name": "retained Rating shared size and cursor",
           "status": "tested",
           "evidence": [
@@ -8948,6 +8957,16 @@
             "docs/BRIDGE_SLIDER_MODEL.md#share-width-with-another-pane"
           ],
           "scope": "Definite retained Rows measure ordinary Slider widths, fixed horizontal SliderModel lengths, and vertical SliderModel cross-axis widths. Direct and nested controls preserve document reflow and one keyboard Change during resize. A horizontal parent-fill SliderModel and a growing document share current width; collapse expires the drag receipt and restoration cancels the interrupted drag."
+        },
+        {
+          "name": "same-frame column layout with fixed and growing Sliders",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/BRIDGE_SLIDER_MODEL.md#share-height-in-a-retained-column",
+            "docs/RESPONSIVE_LAYOUT.md#fit-sliders-and-ratings-beside-a-filling-viewport"
+          ],
+          "scope": "Headless retained C checks ordinary Slider caption wrapping and scoped height, fixed typed SliderModel heights, and a vertical parent-fill model that shares height, expires drag receipts on omission and cancels on restoration."
         },
         {
           "name": "shared retained SliderModel part shadows",

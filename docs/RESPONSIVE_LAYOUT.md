@@ -709,6 +709,26 @@ A Progress track can also share a definite Row with an action. For a copy
 button below a filling document, see the
 [workspace share example](CLIPBOARD.md#copy-a-workspace-link-in-retained-c).
 
+### Fit sliders and ratings beside a filling viewport
+
+In a definite Column, an ordinary Slider reserves its caption, track and
+padding. The caption follows the current text scope and wraps at the default
+Slider width. An explicit width or a named size skips soft wrapping.
+Rating reserves the mark height and padding even when its Clear action is
+enabled. Both controls can sit directly in the Column or inside a
+definite-width Row with automatic height.
+
+```c
+/* volume (Slider), rating (Rating), and notes (TextView) are siblings. */
+cui_bridge_set_gap(app, column, 8);
+cui_bridge_set_visual_size(app, volume, -1, 0);
+cui_bridge_set_visual_size(app, notes, -1, -1);
+```
+
+A typed SliderModel in the same Column reserves its fixed height, or can
+share the available height as a vertical parent-fill fader.
+[Controlled slider layout](BRIDGE_SLIDER_MODEL.md#share-height-in-a-retained-column)
+
 ### Fit choice controls above or below a viewport
 
 Add a retained Checkbox, Switch, Toggle or standalone Radio to a definite

@@ -3071,17 +3071,27 @@ void cui_progress(cui_context *ui, cui_id id, const cui_theme *t, float fraction
 cui_id cui_slider_track_id(cui_id id) {
     return id ? id ^ UINT64_C(0x39c1a2170384edaa) : 0;
 }
-bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, float *value,
-                   float min, float max, float step, cui_scalar_slider_options o) {
+
+typedef struct {
+    cui_box box;
+    cui_control_label_type label;
+    float track_width, track_height;
+    bool sized;
+} cui_scalar_slider_geometry;
+
+static bool cui_scalar_slider_layout(cui_context *ui, const cui_theme *t,
+                                     cui_scalar_slider_options o, float available,
+                                     cui_text_defaults_v2 defaults,
+                                     cui_scalar_slider_geometry *layout) {
     cui_design_metrics design;
-    if (!ui || !t || !isfinite(o.width) || (o.width < 0 && o.width != -1) || o.width > 4096 ||
+    if (!t || !isfinite(o.width) || (o.width < 0 && o.width != -1) || o.width > 4096 ||
         !cui_components_design(t, o.design_size, &design))
         return false;
     const bool named = o.design_size != CUI_DESIGN_INHERIT;
     const bool sized = o.width != 0 || named;
-    float width = o.width > 0 ? o.width : CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
-    if (o.width == -1)
-        (void)cui_core_query_column_inner_width(ui, &width);
+    const float width = o.width > 0                       ? o.width
+                        : o.width == -1 && available >= 0 ? available
+                                                          : CUI_SCALAR_SLIDER_DEFAULT_WIDTH;
     if (width <= 0)
         return false;
     cui_box b = cui_components_control(t, o.disabled, false);
@@ -3089,7 +3099,9 @@ bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
     b.row = false;
     b.height = 0;
     float track_width = 240;
-    float track_height = named ? design.indicator_size * .5f : 8;
+    const float track_height = named ? design.indicator_size * .5f : 8;
+    const cui_control_label_type label = cui_control_label_typography(
+        ui, defaults, named ? design.font_size : t->font_size, design.line_height, !named);
     if (sized) {
         b.fixed_width = true;
         b.clip = true;
@@ -3097,22 +3109,68 @@ bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
         b.gap = named ? design.gap : t->gap;
         track_width = width - 2 * b.padding;
     }
+    *layout = (cui_scalar_slider_geometry){b, label, track_width, track_height, sized};
+    return true;
+}
+
+static float cui_scalar_slider_spacing(float value) {
+    return isfinite(value) ? truncf(fminf(fmaxf(value, 0), UINT16_MAX)) : 0;
+}
+
+bool cui_scalar_slider_preferred_height(cui_context *ui, const cui_theme *theme, cui_str name,
+                                        cui_scalar_slider_options options, float available,
+                                        cui_text_defaults_v2 defaults, float *height) {
+    cui_scalar_slider_geometry layout;
+    if (!cui_scalar_slider_layout(ui, theme, options, available, defaults, &layout))
+        return false;
+    const float padding = cui_scalar_slider_spacing(layout.box.padding);
+    const cui_control_label_type label = layout.label;
+    float text;
+    bool measured;
+    if (!layout.sized)
+        measured = cui_core_measure_wrapped_text_height(
+            ui, name, label.size, label.line_height, label.style,
+            fmaxf(1, layout.box.width - 2 * padding), &text);
+    else if (label.style.letter_spacing != 0)
+        measured =
+            cui_core_measure_paragraph_height(ui, name, label.size, label.line_height, label.style,
+                                              CUI_TEXT_WRAP_NONE, FLT_MAX, &text);
+    else
+        measured = cui_core_measure_fitting_text_height(ui, name, label.size, label.line_height,
+                                                        label.style, FLT_MAX, &text);
+    if (!measured)
+        return false;
+    *height = text + cui_scalar_slider_spacing(layout.box.gap) + layout.track_height + 2 * padding;
+    return isfinite(*height);
+}
+
+bool cui_slider_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, float *value,
+                   float min, float max, float step, cui_scalar_slider_options o) {
+    if (!ui)
+        return false;
+    float available = -1;
+    if (o.width == -1)
+        (void)cui_core_query_column_inner_width(ui, &available);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    cui_scalar_slider_geometry layout;
+    if (!cui_scalar_slider_layout(ui, t, o, available, defaults, &layout))
+        return false;
+    cui_box b = layout.box;
+    const bool sized = layout.sized;
+    const float track_width = layout.track_width, track_height = layout.track_height;
     cui_components_focus(ui, id, t, &b);
     cui_begin_box(ui, id, b);
     cui_id track_id = id ? cui_slider_track_id(id) : UINT64_C(0x39c1a2170384edaa);
     bool changed = cui_base_scalar_slider(ui, id, sized ? track_id : 0, name, value, min, max, step,
                                           o.disabled);
-    if (sized) {
-        cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-        cui_control_label_type type = cui_control_label_typography(
-            ui, defaults, named ? design.font_size : t->font_size, design.line_height, !named);
-        cui_color ink = o.disabled                                 ? t->muted
-                        : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
-                                                                   : t->text;
+    const cui_control_label_type type = layout.label;
+    const cui_color ink = o.disabled                                 ? t->muted
+                          : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
+                                                                     : t->text;
+    if (sized)
         cui_text_line(ui, name, type.size, ink, type.line_height, type.style);
-    } else {
-        cui_text(ui, name, t->font_size, o.disabled ? t->muted : t->text);
-    }
+    else
+        cui_text_ex(ui, name, type.size, ink, type.line_height, type.style);
     float ratio = value && isfinite(*value) && max > min ? (*value - min) / (max - min) : 0;
     cui_color track = t->primary;
     track.a = (uint8_t)lroundf(track.a * .2f);

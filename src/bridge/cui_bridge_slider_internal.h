@@ -673,35 +673,41 @@ static float bridge_slider_rem(const cui_bridge_app *app, const cui_bridge_node_
     return owned->config.rem;
 }
 
-static bool bridge_slider_fills_row(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+static bool bridge_slider_fills_axis(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     uint32_t orientation) {
     const bridge_slider_owned *owned = app->slider ? app->slider->nodes[node - app->nodes] : NULL;
-    return owned && !owned->notification &&
-           owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL &&
+    return owned && !owned->notification && owned->config.orientation == orientation &&
            owned->config.layout == CUI_BRIDGE_SLIDER_PARENT;
 }
 
-static bool bridge_slider_preferred_width(const cui_bridge_app *app,
-                                          const cui_bridge_node_record *node, float *width) {
+static bool bridge_slider_measure(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                                  float *width, float *height) {
     const bridge_slider_owned *owned = app->slider ? app->slider->nodes[node - app->nodes] : NULL;
     if (!owned || owned->notification)
         return false;
-    if (owned->config.orientation == CUI_BRIDGE_SLIDER_HORIZONTAL) {
+    const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
+    float *axis = vertical ? height : width;
+    float *cross = vertical ? width : height;
+    if (axis) {
         if (owned->config.layout != CUI_BRIDGE_SLIDER_FIXED)
             return false;
-        *width = owned->config.length;
-        return true;
+        *axis = owned->config.length;
     }
-    cui_styled_slider_model_options_v1 paint;
-    cui_slider_style_plan_v1 plan;
-    if (!cui_styled_slider_model_options_from_theme_v1(
-            &app->theme, bridge_slider_rem(app, node, owned), CUI_SLIDER_MODEL_VERTICAL, &paint) ||
-        !cui_slider_style_resolve_v1(&paint.style, &plan))
-        return false;
-    *width = plan.cross_extent;
+    if (cross) {
+        cui_styled_slider_model_options_v1 paint;
+        cui_slider_style_plan_v1 plan;
+        const uint32_t orientation =
+            vertical ? CUI_SLIDER_MODEL_VERTICAL : CUI_SLIDER_MODEL_HORIZONTAL;
+        if (!cui_styled_slider_model_options_from_theme_v1(
+                &app->theme, bridge_slider_rem(app, node, owned), orientation, &paint) ||
+            !cui_slider_style_resolve_v1(&paint.style, &plan))
+            return false;
+        *cross = plan.cross_extent;
+    }
     return true;
 }
 
-static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
+static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     bridge_slider_owned *owned = app->slider ? app->slider->nodes[slot] : NULL;
     if (!owned) {
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
@@ -709,6 +715,10 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
+    const bool allocated =
+        vertical && owned->config.layout == CUI_BRIDGE_SLIDER_PARENT && assigned_height >= 0;
+    if (allocated && assigned_height == 0)
+        return;
     const float rem = bridge_slider_rem(app, node, owned);
     const float slot_width = owned->notification ? bridge_notification_content_width(app, 0) : 0;
     /* The card has no room for the control at this width. Omission expires
@@ -743,6 +753,10 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
     paint.style.layout = owned->config.layout == CUI_BRIDGE_SLIDER_FIXED ? CUI_SLIDER_STYLE_FIXED
                                                                          : CUI_SLIDER_STYLE_PARENT;
     paint.style.length = owned->config.length;
+    if (allocated) {
+        paint.style.layout = CUI_SLIDER_STYLE_FIXED;
+        paint.style.length = assigned_height;
+    }
     if (owned->notification && !vertical) {
         /* A slot's inner width is known even through intrinsically sized
          * Columns. Give the slider a definite width on the first frame. */

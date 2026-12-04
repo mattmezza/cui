@@ -1957,6 +1957,10 @@ static inline bool cui_text_paints_supported(const cui_draw_list *list, bool lin
 
 enum { CUI_SCALAR_SLIDER_DEFAULT_WIDTH = 260, CUI_KBD_LITERAL_PADDING = 4 };
 
+bool cui_scalar_slider_preferred_height(cui_context *, const cui_theme *, cui_str,
+                                        cui_scalar_slider_options, float available,
+                                        cui_text_defaults_v2, float *);
+
 /* Stock choice geometry without submitting input. Supply an available control
  * width for height, or request only the preferred width. Outputs are optional. */
 bool cui_check_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,

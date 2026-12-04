@@ -874,11 +874,12 @@ static unsigned cui_rating_hover_slot(cui_context *ui, cui_id id, unsigned maxim
 typedef struct {
     cui_design_metrics metrics;
     unsigned marks;
-    float width;
+    float width, padding, gap;
 } cui_rating_geometry;
 
 static bool cui_rating_resolve_geometry(const cui_theme *theme, cui_rating_options options,
-                                        cui_design_size size, cui_rating_geometry *geometry) {
+                                        cui_design_size size, bool presented,
+                                        cui_rating_geometry *geometry) {
     if (!theme)
         return false;
     const bool named_size = size != CUI_DESIGN_INHERIT;
@@ -895,14 +896,16 @@ static bool cui_rating_resolve_geometry(const cui_theme *theme, cui_rating_optio
     const float default_slot = named_size ? metrics.control_height : 36;
     const float width =
         isfinite(options.width) && options.width > 0 ? options.width : marks * default_slot;
-    *geometry = (cui_rating_geometry){metrics, marks, width};
+    const float padding = presented ? fminf(metrics.padding_x, width / 8) : metrics.padding_x;
+    const float gap = presented ? fminf(metrics.gap, width / (3 * marks)) : metrics.gap;
+    *geometry = (cui_rating_geometry){metrics, marks, width, padding, gap};
     return true;
 }
 
 bool cui_rating_preferred_width(cui_context *ui, const cui_theme *theme, cui_rating_options options,
                                 cui_design_size size, float *width) {
     cui_rating_geometry geometry;
-    if (!width || !cui_rating_resolve_geometry(theme, options, size, &geometry))
+    if (!width || !cui_rating_resolve_geometry(theme, options, size, false, &geometry))
         return false;
     float total = geometry.width;
     if (options.clearable) {
@@ -919,6 +922,17 @@ bool cui_rating_preferred_width(cui_context *ui, const cui_theme *theme, cui_rat
     return true;
 }
 
+bool cui_rating_preferred_height(const cui_theme *theme, cui_rating_options options,
+                                 cui_design_size size, bool presented, float *height) {
+    cui_rating_geometry geometry;
+    if (!cui_rating_resolve_geometry(theme, options, size, presented, &geometry))
+        return false;
+    const float padding = geometry.padding;
+    const float inset = isfinite(padding) ? truncf(fminf(fmaxf(padding, 0), UINT16_MAX)) : 0;
+    *height = geometry.metrics.control_height + 2 * inset;
+    return isfinite(*height) && *height > 0;
+}
+
 static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                               float *value, cui_rating_options o, cui_design_size size,
                               const cui_rating_presentation *presentation,
@@ -929,7 +943,7 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
         presentation ? presentation->selection : CUI_RATING_SELECT_VALUE;
     cui_rating_geometry geometry;
     if ((selection != CUI_RATING_SELECT_VALUE && selection != CUI_RATING_STEP_DOWN_FILLED) ||
-        !cui_rating_resolve_geometry(t, o, size, &geometry))
+        !cui_rating_resolve_geometry(t, o, size, presentation != NULL, &geometry))
         return false;
     bool changed;
     if (handler) {
@@ -943,8 +957,7 @@ static bool cui_rating_common(cui_context *ui, cui_id id, const cui_theme *t, cu
     const unsigned maximum = geometry.marks;
     const bool named_size = size != CUI_DESIGN_INHERIT;
     const float width = geometry.width;
-    float padding = presentation ? fminf(metrics.padding_x, width / 8) : metrics.padding_x;
-    float gap = presentation ? fminf(metrics.gap, width / (3 * maximum)) : metrics.gap;
+    const float padding = geometry.padding, gap = geometry.gap;
     float slot = fmaxf(1, (width - padding * 2 - gap * (maximum - 1)) / maximum);
     bool focus = presentation && !o.disabled && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, cui_numeric_part_id(id, 0),

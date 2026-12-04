@@ -2666,6 +2666,11 @@ blindly. Convert passive Core-clock deadlines to the host monotonic clock.
 The demonstration does not confer native numeric/all-five builder/V2 adapter
 support or vertical registered-scroll admission.
 
+Definite retained Columns reserve ordinary Slider and Rating height beside
+filling viewports. A vertical parent-fill SliderModel shares the remaining
+height with other growers and expires receipts when omitted. See
+`docs/BRIDGE_SLIDER_MODEL.md#share-height-in-a-retained-column`.
+
 For C bridge controlled Slider kind81, read
 `docs/BRIDGE_SLIDER_MODEL.md` and matching `include/cui/cui_bridge.h`. Resolve the
 complete optional symbol group before use; enable the separate owned FIFO, poll

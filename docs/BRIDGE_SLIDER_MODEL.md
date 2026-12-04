@@ -82,6 +82,29 @@ an interrupted drag emits `CUI_BRIDGE_SLIDER_CANCEL` with
 `CUI_BRIDGE_SLIDER_REASON_OMITTED` on the next visible submission. The owner
 value stays intact.
 
+## Share height in a retained Column
+
+A vertical SliderModel with fixed length reserves that height beside a filling
+TextView. A horizontal SliderModel reserves its cross-axis height, which follows
+the shared size or configured `rem`.
+
+For an adjustable vertical fader, make it and the TextView direct children
+of a definite Column. Configure the fader for parent layout and set the
+TextView height to `-1`.
+
+```c
+config.orientation = CUI_BRIDGE_SLIDER_VERTICAL;
+config.layout = CUI_BRIDGE_SLIDER_PARENT;
+cui_bridge_slider_model_configure_v1(app, fader, sizeof config, &config,
+                                     sizeof value, &value);
+cui_bridge_set_visual_size(app, notes, -1, -1);
+```
+
+The Column divides its remaining height equally between the growers after
+fixed content, padding and gaps. A zero-height allocation omits the fader
+and expires its receipts. Restoring space reports `CUI_BRIDGE_SLIDER_CANCEL`
+with `CUI_BRIDGE_SLIDER_REASON_OMITTED` for an interrupted drag.
+
 ## Poll, decide and accept
 
 After a successful step (or from the existing native `after_frame` callback),

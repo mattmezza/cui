@@ -334,6 +334,9 @@ optional Clear button before laying out a growing sibling. Set a custom
 `width` in the Rating configuration to size the strip. At zero, the number
 of marks and the design size determine the width. Clearing the rating keeps
 the button in the layout and returns focus to the mark strip.
+In a definite retained Column, the strip's height and padding also reserve
+room beside a filling viewport, including inside a definite-width Row with
+automatic height.
 [Retained C setup and resource lifetimes](BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c) ·
 [Runnable feedback forms](BRIDGE_COMPONENTS.md#build-a-feedback-form-with-rating)
 

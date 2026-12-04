@@ -2526,6 +2526,239 @@ static void reading_reflows_beside_rating(void) {
     cui_bridge_destroy(app);
 }
 
+static void numeric_controls_reserve_height(bool rows, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 660,
+                                        .height = 595};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.padding = 9.75f;
+    app->theme.gap = 7.5f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Mixer");
+    cui_bridge_node notes, sections[4];
+    if (trailing)
+        notes = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    const char *names[] = {"Volume", "Range", "Fader", "Rating"};
+    const char *row_names[] = {"Volume row", "Range row", "Fader row", "Rating row"};
+    for (unsigned i = 0; i < sizeof sections / sizeof *sections; ++i) {
+        sections[i] = rows ? add(app, root, CUI_BRIDGE_ROW, row_names[i]) : root;
+        if (rows)
+            assert(cui_bridge_set_visual_size(app, sections[i], -1, 0) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node volume = add(app, sections[0], CUI_BRIDGE_SLIDER, names[0]);
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    cui_bridge_slider_config_v1 spec = {
+        .struct_size = sizeof spec,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .source_generation = 1,
+        .domain = {0, 100, 5, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .layout = rows ? CUI_BRIDGE_SLIDER_PARENT : CUI_BRIDGE_SLIDER_FIXED,
+        .rem = 12,
+        .length = rows ? 0 : 169,
+    };
+    const cui_bridge_slider_value_v1 interval = {CUI_BRIDGE_SLIDER_RANGE, 0, 20, 70};
+    cui_bridge_node range, fader;
+    assert(cui_bridge_slider_model_create_v1(app, sections[1], names[1], sizeof spec, &spec,
+                                             sizeof interval, &interval, &range) == CUI_BRIDGE_OK);
+    if (rows) {
+        const cui_bridge_node meter = add(app, sections[1], CUI_BRIDGE_ROW, "Meter");
+        assert(cui_bridge_set_visual_size(app, meter, 104, 12) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, sections[1], 8) == CUI_BRIDGE_OK);
+    }
+    spec.orientation = CUI_BRIDGE_SLIDER_VERTICAL;
+    spec.layout = CUI_BRIDGE_SLIDER_FIXED;
+    spec.length = 123;
+    assert(cui_bridge_slider_model_create_v1(app, sections[2], names[2], sizeof spec, &spec,
+                                             sizeof interval, &interval, &fader) == CUI_BRIDGE_OK);
+    const cui_bridge_node rating = add(app, sections[3], CUI_BRIDGE_RATING, names[3]);
+    if (!trailing)
+        notes = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Status");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 28) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, notes, "## Preview") == CUI_BRIDGE_OK);
+    assert(
+        cui_bridge_set_text(app, volume, "Playback volume for the review mix and monitor feed") ==
+        CUI_BRIDGE_OK);
+    assert(cui_bridge_set_range(app, volume, 0, 100, 5) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, volume, 20) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, rating, 3) == CUI_BRIDGE_OK);
+    const cui_id volume_id = bridge_node(app, volume)->id, rating_id = bridge_node(app, rating)->id;
+    const cui_id clear = cui_numeric_part_id(rating_id, 1);
+    const cui_id strip = cui_numeric_part_id(rating_id, 0);
+    const cui_bridge_node controls[] = {volume, range, fader, rating};
+    for (unsigned phase = 0; phase < 3; ++phase) {
+        if (phase == 1) {
+            const cui_bridge_text_defaults_v2 style = {
+                .struct_size = sizeof style,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .line_height = 56};
+            assert(cui_bridge_set_text_defaults_v2(app, sections[0], &style) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, range, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+            spec.length = 92.5f;
+            assert(cui_bridge_slider_model_configure_v1(app, fader, sizeof spec, &spec,
+                                                        sizeof interval,
+                                                        &interval) == CUI_BRIDGE_OK);
+            const cui_bridge_rating_config_v1 paint = {.struct_size = sizeof paint,
+                                                       .schema_version = 1,
+                                                       .flags = CUI_BRIDGE_RATING_CLEARABLE_V1,
+                                                       .design_size = CUI_BRIDGE_SIZE_SM,
+                                                       .width = 24};
+            assert(cui_bridge_rating_configure_v1(app, rating, &paint) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, volume_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        } else if (phase == 2) {
+            assert(cui_bridge_set_visual_size(app, volume, -1, 0) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, volume, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, clear);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        app->height = options.height - phase * 29;
+        step_width(app, 660 - phase * 37);
+        float occupied = 0;
+        for (unsigned i = 0; i < sizeof controls / sizeof *controls; ++i)
+            occupied += rows ? bounds(app, sections[i]).height : bounds(app, controls[i]).height;
+        const cui_bridge_rect document = bounds(app, notes), bottom = bounds(app, footer);
+        if (fabsf(document.height + occupied + bottom.height + 40 - (app->height - 32)) >= .02f)
+            fprintf(stderr,
+                    "Numeric controls phase %u, rows %d, trailing %d: controls %.2f, "
+                    "document %.2f\n",
+                    phase, rows, trailing, occupied, document.height);
+        assert(document.height > 0);
+        assert(fabsf(document.height + occupied + bottom.height + 40 - (app->height - 32)) < .02f);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+        const cui_bridge_rect threshold = bounds(app, volume);
+        const cui_rect track = cui_bounds(app->ui, cui_slider_track_id(volume_id));
+        const cui_rect stars = cui_bounds(app->ui, strip);
+        assert(fabsf(bounds(app, fader).height - spec.length) < .02f);
+        assert(fabsf(stars.h - bounds(app, rating).height) < .02f);
+        if (!phase) {
+            assert(threshold.height > track.h + 2 * 9 + 7 + app->theme.font_size * 1.3f);
+            assert(fabsf(bounds(app, range).height - 18) < .02f);
+        } else {
+            cui_design_metrics design;
+            if (phase == 1) {
+                const float lines = (threshold.height - track.h - 2 * 9 - 7) / 56;
+                assert(threshold.width == 260 && lines > 1);
+                assert(fabsf(lines - roundf(lines)) < .02f);
+            } else {
+                assert(cui_design_measure(CUI_DESIGN_LG, app->theme.font_size / 16, &design));
+                const float expected =
+                    56 + track.h + truncf(design.gap) + 2 * truncf(design.padding_x);
+                assert(fabsf(threshold.height - expected) < .02f);
+                assert(fabsf(threshold.width - (app->width - 32)) < .02f);
+            }
+            assert(cui_design_measure(CUI_DESIGN_XL, app->theme.font_size / 16, &design));
+            assert(fabsf(bounds(app, range).height - 1.5f * design.indicator_size) < .02f);
+            assert(bounds(app, range).height > 18);
+            assert(cui_bounds(app->ui, clear).w > 0);
+            cui_bridge_event_ex event;
+            char payload[16];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE);
+            assert(event.node.slot == (phase == 1 ? volume.slot : rating.slot));
+            assert(event.value == (phase == 1 ? 25 : 0));
+            assert(cui_focused(app->ui) == (phase == 1 ? volume_id : rating_id));
+        }
+        empty(app);
+    }
+    if (rows) {
+        step_width(app, 144);
+        cui_bridge_rect thumb;
+        assert(cui_bridge_slider_model_part_bounds_v1(app, range, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                      &thumb) == CUI_BRIDGE_EMPTY);
+        assert(fabsf(bounds(app, sections[1]).height - 12) < .02f);
+        assert(fabsf(bounds(app, footer).y + 28 - (app->height - 16)) < .02f);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
+static void reading_shares_height_with_vertical_slider(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 540,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node column = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Monitor");
+    const cui_bridge_node text = add(app, column, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_config_v1 spec = {
+        .struct_size = sizeof spec,
+        .schema_version = 1,
+        .orientation = CUI_BRIDGE_SLIDER_VERTICAL,
+        .flags = CUI_BRIDGE_SLIDER_REQUESTS | CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .source_generation = 1,
+        .domain = {0, 100, 5, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .layout = CUI_BRIDGE_SLIDER_PARENT,
+        .rem = 18,
+    };
+    const cui_bridge_slider_value_v1 value = {CUI_BRIDGE_SLIDER_SINGLE, 0, 0, 65};
+    cui_bridge_node slider;
+    assert(cui_bridge_slider_model_create_v1(app, column, "Level", sizeof spec, &spec, sizeof value,
+                                             &value, &slider) == CUI_BRIDGE_OK);
+    const cui_bridge_node footer = add(app, column, CUI_BRIDGE_ROW, "Status");
+    assert(cui_bridge_set_gap(app, column, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, text, "Preview notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, text, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 24) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, slider).height - 184) < .02f);
+    assert(fabsf(bounds(app, text).height - 184) < .02f);
+
+    app->height = 352;
+    step_width(app, 490);
+    const cui_bridge_rect fader = bounds(app, slider), doc = bounds(app, text);
+    assert(fabsf(fader.height - 140) < .02f && fabsf(doc.height - 140) < .02f);
+    assert(fabsf(fader.y - doc.y - doc.height - 8) < .02f);
+    assert(fabsf(bounds(app, footer).y + 24 - (app->height - 16)) < .02f);
+    cui_bridge_rect thumb;
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &thumb) == CUI_BRIDGE_OK);
+    const float x = thumb.x + thumb.width / 2, y = thumb.y + thumb.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 490);
+    cui_bridge_slider_request_v1 request;
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_BEGIN && request.receipt.node.slot == slider.slot);
+    const cui_bridge_slider_receipt_v1 receipt = request.receipt;
+    while (cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK)
+        assert(request.phase == CUI_BRIDGE_SLIDER_UPDATE);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    app->height = 72;
+    step_width(app, 490);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB,
+                                                  &thumb) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_accept_slider_request_v1(app, sizeof receipt, &receipt, sizeof value,
+                                               &value) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, slider).height - 184) < .02f);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_CANCEL &&
+           request.reason == CUI_BRIDGE_SLIDER_REASON_OMITTED);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_shares_width_with_stepper(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -8626,6 +8859,9 @@ int main(void) {
     reading_reflows_beside_otp(false);
     reading_reflows_beside_otp(true);
     reading_reflows_beside_rating();
+    numeric_controls_reserve_height(false, false);
+    numeric_controls_reserve_height(true, true);
+    reading_shares_height_with_vertical_slider();
     reading_shares_width_with_stepper();
     reading_shares_width_with_virtual_list(false);
     reading_shares_width_with_virtual_list(true);

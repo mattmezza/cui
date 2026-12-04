@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.26
+
+- Retained workspaces reserve current header, form, action and control heights
+  before sizing neighboring scrolling panes. This keeps scrolling surfaces
+  usable as text wraps or controls change size during a resize. The responsive
+  C example demonstrates the same layout rules.
+- Label adds single-line ellipsis and bounded multiline previews. Native C can
+  select font collection faces and named instances. The Linux text adapter can
+  resolve installed families through Fontconfig, and the Theme gallery and
+  native typography example demonstrate variable font width.
+- Opt-in Scrollable panes accept keyboard scrolling. TextView applies keyboard
+  and wheel input in order and keeps scroll positions valid through resize.
+  Retained editors accept touch panning, and Linux AT-SPI exposes mounted label
+  relationships and can reveal mounted conversation messages.
+- The developer homepage is visible while the WASM gallery loads. The website
+  publishes content-addressed gallery assets and verifies the served runtime,
+  developer docs, and starter download against the deployed revision.
+
 ## 0.1.0-alpha.25
 
 - Retained DataTable, TextView, Tree and MessageScroller can fill the space

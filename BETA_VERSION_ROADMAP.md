@@ -280,6 +280,11 @@ feature test does not establish complete component parity.
 
 ## Release wrap-up
 
+Alpha.26 is the candidate for the retained resize, typography and input work.
+Release qualification checks the same revision on GitHub Actions, the live
+gallery, and the native starter and package archives.
+[Candidate changes](CHANGELOG.md#010-alpha26)
+
 Alpha.25 ships responsive height for DataTable, TextView, Tree and
 MessageScroller, plus reading-position fixes for TextView and MessageScroller.
 The native starter, relocated C libraries, installed language packages and

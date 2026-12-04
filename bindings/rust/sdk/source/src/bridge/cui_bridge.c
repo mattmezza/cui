@@ -25528,17 +25528,22 @@ static bool bridge_measure_choice_label(const cui_bridge_app *app,
 }
 
 static bool bridge_fitting_status_label(cui_bridge_kind kind) {
-    return kind == CUI_BRIDGE_BADGE || kind == CUI_BRIDGE_TAG || kind == CUI_BRIDGE_KBD;
+    return kind == CUI_BRIDGE_BADGE || kind == CUI_BRIDGE_TAG || kind == CUI_BRIDGE_KBD ||
+           kind == CUI_BRIDGE_MARKER || kind == CUI_BRIDGE_SHIMMER;
 }
 
 static bool bridge_measure_status_label(const cui_bridge_app *app,
                                         const cui_bridge_node_record *node,
                                         cui_text_defaults_v2 defaults, float available,
                                         float *width, float *height) {
+    const cui_str label = cui_string(node->text);
+    if (node->kind == CUI_BRIDGE_MARKER)
+        return cui_marker_measure_caption(app->ui, &app->theme, label, defaults, width, height);
+    if (node->kind == CUI_BRIDGE_SHIMMER)
+        return cui_shimmer_measure_caption(app->ui, &app->theme, label, defaults, width, height);
     if (height && available <= 0)
         return false;
     const cui_design_size size = (cui_design_size)node->size;
-    const cui_str label = cui_string(node->text);
     if (node->kind == CUI_BRIDGE_KBD)
         return bridge_measure_kbd_label(app, node, defaults, available, width, height);
     if (node->kind == CUI_BRIDGE_BADGE)
@@ -26429,6 +26434,8 @@ static bool bridge_measure_flow_container_height(
                                               assigned_width, intrinsics, height);
     float width =
         !assigned_width && container->visual_width > 0 ? container->visual_width : parent_width;
+    if (width <= 0)
+        return false;
     bool group_box_shrinks = false;
     if (!responsive && !assigned_width && container->visual_width == 0) {
         /* A fitting Column or GroupBox takes its widest child and padding,
@@ -26437,10 +26444,9 @@ static bool bridge_measure_flow_container_height(
         if (!bridge_measure_pane_width(app, container, defaults, &preferred))
             return false;
         group_box_shrinks = group_box && width < preferred;
+        /* An empty caption can have zero natural width and a real line height. */
         width = fminf(width, preferred);
     }
-    if (width <= 0)
-        return false;
     const float inset = truncf(app->theme.padding);
     const cui_border_edges pad = group_box ? (cui_border_edges){inset, inset, inset, inset}
                                            : bridge_layout_padding(container, false);

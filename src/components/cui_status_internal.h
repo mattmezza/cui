@@ -11,6 +11,11 @@ bool cui_badge_measure_label(cui_context *, const cui_theme *, cui_str, cui_desi
                              float *height);
 bool cui_tag_measure_label(cui_context *, const cui_theme *, cui_str, cui_tag_options,
                            cui_text_defaults_v2, float available, float *preferred, float *height);
+/* Standalone built-in status captions used by the retained layout planner. */
+bool cui_marker_measure_caption(cui_context *, const cui_theme *, cui_str, cui_text_defaults_v2,
+                                float *width, float *height);
+bool cui_shimmer_measure_caption(cui_context *, const cui_theme *, cui_str, cui_text_defaults_v2,
+                                 float *width, float *height);
 bool cui_progress_track_height(const cui_theme *, cui_progress_options, float *height);
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */

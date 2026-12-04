@@ -69,6 +69,31 @@ existing `cui_content` spinner dependencies. The base links only math.
 The Notification manager and both card presenters are described below.
 
 
+## Keep a status caption beside a growing document
+
+In retained C, place a `CUI_BRIDGE_MARKER` or `CUI_BRIDGE_SHIMMER` beside a
+TextView in a definite Row, or above or below it in a definite Column. Set
+TextView's width and height to `-1` to fill the remaining space. The Row
+reserves the built-in caption width and the Column reserves its measured
+height before submitting the document. A window resize or a change to scoped
+font size and line height takes effect on that frame.
+
+```c
+/* app has no root yet. A root Column uses the window extent. */
+cui_bridge_node page, status, preview;
+cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "page", &page);
+cui_bridge_node_create(app, page, CUI_BRIDGE_SHIMMER, "sync-status", &status);
+cui_bridge_set_text(app, status, "Synchronizing workspace");
+cui_bridge_node_create(app, page, CUI_BRIDGE_TEXT_VIEW, "preview", &preview);
+cui_bridge_set_text(app, preview, "## Project notes\n\nYou can read while the sync runs.");
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+Marker uses its ordinary width of 480 logical units. Shimmer uses the
+caption's natural text width. If the caption and document only fit when
+stacked, use a [pane breakpoint](RESPONSIVE_LAYOUT.md). Use a regular wrapping
+Label when the caption itself needs to fit narrower widths.
+
 ## Notification
 
 Retained C applications can place inline controls in named Body and Actions

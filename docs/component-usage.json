@@ -836,7 +836,7 @@
       ],
       "state_ownership": "Caller retains cui_marker_state and child descriptors; owns animation time.",
       "interaction": "cui_status_render_fn paints rich content; no action callback.",
-      "usage": "Supply elapsed time and loading status. Typed text uses box typography, and callbacks receive the resolved font size, tint and opacity.",
+      "usage": "Supply elapsed time and loading status. Typed text uses box typography, and callbacks receive the resolved font size, tint and opacity. A standalone retained Marker reserves width or height beside a growing document in a definite Row or Column.",
       "docs": [
         "docs/STATUS_COMPONENTS.md"
       ],
@@ -1194,7 +1194,7 @@
       ],
       "state_ownership": "Caller retains cui_shimmer_state through end_frame and supplies elapsed time.",
       "interaction": "Presentation only; no action callback.",
-      "usage": "Submit single-line text, timing and reduced-motion preference. Use box typography or override size and tint, and honor animation wake deadlines.",
+      "usage": "Submit single-line text, timing and reduced-motion preference. Use box typography or override size and tint, and honor animation wake deadlines. A standalone retained Shimmer reserves its current text width or height in a definite Row or Column.",
       "docs": [
         "docs/STATUS_COMPONENTS.md"
       ],

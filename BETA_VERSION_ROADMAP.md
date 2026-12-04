@@ -453,7 +453,11 @@ Headless C checks styled percentage and Retry widths and line heights.
 [Fitted file metadata](docs/MEDIA.md#fit-file-names-and-descriptions)
 Marker and Shimmer measure and paint with scoped typography. Their highlights
 follow the current text box and keep its ancestor clips through resize.
-[Status component guide](docs/STATUS_COMPONENTS.md)
+A definite retained Row reserves either caption's width before wrapping a
+filling document. A definite Column also accounts for the caption above or
+below the document. Headless C checks both arrangements at consecutive widths
+and after changing the caption's typography.
+[Status captions beside a document](docs/STATUS_COMPONENTS.md#keep-a-status-caption-beside-a-growing-document)
 Sidebar fits its body scrollbar between the current pinned header and footer.
 Headless C checks overflow appearing and disappearing during a pinned height
 change, with one submission per section and current scroll clamping.

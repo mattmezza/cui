@@ -3346,6 +3346,7 @@
       "public_header": "include/cui/cui_status.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/unit/test_status.c",
         "tests/web/test_browser.py"
       ],
@@ -3386,6 +3387,15 @@
             "tests/web/test_browser.py",
             "docs/validation/browser-56-integrated.txt"
           ]
+        },
+        {
+          "name": "retained status captions reserve space beside a growing document",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/STATUS_COMPONENTS.md"
+          ],
+          "scope": "Definite Rows reserve caption width before wrapping a growing TextView. Definite Columns reserve its current height above or below the document. Marker keeps its default width in a Row."
         }
       ],
       "upstream_doc": {
@@ -5005,6 +5015,7 @@
       "public_header": "include/cui/cui_status.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/unit/test_status.c",
         "tests/web/test_browser.py",
         "tests/web/test_status_motion.py"
@@ -5053,6 +5064,15 @@
             "tests/unit/test_status.c",
             "docs/STATUS_COMPONENTS.md"
           ]
+        },
+        {
+          "name": "retained status captions reserve space beside a growing document",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/STATUS_COMPONENTS.md"
+          ],
+          "scope": "Definite Rows reserve caption width before wrapping a growing TextView. Definite Columns reserve its current height above or below the document. Shimmer uses its natural text width and current line height."
         }
       ],
       "upstream_doc": {

@@ -360,14 +360,40 @@ static cui_color cui_status_highlight(const cui_theme *t, cui_color text, bool d
         target = dark ? t->background : t->text;
     return cui_color_mix_oklab(text, target, .8f);
 }
+static cui_control_label_type cui_shimmer_label_type(cui_context *ui, const cui_theme *theme,
+                                                     cui_shimmer_options options,
+                                                     cui_text_defaults_v2 defaults) {
+    return cui_control_label_typography(
+        ui, defaults, options.font_size > 0 ? options.font_size : theme->font_size, 0,
+        options.font_size == 0);
+}
+static cui_size cui_shimmer_caption_size(cui_context *ui, cui_str text,
+                                         cui_control_label_type type) {
+    cui_size size = cui_measure_text_ex(ui, text, type.size, type.style);
+    if (type.line_height > 0)
+        size.height = type.line_height;
+    return size;
+}
+bool cui_shimmer_measure_caption(cui_context *ui, const cui_theme *theme, cui_str text,
+                                 cui_text_defaults_v2 defaults, float *width, float *height) {
+    const cui_control_label_type type =
+        cui_shimmer_label_type(ui, theme, cui_shimmer_options_default(), defaults);
+    if (!isfinite(type.size) || type.size <= 0)
+        return false;
+    const cui_size size = cui_shimmer_caption_size(ui, text, type);
+    if (width)
+        *width = size.width;
+    if (height)
+        *height = size.height;
+    return true;
+}
 bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimmer_state *state,
                       cui_str text, cui_shimmer_options o) {
     cui_shimmer_plan plan;
     if (!ui || !id || !t || !state || (text.length && !text.data) || !cui_base_shimmer(o, &plan))
         return false;
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    const cui_control_label_type type = cui_control_label_typography(
-        ui, defaults, o.font_size > 0 ? o.font_size : t->font_size, 0, o.font_size == 0);
+    const cui_control_label_type type = cui_shimmer_label_type(ui, t, o, defaults);
     const cui_text_style *style = defaults.fields & ~CUI_TEXT_DEFAULT_COLOR ? &type.style : NULL;
     float font = type.size;
     if (!isfinite(font) || font <= 0)
@@ -379,8 +405,7 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
         cui_invalidate(ui);
     state->initialized = true;
     state->last_phase = plan.phase;
-    cui_size size = cui_measure_text_ex(ui, text, font, type.style);
-    float height = type.line_height > 0 ? type.line_height : size.height;
+    const cui_size size = cui_shimmer_caption_size(ui, text, type);
     cui_begin_box(ui, id, (cui_box){.max_width = o.max_width, .clip = o.max_width > 0});
     if (o.role != CUI_ROLE_NONE) {
         cui_interact(ui, id, o.role, text, false, false, 0);
@@ -390,7 +415,7 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
     cui_begin_box(
         ui, glyphs,
         (cui_box){
-            .width = size.width, .height = height, .fixed_width = true, .fixed_height = true});
+            .width = size.width, .height = size.height, .fixed_width = true, .fixed_height = true});
     cui_status_line(ui, text, font, color, type.line_height, style);
     cui_track_bounds(ui, glyphs, &state->text_bounds);
     if (!o.reduced_motion && text.length) {
@@ -403,6 +428,34 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
     cui_end_box(ui);
     cui_end_box(ui);
     return true;
+}
+static float cui_marker_caption_width(cui_context *ui, cui_str text, float size,
+                                      const cui_text_style *style) {
+    return style ? cui_measure_text_ex(ui, text, size, *style).width
+                 : cui_measure_text(ui, text, size).width;
+}
+bool cui_marker_measure_caption(cui_context *ui, const cui_theme *theme, cui_str text,
+                                cui_text_defaults_v2 defaults, float *width, float *height) {
+    if (width)
+        *width = cui_marker_options_default().width;
+    if (!height)
+        return true;
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, theme->font_size, 0, true);
+    if (type.style.letter_spacing != 0)
+        return cui_core_measure_paragraph_height(ui, text, type.size, type.line_height, type.style,
+                                                 CUI_TEXT_WRAP_NONE, 1, height);
+    float text_width;
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        /* A styled caption submits nonwrapping text at its natural width. */
+        if (!cui_core_preferred_text_width(ui, text, type.size, type.line_height, type.style,
+                                           &text_width))
+            return false;
+    } else {
+        text_width = cui_marker_caption_width(ui, text, type.size, NULL);
+    }
+    return cui_core_measure_fitting_text_height(ui, text, type.size, type.line_height, type.style,
+                                                fmaxf(1, text_width), height);
 }
 bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marker_state *state,
                        const cui_marker_child *children, size_t count, cui_marker_options o,
@@ -418,8 +471,7 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
     size_t slots = count + (p.spinner ? 1 : 0);
     for (size_t i = 0; i < count; i++) {
         if (children[i].kind == CUI_MARKER_TEXT)
-            widths[i] = style ? cui_measure_text_ex(ui, children[i].text, font, *style).width
-                              : cui_measure_text(ui, children[i].text, font).width;
+            widths[i] = cui_marker_caption_width(ui, children[i].text, font, style);
         else
             widths[i] = children[i].width > 0                 ? children[i].width
                         : children[i].kind == CUI_MARKER_ICON ? 16

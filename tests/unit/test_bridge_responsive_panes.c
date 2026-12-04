@@ -7037,6 +7037,96 @@ static void media_header_reserves_preview_height(bool in_row, bool trailing) {
     cui_bridge_destroy(app);
 }
 
+static void status_captions_reserve_workspace(cui_bridge_kind kind, bool beside, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 900,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page =
+        add(app, (cui_bridge_node){0}, beside ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Workspace");
+    const char caption[] = "Synchronizing workspace";
+    cui_bridge_node view;
+    if (trailing)
+        view = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Reading pane");
+    const cui_bridge_node status_scope = add(app, page, CUI_BRIDGE_COLUMN, "Status style");
+    const cui_bridge_node indicator = add(app, status_scope, kind, "Sync status");
+    if (!trailing)
+        view = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Reading pane");
+    assert(cui_bridge_set_text(app, indicator, caption) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(
+               app, view,
+               "Publish the latest notes and review the changes made by the workspace members "
+               "before synchronizing the selected projects. You can continue reading while the "
+               "draft is uploaded to the workspace.") == CUI_BRIDGE_OK);
+    const float widths[] = {900, 620, 900, 900, 900};
+    float initial_document_height = 0, initial_width = 0;
+    for (size_t frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        const float size = frame == 1 ? 24 : 16;
+        const float line = frame == 1 ? 38 : 22;
+        const cui_bridge_text_defaults_v2 typography = {
+            .struct_size = sizeof typography,
+            .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+            .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+            .font_size = size,
+            .line_height = line,
+        };
+        if (frame == 3) {
+            const char *updated = kind == CUI_BRIDGE_MARKER ? "Synchronizing\nPlease wait" : "";
+            assert(cui_bridge_set_text(app, indicator, updated) == CUI_BRIDGE_OK);
+        } else if (frame == 4) {
+            const cui_bridge_text_defaults_v2 native = {
+                .struct_size = sizeof native, .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2};
+            assert(cui_bridge_set_text_defaults_v2(app, status_scope, &native) == CUI_BRIDGE_OK);
+        } else {
+            assert(cui_bridge_set_text_defaults_v2(app, status_scope, &typography) ==
+                   CUI_BRIDGE_OK);
+        }
+        app->height = options.height - 30 * (frame == 1);
+        step_width(app, widths[frame]);
+        const cui_bridge_rect b = bounds(app, view);
+        cui_rect caption_box;
+        assert(
+            cui_core_completed_box_bounds(app->ui, bridge_node(app, indicator)->id, &caption_box));
+        const cui_bridge_rect a = {caption_box.x, caption_box.y, caption_box.w, caption_box.h};
+        if (frame < 3)
+            assert(a.height == line);
+        else if (kind == CUI_BRIDGE_MARKER && frame == 3)
+            assert(a.height == line * 2);
+        else if (kind == CUI_BRIDGE_SHIMMER)
+            assert(a.width == 0);
+        assert(b.width > 0 && b.height > 0);
+        const cui_text_view_state *document = &bridge_node(app, view)->text_view->state;
+        assert(document->viewport.w == b.width && document->viewport.h == b.height);
+        if (beside) {
+            const cui_bridge_rect first = trailing ? b : a, second = trailing ? a : b;
+            assert(fabsf(first.x + first.width + 8 - second.x) < .01f);
+            assert(fabsf(a.width + b.width + 8 - (widths[frame] - 32)) < .01f);
+            assert(b.height == app->height - 32);
+        } else {
+            const cui_bridge_rect first = trailing ? b : a, second = trailing ? a : b;
+            assert(fabsf(first.y + first.height + 8 - second.y) < .01f);
+            assert(fabsf(a.height + b.height + 8 - (app->height - 32)) < .01f);
+        }
+        if (frame == 0) {
+            initial_width = a.width;
+            initial_document_height = document->height;
+        } else if (frame == 1) {
+            assert(document->height > initial_document_height);
+            assert(kind == CUI_BRIDGE_MARKER ? a.width == initial_width : a.width > initial_width);
+        } else if (frame == 2) {
+            assert(document->height == initial_document_height && a.width == initial_width);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void passive_status_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -9045,6 +9135,10 @@ int main(void) {
     media_header_reserves_preview_height(false, true);
     media_header_reserves_preview_height(true, false);
     media_header_reserves_preview_height(true, true);
+    status_captions_reserve_workspace(CUI_BRIDGE_MARKER, true, false);
+    status_captions_reserve_workspace(CUI_BRIDGE_MARKER, false, true);
+    status_captions_reserve_workspace(CUI_BRIDGE_SHIMMER, true, true);
+    status_captions_reserve_workspace(CUI_BRIDGE_SHIMMER, false, false);
     passive_status_reserves_preview_height(false, false);
     passive_status_reserves_preview_height(false, true);
     passive_status_reserves_preview_height(true, true);

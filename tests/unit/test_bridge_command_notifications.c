@@ -785,9 +785,17 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested, bool in
     if (intrinsic) {
         /* This intrinsic sibling has no special width measurer in the retained Row. */
         cui_bridge_node context;
-        assert(cui_bridge_node_create(app, p.root, CUI_BRIDGE_MARKER, "Context", &context) ==
+        assert(cui_bridge_node_create(app, p.root, CUI_BRIDGE_SKELETON, "Context", &context) ==
                CUI_BRIDGE_OK);
-        assert(cui_bridge_set_text(app, context, "Workspace status") == CUI_BRIDGE_OK);
+        const cui_bridge_skeleton_config_v1 placeholder = {
+            .struct_size = sizeof placeholder,
+            .schema_version = CUI_BRIDGE_SKELETON_V1,
+            .flags = CUI_BRIDGE_SKELETON_REDUCED_MOTION,
+            .width_mode = CUI_BRIDGE_SKELETON_FIXED,
+            .width = 480,
+            .height = 16,
+        };
+        assert(cui_bridge_skeleton_configure_v1(app, context, &placeholder) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_gap(app, p.root, 12) == CUI_BRIDGE_OK);
     }
     const cui_bridge_node slot = command_slot(&p, role, "Preview slot");
@@ -831,7 +839,7 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested, bool in
         /* A slot still needs a second submission when the first allocation
          * happens to equal the provisional width used for row metrics. */
         const float provisional = 380 * app->theme.font_size / 16;
-        app->width = 32 + 12 + cui_marker_options_default().width + provisional;
+        app->width = 32 + 12 + 480 + provisional;
         assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
         assert(cui_bounds(app->ui, bridge_node(app, p.command)->id).w == provisional);
         assert(cui_get_redraw_schedule(app->ui).immediate);

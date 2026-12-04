@@ -136,6 +136,15 @@ that a formerly visible Second hit cannot select the now-hidden segment.
 
 ## Direct C implementation
 
+The ordered reducer opts into touch releases for its delegated segment hits.
+Core can still focus the field on touch down and use its existing capture and
+pan detection. A submitted segment keeps capture across frames while its
+ordered root remains focused and eligible. Core offers a matching release to
+the same step function before processing later keys. The field checks that the
+hit segment is still visible in its admitted options. A pan leaves the segment
+selection alone and can reach the scroll owner. The ordinary localized route keeps per-segment
+focus on press and allows its touch down to reach the browser host.
+
 The [localized guide](../TIME_FIELD_LOCALIZED.md#one-tab-stop-per-field) defines
 admission, borrowing, dispatch and state application. The public tests exercise
 two fields in one batch, submit them in reverse order, and check a real sibling

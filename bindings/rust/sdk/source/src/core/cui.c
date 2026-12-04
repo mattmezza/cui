@@ -2544,15 +2544,22 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
                     pointer_only = !target && pointer_activation;
                     break;
                 }
+            const bool can_focus =
+                !blocked && !pointer_only && cui_core_previous_pointer_may_focus(ui, target);
+            const cui_core_ordered_input *touch_ordered =
+                can_focus && e.pointer_type == CUI_POINTER_TOUCH && target != hit
+                    ? cui_core_ordered_find(active, active_count, target)
+                    : NULL;
+            const bool capture_tap = touch_ordered && touch_ordered->touch_tap;
             if (blocked)
                 ui->event_consumed[i] = true;
             else {
                 cui_core_clear_capture(ui);
-                ui->capture = pointer_activation || target == hit ? hit : 0;
+                ui->capture = pointer_activation || target == hit || capture_tap ? hit : 0;
                 ui->capture_start_valid = ui->capture != 0;
                 ui->capture_start = cui_core_pointer_sample(e);
             }
-            if (!blocked && !pointer_only && cui_core_previous_pointer_may_focus(ui, target)) {
+            if (can_focus) {
                 if (hit || ui->previous_top_modal == SIZE_MAX)
                     cui_core_set_focus(ui, target);
                 ui->focus_visible = false;
@@ -2572,8 +2579,15 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
             cui_id hit = cui_core_hit(ui, e.x, e.y);
             if (!touch_drag && !cui_core_pointer_blocked(ui, hit) && ui->capture == hit)
                 cui_core_activate(ui, ui->capture);
-            if (ui->activation_count > before_activation)
+            if (ui->activation_count > before_activation) {
                 cui_core_activation_evidence(ui, ui->activation_count - 1, e, true);
+                if (e.pointer_type == CUI_POINTER_TOUCH && ordered && ordered->touch_tap &&
+                    ordered->step && hit != ordered->root &&
+                    ui->activation_snapshots[ui->activation_count - 1].has_press) {
+                    const cui_core_ordered_result step = ordered->step(ordered->user, &e, hit);
+                    ui->event_consumed[i] = step.consume;
+                }
+            }
             cui_core_clear_capture(ui);
         } else if (e.type == CUI_EVENT_CANCEL) {
             if (!touch_cancellations[i]) {
@@ -6880,9 +6894,14 @@ cui_core_commands_done:
                 space |= s->id == ui->space_capture;
             }
         }
-        if (!s->disabled && (cui_core_focusable(s) || s->details.pointer_activatable) &&
-            cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))
-            captured |= s->id == ui->capture;
+        if (s->id == ui->capture && !s->disabled &&
+            cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal)) {
+            /* A delegated segment can complete a touch tap in a later frame. */
+            captured = cui_core_focusable(s) || s->details.pointer_activatable ||
+                       (ui->capture_start_valid && ui->capture_start.type == CUI_POINTER_TOUCH &&
+                        s->details.focus_target == ui->focus && cui_core_delegated_spinbutton(s) &&
+                        cui_core_accessibility_ordered_root(ui, s->details.focus_target, false));
+        }
         if (ui->virtual_capture.renewed && s->id == ui->virtual_capture.viewport && !s->disabled &&
             node != SIZE_MAX && clipped.w > 0 && clipped.h > 0 &&
             cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))

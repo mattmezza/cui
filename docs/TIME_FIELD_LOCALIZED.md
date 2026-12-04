@@ -196,6 +196,14 @@ the root and segment IDs. Geometry from the last completed frame routes
 pointer input. A new or re-enabled field needs a frame to publish its geometry
 and keyboard eligibility.
 
+A finger press can focus the ordered field. A completed tap selects the
+segment on release, even if the app draws a frame while the finger is down.
+Keyboard events later in that release batch use the selected segment. A
+finger pan can scroll the surrounding pane or page while the current
+segment stays selected. Mouse selection and the ordinary per-segment focus
+route select on press. Both localized routes allow a page pan to start on a
+segment.
+
 Omit a hidden field from the list or set its disabled flag before beginning
 the frame. Use ordinary `cui_begin_frame` for a frame with zero ordered fields.
 Read-only fields accept navigation and keep their values. Admission is fixed

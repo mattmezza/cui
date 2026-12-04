@@ -1559,6 +1559,12 @@ subsets keep their compatibility checks and documented limitations.
    [Scrollable keyboard navigation](docs/SCROLL.md#scroll-a-pane-with-the-keyboard)
    A Core regression test checks that closing a popup preserves the accessibility
    text values of surviving controls.
+   Both localized TimeField modes allow page pans over a segment. In ordered
+   C, a pan preserves the selected segment. A tap selects a segment on release
+   even when the press and release arrive in different frames. Later keys in
+   the release batch edit that segment. Headless Linux and Chromium cover the
+   event ordering and the gallery gesture.
+   [Localized TimeField](docs/TIME_FIELD_LOCALIZED.md)
    Text fields have standard selection and navigation keys by default.
    Immediate C, retained C, Python, JavaScript, TypeScript, Go and Rust can
    override individual shortcuts. The retained APIs cover Input, Textarea,

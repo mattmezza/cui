@@ -1027,6 +1027,78 @@ static void ordered_pointer_and_discard(void) {
     cui_destroy(f.ui);
 }
 
+static void ordered_touch_pan_and_tap(void) {
+    fixture f;
+    init(&f, true);
+    cui_time_field_frame_entry_v1 entry = {20, &f.state, &f.time, &f.options};
+    ordered_observer observer = {f.ui, 20, &f.time, 0};
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(ordered_story(&f, 20, &observer).status == CUI_TIME_TEXT_OK);
+    cui_end_frame(f.ui);
+
+    const cui_id minute = cui_time_segment_id(20, CUI_TIME_FIELD_MINUTE_V1);
+    const cui_rect bounds = cui_bounds(f.ui, minute);
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = bounds.x + bounds.w * .5f,
+                       .y = bounds.y + bounds.h * .5f,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 8};
+    const float start_y = touch.y;
+    const cui_event_type pan[] = {CUI_EVENT_POINTER_DOWN, CUI_EVENT_POINTER_MOVE,
+                                  CUI_EVENT_POINTER_UP};
+    for (size_t i = 0; i < sizeof pan / sizeof *pan; ++i) {
+        touch.type = pan[i];
+        touch.y = i == 1 ? start_y + 24 : start_y;
+        assert(cui_queue_event(f.ui, touch));
+        assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+        assert(!cui_event_consumed(f.ui, 0) && !cui_event_activation(f.ui, 0));
+        cui_time_field_result_v1 result = ordered_story(&f, 20, &observer);
+        assert(result.status == CUI_TIME_TEXT_OK && !result.changed);
+        assert(f.state.segment == CUI_TIME_FIELD_HOUR_V1 && cui_focused(f.ui) == 20);
+        cui_end_frame(f.ui);
+    }
+    assert(observer.calls == 0 && f.time.minute == 30);
+
+    touch.type = CUI_EVENT_POINTER_DOWN;
+    assert(cui_queue_event(f.ui, touch));
+    cui_event other = touch;
+    other.pointer_id++;
+    assert(cui_queue_event(f.ui, other));
+    other.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(f.ui, other));
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(f.ui, touch));
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    size_t count;
+    (void)cui_frame_events(f.ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        assert(!cui_event_activation(f.ui, i));
+    assert(!ordered_story(&f, 20, &observer).changed && observer.calls == 0);
+    assert(f.state.segment == CUI_TIME_FIELD_HOUR_V1);
+    cui_end_frame(f.ui);
+
+    touch.type = CUI_EVENT_POINTER_DOWN;
+    assert(cui_queue_event(f.ui, touch));
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(!cui_event_consumed(f.ui, 0) && !cui_event_activation(f.ui, 0));
+    assert(!ordered_story(&f, 20, &observer).changed && observer.calls == 0);
+    assert(f.state.segment == CUI_TIME_FIELD_HOUR_V1);
+    cui_end_frame(f.ui);
+
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(f.ui, touch));
+    key(&f, CUI_KEY_UP, 0);
+    assert(cui_begin_time_field_frame_v1(f.ui, 1200, 400, 0, &entry, 1) == CUI_TIME_TEXT_OK);
+    assert(cui_event_consumed(f.ui, 0) && cui_event_consumed(f.ui, 1));
+    assert(cui_event_activation(f.ui, 0) == minute && cui_event_target(f.ui, 1) == 20);
+    cui_time_field_result_v1 result = ordered_story(&f, 20, &observer);
+    assert(result.status == CUI_TIME_TEXT_OK && result.changed && observer.calls == 1);
+    assert(f.state.segment == CUI_TIME_FIELD_MINUTE_V1 && f.time.hour == 9 && f.time.minute == 31);
+    cui_end_frame(f.ui);
+    assert(cui_last_error(f.ui) == CUI_OK);
+    cui_destroy(f.ui);
+}
+
 static cui_time_field_result_v1 ordered_ime_frame(fixture *f, ordered_observer *observer,
                                                   const char *expected) {
     cui_time_field_frame_entry_v1 entry = {20, &f->state, &f->time, &f->options};
@@ -1714,6 +1786,7 @@ int main(void) {
     explicit_appearance();
     ordered_public();
     ordered_pointer_and_discard();
+    ordered_touch_pan_and_tap();
     ordered_composition();
     scoped_composition_typography(false);
     scoped_composition_typography(true);

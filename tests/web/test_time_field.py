@@ -499,16 +499,32 @@ def main():
             page.wait_for_function('window.cuiGallery?.renderedComponent==="TimeField"')
             stage = page.locator('#video-player-stage')
             stage.scroll_into_view_if_needed()
+            cdp = page.context.new_cdp_session(page)
+
+            def pan_page_over_segment(bounds):
+                x, y, w, h = bounds
+                canvas = page.locator('#preview').bounding_box()
+                point = {'x': canvas['x'] + x + w / 2, 'y': canvas['y'] + y + h / 2}
+                before = page.evaluate('scrollY')
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
+                next_paint()
+                try:
+                    cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove',
+                             'touchPoints': [{**point, 'y': point['y'] - 64}]})
+                    page.wait_for_function('before => scrollY > before + 20', arg=before)
+                finally:
+                    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
             x, y, w, h = box('Hour', 6)
             canvas = page.locator('canvas').bounding_box()
             page.touchscreen.tap(canvas['x'] + x + w / 2, canvas['y'] + y + h / 2)
             page.wait_for_function('document.activeElement.id==="cui-ime-input"')
+            pan_page_over_segment(box('Minute', 6))
             page.locator('#design-size').select_option('14')
             next_paint()
             stage.scroll_into_view_if_needed()
             rectangle = stage.bounding_box()
             x, y = round(rectangle['x'] + rectangle['width'] - 35), round(rectangle['y'] + 120)
-            cdp = page.context.new_cdp_session(page)
             cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart',
                                                   'touchPoints': [{'x': x, 'y': y}]})
             for offset in range(25, 226, 25):
@@ -520,21 +536,27 @@ def main():
             page.locator('#time-field-tab-mode').select_option('ordered')
             page.wait_for_function('document.querySelector("#snippet").textContent.includes("schedule_frame")')
             stage.scroll_into_view_if_needed()
-            x, y, w, h = ordered_segment(page, 'Start time', 'Minute')['bounds']
+            x, y, w, h = ordered_segment(page, 'Start time', 'Hour')['bounds']
             canvas = page.locator('#preview').bounding_box()
             page.touchscreen.tap(canvas['x'] + x + w / 2, canvas['y'] + y + h / 2)
-            next_paint()
-            assert page.evaluate('document.activeElement.id==="cui-ime-input"')
+            proxy = page.locator('#cui-ime-input')
+            expect(proxy).to_have_attribute('aria-label', 'Start time, Hour')
+            pan_page_over_segment(ordered_segment(page, 'Start time', 'Minute')['bounds'])
+            expect(proxy).to_have_attribute('aria-label', 'Start time, Hour')
+            stage.scroll_into_view_if_needed()
+            x, y, w, h = ordered_segment(page, 'Start time', 'Minute')['bounds']
+            canvas = page.locator('#preview').bounding_box()
+            minute = {'x': canvas['x'] + x + w / 2, 'y': canvas['y'] + y + h / 2}
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [minute]})
+            next_paint()  # A held contact must survive a real frame before its release.
+            expect(proxy).to_have_attribute('aria-label', 'Start time, Hour')
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            expect(proxy).to_have_attribute('aria-label', 'Start time, Minute')
+            expect(proxy).to_be_focused()
             page.keyboard.press('ArrowUp')
-            next_paint()
-            assert page.evaluate('''()=>{
-                const e=cuiGallery.exports,d=new TextDecoder();
-                for(let i=0;i<e.gallery_semantic_count();i++)
-                    if(e.gallery_semantic(i,0)===44&&d.decode(new Uint8Array(
-                        e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)))==='Minute')
-                        return e.gallery_semantic(i,8)===31;
-                return false;
-            }''')
+            expect(proxy).to_have_attribute('aria-valuenow', '31')
+            assert ordered_segment(page, 'Start time', 'Minute')['value'] == 31
+            assert ordered_segment(page, 'Start time', 'Hour')['value'] == 9
             assert not errors, errors
             browser.close()
             print('PASS: TimeField sizes, density, touch, keyboard, ordered Tab and values, H12/Arabic locale, and IME')

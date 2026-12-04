@@ -19,6 +19,8 @@ typedef struct {
     bool (*focus_child)(void *user, cui_id child);
     /* Offer a copied scalar with its prior semantic domain, independently of focus. */
     bool (*set_child_value)(void *user, const cui_semantic *previous, double value);
+    /* Capture delegated children on touch down and offer completed tap releases to step. */
+    bool touch_tap;
 } cui_core_ordered_input;
 /* Reserve context-owned typed storage before dispatch. The step callbacks and
  * their event records are borrowed only inside begin. Steps may edit the

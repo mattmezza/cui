@@ -593,7 +593,8 @@ cui_time_field_result_v1 cui_time_field_v1_compose(cui_context *ui, cui_id id, c
                 source = target;
                 cui_tfw_reset(s);
                 cui_focus(ui, target);
-                cui_consume_event(ui, e);
+                if (event->pointer_type != CUI_POINTER_TOUCH)
+                    cui_consume_event(ui, e);
                 continue;
             }
             if (event->type != CUI_EVENT_TEXT && event->type != CUI_EVENT_KEY_DOWN)
@@ -797,8 +798,10 @@ static cui_core_ordered_result cui_tfw_frame_step(void *user, const cui_event *e
     cui_tfw_frame_field *field = user;
     cui_time_field_state_v1 *state = &field->state;
     const cui_time_field_options_v1 *options = field->entry.options;
-    if (event->type == CUI_EVENT_POINTER_DOWN) {
-        if (cui_tfw_frame_select(field, hit, true))
+    if (event->type == CUI_EVENT_POINTER_UP) {
+        return (cui_core_ordered_result){.consume = cui_tfw_frame_select(field, hit, true)};
+    } else if (event->type == CUI_EVENT_POINTER_DOWN) {
+        if (event->pointer_type != CUI_POINTER_TOUCH && cui_tfw_frame_select(field, hit, true))
             return (cui_core_ordered_result){.consume = true};
         field->preedit.segment = 0;
         field->text_current = false;
@@ -904,7 +907,8 @@ cui_time_text_status_v1 cui_begin_time_field_frame_v1(cui_context *ui, float w, 
                                              .blur = cui_tfw_frame_blur,
                                              .text_owner = ime ? cui_tfw_frame_text_owner : NULL,
                                              .focus_child = cui_tfw_frame_focus_child,
-                                             .set_child_value = cui_tfw_frame_set_value};
+                                             .set_child_value = cui_tfw_frame_set_value,
+                                             .touch_tap = true};
     }
     cui_tfw_frame_batch *batch = cui_core_ordered_reserve(ui, sizeof(pending));
     if (!batch || !cui_core_begin_ordered_frame(ui, w, h, dt, inputs, count))

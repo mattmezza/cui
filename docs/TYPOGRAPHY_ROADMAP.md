@@ -4,24 +4,26 @@ Audit baseline: `integration/density-reconcile`, commit `b96c6844`. This is a
 proposal; the declarations below are illustrative and are not shipped APIs.
 No font dependency, production code or renderer was changed for this audit.
 
-Subsequent implementation added [body/heading/code tokens](TYPOGRAPHY_TOKENS.md)
-and [linear gradient text](TEXT_GRADIENT.md) for software, SDL and Canvas, plus
-[cluster letter spacing](LETTER_SPACING.md) for native Bidi/software/SDL. Those
-guides and current public headers define the shipped APIs. The proposed broader
-authoring declarations below remain design notes, especially browser tracking, numeric
-weights/stretch and variable axes.
+The current APIs include [body, heading and code tokens](TYPOGRAPHY_TOKENS.md),
+[variable face registration](TYPOGRAPHY.md#register-a-variable-font-once-per-style),
+[native cluster letter spacing](LETTER_SPACING.md) and
+[linear gradient text](TEXT_GRADIENT.md) in software, SDL_Renderer, SDL_GPU,
+Sokol GLCORE and the Canvas gallery. Follow the linked guides for provider
+limits and supported configurations. The sketches below record the original
+design. Browser cluster tracking and per-style numeric weight and stretch
+remain open.
 
 ## What applications can use today
 
 | Request | Current support and evidence | Remaining work |
 | --- | --- | --- |
-| Body, heading, mono families | `cui_text_style.family` is an application `uint32_t` ID. `cui_font_register_style` opens/owns a face; `cui_font_set_style` borrows one. See `include/cui/cui_text.h`, `src/text/cui_text.c:family_find`, `docs/TYPOGRAPHY.md`. | Semantic roles and convenient theme defaults; automatic OS family lookup is absent. |
-| Weight, italic, monospace | Nine named weights from Thin through Black and independent italic and monospace flags. Exact face registrations drive native measure, metrics and raster. [Weight guide](TYPOGRAPHY.md#choose-a-font-weight) | Arbitrary numeric weights, explicit stretch and variable-font axis authoring. |
-| Condensed type | Register a static condensed face under a distinct family ID. The retained Table scope now applies it to built-in cells and captions and measures row height with the same face. [Example](TABLE.md#use-a-condensed-face-in-a-retained-table) | An independent same-family stretch key needs a versioned style, provider and draw transport. |
-| Size and line height | Float logical sizes; explicit line height or zero for natural measurement. Core interns family, size, style and line height. | Named reusable typography tokens and clear defaults across components. |
+| Body, heading, mono families | `cui_text_style.family` is an application `uint32_t` ID. `cui_font_register_style` opens/owns a face; `cui_font_set_style` borrows one. See `include/cui/cui_text.h`, `src/text/cui_text.c:family_find`, `docs/TYPOGRAPHY.md`. | Typography tokens supply semantic roles. Automatic OS family lookup remains open. |
+| Weight, italic, monospace | Nine named weights from Thin through Black and independent italic and monospace flags. Exact face registrations drive native measure, metrics and raster. [Weight guide](TYPOGRAPHY.md#choose-a-font-weight) | Native face registration accepts axis coordinates. Requested numeric weight and stretch remain outside the style record. |
+| Condensed type | Register a static condensed face or a variable instance with a `wdth` axis under a distinct family ID. The retained Table scope now applies it to built-in cells and captions and measures row height with the same face. [Example](TABLE.md#use-a-condensed-face-in-a-retained-table) | An independent same-family stretch key needs a versioned style, provider and draw transport. |
+| Size and line height | Float logical sizes; explicit line height or zero for natural measurement. Core interns family, size, style and line height. | Named tokens are available. Continue applying inherited typography to compound controls. |
 | Wrap and alignment | `cui_text_paragraph` accepts strict UTF-8, hard breaks, grapheme-safe wrapping and physical or logical alignment. Retained C Label supports all five alignment choices. [Logical alignment](TEXT_ALIGNMENT.md#align-to-the-reading-edge) | Justification and explicit overflow/ellipsis policy for paragraphs. |
-| Letter spacing | `cui_text_style.letter_spacing` with explicit provider capability; native contextual measurement, geometry, wrapping, caret and software/SDL rendering share cluster tracking. See `LETTER_SPACING.md`. | Canvas, GPU and foreign style API remain unsupported. Broader authoring declarations below remain proposals. |
-| Gradient text | Copied linear stops, block/line anchors and real per-pixel glyph masks in software, SDL and Canvas. See `TEXT_GRADIENT.md`. | GPU implementation, radial/conic paints, color-span combinations and broader native acceptance. |
+| Letter spacing | `cui_text_style.letter_spacing` with explicit provider capability; native contextual measurement, geometry, wrapping, caret and software/SDL rendering share cluster tracking. See `LETTER_SPACING.md`. | Canvas cluster tracking remains open. Native support depends on the configured provider and renderer. |
+| Gradient text | Copied linear stops, block or line anchors and glyph masks in software, SDL_Renderer, SDL_GPU, Sokol GLCORE and Canvas. See `TEXT_GRADIENT.md`. | Radial and conic glyph gradients, combined color spans, and broader physical platform acceptance. |
 
 Named-family fallback currently resolves exact family/style, named-family regular,
 default-family style, then opened regular. This is variant fallback; missing glyph
@@ -97,6 +99,20 @@ face under another family is the reliable interim path.
 
 The same resolved shape parameters must reach styled measurement, contextual
 geometry, wrap candidate widths, selection/hit testing, retained layouts and draw.
+### Canvas tracking evidence
+
+In a December 2026 headless Chromium check with the gallery's Geist font at
+32 pixels, setting Canvas `letterSpacing` to `2px` increased the measured
+advance of `A` by 2 pixels and `AB` by 4. CUI's shaped-cluster contract
+expects 0 and 2 pixels respectively. The same Canvas setting increased
+the measured advance of `fi` by 5 pixels and left `سلام` unchanged in
+that browser and font-fallback configuration. Subtracting a single final
+gap would still leave different shaping or spacing in these examples.
+A provider for Canvas needs matching measurement, cluster geometry and
+paint before it advertises the portable capability.
+
+### Original tracking design
+
 The original audit found callbacks could not carry tracking or stretch. Native
 tracking now uses the landed style field and explicit provider capability;
 `LETTER_SPACING.md` supersedes the tracking proposal below. Numeric stretch
@@ -118,7 +134,7 @@ Cache keys must include all shape parameters, selected face generation, directio
 language and relevant feature settings. Paint changes should reuse geometry.
 Font-load/registration changes invalidate metrics; gradient-stop changes do not.
 
-## Gradient glyph paint
+## Original gradient glyph paint proposal
 
 Start with solid and linear gradients; defer radial/conic gradients and CSS string
 parsing. A proposed portable `cui_text_paint` is a tagged value containing solid
@@ -157,7 +173,7 @@ All paths must include italic overhang and fallback glyph ink beyond advance
 bounds, respect ancestor clips, bound temporary allocations and handle empty
 text/zero bounds without NaNs or accidental giant surfaces.
 
-## Implementation sequence and acceptance evidence
+## Original implementation sequence and acceptance criteria
 
 1. Add a typography example using existing body/heading/mono IDs, registered
    static variants and size/line-height tokens. Cover missing variant/family

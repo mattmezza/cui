@@ -1451,6 +1451,10 @@ subsets keep their compatibility checks and documented limitations.
    on SDL with bidi text. Private X11 and software rendering verify that the
    rest of the frame still presents. Automatic family discovery remains open.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
+   Headless Chromium showed that Canvas tracking adds a final gap and can
+   change shaped advances. The browser needs a provider that matches CUI's
+   shape, measurement and paint contract before it exposes tracking.
+   [Canvas tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#canvas-tracking-evidence)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

@@ -593,6 +593,35 @@ geometry still uses ordinary layout. Set a fixed row height when the
 application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
 
+### Fit a stacked header or footer to its content
+
+An ordinary Column works well for a page summary that always appears above
+its actions. Put a Label and an action Row inside the summary. Mount the
+summary and document as direct children of the page Column.
+
+```c
+cui_bridge_set_visual_size(app, page, -1, -1);
+cui_bridge_set_visual_size(app, summary, -1, 0);
+cui_bridge_set_visual_size(app, summary_actions, -1, 0);
+cui_bridge_set_gap(app, summary, 6);
+cui_bridge_set_visual_size(app, document, -1, -1);
+
+const cui_bridge_label_layout_v1 summary_title = {
+    .struct_size = sizeof summary_title,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .width = -1,
+};
+cui_bridge_label_configure_layout_v1(app, title, &summary_title);
+```
+
+The summary uses its current inner width to measure the Label, supported
+actions, padding and gap. The document receives the remaining height on
+the same resize step. The summary can also follow the document. For a
+review note beside an approval button, add a Column with a fixed or assigned
+width inside the action Row. Both containers contribute their current heights
+when their children are measurable. See the
+[action Row example](#fit-an-action-row-above-a-growing-workspace).
+
 ### Stack a header above a filling document
 
 Place a header Row or Column and a filling TextView in a definite Column.

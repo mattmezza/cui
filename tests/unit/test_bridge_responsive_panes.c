@@ -5969,6 +5969,111 @@ static void stacked_header_reserves_workspace_height(bool row, bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void fitting_column_reserves_workspace_height(bool below_document, bool growing_details) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    const cui_bridge_node main = add(app, root, CUI_BRIDGE_COLUMN, "Report");
+    assert(cui_bridge_set_visual_size(app, sidebar, 128, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, main, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, main, 8) == CUI_BRIDGE_OK);
+
+    cui_bridge_node document = {0};
+    if (below_document)
+        document = add(app, main, CUI_BRIDGE_TEXT_VIEW, "Current document");
+    const cui_bridge_node panel = add(app, main, CUI_BRIDGE_COLUMN, "Report summary");
+    const cui_bridge_node title = add(app, panel, CUI_BRIDGE_LABEL, "Title");
+    const cui_bridge_node tools = add(app, panel, CUI_BRIDGE_ROW, "Actions");
+    cui_bridge_node note = {0};
+    if (below_document) {
+        const cui_bridge_node details = add(app, tools, CUI_BRIDGE_COLUMN, "Review details");
+        note = add(app, details, CUI_BRIDGE_LABEL, "Approval note");
+        assert(cui_bridge_set_visual_size(app, details, growing_details ? -1 : 116, 0) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, note, "Owner approval required") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node save = add(app, tools, CUI_BRIDGE_BUTTON, "Save");
+    if (!below_document)
+        document = add(app, main, CUI_BRIDGE_TEXT_VIEW, "Current document");
+    const cui_bridge_node footer = add(app, main, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, title, "Review the report before sending it to the team") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "## Budget overview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, panel, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, panel, 6) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 insets = {
+        .struct_size = sizeof insets,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 9,
+        .padding_right = 7,
+        .padding_top = 5,
+        .padding_bottom = 6,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, panel, &insets) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 23,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, panel, &typography) == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v1 label = {
+        .struct_size = sizeof label, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = -1};
+    assert(cui_bridge_label_configure_layout_v1(app, title, &label) == CUI_BRIDGE_OK);
+    if (below_document)
+        assert(cui_bridge_label_configure_layout_v1(app, note, &label) == CUI_BRIDGE_OK);
+    const cui_id save_id = bridge_node(app, save)->id;
+
+    for (unsigned i = 0; i < 3; ++i) {
+        const bool narrow = i == 1;
+        if (narrow) {
+            cui_focus(app->ui, save_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, narrow ? 420 : options.width);
+        const cui_bridge_rect area = bounds(app, panel), heading = bounds(app, title);
+        const cui_bridge_rect actions = bounds(app, tools), viewport = bounds(app, document);
+        const cui_bridge_rect end = bounds(app, footer);
+        assert(heading.width == area.width - 16);
+        assert(narrow ? heading.height >= 46 : heading.height == 23);
+        if (below_document) {
+            const float note_height = bounds(app, note).height;
+            assert(actions.height == fmaxf(note_height, bounds(app, save).height));
+            assert(narrow || !growing_details ? note_height >= 46 : note_height == 23);
+        }
+        assert(area.height == heading.height + actions.height + 17);
+        const cui_bridge_rect first = below_document ? viewport : area;
+        const cui_bridge_rect second = below_document ? area : viewport;
+        assert(first.y == 16 && second.y == first.y + first.height + 8);
+        assert(end.y == second.y + second.height + 8);
+        assert(end.y == options.height - 42 && viewport.height > 0);
+        if (narrow) {
+            cui_bridge_event_ex event;
+            char value[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, value, sizeof value, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot &&
+                   cui_focused(app->ui) == save_id);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void wrapped_button_group_reserves_workspace_height(bool nested, bool responsive) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6357,6 +6462,9 @@ int main(void) {
     stacked_header_reserves_workspace_height(false, false);
     stacked_header_reserves_workspace_height(true, false);
     stacked_header_reserves_workspace_height(true, true);
+    fitting_column_reserves_workspace_height(false, false);
+    fitting_column_reserves_workspace_height(true, false);
+    fitting_column_reserves_workspace_height(true, true);
     wrapped_button_group_reserves_workspace_height(false, false);
     wrapped_button_group_reserves_workspace_height(true, false);
     wrapped_button_group_reserves_workspace_height(true, true);

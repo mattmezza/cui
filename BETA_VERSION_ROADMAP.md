@@ -1529,6 +1529,11 @@ subsets keep their compatibility checks and documented limitations.
    allocating a neighboring filling viewport. The check covers different
    segment sizes and keyboard focus during resize.
    [Wrapping ButtonGroup](docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
+   An ordinary fitting Column with a definite width reserves its wrapping
+   title and action Row above or below a filling document. The Row can
+   contain another measurable pane. Headless C verifies inherited typography,
+   nested pane sizing and an anchored footer during resize beside a fixed sidebar.
+   [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

@@ -25743,6 +25743,9 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
     return bridge_measure_inline_control_height(app, child, defaults, height);
 }
 
+static bool bridge_measure_flow_container_height(cui_bridge_app *, const cui_bridge_node_record *,
+                                                 cui_text_defaults_v2, float, bool, float *);
+
 static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge_node_record *row,
                                            cui_text_defaults_v2 defaults, float column_width,
                                            bool assigned_width, float *height) {
@@ -25764,26 +25767,33 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
         if (bridge_layout_floating(child->kind))
             continue;
         const float requested = bridge_row_requested_width(app, child);
-        if (requested < 0 && !shared)
+        const bool growing = requested < 0;
+        if (growing && !shared)
             return false;
+        const float available = growing ? shared_width : requested;
         float taken;
-        if (child->kind == CUI_BRIDGE_LABEL) {
-            float label_width = requested < 0 ? shared_width : requested;
+        if (bridge_responsive_container(child)) {
+            if (growing && available == 0)
+                continue;
+            if ((requested == 0 && child->visual_height == 0) ||
+                !bridge_measure_flow_container_height(app, child, type, available, growing, &taken))
+                return false;
+        } else if (child->kind == CUI_BRIDGE_LABEL) {
+            float label_width = available;
             if (requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &label_width))
                     return false;
                 needs_intrinsic_width = !shared;
             }
-            if (requested < 0 && label_width == 0)
+            if (growing && label_width == 0)
                 continue; /* Rendering omits a growing Label with zero allocation. */
             if (!bridge_measure_label_height(app, child, type, label_width > 0 ? label_width : 1,
                                              &taken))
                 return false;
         } else {
-            if (child->kind == CUI_BRIDGE_INPUT && requested < 0 && shared_width == 0)
+            if (child->kind == CUI_BRIDGE_INPUT && growing && available == 0)
                 continue;
-            if (!bridge_measure_flow_control_height(
-                    app, child, type, requested < 0 ? shared_width : requested, &taken))
+            if (!bridge_measure_flow_control_height(app, child, type, available, &taken))
                 return false;
         }
         tallest = fmaxf(tallest, taken);
@@ -25878,7 +25888,7 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
 
 static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
     return pane->visual_height == 0 && bridge_responsive_container(pane) &&
-           (pane->kind == CUI_BRIDGE_ROW || pane->responsive_panes);
+           (pane->kind == CUI_BRIDGE_ROW || pane->visual_width != 0 || pane->responsive_panes);
 }
 
 typedef struct {

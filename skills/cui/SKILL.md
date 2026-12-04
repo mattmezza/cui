@@ -489,6 +489,11 @@ padding. The C path covers fitting or wrapped Labels at resolved widths,
 Buttons, nonwrapping ButtonGroups, Clipboard triggers, Input, InputGroup and
 NumberInput.
 See `docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace`.
+For an always-stacked summary above or below a filling document, use an
+ordinary Column with a definite width, height `0`, a wrapping Label and
+an action Row. Its current height includes padding and the gap. A measurable
+nested pane in the action Row can use a fixed width or share its remaining width.
+See `docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content`.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
 of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.

@@ -4675,6 +4675,9 @@ typedef struct {
  * at grapheme or shaped-cluster boundaries. These two flags are exclusive.
  * CLIP limits paint to a growing or fixed Label's bounds. Text inherits
  * scoped typography.
+ * A fixed or growing paragraph Label before or after a height-filling sibling
+ * in a definite Column reserves its wrapped height in the same frame. The
+ * growing Label needs a definite positive inner width.
  * The bridge copies the record. NULL restores the original Label layout.
  * Call between steps on the owner thread. Errors preserve the old layout. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_label_configure_layout_v1(

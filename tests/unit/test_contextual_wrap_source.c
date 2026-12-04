@@ -251,9 +251,11 @@ static void tracked_paragraph_width(cui_font *font) {
     const cui_text_style style = {.letter_spacing = 3};
     for (int fitted = 0; fitted <= 1; ++fitted) {
         assert(cui_begin_frame(ui, 300, 160, 0));
-        float natural;
+        float natural, measured;
         assert(cui_core_preferred_paragraph_width(ui, paragraph, 18, 24, style, false, &natural));
         assert(natural > 40);
+        assert(cui_core_measure_paragraph_height(ui, paragraph, 18, 24, style, CUI_TEXT_WRAP_NONE,
+                                                 40, &measured));
         cui_begin_box(ui, 1, (cui_box){.width = fitted ? 0 : 40, .clip = !fitted});
         assert(cui_text_paragraph_colored_aligned(ui, paragraph, 18, (cui_color){0, 0, 0, 255}, 24,
                                                   style, false, NULL, 0, CUI_TEXT_ALIGN_LEFT));
@@ -261,7 +263,8 @@ static void tracked_paragraph_width(cui_font *font) {
         cui_draw_list list = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
         const cui_rect bounds = cui_bounds(ui, 1);
-        assert(fabsf(bounds.w - (fitted ? natural : 40)) < .05f && bounds.h == 72);
+        assert(fabsf(bounds.w - (fitted ? natural : 40)) < .05f && bounds.h == measured &&
+               measured == 72);
         size_t found = 0;
         for (size_t i = 0; i < list.count; ++i) {
             const cui_draw_command *draw = &list.commands[i];
@@ -277,6 +280,28 @@ static void tracked_paragraph_width(cui_font *font) {
             found++;
         }
         assert(found == 2);
+    }
+    const float widths[] = {200, 44, 33};
+    float wide_height = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        const float width = widths[i];
+        const cui_text_wrap_mode wrap = i == 2 ? CUI_TEXT_WRAP_ANYWHERE : CUI_TEXT_WRAP_WORDS;
+        assert(cui_begin_frame(ui, 300, 260, 0));
+        float measured;
+        assert(
+            cui_core_measure_paragraph_height(ui, paragraph, 18, 0, style, wrap, width, &measured));
+        cui_begin_box(ui, 1, (cui_box){.width = width});
+        assert(cui_core_text_paragraph_painted(ui, paragraph, 18, 0, style, wrap,
+                                               CUI_TEXT_ALIGN_LEFT,
+                                               (cui_text_paint){.color = {0, 0, 0, 255}}, true));
+        cui_end_box(ui);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(fabsf(cui_bounds(ui, 1).h - measured) < .05f);
+        if (i == 0)
+            wide_height = measured;
+        else
+            assert(measured > wide_height);
     }
     cui_destroy(ui);
 }

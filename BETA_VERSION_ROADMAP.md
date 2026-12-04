@@ -670,6 +670,10 @@ checks nested defaults and activation-driven reflow in the workspace example.
 Retained C Labels can opt into per-line alignment, current-width wrapping and
 clipping. Headless tests verify wrapping and sibling height changes in the
 first frame after a resize, plus fixed-width clipping of unwrapped text.
+Definite retained Columns now reserve the wrapped height of fixed or growing
+paragraph Labels before sizing a filling workspace. Headless C verifies the
+footer stays anchored on width and height changes, and that the viewport
+collapses and returns. Intrinsic Label widths still use ordinary layout.
 [Retained Label layout](docs/LABEL.md#align-a-retained-label-at-its-allocated-width)
 Immediate C paragraphs and retained Labels offer word wrapping, explicit
 line breaks only, or wrapping anywhere at grapheme or shaped-cluster

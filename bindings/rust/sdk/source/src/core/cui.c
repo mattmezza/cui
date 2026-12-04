@@ -3946,10 +3946,19 @@ static float cui_core_custom_text_min_width(Clay_String *text, Clay_Dimensions *
     dimensions->width = record->line_width;
     return record->wrap == CUI_TEXT_WRAP_NONE ? record->line_width : 0;
 }
-static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement *element,
-                                      const cui_core_text_source *record, size_t first, size_t last,
-                                      float height, cui_context *ui) {
-    if (context->wrappedTextLines.length >= context->wrappedTextLines.capacity) {
+typedef struct {
+    float width;
+    size_t count, capacity;
+    /* A height probe counts the same rows without emitting Clay lines. */
+    Clay_Context *clay;
+    Clay_String text;
+    float line_height;
+} cui_core_wrap_rows_output;
+
+static bool cui_core_custom_wrap_emit(cui_context *ui, const cui_core_text_source *record,
+                                      size_t first, size_t last,
+                                      cui_core_wrap_rows_output *output) {
+    if (output->count >= output->capacity) {
         cui_core_fail(ui, CUI_ERROR_CAPACITY);
         ui->layout_failed = true;
         return false;
@@ -3957,31 +3966,36 @@ static bool cui_core_custom_wrap_emit(Clay_Context *context, Clay_LayoutElement 
     float width = cui_core_wrap_width(ui, record, first, last);
     if (ui->layout_failed)
         return false;
-    Clay_String text = element->textElementData.text;
-    if (first != 0 || last != record->wrap_cluster_count) {
-        const cui_core_wrap_cluster *clusters = record->wrap_clusters;
-        const size_t start = clusters[first].start - record->source.byte_start;
-        const size_t end = clusters[last - 1].end - record->source.byte_start;
-        text = (Clay_String){false, (int32_t)(end - start), record->submitted + start};
-        if (record->measure_rows && last - first > 1)
-            width = cui_core_measure_wrap_range(ui, record, first, last, width);
-    }
+    const bool slice = first != 0 || last != record->wrap_cluster_count;
+    if (slice && record->measure_rows && last - first > 1)
+        width = cui_core_measure_wrap_range(ui, record, first, last, width);
     if (record->measure_rows && record->wrap != CUI_TEXT_WRAP_NONE && last - first > 1 &&
-        width > element->dimensions.width) {
+        width > output->width) {
         /* A joined run can be wider than the sum of isolated graphemes. Subdivide
          * the estimated row, bounding recursion even for nonmonotonic advances. */
         size_t middle = first + (last - first + 1) / 2;
-        return cui_core_custom_wrap_emit(context, element, record, first, middle, height, ui) &&
-               cui_core_custom_wrap_emit(context, element, record, middle, last, height, ui);
+        return cui_core_custom_wrap_emit(ui, record, first, middle, output) &&
+               cui_core_custom_wrap_emit(ui, record, middle, last, output);
     }
-    Clay__WrappedTextLine line = {{width, height}, text};
-    Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, line);
-    ++element->textElementData.wrappedLines.length;
+    if (output->clay) {
+        Clay_String text = output->text;
+        if (slice) {
+            const cui_core_wrap_cluster *clusters = record->wrap_clusters;
+            const size_t start = clusters[first].start - record->source.byte_start;
+            const size_t end = clusters[last - 1].end - record->source.byte_start;
+            text = (Clay_String){false, (int32_t)(end - start), record->submitted + start};
+        }
+        Clay__WrappedTextLine line = {{width, output->line_height}, text};
+        Clay__WrappedTextLineArray_Add(&output->clay->wrappedTextLines, line);
+    }
+    ++output->count;
     return true;
 }
-static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement *element,
-                                      const cui_core_text_source *record, float height,
-                                      cui_context *ui) {
+static bool cui_core_custom_wrap_rows(cui_context *ui, const cui_core_text_source *record,
+                                      cui_core_wrap_rows_output *output) {
+    /* Check the complete shaped line before trying isolated-cluster advances. */
+    if (record->wrap == CUI_TEXT_WRAP_NONE || record->line_width <= output->width)
+        return cui_core_custom_wrap_emit(ui, record, 0, record->wrap_cluster_count, output);
     const cui_core_wrap_cluster *clusters = record->wrap_clusters;
     size_t last = 0, candidate = SIZE_MAX;
     float row_advance = 0;
@@ -4009,7 +4023,7 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
                                     : advance;
         if (ui->layout_failed)
             return false;
-        if (candidate_width > element->dimensions.width) {
+        if (candidate_width > output->width) {
             if (record->measure_rows && !whole_line && rechecks < 2) {
                 /* Kerning and joining can make an apparent overflow fit. Rebase
                  * the estimate on the shaped prefix. Bound each row to two
@@ -4017,14 +4031,14 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
                 ++rechecks;
                 const float measured =
                     cui_core_measure_wrap_range(ui, record, last, i + 1, candidate_width);
-                if (measured <= element->dimensions.width) {
+                if (measured <= output->width) {
                     row_advance = measured;
                     ++i;
                     continue;
                 }
             }
             size_t next = candidate != SIZE_MAX ? candidate : i;
-            if (!cui_core_custom_wrap_emit(context, element, record, last, next, height, ui))
+            if (!cui_core_custom_wrap_emit(ui, record, last, next, output))
                 return false;
             /* A word moved to a new row can still be wider than the pane.
              * Revisit its clusters with the new line start and measurements. */
@@ -4038,8 +4052,7 @@ static bool cui_core_custom_wrap_rows(Clay_Context *context, Clay_LayoutElement 
         row_advance = advance;
         ++i;
     }
-    return cui_core_custom_wrap_emit(context, element, record, last, record->wrap_cluster_count,
-                                     height, ui);
+    return cui_core_custom_wrap_emit(ui, record, last, record->wrap_cluster_count, output);
 }
 static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement *element,
                                       float height, void *user) {
@@ -4054,20 +4067,22 @@ static bool cui_core_custom_text_wrap(Clay_Context *context, Clay_LayoutElement 
     }
     if (!cui_core_uses_custom_wrap(record))
         return false;
-    /* Check the complete shaped line before trying isolated-cluster advances. */
-    const bool intact =
-        record->wrap == CUI_TEXT_WRAP_NONE || record->line_width <= element->dimensions.width;
     const int32_t before = context->wrappedTextLines.length;
-    const bool ok = intact ? cui_core_custom_wrap_emit(context, element, record, 0,
-                                                       record->wrap_cluster_count, height, ui)
-                           : cui_core_custom_wrap_rows(context, element, record, height, ui);
-    if (!ok) {
+    cui_core_wrap_rows_output output = {
+        .width = element->dimensions.width,
+        .capacity = (size_t)(context->wrappedTextLines.capacity - before),
+        .clay = context,
+        .text = element->textElementData.text,
+        .line_height = height,
+    };
+    if (!cui_core_custom_wrap_rows(ui, record, &output)) {
         /* The frame fails as a whole. Discard this element's partial rows. */
         context->wrappedTextLines.length = before;
         element->textElementData.wrappedLines.length = 0;
         return true;
     }
-    element->dimensions.height = height * (float)element->textElementData.wrappedLines.length;
+    element->textElementData.wrappedLines.length = (int32_t)output.count;
+    element->dimensions.height = height * (float)output.count;
     return true;
 }
 
@@ -4349,6 +4364,79 @@ bool cui_core_preferred_paragraph_width(cui_context *ui, cui_str text, float siz
     return true;
 }
 
+static float cui_core_paragraph_empty_height(cui_context *ui, float size, float line_height,
+                                             cui_text_style style) {
+    return line_height > 0 ? line_height
+                           : cui_measure_text_ex(ui, (cui_str){"", 0}, size, style).height;
+}
+
+bool cui_core_measure_paragraph_height(cui_context *ui, cui_str text, float size, float line_height,
+                                       cui_text_style style, cui_text_wrap_mode wrap, float width,
+                                       float *height) {
+    if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
+        !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
+        !isfinite(width) || width <= 0 || !cui_core_text_style_valid(style) ||
+        !cui_core_tracking_supported(ui, style))
+        return false;
+    const size_t lines = cui_core_paragraph_line_count(text);
+    if (!lines || lines >= ui->config.max_elements)
+        return false;
+    const float style_size = fminf(size, 65535);
+    const float style_line_height = fminf(line_height, 65535);
+    Clay_TextElementConfig config = {.wrapMode = wrap == CUI_TEXT_WRAP_NONE ? CLAY_TEXT_WRAP_NONE
+                                                                            : CLAY_TEXT_WRAP_WORDS};
+    if (!cui_core_layout_text_style(ui, style_size, style_line_height, style, &config))
+        return false;
+    cui_core_select_context(ui);
+    cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
+    float extent = 0, empty_height = -1;
+    for (size_t i = 0; i < lines; ++i) {
+        cui_core_paragraph_line line;
+        if (!cui_core_next_paragraph_line(&iterator, &line))
+            return false;
+        if (line.line_start == line.line_end) {
+            if (empty_height < 0)
+                empty_height =
+                    cui_core_paragraph_empty_height(ui, style_size, style_line_height, style);
+            extent += empty_height;
+            continue;
+        }
+        Clay_String slice = {false, (int32_t)(line.line_end - line.line_start),
+                             text.data + line.line_start};
+        const float natural = Clay__MeasureTextCached(&slice, &config)->unwrappedDimensions.height;
+        if (ui->error != CUI_OK)
+            return false;
+        const float row_height = config.lineHeight > 0 ? (float)config.lineHeight : natural;
+        if (wrap == CUI_TEXT_WRAP_NONE) {
+            extent += row_height;
+            continue;
+        }
+        const cui_text_line_source source = cui_core_paragraph_source(text, line);
+        cui_core_text_preparation prepared = {0};
+        if (!cui_core_wrap_prepare(ui, source, size, style, &prepared))
+            return false;
+        cui_core_text_source record = {.source = source,
+                                       .wrap_clusters = prepared.clusters,
+                                       .wrap_cluster_count = prepared.cluster_count,
+                                       .style = style,
+                                       .size = style_size,
+                                       .line_width = prepared.line_width,
+                                       .wrap = wrap,
+                                       .measure_rows = prepared.measure_rows};
+        cui_core_wrap_rows_output output = {
+            .width = width,
+            .capacity = (size_t)ui->clay->wrappedTextLines.capacity,
+        };
+        const bool measured = cui_core_custom_wrap_rows(ui, &record, &output);
+        free(prepared.clusters);
+        if (!measured)
+            return false;
+        extent += row_height * (float)output.count;
+    }
+    *height = extent;
+    return true;
+}
+
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,
                                        float line_height, cui_text_style style,
                                        cui_text_wrap_mode wrap, const cui_text_color_span *colors,
@@ -4463,9 +4551,7 @@ static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size
         free(selected);
         return false;
     }
-    float empty_height = line_height > 0
-                             ? line_height
-                             : cui_measure_text_ex(ui, (cui_str){"", 0}, size, style).height;
+    const float empty_height = cui_core_paragraph_empty_height(ui, size, line_height, style);
     /* A growing child can exceed its parent when clipped or when its
      * minimum width exceeds the allocation. A percentage follows the extent. */
     cui_begin_box(ui, 0,

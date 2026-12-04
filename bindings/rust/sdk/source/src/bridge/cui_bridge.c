@@ -24229,6 +24229,15 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     }
 }
 
+static cui_text_wrap_mode bridge_label_wrap_mode(const cui_bridge_label_layout_v1 *layout) {
+    const uint32_t flags = layout ? layout->flags : 0;
+    if (flags & CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1)
+        return CUI_TEXT_WRAP_ANYWHERE;
+    if (flags & CUI_BRIDGE_LABEL_NO_WRAP_V1)
+        return CUI_TEXT_WRAP_NONE;
+    return CUI_TEXT_WRAP_WORDS;
+}
+
 static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *node,
                                 float assigned_width) {
     const cui_bridge_label_layout_v1 *layout = node->label_layout;
@@ -24240,12 +24249,7 @@ static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *nod
     if (layout || node->label_gradient) {
         const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
         const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
-        const uint32_t flags = layout ? layout->flags : 0;
-        cui_text_wrap_mode wrap = CUI_TEXT_WRAP_WORDS;
-        if (flags & CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1)
-            wrap = CUI_TEXT_WRAP_ANYWHERE;
-        else if (flags & CUI_BRIDGE_LABEL_NO_WRAP_V1)
-            wrap = CUI_TEXT_WRAP_NONE;
+        const cui_text_wrap_mode wrap = bridge_label_wrap_mode(layout);
         const cui_text_align align =
             layout ? (cui_text_align)layout->alignment : CUI_TEXT_ALIGN_LEFT;
         const bool exact_width = width > 0 || clip;
@@ -25457,9 +25461,16 @@ static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
             bridge_responsive_container(node) || bridge_scroll_viewport_kind(node->kind));
 }
 
+static float bridge_column_label_width(const cui_bridge_node_record *node, float width) {
+    const cui_bridge_label_layout_v1 *layout = node->label_layout;
+    return layout && layout->width != 0 ? (layout->width < 0 ? width : layout->width) : 0;
+}
+
 static float bridge_column_share_height(const cui_bridge_app *app,
-                                        const cui_bridge_node_record *column, float remaining) {
+                                        const cui_bridge_node_record *column, float remaining,
+                                        float width) {
     uint32_t growers = 0, children = 0;
+    bool has_labels = false;
     const cui_text_defaults_v2 defaults =
         cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), column->text_defaults);
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
@@ -25469,6 +25480,8 @@ static float bridge_column_share_height(const cui_bridge_app *app,
         ++children;
         if (bridge_fills_layout_height(pane))
             ++growers;
+        else if (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0)
+            has_labels = true;
         else if (pane->kind == CUI_BRIDGE_SIDEBAR)
             remaining -= bridge_sidebar_extent(pane).height;
         else if (bridge_scroll_viewport_kind(pane->kind))
@@ -25489,6 +25502,21 @@ static float bridge_column_share_height(const cui_bridge_app *app,
     }
     if (!growers)
         return -1;
+    if (has_labels) {
+        const float size = defaults.font_size > 0 ? defaults.font_size : app->theme.font_size;
+        for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
+            const cui_bridge_node_record *pane = &app->nodes[child];
+            if (pane->kind != CUI_BRIDGE_LABEL)
+                continue;
+            float height;
+            if (!cui_core_measure_paragraph_height(app->ui, cui_string(pane->text), size,
+                                                   defaults.line_height, defaults.style,
+                                                   bridge_label_wrap_mode(pane->label_layout),
+                                                   bridge_column_label_width(pane, width), &height))
+                return -1;
+            remaining -= height;
+        }
+    }
     remaining -= (children - 1) * truncf(column->gap);
     return fmaxf(0, remaining) / growers;
 }
@@ -25575,9 +25603,11 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     }
     float share_height = -1;
     const float height = root ? app->height : box.height;
+    const float column_width = fmaxf(0, (root ? app->width : box.width) - pad.left - pad.right);
     if ((height > 0 || box.fixed_height) && bridge_responsive_container(node)) {
         const float inner_height = fmaxf(0, height - pad.top - pad.bottom);
-        share_height = box.row ? inner_height : bridge_column_share_height(app, node, inner_height);
+        share_height = box.row ? inner_height
+                               : bridge_column_share_height(app, node, inner_height, column_width);
         if (root && !box.row && share_height >= 0) {
             box.height = height;
             box.fixed_height = true;
@@ -25598,6 +25628,9 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             if (widths[pane] > 0)
                 bridge_render_layout(app, child, widths[pane], child_height);
             ++pane;
+        } else if (!box.row && share_height >= 0 && item->kind == CUI_BRIDGE_LABEL &&
+                   item->label_layout && item->label_layout->width < 0) {
+            bridge_render_label(app, item, column_width);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node_at_height(app, child, child_height);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||

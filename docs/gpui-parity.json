@@ -3214,6 +3214,16 @@
             "docs/TEXT_ALIGNMENT.md"
           ],
           "scope": "Immediate C paragraphs and typography tokens and retained C Labels align to either reading edge using Unicode 17 first-strong direction outside isolates. Soft wraps and U+2028 retain the paragraph direction. Headless C checks neutral, Arabic, Hebrew and Latin text, embeddings, nested isolates, and current-width reflow. Chromium covers both edges at two widths and densities in the gradient preview. High-level binding options remain open."
+        },
+        {
+          "name": "reserve wrapped Label height in a definite retained Column",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c:wrapped_heading_reserves_workspace_height",
+            "tests/unit/test_contextual_wrap_source.c:tracked_paragraph_width",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "Headless C covers fixed and definite growing widths, three wrap modes, hard and blank lines, inherited typography, and a filling TextView that fits, collapses and returns. Intrinsic Label widths use ordinary layout. The opt-in layout is retained C only."
         }
       ],
       "upstream_doc": {

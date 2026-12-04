@@ -4315,6 +4315,11 @@ bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float lin
 /* Widest hard line at the ordinary paragraph painter's natural width. */
 bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
                                         cui_text_style, bool wrap, float *width);
+/* Height at a definite positive width, using the paragraph painter's exact
+ * hard breaks, row metrics and wrap decisions. Does not submit elements. */
+bool cui_core_measure_paragraph_height(cui_context *, cui_str, float size, float line_height,
+                                       cui_text_style, cui_text_wrap_mode, float width,
+                                       float *height);
 
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
 static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,

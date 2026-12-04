@@ -41,9 +41,9 @@ separate follow-ups.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.25**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.25) |
+| Public release | **v0.1.0-alpha.26**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.26) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live. Headless Chromium verified the homepage and starter link before WASM loaded, along with fonts, themes, search and all 78 routes at `4eef5e06f`. [Deployment](https://github.com/mattmezza/cui/actions/runs/47400493577) · [Live build receipt](https://matteo.merola.co/cui/build-info.json) |
+| Public website | The home, docs and 78 interactive WASM demos are live. Headless Chromium verified all routes and the homepage while WASM was blocked. The starter matches the release archive byte for byte at `7c19b9915`. [Deployment](https://github.com/mattmezza/cui/actions/runs/47418946571) · [Live build receipt](https://matteo.merola.co/cui/build-info.json) |
 | Control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Released C component work | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.25 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -280,10 +280,11 @@ feature test does not establish complete component parity.
 
 ## Release wrap-up
 
-Alpha.26 is the candidate for the retained resize, typography and input work.
-Release qualification checks the same revision on GitHub Actions, the live
-gallery, and the native starter and package archives.
-[Candidate changes](CHANGELOG.md#010-alpha26)
+Alpha.26 ships retained workspace resize, font selection and input fixes.
+Private Xvfb verified the native starter, installed static C libraries and
+language packages. The gallery and GitHub serve the same starter archive.
+The public Go proxy matched all 878 tested source files.
+[Changelog](CHANGELOG.md#010-alpha26) · [Release evidence](docs/validation/alpha26-release.json)
 
 Alpha.25 ships responsive height for DataTable, TextView, Tree and
 MessageScroller, plus reading-position fixes for TextView and MessageScroller.

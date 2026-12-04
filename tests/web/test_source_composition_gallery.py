@@ -13,6 +13,23 @@ from playwright.sync_api import sync_playwright
 from test_touch_components import Audit
 
 
+def wrapping_rows(commands, caption):
+    clip_push, clip_pop = 3, 4
+    caption_index = next(i for i, (_, text) in enumerate(commands) if text == caption)
+    depth = 0
+    rows = []
+    assert commands[caption_index + 1][0] == clip_push, commands
+    for kind, text in commands[caption_index + 1:]:
+        if kind == clip_push:
+            depth += 1
+        elif kind == clip_pop:
+            depth -= 1
+            if depth == 0:
+                return rows
+        elif text:
+            rows.append(text)
+    raise AssertionError(f'Unclosed wrapping example: {caption}')
+
 
 def assert_empty_text_fits(a):
     bounds = a.page.evaluate("""()=>{
@@ -52,11 +69,17 @@ def main():
                 a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                 a.page.set_viewport_size({'width': width, 'height': 900})
                 a.route('Label')
-                rows = [text for text in a.texts() if text]
+                commands = a.page.evaluate("""() => {
+                    const e=cuiGallery.exports, d=new TextDecoder();
+                    return Array.from({length:e.gallery_count()}, (_,i) => [
+                        e.gallery_command(i,0),
+                        d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                            e.gallery_command_length(i)))]);
+                }""")
+                rows = [text for _, text in commands if text]
                 text = ''.join(rows)
-                word_caption = rows.index('Word wrapping')
-                any_caption = rows.index('Break anywhere')
-                word_rows, anywhere_rows = rows[word_caption + 1:any_caption], rows[any_caption + 1:]
+                word_rows = wrapping_rows(commands, 'Word wrapping')
+                anywhere_rows = wrapping_rows(commands, 'Break anywhere')
                 assert ''.join(word_rows) == ''.join(anywhere_rows) == 'Sync workspace now', rows
                 assert word_rows[0] == 'Sync ' and anywhere_rows[0].startswith('Sync w'), rows
                 names = [s['name'] for s in a.snapshot()]

@@ -12,6 +12,32 @@ bool cui_button_preferred_height(cui_context *, const cui_theme *, cui_str, cui_
 bool cui_button_icon_preferred_width(const cui_theme *, cui_control_size, cui_design_size,
                                      float *width);
 
+static inline float cui_button_group_wrap_inner_width(cui_box box, float outer) {
+    if (box.width_percent) {
+        if (outer > 0)
+            outer *= fminf(1, fmaxf(0, box.width));
+    } else if (box.width > 0) {
+        outer = box.width;
+    }
+    if (box.max_width > 0)
+        outer = outer > 0 ? fminf(outer, box.max_width) : box.max_width;
+    if (outer <= 0)
+        return INFINITY;
+    float left = box.custom_padding ? box.padding_edges.left : box.padding;
+    float right = box.custom_padding ? box.padding_edges.right : box.padding;
+    /* Match the box's integer layout padding on each side. */
+    left = isfinite(left) ? floorf(fminf(65535, fmaxf(0, left))) : 0;
+    right = isfinite(right) ? floorf(fminf(65535, fmaxf(0, right))) : 0;
+    return fmaxf(1, outer - left - right);
+}
+
+/* Width has already been clipped to available. */
+static inline bool cui_button_group_wrap_segment(double *occupied, float width, float available) {
+    const bool new_row = *occupied + width > available;
+    *occupied = new_row ? width : *occupied + width;
+    return new_row;
+}
+
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,
                                                               cui_button_options o,

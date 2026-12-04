@@ -1314,6 +1314,32 @@ bool cui_button_preferred_height(cui_context *, const cui_theme *, cui_str, cui_
 bool cui_button_icon_preferred_width(const cui_theme *, cui_control_size, cui_design_size,
                                      float *width);
 
+static inline float cui_button_group_wrap_inner_width(cui_box box, float outer) {
+    if (box.width_percent) {
+        if (outer > 0)
+            outer *= fminf(1, fmaxf(0, box.width));
+    } else if (box.width > 0) {
+        outer = box.width;
+    }
+    if (box.max_width > 0)
+        outer = outer > 0 ? fminf(outer, box.max_width) : box.max_width;
+    if (outer <= 0)
+        return INFINITY;
+    float left = box.custom_padding ? box.padding_edges.left : box.padding;
+    float right = box.custom_padding ? box.padding_edges.right : box.padding;
+    /* Match the box's integer layout padding on each side. */
+    left = isfinite(left) ? floorf(fminf(65535, fmaxf(0, left))) : 0;
+    right = isfinite(right) ? floorf(fminf(65535, fmaxf(0, right))) : 0;
+    return fmaxf(1, outer - left - right);
+}
+
+/* Width has already been clipped to available. */
+static inline bool cui_button_group_wrap_segment(double *occupied, float width, float available) {
+    const bool new_row = *occupied + width > available;
+    *occupied = new_row ? width : *occupied + width;
+    return new_row;
+}
+
 /* Shared by styled controls that handle interaction and geometry separately. */
 static inline cui_button_style_paint cui_button_default_paint(cui_box b, const cui_theme *t,
                                                               cui_button_options o,
@@ -3206,26 +3232,6 @@ static bool cui_button_group_style_valid(cui_button_options o) {
            cui_button_shape_valid(o);
 }
 
-static float cui_button_group_inner_width(cui_context *ui, cui_box box) {
-    float outer = cui_core_definite_column_inner_width(ui);
-    if (box.width_percent) {
-        if (outer > 0)
-            outer *= fminf(1, fmaxf(0, box.width));
-    } else if (box.width > 0) {
-        outer = box.width;
-    }
-    if (box.max_width > 0)
-        outer = outer > 0 ? fminf(outer, box.max_width) : box.max_width;
-    if (outer <= 0)
-        return INFINITY;
-    float left = box.custom_padding ? box.padding_edges.left : box.padding;
-    float right = box.custom_padding ? box.padding_edges.right : box.padding;
-    /* Match the box's integer layout padding on each side. */
-    left = isfinite(left) ? floorf(fminf(65535, fmaxf(0, left))) : 0;
-    right = isfinite(right) ? floorf(fminf(65535, fmaxf(0, right))) : 0;
-    return fmaxf(1, outer - left - right);
-}
-
 static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme *theme,
                                     const cui_button_group_styled_item *items, bool *selected,
                                     size_t count, cui_button_group_style_workspace *w,
@@ -3262,7 +3268,9 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         memmove(w->items, items, count * sizeof *items);
     bool wrap = segment_width > 0;
     bool row_end[CUI_BUTTON_GROUP_MAX_ITEMS];
-    float available = wrap ? cui_button_group_inner_width(ui, options.box) : 0;
+    float available = wrap ? cui_button_group_wrap_inner_width(
+                                 options.box, cui_core_definite_column_inner_width(ui))
+                           : 0;
     double occupied = 0;
     cui_button_group_event_forward forwarding[CUI_BUTTON_GROUP_MAX_ITEMS];
     for (size_t i = 0; i < count; i++) {
@@ -3285,11 +3293,8 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
             return false;
         if (wrap) {
             o->width = fminf(available, o->width > 0 ? o->width : segment_width);
-            if (occupied + o->width > available) {
+            if (cui_button_group_wrap_segment(&occupied, o->width, available))
                 row_end[i - 1] = true;
-                occupied = 0;
-            }
-            occupied += o->width;
             row_end[i] = i + 1 == count;
         }
         forwarding[i] = (cui_button_group_event_forward){.child = child};

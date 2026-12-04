@@ -5969,6 +5969,90 @@ static void stacked_header_reserves_workspace_height(bool row, bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void wrapped_button_group_reserves_workspace_height(bool nested, bool responsive) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node main = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Reports") : root;
+    if (nested)
+        assert(cui_bridge_set_visual_size(app, main, -1, -1) == CUI_BRIDGE_OK);
+    cui_bridge_node action_pane = main;
+    if (responsive) {
+        const cui_bridge_node header = add(app, main, CUI_BRIDGE_ROW, "Header");
+        action_pane = add(app, header, CUI_BRIDGE_COLUMN, "Actions");
+        const cui_bridge_node info = add(app, header, CUI_BRIDGE_COLUMN, "Info");
+        assert(cui_bridge_set_visual_size(app, header, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, info, -1, 24) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, header, 12) == CUI_BRIDGE_OK);
+        const cui_bridge_responsive_pane_v1 panes[] = {
+            {.pane = action_pane, .minimum = 300, .grow = 1},
+            {.pane = info, .minimum = 140},
+        };
+        assert(cui_bridge_set_responsive_panes_v1(app, header, panes, 2) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node group = add(app, action_pane, CUI_BRIDGE_BUTTON_GROUP, "Review actions");
+    const char *captions[] = {"Save", "Share", "Archive", "Publish"};
+    cui_bridge_node buttons[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        buttons[i] = add(app, group, CUI_BRIDGE_BUTTON, captions[i]);
+        assert(cui_bridge_set_text(app, buttons[i], captions[i]) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_design_size(app, buttons[1], CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, buttons[3], CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    const cui_bridge_node document = add(app, main, CUI_BRIDGE_TEXT_VIEW, "Current document");
+    const cui_bridge_node footer = add(app, main, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
+                                                    .schema_version = 1,
+                                                    .padding = 4.5f,
+                                                    .segment_width = 116,
+                                                    .row_gap = 6.5f};
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "## Quarterly budget") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, main, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    const cui_id publish_id = bridge_node(app, buttons[3])->id;
+
+    for (unsigned i = 0; i < 3; ++i) {
+        const bool wrapped = i == 1;
+        if (wrapped) {
+            cui_focus(app->ui, publish_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, wrapped ? 280 : options.width);
+        const cui_bridge_rect area = bounds(app, group), viewport = bounds(app, document);
+        const cui_bridge_rect end = bounds(app, footer);
+        const cui_bridge_rect save = bounds(app, buttons[0]), share = bounds(app, buttons[1]);
+        const cui_bridge_rect archive = bounds(app, buttons[2]), publish = bounds(app, buttons[3]);
+        assert((archive.y >= save.y + save.height) == wrapped);
+        const float top = fmaxf(save.height, share.height),
+                    bottom = fmaxf(archive.height, publish.height);
+        assert(fabsf(area.height - (wrapped ? top + 6 + bottom : fmaxf(top, bottom)) - 8) < .02f);
+        const float info_height = responsive && wrapped ? 36 : 0;
+        assert(fabsf(viewport.y - area.y - area.height - info_height - 8) < .02f);
+        assert(fabsf(end.y - viewport.y - viewport.height - 8) < .02f);
+        assert(end.y == options.height - 42 && viewport.height > 0);
+        if (wrapped) {
+            cui_bridge_event_ex event;
+            char value[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, value, sizeof value, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == buttons[3].slot &&
+                   cui_focused(app->ui) == publish_id);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void grouped_editors_reserve_workspace_height(bool nested) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6273,6 +6357,9 @@ int main(void) {
     stacked_header_reserves_workspace_height(false, false);
     stacked_header_reserves_workspace_height(true, false);
     stacked_header_reserves_workspace_height(true, true);
+    wrapped_button_group_reserves_workspace_height(false, false);
+    wrapped_button_group_reserves_workspace_height(true, false);
+    wrapped_button_group_reserves_workspace_height(true, true);
     grouped_editors_reserve_workspace_height(false);
     grouped_editors_reserve_workspace_height(true);
     textarea_reserves_workspace_height();

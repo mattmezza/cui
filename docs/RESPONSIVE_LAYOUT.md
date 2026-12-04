@@ -624,6 +624,11 @@ nonwrapping ButtonGroups, or standard single-line Inputs. Explicit-height
 panes also participate. Use a declared pane height for custom content whose
 height depends on submission.
 
+A measurable action Column can also contain a wrapping ButtonGroup. Give
+that pane a numeric minimum so the responsive header can find its breakpoint.
+The action Column reserves every row of the group at its assigned width.
+[Wrapping group setup](BUTTON_GROUP.md#wrap-a-group-inside-its-container)
+
 ### Reflow an editing row
 
 Use the Input or Textarea layout record to set an editor's width. For

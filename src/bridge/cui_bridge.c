@@ -25697,12 +25697,20 @@ static bool bridge_measure_label_height(const cui_bridge_app *app,
 
 static bool bridge_measure_button_group_height(const cui_bridge_app *app,
                                                const cui_bridge_node_record *group,
-                                               cui_text_defaults_v2 defaults, float *height) {
+                                               cui_text_defaults_v2 defaults, float width,
+                                               float *height) {
     const cui_bridge_button_group_shell_v1 *shell = group->button_group_shell;
-    if (shell && shell->segment_width > 0)
+    const bool wrap = shell && shell->segment_width > 0;
+    if (wrap && (width <= 0 || app->notification_slot_width > 0))
         return false;
+    const float available =
+        wrap ? cui_button_group_wrap_inner_width(
+                   (cui_box){.padding = shell->padding, .max_width = shell->max_width}, width)
+             : 0;
+    const float segment_width = wrap ? fminf(available, shell->segment_width) : 0;
     const cui_design_size group_size = (cui_design_size)group->size;
-    float content = 0;
+    float content = 0, row_height = 0;
+    double occupied = 0;
     for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *segment = &app->nodes[slot];
         const cui_design_size size =
@@ -25711,9 +25719,16 @@ static bool bridge_measure_button_group_height(const cui_bridge_app *app,
         if (!cui_button_preferred_height(app->ui, &app->theme, cui_string(segment->text), size,
                                          defaults, &taken))
             return false;
-        content = group->button_group_vertical ? content + taken : fmaxf(content, taken);
+        if (wrap) {
+            if (cui_button_group_wrap_segment(&occupied, segment_width, available)) {
+                content += row_height + truncf(shell->row_gap);
+                row_height = 0;
+            }
+            row_height = fmaxf(row_height, taken);
+        } else
+            content = group->button_group_vertical ? content + taken : fmaxf(content, taken);
     }
-    *height = content + (shell ? 2 * truncf(shell->padding) : 0);
+    *height = content + row_height + (shell ? 2 * truncf(shell->padding) : 0);
     return isfinite(*height);
 }
 
@@ -25722,7 +25737,7 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
                                                cui_text_defaults_v2 defaults, float width,
                                                float *height) {
     if (child->kind == CUI_BRIDGE_BUTTON_GROUP)
-        return bridge_measure_button_group_height(app, child, defaults, height);
+        return bridge_measure_button_group_height(app, child, defaults, width, height);
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
         return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
     return bridge_measure_inline_control_height(app, child, defaults, height);
@@ -25889,6 +25904,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             ++growers;
         else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
                  pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
+                 pane->kind == CUI_BRIDGE_BUTTON_GROUP ||
                  (pane->kind == CUI_BRIDGE_STATUS_BAR && width > 0) ||
                  bridge_measures_flow_height(pane) ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
@@ -25936,6 +25952,13 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             if (pane->kind == CUI_BRIDGE_TOOLBAR) {
                 float height;
                 if (!bridge_measure_toolbar_height(app, pane, defaults, &height))
+                    return (bridge_column_height_plan){0};
+                remaining -= height;
+                continue;
+            }
+            if (pane->kind == CUI_BRIDGE_BUTTON_GROUP) {
+                float height;
+                if (!bridge_measure_button_group_height(app, pane, defaults, width, &height))
                     return (bridge_column_height_plan){0};
                 remaining -= height;
                 continue;

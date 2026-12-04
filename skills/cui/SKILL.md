@@ -760,6 +760,9 @@ In retained C, check `CUI_BRIDGE_BUTTON_GROUP_SHELL_V1` and call
 give the group a width cap when the parent width is unresolved. Rows keep
 their own joins. The shell can have its own fill, border, corners and root
 shadows. See `docs/BUTTON_GROUP.md#wrap-a-group-inside-its-container`.
+Put the group and a filling TextView in a definite Column so the group
+reserves its current wrapped height during resize. See
+`docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document`.
 
 For cursors, immediate C uses `cui_set_cursor` after submitting the control.
 Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,

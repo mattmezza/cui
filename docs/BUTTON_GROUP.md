@@ -431,6 +431,13 @@ of an ordinary action Row above a filling viewport. The Row accounts for
 the current segment typography and shell padding.
 [Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
 
+To put a wrapping ButtonGroup above a scrolling document, make the group
+and a filling TextView direct children of a definite-width, definite-height
+Column. The group takes its current rows, shell padding, and row gaps. The
+TextView gets the remaining height on the same step as the wrap. This works
+inside growing nested Columns and inside the action Column of a responsive
+header. [Responsive workspace guide](RESPONSIVE_LAYOUT.md#stack-a-header-above-a-filling-document)
+
 ## Retained single and multiple selection in C
 
 Use `cui_bridge_button_group_set_selection_v1` to set the mode and the initial

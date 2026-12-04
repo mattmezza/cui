@@ -1525,6 +1525,10 @@ subsets keep their compatibility checks and documented limitations.
    document. Headless C verifies the available width beside a fixed sidebar,
    stable footer placement and keyboard activation during resize.
    [Stacked header example](docs/RESPONSIVE_LAYOUT.md#stack-a-header-above-a-filling-document)
+   A wrapping ButtonGroup in a definite Column reserves every row before
+   allocating a neighboring filling viewport. The check covers different
+   segment sizes and keyboard focus during resize.
+   [Wrapping ButtonGroup](docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

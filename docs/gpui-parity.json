@@ -9176,6 +9176,16 @@
           "scope": "A definite retained C Row accounts for fixed or default editor widths and shares the remainder among growing children. Headless C verifies same-frame Textarea and TextView wrap, auto-grow height, focus, draft preservation and ordinary Change while resizing."
         },
         {
+          "name": "retained Textarea height in a filling workspace",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/TEXTAREA.md",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained C Column reserves a preceding Textarea's edited and wrapped height on the same frame. Headless C covers two sibling Textareas with different sizing, a pinned footer, one Change while resizing, and a filling TextView collapsing and returning. A trailing Textarea uses an explicit height."
+        },
+        {
           "name": "retained editing frame shadow",
           "status": "tested",
           "evidence": [

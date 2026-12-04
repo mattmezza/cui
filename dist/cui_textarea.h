@@ -263,6 +263,17 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Mix the row and small part tag before combining them with the owner.
+ * Otherwise adjacent owner IDs can cancel a change in the part tag. */
+static inline cui_id cui_multiline_part_id(cui_id owner, uint64_t domain, size_t row,
+                                           unsigned part) {
+    uint64_t key = domain + (((uint64_t)row << 8) | part);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
 typedef enum {
     CUI_TEXTAREA_KEEP_VISIBLE_CARET,
     CUI_TEXTAREA_REVEAL_CARET,
@@ -1647,6 +1658,17 @@ bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Mix the row and small part tag before combining them with the owner.
+ * Otherwise adjacent owner IDs can cancel a change in the part tag. */
+static inline cui_id cui_multiline_part_id(cui_id owner, uint64_t domain, size_t row,
+                                           unsigned part) {
+    uint64_t key = domain + (((uint64_t)row << 8) | part);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
 typedef enum {
     CUI_TEXTAREA_KEEP_VISIBLE_CARET,
     CUI_TEXTAREA_REVEAL_CARET,
@@ -1917,8 +1939,7 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
-    return id ^ UINT64_C(0x7cf5d0e25db29861) ^
-           ((uint64_t)(row + 1) * UINT64_C(0x9e3779b97f4a7c15)) ^ part;
+    return cui_multiline_part_id(id, UINT64_C(0x7cf5d0e25db29861), row, part);
 }
 static size_t cui_textarea_visible_rows(cui_textarea_options options, size_t count) {
     if (!options.auto_grow)

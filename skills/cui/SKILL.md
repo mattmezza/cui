@@ -1082,7 +1082,10 @@ Box typography styles the value and immediate C prefix and suffix together.
 Explicit sizes retain their font size. See `docs/NUMERIC.md`. Single-line Input keeps
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
-the viewport. Growing single-line Input uses the current layout width. Set
+the viewport. In a definite retained Column, put a Textarea sized to its rows
+before the filling child. Give a trailing Textarea an explicit height. See
+`docs/TEXTAREA.md#reflow-a-retained-textarea`. Growing single-line Input uses
+the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
 `cui_input_scroll_x` after a completed frame. The query is C-only. Integrated
 single-line Input inherits `cui_set_text_defaults_v2` for typography and

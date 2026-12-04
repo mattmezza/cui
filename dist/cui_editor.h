@@ -307,6 +307,17 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Mix the row and small part tag before combining them with the owner.
+ * Otherwise adjacent owner IDs can cancel a change in the part tag. */
+static inline cui_id cui_multiline_part_id(cui_id owner, uint64_t domain, size_t row,
+                                           unsigned part) {
+    uint64_t key = domain + (((uint64_t)row << 8) | part);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
 typedef enum {
     CUI_TEXTAREA_KEEP_VISIBLE_CARET,
     CUI_TEXTAREA_REVEAL_CARET,
@@ -1930,6 +1941,17 @@ cui_multiline_event_result cui_base_editor_events(cui_context *ui, cui_id id, cu
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Mix the row and small part tag before combining them with the owner.
+ * Otherwise adjacent owner IDs can cancel a change in the part tag. */
+static inline cui_id cui_multiline_part_id(cui_id owner, uint64_t domain, size_t row,
+                                           unsigned part) {
+    uint64_t key = domain + (((uint64_t)row << 8) | part);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
 typedef enum {
     CUI_TEXTAREA_KEEP_VISIBLE_CARET,
     CUI_TEXTAREA_REVEAL_CARET,
@@ -1996,8 +2018,7 @@ void cui_core_set_edit_caret_suspended(cui_context *, bool);
 #include <math.h>
 #include <stdio.h>
 static cui_id cui_editor_child(cui_id id, size_t row, unsigned part) {
-    return id ^ UINT64_C(0x7cf5d0e25db29861) ^
-           ((uint64_t)(row + 1) * UINT64_C(0x9e3779b97f4a7c15)) ^ part;
+    return cui_multiline_part_id(id, UINT64_C(0xb18ce4f37626a1d9), row, part);
 }
 static cui_id cui_editor_cursor_child(cui_id id, size_t row, uint64_t cursor, unsigned part) {
     uint64_t mixed = cursor + UINT64_C(0xd6e8feb86659fd93);

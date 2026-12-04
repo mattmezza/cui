@@ -376,6 +376,13 @@ For a flexible editing pane beside navigation, put the Textarea in an
 The same field rewraps when the pane moves between the horizontal and
 stacked layouts.
 
+In a retained Column with a definite size, place a Textarea that sizes to
+its rows before the first height-filling child, for example a TextView with
+visual height `-1`. The Textarea handles input and wraps at the current width
+before the Column splits the remaining height. An explicit `layout.height`
+works on either side of the filling child. Use an explicit height for a
+Textarea placed below the viewport.
+
 ```c
 const cui_bridge_textarea_layout_v1 notes_layout = {
     .struct_size = sizeof notes_layout,

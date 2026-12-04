@@ -2,6 +2,17 @@
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 #include "cui/cui_multiline_events.h"
+/* Mix the row and small part tag before combining them with the owner.
+ * Otherwise adjacent owner IDs can cancel a change in the part tag. */
+static inline cui_id cui_multiline_part_id(cui_id owner, uint64_t domain, size_t row,
+                                           unsigned part) {
+    uint64_t key = domain + (((uint64_t)row << 8) | part);
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
 typedef enum {
     CUI_TEXTAREA_KEEP_VISIBLE_CARET,
     CUI_TEXTAREA_REVEAL_CARET,

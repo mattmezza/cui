@@ -2078,6 +2078,9 @@ void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replac
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
 /* A named, paint-capable box in the current submission. This is not visibility. */
 bool cui_core_has_paint_box(const cui_context *, cui_id);
+/* The height declared by a fixed direct child during the current submission.
+ * Valid before layout, for a child whose height does not need deferred reflow. */
+bool cui_core_submitted_child_fixed_height(const cui_context *, cui_id, float *);
 /* Opt the current box's descendants into geometry-based omission.
  * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
  * Ancestor mode includes enclosing clips even if this box has no clip. */
@@ -12983,6 +12986,26 @@ bool cui_core_has_paint_box(const cui_context *ui, cui_id id) {
     return id && cui_frame_paint_enabled(ui) && !ui->ambiguous_box_ids && !ui->overflow_depth &&
            (!ui->depth || ui->opened[ui->depth - 1]) &&
            cui_core_paint_box_index(ui, id) != SIZE_MAX;
+}
+
+bool cui_core_submitted_child_fixed_height(const cui_context *ui, cui_id id, float *out) {
+    if (!id || !out || !cui_frame_is_submitting(ui) || ui->ambiguous_box_ids || !ui->depth ||
+        ui->overflow_depth || !ui->opened[ui->depth - 1])
+        return false;
+    const size_t parent = ui->node_stack[ui->depth - 1];
+    for (size_t i = ui->node_count; i > parent + 1; --i) {
+        const cui_core_box_node *node = &ui->nodes[i - 1];
+        if (node->id != id || node->parent != parent)
+            continue;
+        if (!node->requested_fixed_height || node->requested_height_percent ||
+            !isfinite(node->requested_height) || node->requested_height < 0)
+            return false;
+        *out = isfinite(node->requested_max_height) && node->requested_max_height > 0
+                   ? fminf(node->requested_height, node->requested_max_height)
+                   : node->requested_height;
+        return true;
+    }
+    return false;
 }
 
 bool cui_element_set_box_shadows(cui_context *ui, cui_id id, const cui_box_shadow *layers,

@@ -510,6 +510,11 @@ move on that same resize frame. [Label layout](LABEL.md#align-a-retained-label-a
 A single-line Input such as a search field can also sit directly above a
 filling viewport. The Column reserves its final height after applying
 the named size, typography or explicit height. [Retained Input](INPUT.md#configure-retained-input-in-c)
+A Textarea can reserve the height of its current wrapped rows and edit
+before a filling viewport in a definite Column. Set its width to `-1` to use
+the Column's inner width. Give a Textarea after a filling child an explicit
+height so the Column can reserve it before submission.
+[Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
 Nested growing containers pass their assigned height down during the same
 frame. A Sidebar in place of the actions Column can host a pinned account
 menu while its list scrolls. Mount a Scrollable, VirtualList, DataTable or

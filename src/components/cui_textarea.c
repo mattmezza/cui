@@ -14,8 +14,7 @@
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
-    return id ^ UINT64_C(0x7cf5d0e25db29861) ^
-           ((uint64_t)(row + 1) * UINT64_C(0x9e3779b97f4a7c15)) ^ part;
+    return cui_multiline_part_id(id, UINT64_C(0x7cf5d0e25db29861), row, part);
 }
 static size_t cui_textarea_visible_rows(cui_textarea_options options, size_t count) {
     if (!options.auto_grow)

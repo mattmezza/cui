@@ -5494,6 +5494,91 @@ static void input_reserves_workspace_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void textarea_reserves_workspace_height(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 580,
+                                        .height = 410};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Draft heading");
+    const cui_bridge_node document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Reading pane");
+    const cui_bridge_node notes = add(app, root, CUI_BRIDGE_TEXTAREA, "Reference");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_textarea_layout_v1 growing = {
+        .struct_size = sizeof growing,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = -1,
+        .min_rows = 1,
+        .max_rows = 8,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+    };
+    const cui_bridge_textarea_layout_v1 fixed = {
+        .struct_size = sizeof fixed,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = -1,
+        .height = 48,
+    };
+    const char *initial = "Review access settings and the account migration before sharing.";
+    const char *addition = "\nAdd changelog\nConfirm title";
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, initial) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Workspace notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &growing) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, notes, &fixed) == CUI_BRIDGE_OK);
+
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const float widths[] = {580, 280, 230, 580};
+    float previous_height = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        if (i == 2) {
+            assert(cui_edit_select(edit->edit, strlen(initial), strlen(initial)) == CUI_EDIT_OK);
+            cui_focus(app->ui, edit->id);
+            assert(cui_bridge_queue_text(app, addition) == CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[i]);
+        const cui_bridge_rect field = bounds(app, editor);
+        const cui_bridge_rect content = bounds(app, document);
+        const cui_bridge_rect reference = bounds(app, notes);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(field.width == widths[i] - 32 && content.y == field.y + field.height + 7);
+        assert(reference.y == content.y + content.height + 7 && reference.height == fixed.height);
+        assert(bottom.y == reference.y + reference.height + 7 && bottom.y == app->height - 48);
+        if (i == 1 || i == 2)
+            assert(field.height > previous_height);
+        if (i == 3)
+            assert(field.height < previous_height);
+        previous_height = field.height;
+        if (i == 2) {
+            assert(cui_focused(app->ui) == edit->id);
+            cui_bridge_event_ex event;
+            char text[120];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+            assert(strcmp(text + strlen(initial), addition) == 0);
+        }
+        empty(app);
+    }
+    app->height = previous_height + 32 + fixed.height + 32 + 21;
+    step_width(app, widths[3]);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, document, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(bounds(app, footer).y == app->height - 48 && cui_focused(app->ui) == edit->id);
+    app->height = options.height;
+    step_width(app, widths[3]);
+    assert(bounds(app, document).height > 0 && bounds(app, footer).y == app->height - 48);
+    assert(cui_focused(app->ui) == edit->id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5600,6 +5685,7 @@ int main(void) {
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
     input_reserves_workspace_height();
+    textarea_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);

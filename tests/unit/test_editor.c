@@ -1698,7 +1698,41 @@ static void gutter_logical_line_index(void) {
     cui_destroy(ui);
     cui_edit_destroy(edit);
 }
+static void adjacent_editor_ids(void) {
+    char buffers[2][64] = {"First", "Second"};
+    cui_edit *edits[2];
+    cui_textarea_line lines[2][16];
+    cui_editor_state states[2];
+    const cui_id ids[] = {3, 5};
+    for (size_t i = 0; i < 2; ++i) {
+        edits[i] = cui_edit_create((cui_edit_config){
+            .buffer = buffers[i],
+            .capacity = sizeof buffers[i],
+            .multiline = true,
+        });
+        assert(edits[i] && cui_editor_state_init(&states[i], edits[i], lines[i], 16));
+    }
+    cui_context *ui = cui_create((cui_config){.width = 260, .height = 160});
+    assert(ui && cui_begin_frame(ui, 260, 160, 0));
+    const cui_theme theme = cui_theme_light();
+    cui_editor_options options = cui_editor_default();
+    options.textarea.width = 240;
+    options.textarea.height = 60;
+    cui_begin_box(ui, 1, (cui_box){.width = 260, .height = 160});
+    for (size_t i = 0; i < 2; ++i)
+        assert(cui_editor(ui, ids[i], &theme, cui_string(buffers[i]), &states[i], options).error ==
+               CUI_TEXTAREA_OK);
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(cui_bounds(ui, ids[1]).y == cui_bounds(ui, ids[0]).y + options.textarea.height);
+    cui_destroy(ui);
+    for (size_t i = 0; i < 2; ++i)
+        cui_edit_destroy(edits[i]);
+}
+
 int main(void) {
+    adjacent_editor_ids();
     gutter_logical_line_index();
     large_document_editor();
     rectangle_selection();

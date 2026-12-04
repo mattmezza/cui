@@ -9,8 +9,7 @@
 #include <math.h>
 #include <stdio.h>
 static cui_id cui_editor_child(cui_id id, size_t row, unsigned part) {
-    return id ^ UINT64_C(0x7cf5d0e25db29861) ^
-           ((uint64_t)(row + 1) * UINT64_C(0x9e3779b97f4a7c15)) ^ part;
+    return cui_multiline_part_id(id, UINT64_C(0xb18ce4f37626a1d9), row, part);
 }
 static cui_id cui_editor_cursor_child(cui_id id, size_t row, uint64_t cursor, unsigned part) {
     uint64_t mixed = cursor + UINT64_C(0xd6e8feb86659fd93);

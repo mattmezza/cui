@@ -593,6 +593,37 @@ geometry still uses ordinary layout. Set a fixed row height when the
 application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
 
+### Stack a header above a filling document
+
+Place a header Row or Column and a filling TextView in a definite Column.
+Give the header two direct panes. Put the title in a Column and the buttons
+in a Row. Configure the title Label to grow at width `-1`, as above.
+
+```c
+cui_bridge_set_visual_size(app, header, -1, 0);
+cui_bridge_set_gap(app, header, 12);
+cui_bridge_set_visual_size(app, document, -1, -1);
+
+const cui_bridge_responsive_pane_v2 header_panes[] = {
+    {.pane = title_pane, .minimum = 260, .grow = 1},
+    {.pane = action_pane, .minimum = 142,
+     .flags = CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2},
+};
+cui_bridge_status status = cui_bridge_set_responsive_panes_v2(
+    app, header, header_panes, sizeof header_panes / sizeof header_panes[0]);
+```
+
+The header uses its own width inside the page. A sidebar can make it stack
+while the window is still wide. The page measures the title and action panes
+at their current widths before allocating the document's height. When they stack,
+the document moves below them and a fixed footer keeps its position on the same
+resize step. Focus stays on the existing buttons.
+
+For fitting action panes, use measurable content such as Labels, Buttons,
+nonwrapping ButtonGroups, or standard single-line Inputs. Explicit-height
+panes also participate. Use a declared pane height for custom content whose
+height depends on submission.
+
 ### Reflow an editing row
 
 Use the Input or Textarea layout record to set an editor's width. For

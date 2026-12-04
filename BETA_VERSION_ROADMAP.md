@@ -1521,6 +1521,10 @@ subsets keep their compatibility checks and documented limitations.
    filling viewport. Headless C checks a wrapped title, grouped actions,
    scoped type, focus and events on the resize step.
    [Action row guide](docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
+   A responsive header also reserves its stacked height above a filling
+   document. Headless C verifies the available width beside a fixed sidebar,
+   stable footer placement and keyboard activation during resize.
+   [Stacked header example](docs/RESPONSIVE_LAYOUT.md#stack-a-header-above-a-filling-document)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

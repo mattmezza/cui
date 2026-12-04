@@ -139,6 +139,10 @@ cui_bridge_set_visual_size(app, heading, -1, 40);
 cui_bridge_set_visual_size(app, document, -1, -1);
 ```
 
+A fitting responsive header can also share that Column with the TextView.
+The document gets its remaining height after the title and action panes
+stack or return to one row. [Responsive header example](RESPONSIVE_LAYOUT.md#stack-a-header-above-a-filling-document)
+
 In a definite Row, two growing documents can share the width and both fill
 the inner height. In a definite Column, they share the remaining height. Each
 document reflows to its assigned width and updates the scroll range in the

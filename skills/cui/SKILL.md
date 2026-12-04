@@ -468,6 +468,10 @@ Use `cui_bridge_set_responsive_panes_v2` with
 contents. A resolved preferred width raises its numeric minimum. The group
 stacks if that width is unknown or the minima and gaps exceed the allocation.
 See `docs/RESPONSIVE_LAYOUT.md#fit-retained-panes-to-their-content`.
+For a fitting responsive header above a filling document, use a title
+Column and action Row with this pane policy. The header's current rows
+reserve space before the page assigns the viewport height. See
+`docs/RESPONSIVE_LAYOUT.md#stack-a-header-above-a-filling-document`.
 For a growing Label, set width to
 `-1` in `cui_bridge_label_configure_layout_v1`. A fitting Label, including an
 aligned or gradient paragraph, contributes its natural width. A standard

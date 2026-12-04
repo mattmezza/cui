@@ -5873,6 +5873,102 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked) {
     cui_bridge_destroy(app);
 }
 
+static void stacked_header_reserves_workspace_height(bool row, bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node main = root;
+    if (nested) {
+        const cui_bridge_node shell = add(app, root, CUI_BRIDGE_ROW, "Workspace shell");
+        const cui_bridge_node sidebar = add(app, shell, CUI_BRIDGE_COLUMN, "Sidebar");
+        const cui_bridge_node account = add(app, sidebar, CUI_BRIDGE_LABEL, "Account");
+        main = add(app, shell, CUI_BRIDGE_COLUMN, "Reports");
+        assert(cui_bridge_set_visual_size(app, shell, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, sidebar, 180, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, main, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, shell, 12) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, account, "Account") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node header =
+        add(app, main, row ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Responsive header");
+    const cui_bridge_node title_pane = add(app, header, CUI_BRIDGE_COLUMN, "Heading pane");
+    const cui_bridge_node title = add(app, title_pane, CUI_BRIDGE_LABEL, "Title");
+    const cui_bridge_node tools = add(app, header, CUI_BRIDGE_ROW, "Report actions");
+    const cui_bridge_node save = add(app, tools, CUI_BRIDGE_BUTTON, "Save");
+    const cui_bridge_node document = add(app, main, CUI_BRIDGE_TEXT_VIEW, "Current document");
+    const cui_bridge_node footer = add(app, main, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, title, "Quarterly report for all workspace members") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "## Budget overview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, main, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, header, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, header, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v2 panes[] = {
+        {.pane = title_pane, .minimum = 260, .grow = 1},
+        {.pane = tools, .minimum = 142, .flags = CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2},
+    };
+    assert(cui_bridge_set_responsive_panes_v2(app, header, panes, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v2 label = {.struct_size = sizeof label,
+                                              .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V2,
+                                              .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+                                              .width = -1,
+                                              .max_lines = 2};
+    assert(cui_bridge_label_configure_layout_v2(app, title, &label) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 22,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+    const cui_id save_id = bridge_node(app, save)->id;
+
+    const float wide = options.width + (nested ? 192 : 0);
+    const float narrow = 260 + (nested ? 192 : 0);
+    for (unsigned i = 0; i < 3; ++i) {
+        const bool stacked = i == 1;
+        if (stacked) {
+            cui_focus(app->ui, save_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, stacked ? narrow : wide);
+        const cui_bridge_rect heading = bounds(app, title_pane), actions = bounds(app, tools);
+        const cui_bridge_rect area = bounds(app, header), viewport = bounds(app, document);
+        const cui_bridge_rect end = bounds(app, footer);
+        assert(area.width == (stacked ? 228 : options.width - 32));
+        assert(fabsf(area.height - (stacked ? heading.height + 12 + actions.height
+                                            : fmaxf(heading.height, actions.height))) < .02f);
+        assert(fabsf(viewport.y - area.y - area.height - 8) < .02f);
+        assert(fabsf(end.y - viewport.y - viewport.height - 8) < .02f);
+        assert(end.y == options.height - 42 && viewport.height > 0);
+        assert(bounds(app, title).height == (stacked ? 44 : 22));
+        if (stacked) {
+            assert(heading.x == actions.x && heading.width == actions.width &&
+                   actions.y == heading.y + heading.height + 12);
+            cui_bridge_event_ex event;
+            char value[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, value, sizeof value, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot &&
+                   cui_focused(app->ui) == save_id);
+        } else
+            assert(actions.x == heading.x + heading.width + 12 && actions.y == heading.y);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void grouped_editors_reserve_workspace_height(bool nested) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6174,6 +6270,9 @@ int main(void) {
     action_row_reserves_workspace_height(false, false);
     action_row_reserves_workspace_height(true, false);
     action_row_reserves_workspace_height(true, true);
+    stacked_header_reserves_workspace_height(false, false);
+    stacked_header_reserves_workspace_height(true, false);
+    stacked_header_reserves_workspace_height(true, true);
     grouped_editors_reserve_workspace_height(false);
     grouped_editors_reserve_workspace_height(true);
     textarea_reserves_workspace_height();

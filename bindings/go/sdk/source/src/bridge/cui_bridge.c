@@ -24997,11 +24997,9 @@ static bool bridge_suspend_static_table_popup(cui_bridge_app *app, cui_bridge_no
 }
 
 static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_record *owner,
-                                     float available, float *widths) {
+                                     cui_text_defaults_v2 type, float available, float *widths) {
     cui_responsive_column columns[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
     const bridge_responsive_panes *layout = owner->responsive_panes;
-    const cui_text_defaults_v2 type =
-        cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), owner->text_defaults);
     uint32_t count = 0;
     bool known = true;
     for (uint32_t slot = owner->first_child; slot; slot = app->nodes[slot].next_sibling) {
@@ -25719,6 +25717,17 @@ static bool bridge_measure_button_group_height(const cui_bridge_app *app,
     return isfinite(*height);
 }
 
+static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
+                                               const cui_bridge_node_record *child,
+                                               cui_text_defaults_v2 defaults, float width,
+                                               float *height) {
+    if (child->kind == CUI_BRIDGE_BUTTON_GROUP)
+        return bridge_measure_button_group_height(app, child, defaults, height);
+    if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
+        return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
+    return bridge_measure_inline_control_height(app, child, defaults, height);
+}
+
 static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge_node_record *row,
                                            cui_text_defaults_v2 defaults, float column_width,
                                            bool assigned_width, float *height) {
@@ -25755,18 +25764,11 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
             if (!bridge_measure_label_height(app, child, type, label_width > 0 ? label_width : 1,
                                              &taken))
                 return false;
-        } else if (child->kind == CUI_BRIDGE_BUTTON_GROUP) {
-            if (!bridge_measure_button_group_height(app, child, type, &taken))
-                return false;
-        } else if (child->kind == CUI_BRIDGE_INPUT_GROUP ||
-                   child->kind == CUI_BRIDGE_NUMBER_INPUT) {
-            const float editor_width = requested < 0 ? shared_width : requested;
-            if (!bridge_measure_grouped_editor_height(app, child, type, editor_width, &taken))
-                return false;
         } else {
             if (child->kind == CUI_BRIDGE_INPUT && requested < 0 && shared_width == 0)
                 continue;
-            if (!bridge_measure_inline_control_height(app, child, type, &taken))
+            if (!bridge_measure_flow_control_height(
+                    app, child, type, requested < 0 ? shared_width : requested, &taken))
                 return false;
         }
         tallest = fmaxf(tallest, taken);
@@ -25803,6 +25805,67 @@ static bool bridge_measure_status_bar_height(const cui_bridge_app *app,
     return true;
 }
 
+static bool bridge_measure_flow_container_height(cui_bridge_app *app,
+                                                 const cui_bridge_node_record *container,
+                                                 cui_text_defaults_v2 defaults, float parent_width,
+                                                 bool assigned_width, float *height) {
+    if (container->visual_height != 0) {
+        *height = container->visual_height;
+        return *height > 0;
+    }
+    const bool responsive = container->responsive_panes != NULL;
+    if (!responsive && container->kind == CUI_BRIDGE_ROW)
+        return bridge_measure_flow_row_height(app, container, defaults, parent_width,
+                                              assigned_width, height);
+    if (!responsive && !assigned_width && container->visual_width == 0)
+        return false;
+    const float width =
+        !assigned_width && container->visual_width > 0 ? container->visual_width : parent_width;
+    if (width <= 0)
+        return false;
+    const cui_border_edges pad = bridge_layout_padding(container, false);
+    const float inner = fmaxf(0, width - pad.left - pad.right);
+    const cui_text_defaults_v2 type =
+        cui_core_merge_text_defaults(defaults, container->text_defaults);
+    float widths[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
+    const bool across = responsive && bridge_responsive_widths(app, container, type, inner, widths);
+    float content = 0;
+    unsigned count = 0, pane = 0;
+    for (uint32_t slot = container->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (bridge_layout_floating(child->kind))
+            continue;
+        const float available = responsive ? widths[pane++] : inner;
+        if (responsive && available == 0)
+            continue;
+        float taken;
+        bool measured;
+        if (bridge_responsive_container(child))
+            measured = bridge_measure_flow_container_height(app, child, type, available, responsive,
+                                                            &taken);
+        else if (child->kind == CUI_BRIDGE_LABEL)
+            measured = bridge_measure_label_height(
+                app, child, type, bridge_column_label_width(child, available), &taken);
+        else if (child->kind == CUI_BRIDGE_TOOLBAR)
+            measured = bridge_measure_toolbar_height(app, child, type, &taken);
+        else
+            measured = bridge_measure_flow_control_height(app, child, type, available, &taken);
+        if (!measured)
+            return false;
+        content = across ? fmaxf(content, taken) : content + taken;
+        ++count;
+    }
+    if (!across && count > 1)
+        content += (count - 1) * truncf(container->gap);
+    *height = content + pad.top + pad.bottom;
+    return isfinite(*height);
+}
+
+static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
+    return pane->visual_height == 0 && bridge_responsive_container(pane) &&
+           (pane->kind == CUI_BRIDGE_ROW || pane->responsive_panes);
+}
+
 typedef struct {
     float remaining;
     uint32_t growers;
@@ -25827,8 +25890,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
         else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
                  pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
                  (pane->kind == CUI_BRIDGE_STATUS_BAR && width > 0) ||
-                 (pane->kind == CUI_BRIDGE_ROW && pane->visual_height == 0 &&
-                  bridge_responsive_container(pane)) ||
+                 bridge_measures_flow_height(pane) ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
@@ -25878,10 +25940,10 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                 remaining -= height;
                 continue;
             }
-            if (pane->kind == CUI_BRIDGE_ROW && pane->visual_height == 0) {
+            if (bridge_measures_flow_height(pane)) {
                 float height;
-                if (!bridge_measure_flow_row_height(app, pane, defaults, width, assigned_widths,
-                                                    &height))
+                if (!bridge_measure_flow_container_height(app, pane, defaults, width,
+                                                          assigned_widths, &height))
                     return (bridge_column_height_plan){0};
                 remaining -= height;
                 continue;
@@ -25981,13 +26043,18 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         }
     }
     const bool allocated = node->responsive_panes && available >= 0;
-    if (node->responsive_panes)
-        box.row = allocated && bridge_responsive_widths(
-                                   app, node, fmaxf(0, available - pad.left - pad.right), widths);
     float share_width = 0;
     bool shared = false;
     const float row_width = root ? app->width : box.width;
-    if (box.row && !node->responsive_panes && row_width > 0 && bridge_responsive_container(node)) {
+    if (node->responsive_panes) {
+        box.row = false;
+        if (allocated) {
+            const cui_text_defaults_v2 type = cui_core_merge_text_defaults(
+                cui_get_text_defaults_v2(app->ui), node->text_defaults);
+            box.row = bridge_responsive_widths(app, node, type,
+                                               fmaxf(0, available - pad.left - pad.right), widths);
+        }
+    } else if (box.row && row_width > 0 && bridge_responsive_container(node)) {
         const float inner_width = fmaxf(0, row_width - pad.left - pad.right);
         const cui_text_defaults_v2 type =
             cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), node->text_defaults);

@@ -117,6 +117,12 @@ reserves the NumberInput's 200 logical pixels or the larger width required
 by its named size before laying out its siblings. A resize or a change to
 the named size reflows the siblings on that step and preserves the draft.
 
+In a definite retained Column, NumberInput reserves its complete frame
+height, including the current named size and scoped line height. A growing
+viewport can share the Column with a NumberInput placed before or after it.
+Resizing and typing use the usual event path.
+[Workspace layout](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+
 The [Preferences example](../bindings/bridge/examples/form_sizes.c) includes
 the full form. Run `bridge_form_sizes_example` and
 `bridge_form_sizes_example --narrow` for the headless checks, or

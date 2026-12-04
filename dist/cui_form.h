@@ -1040,63 +1040,87 @@ cui_form_private_secure_input(void *user, cui_context *ui, cui_id id, cui_str na
     secure->state->scroll_x = temporary.scroll_x;
     return result;
 }
+static bool cui_input_group_type(cui_context *ui, const cui_theme *theme, cui_input_group_options o,
+                                 cui_text_defaults_v2 scope, bool multiline,
+                                 cui_input_options *paint_options,
+                                 cui_input_presentation *presentation, bool *scoped_geometry) {
+    if (!theme || o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL)
+        return false;
+    cui_input_size input_size = o.size == CUI_FORM_XSMALL  ? CUI_INPUT_XSMALL
+                                : o.size == CUI_FORM_SMALL ? CUI_INPUT_SMALL
+                                : o.size == CUI_FORM_LARGE ? CUI_INPUT_LARGE
+                                                           : CUI_INPUT_MEDIUM;
+    float nominal_font = o.size == CUI_FORM_XSMALL ? 12 : o.size == CUI_FORM_LARGE ? 16 : 14;
+    *paint_options = (cui_input_options){.width = -1,
+                                         .size = input_size,
+                                         .design_size = o.design_size,
+                                         .density = o.font_size > 0 ? o.font_size / nominal_font
+                                                                    : theme->font_size / 16,
+                                         .no_appearance = true,
+                                         .disabled = o.input.disabled,
+                                         .readonly = o.input.readonly,
+                                         .required = o.input.required,
+                                         .placeholder = o.placeholder};
+    if (o.design_size != CUI_DESIGN_INHERIT) {
+        cui_design_metrics design;
+        if (!isfinite(o.font_size) || o.font_size < 0 ||
+            !cui_design_measure(o.design_size, theme->font_size / 16, &design))
+            return false;
+        paint_options->density = theme->font_size / 16;
+        if (o.font_size > 0) {
+            paint_options->density *= o.font_size / design.font_size;
+            paint_options->custom_height = true;
+            paint_options->height = design.control_height;
+            paint_options->custom_padding = true;
+            paint_options->padding_x = design.padding_x;
+            paint_options->padding_y = design.padding_y;
+        }
+    }
+    *presentation = (cui_input_presentation){.foreground = theme->text};
+    if (!cui_input_measure(*paint_options, theme->font_size, &presentation->metrics))
+        return false;
+    const cui_input_metrics preset = presentation->metrics;
+    if (!multiline) {
+        if (o.font_size > 0)
+            scope.font_size = 0;
+        cui_input_private_apply_typography(ui, *paint_options, scope, presentation);
+    }
+    if (scoped_geometry)
+        *scoped_geometry = presentation->metrics.font_size != preset.font_size ||
+                           presentation->metrics.line_height != preset.line_height ||
+                           !cui_text_style_matches(presentation->style, (cui_text_style){0});
+    return true;
+}
+
+bool cui_input_group_preferred_height(cui_context *ui, const cui_theme *theme,
+                                      cui_input_group_options options,
+                                      cui_text_defaults_v2 defaults, unsigned block_rows,
+                                      float *height) {
+    cui_input_options paint_options;
+    cui_input_presentation presentation;
+    if (!cui_input_group_type(ui, theme, options, defaults, false, &paint_options, &presentation,
+                              NULL))
+        return false;
+    *height = (1 + block_rows) * presentation.metrics.height;
+    return true;
+}
+
 static cui_input_group_result
 cui_form_private_styled_group(cui_context *ui, cui_id group, cui_id input, const cui_theme *theme,
                               cui_edit *edit, cui_input_group_state *state,
                               const cui_input_group_addon *a, size_t count,
                               cui_input_group_options o, cui_input_group_handler handler,
                               cui_input_group_event_result *notifications, bool fit_width) {
-    if (!theme || o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL)
-        return (cui_input_group_result){.error = CUI_FORM_INVALID,
-                                        .input.error = CUI_EDIT_INVALID_ARGUMENT};
-    cui_input_size input_size = o.size == CUI_FORM_XSMALL  ? CUI_INPUT_XSMALL
-                                : o.size == CUI_FORM_SMALL ? CUI_INPUT_SMALL
-                                : o.size == CUI_FORM_LARGE ? CUI_INPUT_LARGE
-                                                           : CUI_INPUT_MEDIUM;
-    float nominal_font = o.size == CUI_FORM_XSMALL ? 12 : o.size == CUI_FORM_LARGE ? 16 : 14;
-    cui_input_options paint_options = {.width = -1,
-                                       .size = input_size,
-                                       .design_size = o.design_size,
-                                       .density = o.font_size > 0 ? o.font_size / nominal_font
-                                                                  : theme->font_size / 16,
-                                       .no_appearance = true,
-                                       .disabled = o.input.disabled,
-                                       .readonly = o.input.readonly,
-                                       .required = o.input.required,
-                                       .placeholder = o.placeholder};
-    if (o.design_size != CUI_DESIGN_INHERIT) {
-        cui_design_metrics design;
-        if (!isfinite(o.font_size) || o.font_size < 0 ||
-            !cui_design_measure(o.design_size, theme->font_size / 16, &design))
-            return (cui_input_group_result){.error = CUI_FORM_INVALID,
-                                            .input.error = CUI_EDIT_INVALID_ARGUMENT};
-        paint_options.density = theme->font_size / 16;
-        if (o.font_size > 0) {
-            paint_options.density *= o.font_size / design.font_size;
-            paint_options.custom_height = true;
-            paint_options.height = design.control_height;
-            paint_options.custom_padding = true;
-            paint_options.padding_x = design.padding_x;
-            paint_options.padding_y = design.padding_y;
-        }
-    }
-    cui_input_presentation presentation = {.foreground = theme->text};
+    const bool multiline = edit && cui_edit_get_state(edit).multiline;
+    cui_input_options paint_options;
+    cui_input_presentation presentation;
+    bool scoped_geometry;
     if (!ui || !edit || !state ||
-        !cui_input_measure(paint_options, theme->font_size, &presentation.metrics))
+        !cui_input_group_type(ui, theme, o, cui_get_text_defaults_v2(ui), multiline, &paint_options,
+                              &presentation, &scoped_geometry))
         return (cui_input_group_result){.error = CUI_FORM_INVALID,
                                         .input.error = CUI_EDIT_INVALID_ARGUMENT};
-    const bool multiline = cui_edit_get_state(edit).multiline;
-    const cui_input_metrics preset = presentation.metrics;
-    if (!multiline) {
-        cui_text_defaults_v2 scope = cui_get_text_defaults_v2(ui);
-        if (o.font_size > 0)
-            scope.font_size = 0;
-        cui_input_private_apply_typography(ui, paint_options, scope, &presentation);
-    }
     cui_input_metrics *metrics = &presentation.metrics;
-    const bool scoped_geometry = metrics->font_size != preset.font_size ||
-                                 metrics->line_height != preset.line_height ||
-                                 !cui_text_style_matches(presentation.style, (cui_text_style){0});
     const bool bound_width = fit_width || o.design_size != CUI_DESIGN_INHERIT || scoped_geometry;
     cui_theme t = *theme;
     t.control_height = metrics->height;

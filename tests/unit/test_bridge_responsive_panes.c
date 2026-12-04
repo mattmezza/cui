@@ -5494,6 +5494,109 @@ static void input_reserves_workspace_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void grouped_editors_reserve_workspace_height(bool nested) {
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 540,
+                                  .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Packing");
+    const cui_bridge_node page = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Pane") : root;
+    if (nested) {
+        const cui_bridge_container_layout_v1 layout = {
+            .struct_size = sizeof layout,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 5,
+            .padding_right = 6,
+            .padding_top = 3,
+            .padding_bottom = 4,
+        };
+        assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_container_layout_v1(app, page, &layout) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node group = add(app, page, CUI_BRIDGE_INPUT_GROUP, "Filter packages");
+    const cui_bridge_node apply = add(app, group, CUI_BRIDGE_ITEM, "Apply");
+    const cui_bridge_node reset = add(app, group, CUI_BRIDGE_ITEM, "Reset");
+    const cui_bridge_node help = add(app, group, CUI_BRIDGE_ITEM, "Help");
+    const cui_bridge_node content = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Packages");
+    const cui_bridge_node number = add(app, page, CUI_BRIDGE_NUMBER_INPUT, "Quantity");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, apply, "Apply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, reset, "Reset") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, help, "Help") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, number, "Quantity") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, content, "Packing instructions") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, apply, CUI_INPUT_GROUP_INLINE_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, reset, CUI_INPUT_GROUP_BLOCK_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, help, CUI_INPUT_GROUP_BLOCK_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, content, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, number, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 12) == CUI_BRIDGE_OK);
+    const cui_id group_field = bridge_input_group_field_id(bridge_node(app, group)->id);
+    const cui_id number_id = bridge_node(app, number)->id;
+    const cui_id number_frame = cui_numeric_part_id(number_id, 0);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 21,
+        .line_height = 40,
+    };
+
+    step_width(app, options.width);
+    const float group_height = bounds(app, group).height;
+    const float number_height = cui_bounds(app->ui, number_frame).h;
+    const float footer_inset = nested ? 52 : 48;
+    assert(bounds(app, footer).y == options.height - footer_inset);
+    empty(app);
+
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, help, CUI_INPUT_GROUP_BLOCK_START) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, group_field);
+    assert(cui_bridge_queue_text(app, "Review") == CUI_BRIDGE_OK);
+    app->height = 374;
+    step_width(app, 366);
+    const cui_bridge_rect filters = bounds(app, group);
+    const cui_bridge_rect work = bounds(app, content);
+    const cui_rect quantity = cui_bounds(app->ui, number_frame);
+    const float content_width = nested ? 323 : 334;
+    assert(filters.width == content_width && quantity.w == content_width);
+    assert(filters.height > group_height && quantity.h > number_height);
+    assert(bounds(app, help).y == filters.y);
+    assert(bounds(app, reset).y + bounds(app, reset).height == filters.y + filters.height);
+    assert(work.y == filters.y + filters.height + 7);
+    assert(quantity.y == work.y + work.height + 7);
+    assert(bounds(app, footer).y == app->height - footer_inset);
+    assert(bounds(app, footer).y == quantity.y + quantity.h + 7);
+    assert(cui_focused(app->ui) == group_field);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == group.slot);
+    assert(strcmp(text, "Review") == 0);
+    empty(app);
+
+    cui_focus(app->ui, number_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0) ==
+           CUI_BRIDGE_OK);
+    app->height = 332;
+    step_width(app, 280);
+    assert(cui_focused(app->ui) == number_id);
+    assert(bounds(app, footer).y == app->height - footer_inset);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == number.slot);
+    assert(bridge_node(app, number)->value == 13);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void textarea_reserves_workspace_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5685,6 +5788,8 @@ int main(void) {
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
     input_reserves_workspace_height();
+    grouped_editors_reserve_workspace_height(false);
+    grouped_editors_reserve_workspace_height(true);
     textarea_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);

@@ -8009,7 +8009,7 @@
             "bindings/bridge/examples/responsive_workspace.c",
             "docs/FORMS.md"
           ],
-          "scope": "In definite Columns and Rows, a growing retained InputGroup uses its current allocation and keeps inline addons beside the field. Headless C exercises same-frame Enter on resize, separate Item activation, and omission at zero width with draft restoration."
+          "scope": "In definite Columns and Rows, a growing retained InputGroup uses its current allocation and keeps inline addons beside the field. In a definite-height Column, it reserves the scoped editor height and occupied block addon rows before a filling viewport. Headless C verifies same-frame Enter and Change, separate Item activation, and omission at zero width with draft restoration."
         },
         {
           "name": "retained C password Change and Submit redaction",
@@ -8208,6 +8208,15 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "same-frame retained NumberInput height in a responsive workspace",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/NUMERIC.md"
+          ],
+          "scope": "A definite-height retained Column reserves the current NumberInput frame before sizing a filling viewport, including when the numeric editor follows that viewport. Headless C verifies inherited line height, focus during resize and one Change on stepping."
         },
         {
           "name": "9xl gallery quantity and step buttons fit a horizontally pannable preview",

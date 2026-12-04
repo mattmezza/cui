@@ -233,6 +233,13 @@ field and actions for that frame. The draft stays in the retained editor.
 Width `0` restores the ordinary 280-unit default. A positive width keeps
 the existing fixed-width behavior.
 
+In a Column with a definite height, the group also reserves the current
+editor row and one row for each occupied block-start or block-end
+alignment. Several addons at the same block alignment share one row.
+A filling viewport can use the height left after that reservation. Changes
+to the group's size, scoped typography or addon alignment take effect on
+the same step. [Workspace layout](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+
 The [Projects workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows a fill-width title field and a Reset action. Enter and addon activation
 remain independent. See [Input Submit](INPUT_SUBMIT.md) to receive a copy of

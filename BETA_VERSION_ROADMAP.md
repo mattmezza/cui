@@ -1174,9 +1174,17 @@ gallery measures and paints with the matching CSS weight. Immediate native C
 and retained SDL C can register fixed variable-font instances using numeric
 weight, width and other supported axes. Headless checks cover advance changes,
 ink changes, a retained Label reflowing after replacement, and an older text
-layout keeping its instance. Per-draw axes and automatic family discovery
-remain open.
+layout keeping its instance. C can select a collection face or named
+instance, and the optional Linux Fontconfig provider resolves installed
+families. Per-draw axes and macOS and Windows family discovery remain open.
 [Weight guide](docs/TYPOGRAPHY.md#choose-a-font-weight) · [Variable fonts](docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style)
+
+InputGroup and NumberInput now reserve their current heights beside a
+filling viewport in a definite-height retained Column. Headless C verifies
+that occupied addon rows and taller line heights keep the footer in place
+during resize. Editing the group and stepping the NumberInput each deliver
+one ordinary Change.
+[Workspace layout](docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
 | Work | Landed evidence / next requirement |
 | --- | --- |
@@ -1479,7 +1487,7 @@ subsets keep their compatibility checks and documented limitations.
    Native C can opt into placeholders when configured fonts lack coverage.
    The retained C bridge and all five language bindings expose the same policy
    on SDL with bidi text. Private X11 and software rendering verify that the
-   rest of the frame still presents. Automatic family discovery remains open.
+   rest of the frame still presents.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
    Native C and retained SDL C can select explicit TTC and OTC faces and
    named variable-font instances. The native fixture tests loaded metrics

@@ -490,6 +490,9 @@ height, such as below a fixed page heading. Growing TextViews share the
 remaining height in a definite Column. A zero allocation keeps selection
 and scroll while releasing held gestures. An unresolved height uses 200.
 See `docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header`.
+An InputGroup or NumberInput sharing that Column reserves its current
+frame height, including the InputGroup's occupied block addon rows.
+See `docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar`.
 Height-fill retained TextView keeps the current line during width changes.
 Styled C can opt in with `cui_text_view_with_scroll_anchor_v1` and one zeroed
 `cui_text_view_scroll_anchor_v1` per document. See

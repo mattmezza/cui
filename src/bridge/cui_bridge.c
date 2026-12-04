@@ -15054,6 +15054,15 @@ static void bridge_render_textarea(cui_bridge_app *app, cui_bridge_node_record *
     bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
 }
 
+static cui_input_group_options bridge_input_group_options(const cui_bridge_node_record *node) {
+    return (cui_input_group_options){.name = cui_string(node->key),
+                                     .placeholder = cui_string(node->detail),
+                                     .input = {.disabled = node->disabled,
+                                               .masked = node->input_password_purpose != 0,
+                                               .content_type = node->input_password_purpose},
+                                     .design_size = (cui_design_size)node->size};
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const bool in_card = app->notification_slot_width > 0;
@@ -15082,16 +15091,11 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                     .disabled = item->disabled};
         count++;
     }
-    cui_input_group_options options = {
-        .width = width,
-        .name = cui_string(node->key),
-        .placeholder = cui_string(node->detail),
-        .input = {.disabled = node->disabled || (in_card && app->notification_slot_ending) ||
-                              (in_toolbar && app->dock_toolbar_input_suspended),
-                  .masked = node->input_password_purpose != 0,
-                  .content_type = node->input_password_purpose,
-                  .clipboard = &app->edit_clipboard},
-        .design_size = (cui_design_size)node->size};
+    cui_input_group_options options = bridge_input_group_options(node);
+    options.width = width;
+    options.input.disabled |= (in_card && app->notification_slot_ending) ||
+                              (in_toolbar && app->dock_toolbar_input_suspended);
+    options.input.clipboard = &app->edit_clipboard;
     node->input_used = true;
     cui_id field = bridge_input_group_field_id(node->id);
     cui_input_group_result result;
@@ -18804,8 +18808,9 @@ static bool bridge_render_data_table_number(const bridge_data_table_presentation
     const float width = options.width > 0 ? fminf(options.width, inner.w) : inner.w;
     float height;
     cui_rect bounds;
-    if (!cui_number_preferred_height(ui, &app->theme, options, &height) || height > inner.h ||
-        !bridge_data_table_editor_bounds(view, width, height, &bounds)) {
+    if (!cui_number_preferred_height(ui, &app->theme, options, cui_get_text_defaults_v2(ui),
+                                     &height) ||
+        height > inner.h || !bridge_data_table_editor_bounds(view, width, height, &bounds)) {
         node->number_state.was_focused = false;
         return false;
     }
@@ -25475,6 +25480,26 @@ static float bridge_column_label_width(const cui_bridge_node_record *node, float
     return layout && layout->width > 0 ? layout->width : width;
 }
 
+static bool bridge_measure_grouped_editor_height(const cui_bridge_app *app,
+                                                 const cui_bridge_node_record *node,
+                                                 cui_text_defaults_v2 defaults, float width,
+                                                 float *height) {
+    if (node->visual_width == -1 && width <= 2)
+        return false;
+    if (node->kind == CUI_BRIDGE_NUMBER_INPUT)
+        return cui_number_preferred_height(app->ui, &app->theme, bridge_number_options(node),
+                                           defaults, height);
+    bool block_start = false, block_end = false;
+    for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
+        const uint32_t align = app->nodes[child].step_status;
+        block_start |= align == CUI_INPUT_GROUP_BLOCK_START;
+        block_end |= align == CUI_INPUT_GROUP_BLOCK_END;
+    }
+    return cui_input_group_preferred_height(app->ui, &app->theme, bridge_input_group_options(node),
+                                            defaults, (unsigned)block_start + (unsigned)block_end,
+                                            height);
+}
+
 typedef struct {
     float remaining;
     uint32_t growers;
@@ -25495,7 +25520,8 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
         ++children;
         if (bridge_fills_layout_height(pane))
             ++growers;
-        else if (pane->kind == CUI_BRIDGE_INPUT ||
+        else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
+                 pane->kind == CUI_BRIDGE_NUMBER_INPUT ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
@@ -25539,6 +25565,13 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
                     return (bridge_column_height_plan){0};
                 cui_input_private_apply_typography(app->ui, options, defaults, &type);
                 remaining -= type.metrics.height;
+                continue;
+            }
+            if (pane->kind == CUI_BRIDGE_INPUT_GROUP || pane->kind == CUI_BRIDGE_NUMBER_INPUT) {
+                float height;
+                if (!bridge_measure_grouped_editor_height(app, pane, defaults, width, &height))
+                    return (bridge_column_height_plan){0};
+                remaining -= height;
                 continue;
             }
             if (pane->kind != CUI_BRIDGE_LABEL)

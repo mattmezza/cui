@@ -515,6 +515,24 @@ before a filling viewport in a definite Column. Set its width to `-1` to use
 the Column's inner width. Give a Textarea after a filling child an explicit
 height so the Column can reserve it before submission.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
+An InputGroup or NumberInput can also share a definite Column with a
+growing viewport. For example, mount these nodes in order as direct
+children of one Column.
+
+```c
+cui_bridge_set_visual_size(app, filters, -1, 0);  /* InputGroup */
+cui_bridge_set_visual_size(app, preview, -1, -1); /* TextView */
+cui_bridge_set_visual_size(app, quantity, -1, 0); /* NumberInput */
+cui_bridge_set_visual_size(app, footer, -1, 32);  /* Row */
+```
+
+The Column reserves the height of both editor frames before laying out
+the TextView. The InputGroup includes one row per occupied block addon
+alignment. When a named size or scoped line height changes, the TextView
+and footer move on that step.
+[InputGroup layout](FORMS.md#fit-a-retained-inputgroup-to-a-pane)
+[NumberInput layout](NUMERIC.md#fit-numberinput-to-a-form-or-row)
+
 Nested growing containers pass their assigned height down during the same
 frame. A Sidebar in place of the actions Column can host a pinned account
 menu while its list scrolls. Mount a Scrollable, VirtualList, DataTable or

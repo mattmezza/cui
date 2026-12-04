@@ -426,6 +426,11 @@ caption or the surrounding type updates the text wrapping on that step.
 Use a [responsive pane policy](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
 when the action group and document should stack at narrow widths.
 
+A horizontal or vertical nonwrapping ButtonGroup can also set the height
+of an ordinary action Row above a filling viewport. The Row accounts for
+the current segment typography and shell padding.
+[Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
+
 ## Retained single and multiple selection in C
 
 Use `cui_bridge_button_group_set_selection_v1` to set the mode and the initial

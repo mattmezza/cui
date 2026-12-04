@@ -559,6 +559,40 @@ Scrollable, VirtualList, DataTable and TextView use their default viewport heigh
 for an unresolved allocation.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 
+### Fit an action row above a growing workspace
+
+Create an ordinary Row and a TextView as direct children of a definite
+Column. Add a Label and one or more Button, ButtonGroup, Clipboard, Input,
+InputGroup or NumberInput controls to the Row. Give the Row the Column's
+width and let the tallest child determine its height.
+
+```c
+cui_bridge_set_visual_size(app, actions, -1, 0);
+cui_bridge_set_gap(app, actions, 12);
+cui_bridge_set_visual_size(app, document, -1, -1);
+
+const cui_bridge_label_layout_v1 heading = {
+    .struct_size = sizeof heading,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+    .width = -1,
+};
+cui_bridge_label_configure_layout_v1(app, title, &heading);
+```
+
+The title wraps in the space left by the controls. The Row reserves its
+current height, including padding, before the Column distributes the
+remaining height. Resizing or changing the row's typography adjusts the
+viewport and footer in the same step. Child focus and events follow the
+ordinary control paths. For a one-line title, set
+`heading.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1` before configuring it.
+
+A fitting Label also participates when the row's preferred widths fit. A
+group configured to wrap its segments or a row with unresolved child
+geometry still uses ordinary layout. Set a fixed row height when the
+application owns that allocation.
+[Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
+
 ### Reflow an editing row
 
 Use the Input or Textarea layout record to set an editor's width. For

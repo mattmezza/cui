@@ -5716,6 +5716,145 @@ static void toolbar_reserves_workspace_height(bool after_viewport) {
     cui_bridge_destroy(app);
 }
 
+static void action_row_reserves_workspace_height(bool nested, bool stacked) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node page = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Reports") : root;
+    if (nested)
+        assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
+    const cui_bridge_node reading = stacked ? add(app, page, CUI_BRIDGE_COLUMN, "Reading") : page;
+    cui_bridge_node viewport;
+    if (nested)
+        viewport = add(app, reading, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node row = add(app, page, CUI_BRIDGE_ROW, "Report actions");
+    if (!nested)
+        viewport = add(app, reading, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node label = add(app, row, CUI_BRIDGE_LABEL, "Current report");
+    const cui_bridge_node group = add(app, row, CUI_BRIDGE_BUTTON_GROUP, "Actions");
+    const cui_bridge_node save = add(app, group, CUI_BRIDGE_BUTTON, "Save");
+    const cui_bridge_node share = add(app, group, CUI_BRIDGE_BUTTON, "Share");
+    const cui_bridge_node filter = add(app, row, CUI_BRIDGE_INPUT, "Filter");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, label,
+                               "Workspace access changes need review from the whole team") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, share, "Share") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "## Report contents") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, row, stacked ? 720 : -1, 0) == CUI_BRIDGE_OK);
+    if (stacked) {
+        assert(nested);
+        assert(cui_bridge_set_visual_size(app, reading, -1, -1) == CUI_BRIDGE_OK);
+        const cui_bridge_responsive_pane_v1 pane = {.pane = row, .minimum = 720, .grow = 1};
+        assert(cui_bridge_set_responsive_panes_v1(app, page, &pane, 1) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .align_y = CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1,
+        .padding_left = 5,
+        .padding_right = 7,
+        .padding_top = 4.75f,
+        .padding_bottom = 6.5f,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, row, &padding) == CUI_BRIDGE_OK);
+    const cui_bridge_button_group_shell_v1 shell = {
+        .struct_size = sizeof shell,
+        .schema_version = 1,
+        .padding = 3.5f,
+    };
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    const cui_bridge_input_layout_v1 field = {
+        .struct_size = sizeof field,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = 95,
+    };
+    assert(cui_bridge_input_configure_layout_v1(app, filter, &field) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 17,
+        .line_height = 29,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, row, &type) == CUI_BRIDGE_OK);
+    cui_bridge_label_layout_v1 label_layout = {
+        .struct_size = sizeof label_layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+        .width = -1,
+    };
+    const cui_id save_id = bridge_node(app, save)->id;
+    const cui_id filter_id = bridge_node(app, filter)->id;
+    float original_height = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        if (i == 1) {
+            cui_focus(app->ui, save_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        } else if (i == 2) {
+            label_layout.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1;
+            assert(cui_bridge_button_group_configure_v1(
+                       app, group, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1, 0) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, filter_id);
+            assert(cui_bridge_queue_text(app, "Review") == CUI_BRIDGE_OK);
+        } else if (i == 3) {
+            if (!stacked)
+                assert(cui_bridge_set_visual_size(app, row, 0, 0) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, label, "Reviewed") == CUI_BRIDGE_OK);
+        }
+        assert(cui_bridge_label_configure_layout_v1(app, label, i == 3 ? NULL : &label_layout) ==
+               CUI_BRIDGE_OK);
+        app->height = options.height - 15 * i;
+        step_width(app, i == 0 || i == 3 ? options.width : 350);
+        const cui_bridge_rect tools = bounds(app, row), content = bounds(app, viewport);
+        const cui_bridge_rect title = bounds(app, label), actions = bounds(app, group);
+        const cui_bridge_rect search = bounds(app, filter), bottom = bounds(app, footer);
+        assert(title.height > 0 && actions.height > 0 && search.height > 0);
+        assert(fabsf(tools.height -
+                     (fmaxf(title.height, fmaxf(actions.height, search.height)) + 10)) < .02f);
+        const cui_bridge_rect first = nested ? content : tools, second = nested ? tools : content;
+        assert(first.y == 16 && fabsf(second.y - first.y - first.height - 8) < .02f);
+        assert(fabsf(bottom.y - second.y - second.height - 8) < .02f);
+        assert(bottom.y == app->height - 42 && content.height > 0);
+        assert(title.x + title.width <= actions.x && actions.x + actions.width <= search.x);
+        if (i == 0)
+            original_height = title.height;
+        if (i == 1)
+            assert(title.height > original_height);
+        if (i == 2) {
+            assert(title.height == type.line_height);
+            assert(actions.height == bounds(app, save).height + bounds(app, share).height + 6);
+        }
+        if (i == 1 || i == 2) {
+            cui_bridge_event_ex event;
+            char value[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, value, sizeof value, &needed) ==
+                   CUI_BRIDGE_OK);
+            if (i == 1)
+                assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot &&
+                       cui_focused(app->ui) == save_id);
+            else
+                assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == filter.slot &&
+                       !strcmp(value, "Review") && cui_focused(app->ui) == filter_id);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void grouped_editors_reserve_workspace_height(bool nested) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6014,6 +6153,9 @@ int main(void) {
     status_bar_reserves_workspace_height(true);
     toolbar_reserves_workspace_height(false);
     toolbar_reserves_workspace_height(true);
+    action_row_reserves_workspace_height(false, false);
+    action_row_reserves_workspace_height(true, false);
+    action_row_reserves_workspace_height(true, true);
     grouped_editors_reserve_workspace_height(false);
     grouped_editors_reserve_workspace_height(true);
     textarea_reserves_workspace_height();

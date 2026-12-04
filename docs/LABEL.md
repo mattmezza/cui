@@ -146,6 +146,8 @@ before assigning space to the workspace. An ordinary Label keeps its usual
 word wrapping. For a paragraph Label, use a positive fixed width or give
 a fitting or growing Label a definite positive inner Column width.
 [Shared column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+A growing Label in a measured action Row also contributes its current
+wrapped height. [Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default
 text layout. Labels remain passive. The high-level language builders expose

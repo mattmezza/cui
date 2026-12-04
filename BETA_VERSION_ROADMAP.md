@@ -1516,6 +1516,10 @@ subsets keep their compatibility checks and documented limitations.
    Single-line Label ellipsis uses the current width and preserves the full
    accessible name in immediate and retained C. Multiline overflow remains open.
    [Label guide](docs/LABEL.md#shorten-a-label-to-one-line)
+   A retained action Row reserves its current height above or below a
+   filling viewport. Headless C checks a wrapped title, grouped actions,
+   scoped type, focus and events on the resize step.
+   [Action row guide](docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

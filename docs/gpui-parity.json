@@ -3176,7 +3176,9 @@
             "tests/unit/test_contextual_wrap_source.c",
             "tests/unit/test_unicode_wrap_source.c",
             "tests/web/test_unicode_wrap_core.py",
-            "docs/UNICODE_WRAP.md"
+            "tests/unit/test_bridge_responsive_panes.c:action_row_reserves_workspace_height",
+            "docs/UNICODE_WRAP.md",
+            "docs/RESPONSIVE_LAYOUT.md"
           ],
           "limitations": [
             "Pinned reference wrap candidates use grapheme or shaping-cluster boundaries. Measurement-only hosts place whole runs at measured widths and estimate soft break positions from grapheme advances. The Chromium probe checks centered Geist text through resize."

@@ -480,6 +480,11 @@ definite-width Inputs reserve their current width beside a growing pane.
 See `docs/TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane`.
 A Toolbar can also reserve its height next to a filling viewport in a
 definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport`.
+An ordinary action Row can also reserve its tallest child's height plus
+padding. The C path covers fitting or wrapped Labels at resolved widths,
+Buttons, nonwrapping ButtonGroups, Clipboard triggers, Input, InputGroup and
+NumberInput.
+See `docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace`.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
 of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.

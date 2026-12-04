@@ -1543,6 +1543,8 @@ subsets keep their compatibility checks and documented limitations.
    filling viewport. It reserves the width of measurable controls before
    wrapping a single fitting title. Headless C checks both fitting and growing
    titles, grouped actions, scoped type, focus and events on the resize step.
+   A fitting title also reserves the current width of an InputGroup or NumberInput.
+   The test verifies focus and footer placement when the row narrows and reopens.
    [Action row guide](docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
    A responsive header also reserves its stacked height above a filling
    document. Headless C verifies the available width beside a fixed sidebar,
@@ -1552,10 +1554,11 @@ subsets keep their compatibility checks and documented limitations.
    allocating a neighboring filling viewport. The check covers different
    segment sizes and keyboard focus during resize.
    [Wrapping ButtonGroup](docs/BUTTON_GROUP.md#fit-joined-actions-beside-a-document)
-   An ordinary fitting Column with a definite width reserves its wrapping
-   title and action Row above or below a filling document. The Row can
-   contain another measurable pane. Headless C verifies inherited typography,
-   nested pane sizing and an anchored footer during resize beside a fixed sidebar.
+   An ordinary fitting Column reserves its wrapping title and action Row
+   above or below a filling document. It supports an assigned width or its
+   natural width within the page. The Row can contain a nested pane with a
+   fixed, growing or natural width. Headless C verifies compact and wrapped
+   summaries, inherited typography and an anchored footer beside a sidebar.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.

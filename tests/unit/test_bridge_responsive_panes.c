@@ -6057,6 +6057,76 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked, bool
     cui_bridge_destroy(app);
 }
 
+static void fitting_title_reserves_grouped_editor_width(cui_bridge_kind kind) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 920,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Filters");
+    const cui_bridge_node label = add(app, row, CUI_BRIDGE_LABEL, "Review");
+    const cui_bridge_node editor = add(app, row, kind, "Filter");
+    const cui_bridge_node content = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+
+    const bool numeric = kind == CUI_BRIDGE_NUMBER_INPUT;
+    const cui_id id = bridge_node(app, editor)->id;
+    const cui_id frame = numeric ? cui_numeric_part_id(id, 0) : id;
+    const cui_id field = numeric ? id : bridge_input_group_field_id(id);
+    if (numeric)
+        assert(cui_bridge_set_value(app, editor, 12) == CUI_BRIDGE_OK);
+    else {
+        const cui_bridge_node action = add(app, editor, CUI_BRIDGE_ITEM, "Apply");
+        assert(cui_bridge_set_text(app, action, "Apply") == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_step_status(app, action, CUI_INPUT_GROUP_BLOCK_END) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, editor, 184, 0) == CUI_BRIDGE_OK);
+    }
+
+    assert(cui_bridge_set_text(app, label,
+                               "Review workspace changes before publishing the quarterly report") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, content, "## Report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, content, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 24) == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v1 layout = {.struct_size = sizeof layout,
+                                               .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                               .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1};
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const cui_bridge_rect wide_title = bounds(app, label);
+    const cui_rect wide_editor = cui_bounds(app->ui, frame);
+    assert(wide_title.height > 0 && wide_editor.w > 0);
+    assert(wide_title.x + wide_title.width + 10 < options.width - 16 - wide_editor.w);
+    cui_focus(app->ui, field);
+
+    step_width(app, 388);
+    const cui_bridge_rect tools = bounds(app, row), title = bounds(app, label);
+    const cui_rect narrow_editor = cui_bounds(app->ui, frame);
+    const cui_bridge_rect document = bounds(app, content), bottom = bounds(app, footer);
+    assert(title.height > wide_title.height && narrow_editor.w == wide_editor.w);
+    assert(fabsf(title.x + title.width + 10 - narrow_editor.x) < .02f);
+    assert(fabsf(narrow_editor.x + narrow_editor.w - tools.x - tools.width) < .02f);
+    assert(fabsf(tools.height - fmaxf(title.height, narrow_editor.h)) < .02f);
+    assert(document.y == tools.y + tools.height + 8 && document.height > 0);
+    assert(bottom.y == document.y + document.height + 8 && bottom.y == options.height - 40);
+    assert(cui_focused(app->ui) == field);
+    empty(app);
+
+    step_width(app, options.width);
+    assert(bounds(app, label).height == wide_title.height);
+    assert(cui_bounds(app->ui, frame).w == wide_editor.w && cui_focused(app->ui) == field);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void stacked_header_reserves_workspace_height(bool row, bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6153,7 +6223,8 @@ static void stacked_header_reserves_workspace_height(bool row, bool nested) {
     cui_bridge_destroy(app);
 }
 
-static void fitting_column_reserves_workspace_height(bool below_document, bool growing_details) {
+static void fitting_column_reserves_workspace_height(bool below_document, float details_width,
+                                                     bool natural_width) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -6180,9 +6251,10 @@ static void fitting_column_reserves_workspace_height(bool below_document, bool g
     if (below_document) {
         const cui_bridge_node details = add(app, tools, CUI_BRIDGE_COLUMN, "Review details");
         note = add(app, details, CUI_BRIDGE_LABEL, "Approval note");
-        assert(cui_bridge_set_visual_size(app, details, growing_details ? -1 : 116, 0) ==
+        assert(cui_bridge_set_visual_size(app, details, details_width, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(
+                   app, note, details_width == 0 ? "Owner\napproval" : "Owner approval required") ==
                CUI_BRIDGE_OK);
-        assert(cui_bridge_set_text(app, note, "Owner approval required") == CUI_BRIDGE_OK);
     }
     const cui_bridge_node save = add(app, tools, CUI_BRIDGE_BUTTON, "Save");
     if (!below_document)
@@ -6192,8 +6264,10 @@ static void fitting_column_reserves_workspace_height(bool below_document, bool g
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, save, "Save report") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, document, "## Budget overview") == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, panel, -1, 0) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+    if (!natural_width) {
+        assert(cui_bridge_set_visual_size(app, panel, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+    }
     assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_gap(app, panel, 6) == CUI_BRIDGE_OK);
@@ -6213,11 +6287,16 @@ static void fitting_column_reserves_workspace_height(bool below_document, bool g
         .line_height = 23,
     };
     assert(cui_bridge_set_text_defaults_v2(app, panel, &typography) == CUI_BRIDGE_OK);
-    const cui_bridge_label_layout_v1 label = {
-        .struct_size = sizeof label, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = -1};
+    const cui_bridge_label_layout_v1 label = {.struct_size = sizeof label,
+                                              .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                              .width = natural_width ? 0 : -1};
     assert(cui_bridge_label_configure_layout_v1(app, title, &label) == CUI_BRIDGE_OK);
-    if (below_document)
-        assert(cui_bridge_label_configure_layout_v1(app, note, &label) == CUI_BRIDGE_OK);
+    if (below_document) {
+        cui_bridge_label_layout_v1 note_layout = label;
+        if (details_width == 0)
+            note_layout.width = 0;
+        assert(cui_bridge_label_configure_layout_v1(app, note, &note_layout) == CUI_BRIDGE_OK);
+    }
     const cui_id save_id = bridge_node(app, save)->id;
 
     for (unsigned i = 0; i < 3; ++i) {
@@ -6233,10 +6312,12 @@ static void fitting_column_reserves_workspace_height(bool below_document, bool g
         const cui_bridge_rect end = bounds(app, footer);
         assert(heading.width == area.width - 16);
         assert(narrow ? heading.height >= 46 : heading.height == 23);
+        if (natural_width)
+            assert(narrow ? area.width == viewport.width : area.width < viewport.width);
         if (below_document) {
             const float note_height = bounds(app, note).height;
             assert(actions.height == fmaxf(note_height, bounds(app, save).height));
-            assert(narrow || !growing_details ? note_height >= 46 : note_height == 23);
+            assert(narrow || details_width >= 0 ? note_height >= 46 : note_height == 23);
         }
         assert(area.height == heading.height + actions.height + 17);
         const cui_bridge_rect first = below_document ? viewport : area;
@@ -6841,12 +6922,17 @@ int main(void) {
     action_row_reserves_workspace_height(false, false, true);
     action_row_reserves_workspace_height(true, false, true);
     action_row_reserves_workspace_height(true, true, true);
+    fitting_title_reserves_grouped_editor_width(CUI_BRIDGE_INPUT_GROUP);
+    fitting_title_reserves_grouped_editor_width(CUI_BRIDGE_NUMBER_INPUT);
     stacked_header_reserves_workspace_height(false, false);
     stacked_header_reserves_workspace_height(true, false);
     stacked_header_reserves_workspace_height(true, true);
-    fitting_column_reserves_workspace_height(false, false);
-    fitting_column_reserves_workspace_height(true, false);
-    fitting_column_reserves_workspace_height(true, true);
+    fitting_column_reserves_workspace_height(false, 0, false);
+    fitting_column_reserves_workspace_height(true, 116, false);
+    fitting_column_reserves_workspace_height(true, -1, false);
+    fitting_column_reserves_workspace_height(true, 0, false);
+    fitting_column_reserves_workspace_height(false, 0, true);
+    fitting_column_reserves_workspace_height(true, 0, true);
     wrapped_button_group_reserves_workspace_height(false, false);
     wrapped_button_group_reserves_workspace_height(true, false);
     wrapped_button_group_reserves_workspace_height(true, true);

@@ -494,12 +494,15 @@ padding. The C path covers fitting or wrapped Labels at resolved widths,
 Buttons, nonwrapping ButtonGroups, Clipboard triggers, Input, InputGroup and
 NumberInput. When a single configured fitting paragraph needs to wrap, the
 Row reserves the widths of Buttons, nonwrapping ButtonGroups, Clipboard
-triggers and Inputs. The Label wraps in the remaining positive width.
+triggers, Inputs, InputGroups and NumberInputs. The Label wraps in the
+remaining positive width.
 See `docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace`.
 For an always-stacked summary above or below a filling document, use an
-ordinary Column with a definite width, height `0`, a wrapping Label and
-an action Row. Its current height includes padding and the gap. A measurable
-nested pane in the action Row can use a fixed width or share its remaining width.
+ordinary Column with height `0`, a wrapping Label and an action Row. Leave
+the widths at `0` to fit measurable contents within the definite page width,
+or use `-1` for a full-width summary. Its height includes padding and the gap.
+A measurable nested pane can use a fixed width, share the remaining width
+or fit its contents when its natural width and the other controls fit in the Row.
 See `docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content`.
 Content-sized Rows and Columns reserve the complete wrapped paragraph height.
 Use a scroll viewport or a line-limited Label when the region has a height limit.

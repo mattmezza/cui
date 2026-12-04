@@ -25655,6 +25655,8 @@ static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_
         case CUI_BRIDGE_CLIPBOARD:
         case CUI_BRIDGE_BUTTON_GROUP:
         case CUI_BRIDGE_INPUT:
+        case CUI_BRIDGE_INPUT_GROUP:
+        case CUI_BRIDGE_NUMBER_INPUT:
             break;
         default:
             return 0;
@@ -25899,14 +25901,19 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
         const bool growing = requested < 0;
         if (growing && !shared)
             return false;
-        const float available = growing ? shared_width : requested;
+        float available = growing ? shared_width : requested;
         float taken;
         if (bridge_responsive_container(child)) {
             if (growing && available == 0)
                 continue;
-            if ((requested == 0 && child->visual_height == 0) ||
-                !bridge_measure_flow_container_height(app, child, type, available, growing,
-                                                      textareas, &taken))
+            const bool natural = requested == 0 && child->visual_height == 0;
+            if (natural) {
+                if (!bridge_measure_pane_width(app, child, type, &available) || available <= 0)
+                    return false;
+                needs_intrinsic_width = !shared;
+            }
+            if (!bridge_measure_flow_container_height(app, child, type, available,
+                                                      growing || natural, textareas, &taken))
                 return false;
         } else if (child->kind == CUI_BRIDGE_LABEL) {
             float label_width = available;
@@ -25937,7 +25944,7 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
         ++count;
     }
     if (needs_intrinsic_width) {
-        /* Fitting labels may wrap if the row's natural widths exceed the column. */
+        /* Fitting content can shrink if the row's natural widths exceed the column. */
         for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
             float taken;
             if (!bridge_measure_pane_width(app, &app->nodes[slot], type, &taken))
@@ -25980,10 +25987,16 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
     if (!responsive && container->kind == CUI_BRIDGE_ROW)
         return bridge_measure_flow_row_height(app, container, defaults, parent_width,
                                               assigned_width, textareas, height);
-    if (!responsive && !assigned_width && container->visual_width == 0)
-        return false;
-    const float width =
+    float width =
         !assigned_width && container->visual_width > 0 ? container->visual_width : parent_width;
+    if (!responsive && !assigned_width && container->visual_width == 0) {
+        /* A fitting Column is as wide as its widest child and padding,
+         * subject to the parent's available width. */
+        float preferred;
+        if (!bridge_measure_pane_width(app, container, defaults, &preferred))
+            return false;
+        width = fminf(width, preferred);
+    }
     if (width <= 0)
         return false;
     const cui_border_edges pad = bridge_layout_padding(container, false);
@@ -26030,8 +26043,7 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
 }
 
 static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
-    return pane->visual_height == 0 && bridge_responsive_container(pane) &&
-           (pane->kind == CUI_BRIDGE_ROW || pane->visual_width != 0 || pane->responsive_panes);
+    return pane->visual_height == 0 && bridge_responsive_container(pane);
 }
 
 typedef struct {

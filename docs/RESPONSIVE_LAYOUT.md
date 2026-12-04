@@ -592,8 +592,10 @@ ordinary control paths. For a one-line title, set
 
 Use `.width = 0` to keep the title at its natural width when everything fits.
 With one fitting paragraph beside Buttons, Clipboard triggers, nonwrapping
-ButtonGroups or Inputs with known widths, the title wraps in the remaining
-space when the Row narrows. The height calculation uses the same width as
+ButtonGroups, Inputs, InputGroups or NumberInputs with known widths, the title
+wraps in the remaining space when the Row narrows. For example, give an
+InputGroup a positive width with `cui_bridge_set_visual_size(app, filter, 184, 0)`.
+A NumberInput can use its normal size-based width. The height calculation uses the same width as
 the rendered Label. Rows with competing fitting Labels, controls that exhaust
 the available width or unresolved child geometry use ordinary layout. Set a
 fixed Row height when the application owns that allocation.
@@ -601,32 +603,36 @@ fixed Row height when the application owns that allocation.
 
 ### Fit a stacked header or footer to its content
 
-An ordinary Column works well for a page summary that always appears above
-its actions. Put a Label and an action Row inside the summary. Mount the
-summary and document as direct children of the page Column.
+Put a Label and an action Row inside an ordinary Column for a stacked page
+summary. Mount the summary and document as direct children of a definite
+page Column. Leave the summary and action Row at their default visual size
+to fit their contents.
 
 ```c
 cui_bridge_set_visual_size(app, page, -1, -1);
-cui_bridge_set_visual_size(app, summary, -1, 0);
-cui_bridge_set_visual_size(app, summary_actions, -1, 0);
 cui_bridge_set_gap(app, summary, 6);
 cui_bridge_set_visual_size(app, document, -1, -1);
 
 const cui_bridge_label_layout_v1 summary_title = {
     .struct_size = sizeof summary_title,
     .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
-    .width = -1,
+    .width = 0,
 };
 cui_bridge_label_configure_layout_v1(app, title, &summary_title);
 ```
 
-The summary uses its current inner width to measure the Label, supported
-actions, padding and gap. The document receives the remaining height on
-the same resize step. The summary can also follow the document. For a
-review note beside an approval button, add a Column with a fixed or assigned
-width inside the action Row. Both containers contribute their current heights
-when their children are measurable. See the
-[action Row example](#fit-an-action-row-above-a-growing-workspace).
+With measurable children, the summary takes its natural width up to the
+page's available inner width. When the page narrows, the title wraps and the
+document receives the remaining height on the same step. For a full-width
+summary, set the summary and action Row to width `-1`, height `0`, and give
+the title Label width `-1`. The summary can also follow the document. For a
+review note beside an approval button, add a Column inside the action Row.
+Give it a fixed width, let it grow into the remaining width, or leave both
+axes at `0` so it fits its contents. A fitting Column contributes its
+current height when its natural width and the other controls fit in the Row.
+For a long note that needs to wrap as the Row narrows, use an assigned width
+so the Column can measure the wrapped height on that step.
+[Action Row example](#fit-an-action-row-above-a-growing-workspace)
 
 The same layout can put a caption and a StatusBar in a footer Column. Give
 the footer a definite width and height `0`. Its padding, gap and wrapped

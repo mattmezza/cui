@@ -343,7 +343,8 @@ Set defaults on a retained **Row** or **Column**. The app copies the
 settings and applies them on the next step. Nested containers inherit fields
 they leave unspecified. Label, plain typed Kbd hints, Input, Textarea,
 single-line Input Group, Button, Checkbox, Switch, Toggle, Radio, RadioGroup,
-Form, Sheet and Command use their supported typography in a submission box. Icon reads size and tint. Both Spinner presentations follow
+Form, Sheet, Command and fitted Attachment metadata use their supported typography
+in a submission box. Icon reads size and tint. Both Spinner presentations follow
 the tint and keep their own size. Per-Icon size and tint options and rotating
 Spinner's explicit tint still take priority. A Badge indicator keeps its
 semantic paint while its contents can inherit. A Row or Column created as an Attachment

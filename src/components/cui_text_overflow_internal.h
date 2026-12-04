@@ -4,6 +4,9 @@
 #include "cui/cui_edit.h"
 #include "cui/cui_text_overflow.h"
 
+bool cui_text_ellipsis_line(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                            float line_height);
+
 /* The surrounding component supplies the clip and owns the accessible name. */
 bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
                                float line_height);

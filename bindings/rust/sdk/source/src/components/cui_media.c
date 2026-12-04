@@ -5,6 +5,7 @@
 #include "cui/cui_text_overflow.h"
 #include "cui_media_internal.h"
 #include "cui_status_internal.h"
+#include "cui_text_defaults_internal.h"
 #include "cui_text_overflow_internal.h"
 #include <math.h>
 #include <stdio.h>
@@ -257,7 +258,8 @@ static float cui_media_text_width(void *user, cui_str text) {
 }
 static bool cui_media_metadata_shimmer(cui_context *ui, cui_id id, const cui_theme *theme,
                                        cui_marker_state *state, cui_str full,
-                                       cui_marker_options marker, cui_text_style style) {
+                                       cui_marker_options marker, float line_height,
+                                       cui_text_style style) {
     cui_media_text_measurement measurement = {ui, theme->font_size, style};
     cui_str tail = cui_string("…");
     float natural = cui_media_text_width(&measurement, full);
@@ -284,7 +286,7 @@ static bool cui_media_metadata_shimmer(cui_context *ui, cui_id id, const cui_the
     bool fits = visible.length && cui_media_text_width(&measurement, visible) <= marker.width;
     if (fits) {
         cui_marker_child text = {.kind = CUI_MARKER_TEXT, .text = visible};
-        fits = cui_marker_styled(ui, id, theme, state, &text, 1, marker, &style);
+        fits = cui_marker_styled(ui, id, theme, state, &text, 1, marker, line_height, &style);
     }
     free(allocated);
     return fits;
@@ -300,6 +302,8 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
                                const cui_attachment_metadata_style *metadata) {
     cui_begin_box(
         ui, id, (cui_box){.width = width, .fixed_width = metadata != NULL, .gap = 2, .clip = true});
+    const cui_text_defaults_v2 defaults =
+        metadata ? cui_get_text_defaults_v2(ui) : (cui_text_defaults_v2){0};
     bool retry_used = false;
     for (size_t i = 0; i < o.child_count; i++) {
         cui_attachment_child child = o.children[i];
@@ -314,11 +318,17 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
         float font = child.font_size ? child.font_size
                      : title         ? p.metrics.text
                                      : p.metrics.description;
-        cui_text_style style = {.weight = title ? CUI_TEXT_WEIGHT_MEDIUM : CUI_TEXT_WEIGHT_NORMAL};
+        if (!child.font_size && !o.model.design_size && defaults.font_size > 0)
+            font = title ? defaults.font_size
+                         : defaults.font_size * p.metrics.description / p.metrics.text;
+        cui_text_style style = defaults.style;
+        if (title && !(defaults.fields & CUI_TEXT_DEFAULT_WEIGHT))
+            style.weight = CUI_TEXT_WEIGHT_MEDIUM;
         if (metadata && title && metadata->custom_title)
             style = metadata->title;
         if (metadata && !title && metadata->custom_description)
             style = metadata->description;
+        float line_height = cui_text_default_line_height(ui, defaults, font, style, 0);
         cui_color color = title ? t->text : status == CUI_ATTACHMENT_FAILED ? t->danger : t->muted;
         if (child.custom_color)
             color = child.color;
@@ -333,7 +343,8 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
             suffix = cui_string(percentage);
         }
         if (retry || suffix.length) {
-            float natural = cui_measure_text(ui, suffix, font).width;
+            float natural = metadata ? cui_measure_text_ex(ui, suffix, font, style).width
+                                     : cui_measure_text(ui, suffix, font).width;
             suffix_width = metadata ? fminf(width, natural) : fmaxf(48, natural);
         }
         float gap = metadata && width - suffix_width <= 4 ? 0 : 4;
@@ -366,7 +377,7 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
                 cui_marker(ui, marker_id, &title_theme, &state->titles[i], &text, 1, marker);
             } else if (text_width > 0 &&
                        cui_media_metadata_shimmer(ui, marker_id, &title_theme, &state->titles[i],
-                                                  child.text, marker, style)) {
+                                                  child.text, marker, line_height, style)) {
                 cui_media_metadata_label(ui, text_id, child.text);
                 paint_ellipsis = false;
             }
@@ -374,11 +385,12 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
             cui_text(ui, child.text, font, color);
         if (paint_ellipsis) {
             if (text_width > 0)
-                cui_text_ellipsis(ui, cui_media_id(child_id, 3), child.text,
-                                  (cui_text_ellipsis_options){.width = text_width,
-                                                              .font_size = font,
-                                                              .color = color,
-                                                              .text_style = style});
+                cui_text_ellipsis_line(ui, cui_media_id(child_id, 3), child.text,
+                                       (cui_text_ellipsis_options){.width = text_width,
+                                                                   .font_size = font,
+                                                                   .color = color,
+                                                                   .text_style = style},
+                                       line_height);
             else
                 cui_media_metadata_label(ui, text_id, child.text);
         }
@@ -390,18 +402,21 @@ static void cui_media_metadata(cui_context *ui, cui_id id, const cui_theme *t,
             cui_media_action_capture(ui, observer, CUI_ATTACHMENT_ACTION_RETRY, retry_id,
                                      action.activated);
             cui_begin_box(ui, retry_id,
-                          (cui_box){.height = font * 1.25f,
+                          (cui_box){.height = line_height > 0 ? line_height : font * 1.25f,
                                     .width = metadata ? suffix_width : 0,
                                     .fixed_width = metadata != NULL,
                                     .clip = metadata != NULL});
-            cui_text(ui, o.retry_label, font, t->primary);
+            if (metadata)
+                cui_text_line(ui, o.retry_label, font, t->primary, line_height, style);
+            else
+                cui_text(ui, o.retry_label, font, t->primary);
             cui_end_box(ui);
             if (action.activated)
                 result->retried = true;
             retry_used = true;
         } else if (suffix.length) {
             if (metadata)
-                cui_text_line(ui, suffix, font, color, 0, (cui_text_style){0});
+                cui_text_line(ui, suffix, font, color, line_height, style);
             else
                 cui_text(ui, suffix, font, color);
         }

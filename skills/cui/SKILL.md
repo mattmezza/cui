@@ -2029,8 +2029,11 @@ wide poll with `CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2`. Offset and following
 are independent. See `docs/MESSAGE_EVENTS.md` for the payload and legacy view.
 
 For grapheme-safe one-line Attachment labels, use `cui_attachment_with_metadata`
-or `cui_attachment_events_with_metadata` in immediate C. Zero typography options
-give medium titles and regular descriptions. The semantic tree keeps the full
+or `cui_attachment_events_with_metadata` in immediate C. Fitted text inherits
+box typography. Child font sizes and named sizes take priority over the scoped
+font size. The percentage and Retry link share the description face.
+Without inherited weight, fitted metadata uses medium titles and regular
+descriptions. The semantic tree keeps the full
 labels. Stacked cards place custom actions at the current card bounds starting
 on the first paint. Retained C can use `cui_bridge_attachment_configure_v1` and
 `cui_bridge_attachment_set_preview_rgba_v1` for fitted labels, axis, status

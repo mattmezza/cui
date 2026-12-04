@@ -979,7 +979,7 @@ bool cui_tag_preferred_width(cui_context *, const cui_theme *, cui_str, cui_tag_
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */
 bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
-                       const cui_marker_child *, size_t, cui_marker_options,
+                       const cui_marker_child *, size_t, cui_marker_options, float line_height,
                        const cui_text_style *);
 /* Internal retained slots. The matching descriptor user fields mark active
  * slots. The renderer supplies their width, clip and inherited opacity. */
@@ -1402,15 +1402,15 @@ static void cui_status_spacer(cui_context *ui, cui_id id, float width) {
     cui_end_box(ui);
 }
 static void cui_status_line(cui_context *ui, cui_str text, float font, cui_color color,
-                            const cui_text_style *style) {
+                            float line_height, const cui_text_style *style) {
     if (style)
-        cui_text_line(ui, text, font, color, 0, *style);
+        cui_text_line(ui, text, font, color, line_height, *style);
     else
         cui_text(ui, text, font, color);
 }
 static void cui_status_shimmer(cui_context *ui, cui_id id, cui_rect b, cui_str text, float font,
                                cui_color color, float phase, float spread, bool absolute, bool dark,
-                               const cui_text_style *style) {
+                               float line_height, const cui_text_style *style) {
     if (b.w <= 0 || b.h <= 0)
         return;
     float half = absolute ? fmaxf(1, spread) : b.w * fmaxf(.05f, fminf(spread, 1)),
@@ -1433,7 +1433,7 @@ static void cui_status_shimmer(cui_context *ui, cui_id id, cui_rect b, cui_str t
         cui_begin_box(
             ui, cui_status_child_id(id, layer + 20),
             (cui_box){.width = b.w, .height = b.h, .fixed_width = true, .fixed_height = true});
-        cui_status_line(ui, text, font, color, style);
+        cui_status_line(ui, text, font, color, line_height, style);
         cui_end_box(ui);
         cui_end_box(ui);
     }
@@ -1480,14 +1480,14 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
         cui_color highlight =
             o.custom_highlight ? o.highlight : cui_status_highlight(t, color, dark);
         cui_status_shimmer(ui, cui_status_child_id(id, 501), state->text_bounds, text, font,
-                           highlight, plan.phase, o.spread, o.absolute_spread, dark, NULL);
+                           highlight, plan.phase, o.spread, o.absolute_spread, dark, 0, NULL);
     }
     cui_end_box(ui);
     return true;
 }
 bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marker_state *state,
                        const cui_marker_child *children, size_t count, cui_marker_options o,
-                       const cui_text_style *style) {
+                       float line_height, const cui_text_style *style) {
     cui_marker_plan p;
     if (!ui || !t || !state || !cui_base_marker(o, children, count, &p))
         return false;
@@ -1555,7 +1555,7 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
                                                : CUI_ALIGN_START,
                                 .align_y = CUI_ALIGN_CENTER});
         if (c->kind == CUI_MARKER_TEXT) {
-            cui_status_line(ui, c->text, font, t->muted, style);
+            cui_status_line(ui, c->text, font, t->muted, line_height, style);
             cui_track_bounds(ui, child, &state->text_bounds[i]);
         } else if (c->render)
             c->render(ui, cui_status_child_id(child, 49), c->user, font, t->muted,
@@ -1570,7 +1570,7 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
                 o.custom_highlight ? o.highlight : cui_status_highlight(t, t->muted, dark);
             cui_status_shimmer(ui, cui_status_child_id(child, 50), state->text_bounds[i], c->text,
                                font, highlight, p.phase, o.shimmer_spread, o.absolute_spread, dark,
-                               style);
+                               line_height, style);
         }
     }
     if (o.variant == CUI_MARKER_SEPARATOR && p.alignment != CUI_MARKER_ALIGN_END) {
@@ -1593,7 +1593,7 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
 }
 bool cui_marker(cui_context *ui, cui_id id, const cui_theme *t, cui_marker_state *state,
                 const cui_marker_child *children, size_t count, cui_marker_options o) {
-    return cui_marker_styled(ui, id, t, state, children, count, o, NULL);
+    return cui_marker_styled(ui, id, t, state, children, count, o, 0, NULL);
 }
 
 typedef struct {

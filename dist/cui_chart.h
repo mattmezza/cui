@@ -2830,6 +2830,9 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 #define CUI_TEXT_OVERFLOW_INTERNAL_H
 
 
+bool cui_text_ellipsis_line(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
+                            float line_height);
+
 /* The surrounding component supplies the clip and owns the accessible name. */
 bool cui_text_ellipsis_passive(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
                                float line_height);

@@ -119,7 +119,12 @@ static bool cui_text_ellipsis_submit(cui_context *ui, cui_id id, cui_str text,
 }
 
 bool cui_text_ellipsis(cui_context *ui, cui_id id, cui_str text, cui_text_ellipsis_options o) {
-    const cui_ellipsis_payload payload = {.options = o, .length = text.length};
+    return cui_text_ellipsis_line(ui, id, text, o, 0);
+}
+
+bool cui_text_ellipsis_line(cui_context *ui, cui_id id, cui_str text, cui_text_ellipsis_options o,
+                            float line_height) {
+    const cui_ellipsis_payload payload = {o, text.length, line_height};
     return cui_text_ellipsis_submit(ui, id, text, payload, true, cui_ellipsis_paint, &payload,
                                     sizeof payload);
 }

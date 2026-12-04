@@ -211,10 +211,12 @@ typedef struct {
     bool custom_title, custom_description;
 } cui_attachment_metadata_style;
 /* Opt-in one-line metadata with grapheme-safe end ellipsis and accessible full
- * labels. Zero uses medium titles and regular descriptions. Typography follows
- * host capabilities. Invalid styles or unsupported nonzero letter spacing
- * return an invalid result. Typed labels must be single lines; custom children
- * still own their rendering. Geometry, model and callbacks use the usual options. */
+ * labels. Inherits box typography and defaults to medium titles and regular
+ * descriptions. Explicit slot styles replace the inherited face. Child font
+ * sizes and named design sizes take priority over the scoped font size.
+ * Progress and Retry text use the description face. Invalid explicit styles
+ * or unsupported explicit tracking return an invalid result. Typed labels
+ * require single lines. Custom children own their rendering. */
 cui_attachment_result cui_attachment_with_metadata(cui_context *, cui_id, const cui_theme *,
                                                    cui_attachment_state *, cui_attachment_options,
                                                    cui_attachment_metadata_style);

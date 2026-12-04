@@ -13,7 +13,7 @@ bool cui_tag_preferred_width(cui_context *, const cui_theme *, cui_str, cui_tag_
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */
 bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
-                       const cui_marker_child *, size_t, cui_marker_options,
+                       const cui_marker_child *, size_t, cui_marker_options, float line_height,
                        const cui_text_style *);
 /* Internal retained slots. The matching descriptor user fields mark active
  * slots. The renderer supplies their width, clip and inherited opacity. */

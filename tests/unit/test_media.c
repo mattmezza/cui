@@ -508,8 +508,82 @@ static bool attachment_text_equal(cui_str actual, const char *expected) {
 static cui_size attachment_metadata_measure(void *user, cui_str text, float font,
                                             cui_text_style style) {
     (void)user;
-    (void)style;
-    return (cui_size){4 * (float)text.length, font};
+    return (cui_size){(style.family ? 8 : 4) * (float)text.length, font};
+}
+static void attachment_metadata_typography(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = attachment_metadata_measure});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_attachment_state state = {0};
+    const cui_attachment_child children[] = {
+        {.kind = CUI_ATTACHMENT_TITLE, .text = CUI_STR("File")},
+        {.kind = CUI_ATTACHMENT_DESCRIPTION, .text = CUI_STR("Review"), .font_size = 15}};
+    cui_attachment_options o = cui_attachment_options_default();
+    commands calls = {0};
+    o.children = children;
+    o.child_count = sizeof children / sizeof *children;
+    o.model.width = 155;
+    o.model.identified = true;
+    o.model.progress_known = true;
+    o.model.progress = 45;
+    o.reduced_motion = true;
+    o.on_retry = retried;
+    o.action_user = &calls;
+    o.retry_label = cui_string("Try again");
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                 CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                                                 CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                       .font_size = 24,
+                                       .line_height = 36,
+                                       .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_LIGHT}};
+
+    const cui_attachment_status statuses[] = {CUI_ATTACHMENT_COMPLETE, CUI_ATTACHMENT_UPLOADING,
+                                              CUI_ATTACHMENT_FAILED};
+    for (unsigned pass = 0; pass < sizeof statuses / sizeof *statuses; ++pass) {
+        o.model.status = statuses[pass];
+        const cui_attachment_metadata_style style = {
+            .custom_title = pass != 0, .title = {.family = 9, .weight = CUI_TEXT_WEIGHT_BOLD}};
+        assert(cui_begin_frame(ui, 320, 240, .016f));
+        cui_begin_box(ui, 2, (cui_box){.width = 320});
+        assert(cui_set_text_defaults_v2(ui, type));
+        assert(cui_attachment_with_metadata(ui, 20, &theme, &state, o, style).valid);
+        cui_end_box(ui);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        const cui_draw_command *title = NULL, *description = NULL, *suffix = NULL;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *d = draw.commands + i;
+            if (d->type != CUI_DRAW_TEXT)
+                continue;
+            if (attachment_text_equal(d->text, "File"))
+                title = d;
+            else if (attachment_text_equal(d->text, "Review"))
+                description = d;
+            else if (attachment_text_equal(d->text, "· 45%") ||
+                     attachment_text_equal(d->text, "Try again"))
+                suffix = d;
+        }
+        assert(title && title->font_size == 24 && title->text_style.family == (pass ? 9u : 7u));
+        assert(title->text_style.weight == (pass ? CUI_TEXT_WEIGHT_BOLD : CUI_TEXT_WEIGHT_LIGHT));
+        assert(description && description->font_size == 15 && description->text_style.family == 7);
+        const cui_rect row =
+            cui_bounds(ui, cui_attachment_child_part_id(20, 1, CUI_ATTACHMENT_CHILD_PART_ROW));
+        assert(row.h == 36);
+        if (pass) {
+            assert(suffix && suffix->font_size == 15 && suffix->text_style.family == 7);
+            assert(suffix->bounds.x > description->bounds.x + description->bounds.w);
+            assert(suffix->bounds.x + suffix->bounds.w <= row.x + row.w + .01f);
+        } else
+            assert(!suffix);
+        if (pass == 2) {
+            const cui_id retry_id =
+                cui_attachment_child_part_id(20, 1, CUI_ATTACHMENT_CHILD_PART_RETRY);
+            const cui_rect retry = cui_bounds(ui, retry_id);
+            assert(retry.w == 8 * strlen("Try again") && retry.h == 36);
+            assert(calls.retried == 0);
+        }
+    }
+    cui_destroy(ui);
 }
 static void attachment_metadata_overflow(void) {
     cui_context *ui = cui_create((cui_config){.measure_styled = attachment_metadata_measure});
@@ -807,6 +881,7 @@ int main(void) {
     attachments();
 #ifndef CUI_MEDIA_BASE_ONLY
     attachment_metadata_overflow();
+    attachment_metadata_typography();
     attachment_size_containment();
     attachment_metadata_action_tracks_current_card();
     attachment_group_size_fit();

@@ -75,6 +75,12 @@ boundaries. The semantic tree retains each full label. The default title uses
 medium weight and the description uses regular weight. For custom typography,
 set `custom_title` or `custom_description` and provide the corresponding
 `cui_text_style`. Font selection, weight, and letter spacing depend on the host.
+Fitted metadata inherits face and line height from `cui_set_text_defaults_v2`
+on an enclosing box. A scoped font size sets the nominal title size and
+preserves the smaller description's proportion. Explicit child font sizes and
+named component sizes take priority. The percentage and Retry link use the
+description typography. The uploading title uses the same typography for
+its base line and shimmer.
 
 ```c
 cui_attachment_child labels[] = {

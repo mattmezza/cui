@@ -15599,6 +15599,17 @@
           "scope": "Retained C fills or shares a definite height while wrapping at the current width. Headless tests verify scrollbar geometry, selection and scroll across resize, and drag cancellation during collapse. The layout cooperates with fixed or default TextView heights and pinned workspace controls."
         },
         {
+          "name": "scroll anchoring through document width changes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows"
+          ],
+          "scope": "Styled C can reuse a visible rendered byte and its vertical offset during reflow. Headless checks cover repeated widths, wheel and reveal precedence, and stable legacy pixel offsets. Retained C height fill and the scrollable WASM demo use the policy."
+        },
+        {
           "name": "immediate reading pane collapse and reflow",
           "status": "tested",
           "evidence": [

@@ -337,6 +337,22 @@ bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cu
 bool cui_text_view_with_code_family_v1(cui_context *, cui_id, const cui_theme *,
                                        cui_text_view_state *, cui_text_view_options,
                                        uint32_t code_family, cui_text_view_link_handler);
+/* Optional state for preserving the visible line during width reflow. Zero
+ * initialize and retain one per document mount. The presenter updates it in
+ * place and holds no pointer to it after returning. Reset on mount reuse.
+ * A NULL pointer keeps ordinary pixel-offset scrolling. */
+typedef struct {
+    size_t rendered_byte;
+    float line_offset, applied_scroll;
+    bool valid;
+} cui_text_view_scroll_anchor_v1;
+/* Scrollable views keep a visible glyph line at its previous vertical offset
+ * when the content width changes. Scroll limits, live gestures and explicit
+ * reveal requests take precedence. No allocation is required. */
+bool cui_text_view_with_scroll_anchor_v1(cui_context *, cui_id, const cui_theme *,
+                                         cui_text_view_state *, cui_text_view_options,
+                                         uint32_t code_family, cui_text_view_scroll_anchor_v1 *,
+                                         cui_text_view_link_handler);
 #ifdef __cplusplus
 }
 #endif

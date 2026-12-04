@@ -628,15 +628,8 @@ static void cui_text_view_project_pointer(cui_text_view_state *s, cui_text_view_
     cui_text_view_window_anchor(s, mode, &ax, &ay);
     cui_text_view_project_document_drag(s, mode, scrollable, ax, ay, x, y);
 }
-static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyph previous) {
-    if (previous.text.begin >= previous.text.end)
-        return;
-    const cui_rect a = previous.bounds;
-    float x = a.w > 0 ? fminf(1, fmaxf(0, (s->selection_x - a.x) / a.w)) : 0;
-    const bool was_rtl = (previous.flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
-    if (was_rtl && a.w > 0)
-        x = 1 - x;
-    const size_t byte = x > .5f ? previous.text.end - 1 : previous.text.begin;
+static const cui_text_view_glyph *cui_text_view_glyph_for_byte(const cui_text_view_state *s,
+                                                               size_t byte) {
     size_t first = 0, end = s->glyph_count;
     while (first < end) {
         const size_t middle = first + (end - first) / 2;
@@ -646,8 +639,22 @@ static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyp
             end = middle;
     }
     if (first == s->glyph_count || s->workspace.glyphs[first].text.begin > byte)
+        return NULL;
+    return &s->workspace.glyphs[first];
+}
+
+static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyph previous) {
+    if (previous.text.begin >= previous.text.end)
         return;
-    const cui_text_view_glyph *g = &s->workspace.glyphs[first];
+    const cui_rect a = previous.bounds;
+    float x = a.w > 0 ? fminf(1, fmaxf(0, (s->selection_x - a.x) / a.w)) : 0;
+    const bool was_rtl = (previous.flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
+    if (was_rtl && a.w > 0)
+        x = 1 - x;
+    const size_t byte = x > .5f ? previous.text.end - 1 : previous.text.begin;
+    const cui_text_view_glyph *g = cui_text_view_glyph_for_byte(s, byte);
+    if (!g)
+        return;
     const cui_rect b = g->bounds;
     const bool rtl = (g->flags & CUI_TEXT_VIEW_GLYPH_RTL) != 0;
     const bool same_range =
@@ -659,6 +666,38 @@ static void cui_text_view_rebase_drag(cui_text_view_state *s, cui_text_view_glyp
     const float y = a.h > 0 ? (s->selection_y - a.y) / a.h : .5f;
     s->selection_x = b.x + b.w * (rtl ? 1 - x : x);
     s->selection_y = b.y + b.h * (y >= 0 && y < 1 ? y : .5f);
+}
+
+static cui_text_view_scroll_anchor_v1
+cui_text_view_capture_scroll_anchor(const cui_text_view_state *s) {
+    cui_text_view_scroll_anchor_v1 anchor = {0};
+    const float top = s->scroll.y, bottom = top + s->viewport.h;
+    float nearest = bottom;
+    /* Cells in the same table row overlap vertically. Walk logical order to
+     * pick the first line covering the edge, or the closest following line. */
+    for (size_t i = 0; i < s->glyph_count && top > 0; ++i) {
+        const cui_text_view_glyph *glyph = &s->workspace.glyphs[i];
+        if (glyph->line_top + glyph->line_height <= top || glyph->line_top >= nearest)
+            continue;
+        nearest = glyph->line_top;
+        anchor = (cui_text_view_scroll_anchor_v1){.rendered_byte = glyph->text.begin,
+                                                  .line_offset = top - glyph->line_top,
+                                                  .applied_scroll = top,
+                                                  .valid = true};
+        if (nearest <= top)
+            break;
+    }
+    return anchor;
+}
+
+static float cui_text_view_scroll_anchor_position(const cui_text_view_state *s,
+                                                  const cui_text_view_scroll_anchor_v1 *anchor,
+                                                  float viewport) {
+    const cui_text_view_glyph *line = cui_text_view_glyph_for_byte(s, anchor->rendered_byte);
+    if (!line || !isfinite(anchor->line_offset))
+        return -1;
+    const float offset = fminf(anchor->line_offset, fmaxf(0, line->line_height - 1));
+    return fminf(fmaxf(0, line->line_top + offset), fmaxf(0, s->height - viewport));
 }
 static cui_text_view_table_mode cui_text_view_previous_table_mode(const cui_text_view_state *s) {
     for (size_t i = 0; i < s->block_count; ++i) {
@@ -1517,6 +1556,13 @@ bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme 
 bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_theme *theme,
                                        cui_text_view_state *s, cui_text_view_options o,
                                        uint32_t code_family, cui_text_view_link_handler handler) {
+    return cui_text_view_with_scroll_anchor_v1(ui, id, theme, s, o, code_family, NULL, handler);
+}
+bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                         cui_text_view_state *s, cui_text_view_options o,
+                                         uint32_t code_family,
+                                         cui_text_view_scroll_anchor_v1 *scroll_anchor,
+                                         cui_text_view_link_handler handler) {
     if (!ui || !id || !theme || !s || !isfinite(o.width) || !isfinite(o.height) ||
         !isfinite(o.dt) || o.dt < 0 || !isfinite(o.code_actions_height) ||
         o.code_actions_height < 0 || !isfinite(o.table_actions_height) ||
@@ -1530,6 +1576,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
     const bool definite = o.width < 0 && cui_core_query_column_inner_width(ui, &allocated);
     if (definite && allocated == 0) {
         cui_text_view_omit_geometry_internal(s);
+        if (scroll_anchor)
+            scroll_anchor->valid = false;
         if (owns_drag)
             shared->dragging = false;
         return true;
@@ -1625,6 +1673,21 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
                                .cursor = o.selectable ? CUI_CURSOR_TEXT : CUI_CURSOR_DEFAULT});
     cui_set_tab_stop(ui, id, false);
     cui_text_view_reduce(ui, id, s, o, previous_layout);
+    const bool can_anchor = o.scrollable && s->glyph_count && s->viewport.h > 0 &&
+                            !s->reveal_pending && !s->selecting && !owns_drag &&
+                            !s->scroll.dragging_y;
+    const bool reflow = scroll_anchor && can_anchor && s->width != content_width;
+    if (scroll_anchor) {
+        if (!can_anchor || s->scroll.y != scroll_anchor->applied_scroll)
+            scroll_anchor->valid = false;
+        if (reflow) {
+            if (scroll_anchor->valid && cui_text_view_scroll_anchor_position(
+                                            s, scroll_anchor, s->viewport.h) != s->scroll.y)
+                scroll_anchor->valid = false;
+            if (!scroll_anchor->valid)
+                *scroll_anchor = cui_text_view_capture_scroll_anchor(s);
+        }
+    }
     const size_t drag_glyph = ((!shared && s->selecting) || (owns_drag && previous_layout))
                                   ? cui_text_view_nearest_glyph(s, s->selection_x, s->selection_y)
                                   : SIZE_MAX;
@@ -1655,10 +1718,19 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
         if (presentation.colors != local_colors)
             free(presentation.colors);
         s->glyph_count = 0;
+        if (scroll_anchor)
+            scroll_anchor->valid = false;
         cui_end_focus_scope(ui);
         return false;
     }
     cui_text_view_rebase_drag(s, previous_drag_glyph);
+    if (reflow && scroll_anchor->valid) {
+        const float next = cui_text_view_scroll_anchor_position(s, scroll_anchor, viewport);
+        if (next < 0)
+            scroll_anchor->valid = false;
+        else
+            s->scroll.y = scroll_anchor->applied_scroll = next;
+    }
     if (!o.scrollable) {
         viewport = s->height;
         s->scroll.y = 0;
@@ -1769,6 +1841,8 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
     if (presentation.colors != local_colors)
         free(presentation.colors);
     s->secondary_link = links.next_secondary;
+    if (scroll_anchor && s->scroll.y != scroll_anchor->applied_scroll)
+        scroll_anchor->valid = false;
     cui_end_box(ui);
     cui_core_focus_scope_own_escape_when_focused(
         ui, id,

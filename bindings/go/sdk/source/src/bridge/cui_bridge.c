@@ -209,6 +209,7 @@ struct bridge_dialog_owned {
 };
 struct bridge_text_view_owned {
     cui_text_view_state state;
+    cui_text_view_scroll_anchor_v1 scroll_anchor;
     uint32_t code_family;
     char *source, *rendered;
     cui_text_view_mapping *mapping;
@@ -24264,9 +24265,12 @@ static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float as
             state->multi_click_release = false;
         }
     }
-    if (!cui_text_view_with_code_family_v1(app->ui, node->id, &app->theme, state, options,
-                                           node->text_view->code_family,
-                                           (cui_text_view_link_handler){0}))
+    cui_text_view_scroll_anchor_v1 *scroll_anchor = &node->text_view->scroll_anchor;
+    if (node->visual_height != -1)
+        scroll_anchor->valid = false;
+    if (!cui_text_view_with_scroll_anchor_v1(
+            app->ui, node->id, &app->theme, state, options, node->text_view->code_family,
+            node->visual_height == -1 ? scroll_anchor : NULL, (cui_text_view_link_handler){0}))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else if (state->anchor != anchor || state->cursor != cursor)
         bridge_change(app, slot);

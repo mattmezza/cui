@@ -205,6 +205,26 @@ def text_view_link_events(page):
         state='attached')
 
 
+def text_view_scroll_anchor(page):
+    page.locator('#text-view-scroll').check()
+    canvas = page.locator('canvas')
+    canvas.scroll_into_view_if_needed()
+    rect = canvas.bounding_box()
+    page.mouse.move(rect['x'] + 100, rect['y'] + 160)
+    page.mouse.wheel(0, 100)
+    stats = 'i => cuiGallery.exports.gallery_text_view_stats(i)'
+    page.wait_for_function(f'() => ({stats})(6) > 0')
+    initial = page.evaluate(stats, 6)
+    wide = page.viewport_size
+    page.set_viewport_size({'width': 410, 'height': wide['height']})
+    page.wait_for_function(f'() => ({stats})(8) >= 0')
+    byte = page.evaluate(stats, 8)
+    page.set_viewport_size(wide)
+    page.wait_for_function(f'([offset, byte]) => ({stats})(6) === offset && ({stats})(8) === byte',
+                           arg=[initial, byte])
+    page.locator('#text-view-scroll').uncheck()
+
+
 def dialog_typography(page):
     measure = '''({title, footer, width}) => {
         if (width) {
@@ -507,8 +527,9 @@ def main():
                 text_view_typography(page)
                 text_view_unicode_lines(page)
                 text_view_link_events(page)
+                text_view_scroll_anchor(page)
                 assert not errors, errors
-                print('PASS: TextView typography, Unicode line breaks and link activation')
+                print('PASS: TextView typography, line breaks, link activation and scroll anchoring')
                 return
             page.locator('#home-page a[href="#docs/native-app-starter"]').first.click()
             page.wait_for_function('document.querySelector("#docs-title").textContent==="Build your first native CUI app"')

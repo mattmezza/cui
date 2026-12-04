@@ -402,6 +402,10 @@ Retained TextView can fill a reading pane alongside another document or
 below a fixed heading. The Harbor example uses it beside a Sidebar. Headless
 C checks wrapped text, scrollbars and selection through resize and omission.
 [Responsive reading pane](docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
+An opt-in Styled TextView keeps a visible line through consecutive width
+changes. Height-fill retained C and the scrollable gallery use it. Tests
+cover the restored reading position, same-frame wheel input and explicit
+reveal precedence. [Reading position](docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

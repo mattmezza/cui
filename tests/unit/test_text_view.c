@@ -4017,6 +4017,88 @@ static void test_pointer_selection_during_reflow(void) {
     cui_destroy(ui);
 }
 
+static void scroll_anchor_frame(cui_context *ui, fixture *f, cui_text_view_options options,
+                                cui_text_view_scroll_anchor_v1 *anchor) {
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    const cui_theme theme = cui_theme_light();
+    assert(cui_text_view_with_scroll_anchor_v1(ui, 77, &theme, &f->state, options, 0, anchor,
+                                               (cui_text_view_link_handler){0}));
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static const cui_text_view_glyph *laid_out_byte(const fixture *f, size_t byte) {
+    for (size_t i = 0; i < f->state.glyph_count; ++i)
+        if (f->glyphs[i].text.begin <= byte && byte < f->glyphs[i].text.end)
+            return &f->glyphs[i];
+    assert(!"expected rendered byte to have a glyph");
+    return NULL;
+}
+
+static void test_scroll_anchor_across_width_changes(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    const cui_str document = text(
+        "The workspace has a long introduction with enough content to wrap onto several lines. "
+        "Different widths move the second and third lines to a different position.\n\n"
+        "Review both documents before updating the account and inviting your team. "
+        "Each line of the plan should remain readable while the window is changing.\n\n"
+        "A further paragraph makes room for scrolling beyond the report. "
+        "Read the notes and update the current workspace before the next meeting.\n\n"
+        "The final page records all the unresolved work and new decisions for tomorrow.");
+    assert(cui_text_view_set_text(&f.state, document) == CUI_TEXT_VIEW_OK);
+    cui_context *ui =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = scoped_view_measure});
+    assert(ui);
+    cui_text_view_options options = cui_text_view_default();
+    options.scrollable = true;
+    options.width = 300;
+    options.height = 68;
+    cui_text_view_scroll_anchor_v1 anchor = {0};
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    const float initial = f.blocks[1].bounds.y + 4;
+    f.state.scroll.y = initial;
+    assert(cui_text_view_select(&f.state, 0, 3));
+    options.width = 100;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == f.blocks[1].text.begin &&
+           anchor.line_offset == 4);
+    const size_t byte = anchor.rendered_byte;
+    assert(f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4 && f.state.scroll.y > initial);
+    assert(f.state.anchor == 0 && f.state.cursor == 3);
+    options.width = 169;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == byte);
+    assert(f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4);
+    options.width = 300;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == byte && f.state.scroll.y == initial);
+
+    /* This wheel input applies after reflow and invalidates the saved token. */
+    options.width = 100;
+    assert(cui_queue_event(
+        ui, (cui_event){
+                .type = CUI_EVENT_SCROLL, .x = 20, .y = 20, .dy = -60, .scroll_precise = true}));
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(!anchor.valid && f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4 + 60);
+    options.width = 210;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte > byte);
+
+    /* An explicit reveal wins over the previous reading position. */
+    assert(cui_text_view_reveal(&f.state, (cui_text_view_range){0, 3}) == CUI_TEXT_VIEW_OK);
+    options.width = 300;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(!anchor.valid && !f.state.reveal_pending && f.state.scroll.y == 0);
+
+    /* Existing entry points keep the authored pixel offset. */
+    f.state.scroll.y = initial;
+    options.width = 100;
+    frame(ui, &f, options);
+    assert(f.state.scroll.y == initial);
+    cui_destroy(ui);
+}
+
 static void test_active_drag_during_reflow(bool scrollable) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_MARKDOWN);
@@ -4644,6 +4726,7 @@ int main(void) {
     test_code_family();
     test_mixed_font_baselines();
     test_pointer_selection_during_reflow();
+    test_scroll_anchor_across_width_changes();
     test_active_drag_during_reflow(false);
     test_active_drag_during_reflow(true);
     test_active_shared_drag_during_reflow(false);

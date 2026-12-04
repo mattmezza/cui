@@ -554,6 +554,7 @@ static unsigned command_open_pending;
 static cui_command_index command_last;
 static bool command_focus_pending, command_reset_on_open;
 static cui_text_view_state text_view_state;
+static cui_text_view_scroll_anchor_v1 text_view_scroll_anchor;
 static char text_view_source[4096], text_view_rendered[4096], text_view_document[4096];
 static cui_text_view_mapping text_view_mapping[4096];
 static cui_text_view_span text_view_spans[512];
@@ -4398,7 +4399,9 @@ int gallery_text_view_stats(int field) {
            : field == 4 ? text_view_links
            : field == 5 ? (int)text_view_error
            : field == 6 ? (int)text_view_state.scroll.y
-                        : (int)text_view_state.highlight_count;
+           : field == 8
+               ? (text_view_scroll_anchor.valid ? (int)text_view_scroll_anchor.rendered_byte : -1)
+               : (int)text_view_state.highlight_count;
 }
 static bool gallery_text_view_image(cui_str uri, cui_bitmap *out, void *user) {
     (void)user;
@@ -6261,9 +6264,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.code_actions_height = 0;
         options.table_actions_height = 0;
         options.image = gallery_text_view_image;
-        (void)cui_text_view_with_code_family_v1(
+        (void)cui_text_view_with_scroll_anchor_v1(
             ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state, options,
-            text_view_code_family,
+            text_view_code_family, &text_view_scroll_anchor,
             (cui_text_view_link_handler){.fn = gallery_text_view_link, .user = ui});
         cui_end_box(ui);
         break;

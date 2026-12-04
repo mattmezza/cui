@@ -151,6 +151,37 @@ the reopened viewport's scroll range. The Help page in Harbor Workspace
 shows selectable Markdown beside the account rail.
 [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
 
+### Keep the current line visible as text reflows
+
+Scrollable TextView in the component gallery, and retained C TextView with
+height `-1`, preserve the reading position during width changes. The presenter
+keeps a rendered byte from the line at the top of the viewport. It repositions
+that byte's line after wrapping, within the new scroll limits. Consecutive
+width changes use the same byte until scrolling establishes a new position.
+
+In immediate C, keep one zero-initialized `cui_text_view_scroll_anchor_v1`
+with the document and pass it to the presenter each frame.
+
+```c
+/* Keep beside the document state. */
+cui_text_view_scroll_anchor_v1 reading = {0};
+
+/* Submit each frame. */
+cui_text_view_options options = cui_text_view_default();
+options.scrollable = true;
+options.height = 320;
+cui_text_view_with_scroll_anchor_v1(ui, document_id, theme, &document,
+                                     options, 0, &reading,
+                                     (cui_text_view_link_handler){0});
+```
+
+Wheel input applies to the new position. An explicit reveal or active drag
+takes precedence. A line must be visible in the previous viewport to form an
+anchor. Replacing the source or collapsing a fill pane to zero drops that
+geometry. The next visible layout clamps the previous pixel offset. Legacy
+immediate C entry points and retained fixed-height views keep pixel-offset
+scrolling.
+
 ### Compare a draft with a fixed reference
 
 For a side-by-side review, keep the published reference at a readable width

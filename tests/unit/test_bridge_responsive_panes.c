@@ -4937,6 +4937,20 @@ static void text_views_fill_a_reading_workspace(bool side_by_side) {
     step_width(app, options.width);
     assert(bounds(app, reference).height == 200);
     assert(bounds(app, draft).height == (side_by_side ? available : available - 200 - 10));
+
+    const cui_bridge_rect reading = bounds(app, draft);
+    assert(cui_bridge_queue_scroll(app, reading.x + 24, reading.y + 24, 0, -4) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float reading_offset = state->scroll.y;
+    assert(reading_offset > 48);
+    step_width(app, 348);
+    const cui_text_view_scroll_anchor_v1 *anchor = &record->text_view->scroll_anchor;
+    assert(anchor->valid && state->scroll.y > reading_offset);
+    const size_t reading_byte = anchor->rendered_byte;
+    step_width(app, options.width);
+    assert(anchor->valid && anchor->rendered_byte == reading_byte &&
+           state->scroll.y == reading_offset);
+    empty(app);
     cui_bridge_destroy(app);
 }
 

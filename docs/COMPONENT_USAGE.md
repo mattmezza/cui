@@ -808,16 +808,19 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **State:** Caller retains question definitions, state and all workspace buffers. An attached observer, handler/userdata and disjoint frame arenas remain alive through detach and all in-flight callbacks; rebuild matching headers/library after the state pointer ABI extension.
 
-**Interaction:** cui_questionnaire_event_fn emits live legacy model events; cui_questionnaire_validate_fn validates answers. The optional persistent typed observer runs synchronously before each legacy callback with frozen bounded copied payloads; handlers are observational and input metadata is UNKNOWN.
+**Interaction:** Direct C uses synchronous model callbacks and can attach a bounded typed observer before legacy callbacks. Retained C opts into QUESTIONNAIRE_V2 for copied current-question, answer, completion and submission notices. Typed and legacy readers consume the same FIFO. Language builders receive legacy JSON.
 
 **Usage:** Initialize definitions/workspace once; compose current controls each frame and handle answer/submit events. Optional masked slot styles refine boxes; six localized labels override defaults. Rebuild consumers after changing the by-value options ABI. Additive keyboard policies offer OFF/letters/numbers, item-only answer entry and host-selected Control/Meta submission; zero preserves legacy routing. Language builders omit these policies. Pure answer/submission snapshots copy effective values into caller-owned bounded storage without callbacks or model mutation; query_copy reports scalar state. Language builders omit snapshot APIs. Optional typed observation freezes Completed/Submit as one pair, preserves legacy callback replacement and nested mutations, and reports capacity/depth failures without suppressing legacy events. Detach can return BUSY while an outer callback pins resources. Language builders omit observer attachment, typed payloads and arenas. Additive progress presentation supports masked localized accessible/visible labels, borrowed decorative child composition and explicit bounded text size/linebox/style/color; zero preserves legacy paint and enabled-position numeric semantics. No implicit typography cascade or language-builder progress facade is provided. Additive named Title/Description/ChoiceDescription and decorative Error content use independent LEGACY/TOKENS text policies and masked text refinements. Zero extracts legacy text metrics and preserves Error paint; separate text wrappers do not recreate heading gap automatically. Four-size token tiers are source-derived; shared design-size proportional tiers are CUI extensions. Schema parts need an Item container for active/disabled gating; Error keeps one localized Alert. Callbacks are borrowed, pure and C-only; no family style cascade or model events are added. Additive independent geometry exposes five masked container/card patches, checked full numeric metrics and borrowed extended choice renderers. NULL/zero retains the exact legacy path; numeric values never implicitly cascade. Shared design size wins over custom scalar, then explicit masks win. Minimum blank area shares the real card hit/focus/semantic ID; fixed overflow and ancestor clipping remain ordinary Core behavior. Default choice text refinements stay inside the existing reducer. Input asymmetric padding/editor style, Button/trailing actions, Form role, arbitrary Styled and language-builder geometry remain required followups.
 
 API: `cui_questionnaire_init`, `cui_questionnaire_begin`, `cui_questionnaire_end`, `cui_questionnaire_begin_with_keyboard`. [Public header](../include/cui/cui_questionnaire.h); [guide](QUESTIONNAIRE.md); [keyboard policies](QUESTIONNAIRE_KEYBOARD.md); [retained snapshots](QUESTIONNAIRE_SNAPSHOTS.md).
 
-Typed observation: `cui/cui_questionnaire_observer.h`; [lifetime and copied-payload guide](QUESTIONNAIRE_OBSERVER.md).
+The direct C `cui_questionnaire_event_fn` receives live model events.
+`cui_questionnaire_validate_fn` validates answers. The optional persistent
+observer receives a bounded copy synchronously before each legacy callback.
+Its input metadata is `UNKNOWN`. [Observer lifetime and payloads](QUESTIONNAIRE_OBSERVER.md)
 
-Retained C uses the wide collection poll for typed choice, navigation,
-completion and submit records. [Retained event guide](QUESTIONNAIRE.md#read-typed-events-in-retained-c)
+Read typed retained records with `cui_bridge_poll_collection_notification_v2`.
+[Retained event guide](QUESTIONNAIRE.md#read-typed-events-in-retained-c)
 
 Named text presentation: `cui/cui_questionnaire_presentation.h`; [policies, composition and lifetimes](QUESTIONNAIRE_PRESENTATION.md).
 

@@ -24,6 +24,25 @@ class ProjectPages(SimpleHTTPRequestHandler):
         pass
 
 
+def verify_initial_home(browser, base):
+    page = browser.new_page()
+    try:
+        # A missing or slow runtime must not leave the home hero behind
+        # the component gallery placeholder.
+        page.route('**/gallery.wasm', lambda route: route.abort())
+        page.goto(base, wait_until='networkidle')
+        assert page.locator('#home-page h1').is_visible()
+        assert page.locator('#gallery-page').is_hidden()
+        assert page.locator('#sidebar').is_hidden()
+        assert page.get_by_role('link', name='Download native source').is_visible()
+        assert page.evaluate('window.cuiGallery === undefined')
+        page.goto(base + 'components/button/', wait_until='networkidle')
+        assert page.locator('#home-page').is_hidden()
+        assert page.locator('#gallery-page').is_visible()
+    finally:
+        page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -41,6 +60,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
+            verify_initial_home(browser, base)
             context = browser.new_context(viewport={'width': 1440, 'height': 1000}, permissions=['clipboard-read', 'clipboard-write'], color_scheme='light')
             page = context.new_page()
             errors = []
@@ -160,6 +180,9 @@ def main():
             assert page.locator('.hero-object img').evaluate('(e)=>getComputedStyle(e).animationName') == 'none'
             assert not errors, errors
             no_script = browser.new_page(java_script_enabled=False)
+            no_script.goto(base)
+            assert no_script.get_by_role('heading', level=1).inner_text() == 'CUI: beautiful interfaces in portable C11'
+            assert no_script.locator('#static-index').is_visible()
             no_script.goto(base + 'examples/northstar/')
             no_script.get_by_role('link', name='Read the source and build guide').click()
             assert no_script.url == base + 'docs/composed_apps/'

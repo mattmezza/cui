@@ -97,6 +97,9 @@ def build(output, site_url=DEFAULT_SITE):
         html = re.sub(r'<title>.*?</title>', lambda _match: '<!--cui-sharing:start-->'+metadata(title, description, canonical, image, alt)+schema+'<!--cui-sharing:end-->', template, count=1, flags=re.S)
         if path:
             html = html.replace('<head>', '<head><base href="../../">', 1)
+            html = html.replace('<body class="system home-route">', '<body class="system">', 1)
+            html = html.replace('<section id="home-page">', '<section id="home-page" hidden>', 1)
+            html = html.replace('<div id="gallery-page" hidden>', '<div id="gallery-page">', 1)
         html = html.replace('<body ', f'<body data-site-url="{escape(site_url, quote=True)}" data-route="{escape(route, quote=True)}" ', 1)
         static_content = fallback + navigation + (site_index if route == 'home' else '')
         html = html.replace('</body>', '<noscript><main>' + static_content + '</main></noscript></body>', 1)

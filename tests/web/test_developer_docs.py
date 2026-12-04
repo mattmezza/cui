@@ -27,6 +27,9 @@ def verify_navigation_during_compile(browser, base):
     try:
         page.goto(base, wait_until='domcontentloaded')
         page.wait_for_function('typeof window.finishGalleryCompile === "function"')
+        assert page.locator('#home-page h1').is_visible()
+        assert page.locator('#gallery-page').is_hidden()
+        assert page.locator('#sidebar').is_hidden()
         page.evaluate('''() => new Promise(resolve => {
             window.addEventListener('hashchange', resolve, {once: true});
             location.hash = 'Icon';

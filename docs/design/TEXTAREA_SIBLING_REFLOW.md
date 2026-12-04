@@ -120,6 +120,9 @@ content up front and reads the editor's submitted height after input. It
 recomputes a Row's maximum or a Column's sum before submitting the filling
 viewport and leaves interaction in declaration order. A trailing Textarea
 with an explicit height can be measured earlier, including inside a group.
+When the group has a responsive pane policy, both passes use its current
+width allocations and axis. Skipped zero-width panes contribute neither
+height nor a gap.
 
 ## Acceptance
 

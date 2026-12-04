@@ -700,8 +700,10 @@ anchored footer and one ordinary Change while the field stays focused.
 In definite retained Columns, auto-growing Textarea reserves its current
 edited and wrapped height above a filling viewport. Headless C covers a
 captioned group next to navigation, an editing Row with a fixed-width Input,
-a fixed reference below the viewport and an anchored footer. Resizing
-preserves focus and the edit produces one Change.
+a fixed reference below the viewport and an anchored footer. A responsive
+editor header reserves the taller pane side by side and both panes when
+stacked. The test switches across the breakpoint during an edit, keeps the
+footer anchored and delivers one Change while preserving focus.
 [Retained Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea)
 Immediate C paragraphs and retained Labels offer word wrapping, explicit
 line breaks only, or wrapping anywhere at grapheme or shaped-cluster

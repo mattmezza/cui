@@ -717,6 +717,24 @@ cui_bridge_set_visual_size(app, guide, -1, -1);  /* TextView below the Row */
 The bridge reserves the taller editor on each frame. The TextView gives up
 space as the draft wraps and takes it back as the Row gets shorter.
 
+To stack the controls on narrow screens, put each field in its own Column
+inside `editors` and give both fields width `-1`. The two Column handles
+below are `draft_pane` and `reference_pane`. The TextView is still a sibling
+of `editors`, below it in the page.
+
+```c
+const cui_bridge_responsive_pane_v1 panes[] = {
+    {.pane = draft_pane, .minimum = 260, .grow = 1},
+    {.pane = reference_pane, .minimum = 142},
+};
+cui_bridge_status status = cui_bridge_set_responsive_panes_v1(app, editors, panes, 2);
+```
+
+At an inner width of 414 units or more with a 12-unit gap, the panes sit
+side by side and reserve the taller height. Below 414 units, each pane
+fills the width and the page reserves both heights plus the gap. The
+document takes its new height on the same frame, including on a text edit.
+
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The
 navigation uses a content-based minimum with a 174-unit floor. The

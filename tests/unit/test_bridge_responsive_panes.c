@@ -6301,8 +6301,8 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
-    const cui_bridge_node root = add(app, (cui_bridge_node){0},
-                                     sidebar ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node root =
+        add(app, (cui_bridge_node){0}, sidebar ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Workspace");
     cui_bridge_node page = root;
     const float rail = 144, gap = 8;
     if (sidebar) {
@@ -6327,9 +6327,9 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
     cui_bridge_node field = {0};
     const float field_gap = 8;
     cui_bridge_input_layout_v1 reference_field = {.struct_size = sizeof reference_field,
-                                                   .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
-                                                   .width = 96,
-                                                   .height = 76};
+                                                  .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                  .width = 96,
+                                                  .height = 76};
     if (editing_row) {
         assert(grouped);
         field = add(app, form, CUI_BRIDGE_INPUT, "Ticket number");
@@ -6402,7 +6402,8 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
         const cui_bridge_rect top_area = grouped ? bounds(app, header) : draft;
         const cui_bridge_rect reference_area = grouped ? bounds(app, reference_pane) : reference;
         const float controls_width = editing_row ? reference_field.width + field_gap : 0;
-        assert(draft.width == widths[i] - 32 - reserved_width - (grouped ? 18 : 0) - controls_width);
+        assert(draft.width ==
+               widths[i] - 32 - reserved_width - (grouped ? 18 : 0) - controls_width);
         assert(content.y == top_area.y + top_area.height + 7);
         assert(reference_area.y == content.y + content.height + 7 &&
                reference.height == fixed.height);
@@ -6411,7 +6412,8 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
         if (grouped) {
             const cui_bridge_rect label = bounds(app, caption);
             assert(label.y == top_area.y + 5 && draft.y == label.y + label.height + 5);
-            assert(reference.y == reference_area.y + 5 && reference.width == draft.width + controls_width);
+            assert(reference.y == reference_area.y + 5 &&
+                   reference.width == draft.width + controls_width);
         }
         if (editing_row) {
             const cui_bridge_rect other = bounds(app, field), row = bounds(app, form);
@@ -6452,6 +6454,119 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
     assert(bounds(app, document).height > 0 && bounds(app, footer).y == app->height - 48);
     assert(cui_focused(app->ui) == edit->id);
     empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void stacked_editor_reserves_workspace_height(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 672,
+                                        .height = 500};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace");
+    const cui_bridge_node rail = add(app, root, CUI_BRIDGE_COLUMN, "Navigation");
+    const cui_bridge_node page = add(app, root, CUI_BRIDGE_COLUMN, "Report");
+    const cui_bridge_node header = add(app, page, CUI_BRIDGE_ROW, "Responsive editor");
+    const cui_bridge_node draft = add(app, header, CUI_BRIDGE_COLUMN, "Draft pane");
+    const cui_bridge_node editor = add(app, draft, CUI_BRIDGE_TEXTAREA, "Draft");
+    const cui_bridge_node metadata = add(app, header, CUI_BRIDGE_COLUMN, "Metadata pane");
+    const cui_bridge_node field = add(app, metadata, CUI_BRIDGE_INPUT, "Ticket number");
+    const cui_bridge_node document = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    const float rail_width = 144, rail_gap = 8, pane_gap = 12, page_gap = 7;
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = draft, .minimum = 260, .grow = 1},
+        {.pane = metadata, .minimum = 142},
+    };
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 7,
+        .padding_right = 11,
+        .padding_top = 5,
+        .padding_bottom = 6,
+    };
+    const cui_bridge_textarea_layout_v1 textarea = {
+        .struct_size = sizeof textarea,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = -1,
+        .min_rows = 1,
+        .max_rows = 12,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+    };
+    const cui_bridge_input_layout_v1 input = {.struct_size = sizeof input,
+                                              .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                              .width = -1,
+                                              .height = 76};
+    const char *initial = "Review access and account settings before sending the report.";
+    const char *addition = "\nUpdate the checklist\nConfirm access\nSend the final report";
+    assert(cui_bridge_set_visual_size(app, rail, rail_width, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, header, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, rail_gap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, page_gap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, header, pane_gap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_container_layout_v1(app, header, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_responsive_panes_v1(app, header, panes, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &textarea) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_configure_layout_v1(app, field, &input) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, initial) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Workspace report") == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const float widths[] = {672, 590, 380, 672};
+    float previous_height = 0;
+    for (unsigned i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        const bool stacked = i == 1 || i == 2;
+        if (i == 1) {
+            cui_focus(app->ui, edit->id);
+            assert(cui_edit_select(edit->edit, strlen(initial), strlen(initial)) == CUI_EDIT_OK);
+            assert(cui_bridge_queue_text(app, addition) == CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[i]);
+        const cui_bridge_rect area = bounds(app, header), notes = bounds(app, editor);
+        const cui_bridge_rect ticket = bounds(app, field), preview = bounds(app, document);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        const float page_width = widths[i] - 32 - rail_width - rail_gap;
+        const float inner_width = page_width - padding.padding_left - padding.padding_right;
+        const float vertical_pad = padding.padding_top + padding.padding_bottom;
+        const float ticket_width = stacked ? inner_width : panes[1].minimum;
+        assert(area.width == page_width && notes.x == area.x + padding.padding_left &&
+               notes.y == area.y + padding.padding_top);
+        assert(notes.width == (stacked ? inner_width : inner_width - ticket_width - pane_gap));
+        assert(ticket.width == ticket_width && ticket.height == input.height);
+        if (stacked) {
+            assert(ticket.x == notes.x && ticket.y == notes.y + notes.height + pane_gap);
+            assert(area.height == notes.height + pane_gap + ticket.height + vertical_pad);
+        } else {
+            assert(ticket.x == notes.x + notes.width + pane_gap && ticket.y == notes.y);
+            assert(area.height == fmaxf(notes.height, ticket.height) + vertical_pad);
+        }
+        assert(preview.y == area.y + area.height + page_gap && preview.height > 0);
+        assert(bottom.y == preview.y + preview.height + page_gap &&
+               bottom.y == options.height - 48);
+        if (i == 0)
+            assert(notes.height < ticket.height);
+        else {
+            assert(notes.height > ticket.height && cui_focused(app->ui) == edit->id);
+            assert(i == 3 ? notes.height < previous_height : notes.height > previous_height);
+        }
+        previous_height = notes.height;
+        if (i == 1) {
+            cui_bridge_event_ex event;
+            char text[160];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+            assert(strcmp(text + strlen(initial), addition) == 0);
+        }
+        empty(app);
+    }
     cui_bridge_destroy(app);
 }
 
@@ -6588,6 +6703,7 @@ int main(void) {
     textarea_reserves_workspace_height(true, false, false);
     textarea_reserves_workspace_height(true, true, false);
     textarea_reserves_workspace_height(true, true, true);
+    stacked_editor_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);

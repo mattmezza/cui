@@ -6217,6 +6217,16 @@ cui_bridge_data_table_cell_input_create_v1(cui_bridge_app *app, cui_bridge_node 
                                          BRIDGE_DATA_TABLE_CONTENT, key_utf8, out_input);
 }
 
+cui_bridge_status
+cui_bridge_data_table_cell_textarea_create_v1(cui_bridge_app *app, cui_bridge_node table,
+                                              uint32_t row_key, uint32_t source_column,
+                                              const char *key_utf8, cui_bridge_node *out_textarea) {
+    if (!key_utf8 || !key_utf8[0])
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_data_table_cell_create(app, table, row_key, source_column, CUI_BRIDGE_TEXTAREA,
+                                         BRIDGE_DATA_TABLE_CONTENT, key_utf8, out_textarea);
+}
+
 cui_bridge_status cui_bridge_data_table_cell_number_input_create_v1(
     cui_bridge_app *app, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_input) {
@@ -14894,6 +14904,27 @@ static void bridge_render_number_input(cui_bridge_app *app, cui_bridge_node_reco
                         bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
 }
 
+static void bridge_render_textarea(cui_bridge_app *app, cui_bridge_node_record *node,
+                                   cui_textarea_options options) {
+    options.clipboard = &app->edit_clipboard;
+    cui_str name = cui_string(node->text[0] ? node->text : node->key);
+    cui_textarea_result result;
+    if (options.width < 0)
+        result =
+            cui_textarea_reflow_v1(app->ui, node->id, &app->theme, name, node->edit,
+                                   &node->textarea_state, options, (cui_component_text_handler){0})
+                .control;
+    else
+        result = cui_textarea(app->ui, node->id, &app->theme, name, node->edit,
+                              &node->textarea_state, options);
+    bridge_apply_control_cursor(app->ui, node);
+    if (result.changed)
+        bridge_change(app, node->own_slot);
+    if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const bool in_card = app->notification_slot_width > 0;
@@ -18600,8 +18631,29 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
     }
 }
 
-/* Center within the padded row and require the whole editor, including both
- * buttons, to fit in the current pane before it can receive input. */
+static bool bridge_data_table_editor_bounds(bridge_data_table_cell_view view, float width,
+                                            float height, cui_rect *bounds) {
+    const cui_rect inner = view.inner;
+    const float extra = inner.w - width;
+    const float x = inner.x + (view.align == CUI_TABLE_ALIGN_RIGHT    ? extra
+                               : view.align == CUI_TABLE_ALIGN_CENTER ? extra * .5f
+                                                                      : 0);
+    const float y = inner.y + (inner.h - height) * .5f;
+    *bounds = (cui_rect){x, y, width, height};
+    return width > 2 && height > 0 && x >= view.pane_left && x + width <= view.pane_right &&
+           y >= 0 && y + height <= view.body_height;
+}
+
+static bool bridge_data_table_editor_moved(cui_context *ui, cui_id frame, cui_id table,
+                                           cui_rect bounds) {
+    const cui_rect prior = cui_bounds(ui, frame);
+    const cui_rect body = cui_bounds(ui, cui_table_body_id(table));
+    return prior.w > 0 && body.w > 0 &&
+           (fabsf(prior.x - body.x - bounds.x) > .5f || fabsf(prior.y - body.y - bounds.y) > .5f ||
+            fabsf(prior.w - bounds.w) > .5f || fabsf(prior.h - bounds.h) > .5f);
+}
+
+/* Require the entire editor and both step buttons to fit before admitting input. */
 static bool bridge_render_data_table_number(const bridge_data_table_presentation *presentation,
                                             cui_bridge_node_record *node, bool disabled) {
     cui_bridge_app *app = presentation->app;
@@ -18611,29 +18663,17 @@ static bool bridge_render_data_table_number(const bridge_data_table_presentation
     cui_number_options options = bridge_number_options(node);
     const float width = options.width > 0 ? fminf(options.width, inner.w) : inner.w;
     float height;
-    if (width <= 2 || !cui_number_preferred_height(ui, &app->theme, options, &height) ||
-        height > inner.h) {
-        node->number_state.was_focused = false;
-        return false;
-    }
-    const float extra = inner.w - width;
-    const float x = inner.x + (view.align == CUI_TABLE_ALIGN_RIGHT    ? extra
-                               : view.align == CUI_TABLE_ALIGN_CENTER ? extra * .5f
-                                                                      : 0);
-    const float y = inner.y + (inner.h - height) * .5f;
-    if (x < view.pane_left || x + width > view.pane_right || y < 0 ||
-        y + height > view.body_height) {
+    cui_rect bounds;
+    if (!cui_number_preferred_height(ui, &app->theme, options, &height) || height > inner.h ||
+        !bridge_data_table_editor_bounds(view, width, height, &bounds)) {
         node->number_state.was_focused = false;
         return false;
     }
 
     const cui_id table = app->nodes[node->parent].id;
     const cui_id cell = cui_table_cell_id(table, node->data_table_row_key, node->data_table_region);
-    const cui_rect prior = cui_bounds(ui, cui_numeric_part_id(node->id, 0));
-    const cui_rect body = cui_bounds(ui, cui_table_body_id(table));
-    const bool moved = prior.w > 0 && body.w > 0 &&
-                       (fabsf(prior.x - body.x - x) > .5f || fabsf(prior.y - body.y - y) > .5f ||
-                        fabsf(prior.w - width) > .5f || fabsf(prior.h - height) > .5f);
+    const bool moved =
+        bridge_data_table_editor_moved(ui, cui_numeric_part_id(node->id, 0), table, bounds);
     options.disabled |= disabled;
     if (moved || options.disabled ||
         (node->number_state.was_focused && !cui_core_previous_pointer_region(ui, node->id)))
@@ -18647,6 +18687,40 @@ static bool bridge_render_data_table_number(const bridge_data_table_presentation
     options.width = -1;
     bridge_render_number_input(app, node, cui_string(node->text[0] ? node->text : node->key),
                                options);
+    cui_end_box(ui);
+    if (options.disabled)
+        bridge_block_disabled_cell_controls(ui, first);
+    return true;
+}
+
+static bool bridge_render_data_table_textarea(const bridge_data_table_presentation *presentation,
+                                              cui_bridge_node_record *node, bool disabled) {
+    cui_bridge_app *app = presentation->app;
+    cui_context *ui = app->ui;
+    const bridge_data_table_cell_view view = bridge_data_table_view_cell(presentation, node);
+    cui_textarea_options options = bridge_textarea_options(node);
+    options.width = options.width > 0 ? fminf(options.width, view.inner.w) : view.inner.w;
+    options.height = options.height > 0 ? fminf(options.height, view.inner.h) : view.inner.h;
+    cui_rect bounds;
+    if (options.height <= 2 ||
+        !bridge_data_table_editor_bounds(view, options.width, options.height, &bounds)) {
+        node->textarea_state.dragging = false;
+        node->textarea_state.focused = false;
+        return false;
+    }
+    const cui_id table = app->nodes[node->parent].id;
+    const cui_id cell = cui_table_cell_id(table, node->data_table_row_key, node->data_table_region);
+    const bool moved = bridge_data_table_editor_moved(ui, node->id, table, bounds);
+    if (moved || !cui_core_previous_pointer_region(ui, node->id))
+        node->textarea_state.dragging = false;
+    if (moved)
+        cui_invalidate(ui);
+    cui_core_clip_semantic_descendants(ui, cell, false);
+    size_t first;
+    (void)cui_semantics(ui, &first);
+    options.disabled |= disabled;
+    cui_begin_box(ui, 0, (cui_box){.width = options.width, .fixed_width = true, .inert = moved});
+    bridge_render_textarea(app, node, options);
     cui_end_box(ui);
     if (options.disabled)
         bridge_block_disabled_cell_controls(ui, first);
@@ -18746,6 +18820,11 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
     }
     if (slot->kind == CUI_BRIDGE_NUMBER_INPUT) {
         if (!bridge_render_data_table_number(presentation, slot, disabled))
+            cui_data_table_text_internal(ui, text, theme->font_size, tint, presentation->text_type);
+        return;
+    }
+    if (slot->kind == CUI_BRIDGE_TEXTAREA) {
+        if (!bridge_render_data_table_textarea(presentation, slot, disabled))
             cui_data_table_text_internal(ui, text, theme->font_size, tint, presentation->text_type);
         return;
     }
@@ -24281,7 +24360,6 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             bridge_render_input(app, node, &app->theme, cui_string(name), options);
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_options options = bridge_textarea_options(node);
-        options.clipboard = &app->edit_clipboard;
         const bool in_settings = app->settings_description_pane != NULL;
         if (in_settings)
             options.width =
@@ -24292,22 +24370,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                 cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
                 options.width = -1;
             }
-            cui_str label = cui_string(node->text[0] ? node->text : node->key);
-            cui_textarea_result result;
-            if (options.width < 0)
-                result = cui_textarea_reflow_v1(app->ui, node->id, &app->theme, label, node->edit,
-                                                &node->textarea_state, options,
-                                                (cui_component_text_handler){0})
-                             .control;
-            else
-                result = cui_textarea(app->ui, node->id, &app->theme, label, node->edit,
-                                      &node->textarea_state, options);
-            bridge_apply_control_cursor(app->ui, node);
-            if (result.changed)
-                bridge_change(app, slot);
-            if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)
-                app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            bridge_apply_target(app, node->id, bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+            bridge_render_textarea(app, node, options);
             if (in_settings)
                 cui_end_box(app->ui);
         } else {

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *const headers[] = {"Subject", "Status", "Review hours"};
+static const char *const headers[] = {"Subject", "Status", "Review"};
 static const char *const messages[][2] = {
     {"Release notes", "Draft"}, {"Incident review", "Ready"}, {"Design feedback", ""}};
 static const uint32_t keys[] = {101, 205, 309};
@@ -16,8 +16,9 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node table, status, archive, subject_label, status_heading, review, watch, workflow;
-    cui_bridge_node queued, team, release_actions, flag_release, hours_editor;
+    cui_bridge_node queued, team, release_actions, flag_release, hours_editor, note_editor;
     char saved_workflow[129], assigned_team[48];
+    char review_note[4097];
     double review_hours;
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
         watch_count, save_count, preview_count;
@@ -29,7 +30,7 @@ typedef struct {
 static const char *message_cell(const inbox *view, unsigned row, unsigned column,
                                 const char *hours) {
     if (column == 2)
-        return row == 0 ? hours : "";
+        return row == 0 ? hours : row == 2 ? "Review note" : "";
     if (row == 0 && column == 1 && view->release_flagged)
         return "Flagged";
     if (view->cell_layout && row == 2 && column == 1)
@@ -146,7 +147,7 @@ static cui_bridge_status after_frame(void *user) {
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
         (view->checked_workflow || view->cell_layout ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
         (view->cell_layout ? CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-                                 CUI_BRIDGE_VALUE_SCALAR_V1
+                                 CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1
                            : 0) |
         (view->custom_content || view->cell_layout ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1
                                                    : 0) |
@@ -156,6 +157,15 @@ static cui_bridge_status after_frame(void *user) {
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
                 0, &group_needed, &sets)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 event = collection.notification;
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
+            event.node.slot == view->note_editor.slot &&
+            event.node.generation == view->note_editor.generation) {
+            memcpy(view->review_note, text, needed);
+            status = cui_bridge_set_text(view->app, view->status, "Updated design note");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
             event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
             event.node.slot == view->hours_editor.slot &&
@@ -507,6 +517,20 @@ static cui_bridge_status build_review_hours(inbox *view) {
     return status;
 }
 
+static cui_bridge_status build_review_note(inbox *view) {
+    cui_bridge_status status = cui_bridge_data_table_cell_textarea_create_v1(
+        view->app, view->table, keys[2], 2, "Design review note", &view->note_editor);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_NO_INDENT_V1};
+    status = cui_bridge_textarea_configure_layout_v1(view->app, view->note_editor, &layout);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(view->app, view->note_editor, view->review_note);
+    return status;
+}
+
 static cui_bridge_status build_inbox(inbox *view) {
     cui_bridge_node root;
     cui_bridge_app *app = view->app;
@@ -547,7 +571,10 @@ static cui_bridge_status build_inbox(inbox *view) {
     if (view->cell_layout && ((status = build_cell_layout(view)) != CUI_BRIDGE_OK ||
                               (status = build_team_assignment(view)) != CUI_BRIDGE_OK ||
                               (status = build_release_actions(view)) != CUI_BRIDGE_OK ||
-                              (status = build_review_hours(view)) != CUI_BRIDGE_OK))
+                              (status = build_review_hours(view)) != CUI_BRIDGE_OK ||
+                              (status = build_review_note(view)) != CUI_BRIDGE_OK ||
+                              (status = cui_bridge_set_design_size(
+                                   app, view->table, CUI_BRIDGE_SIZE_LG)) != CUI_BRIDGE_OK))
         return status;
     if (view->pinned) {
         status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
@@ -718,6 +745,18 @@ static cui_bridge_status headless(inbox *view) {
             return result;
         if (view->review_hours != 2.5 || strcmp(updated, "2.5 h") || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
+        if ((result = cui_bridge_node_bounds(app, view->note_editor, &bounds)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0)) !=
+                CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0)) !=
+                CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_text(app, "Ready")) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        if (strcmp(view->review_note, "Draft\nReady") || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
     if (result != CUI_BRIDGE_OK)
@@ -832,6 +871,7 @@ int main(int argc, char **argv) {
                   .live_footer = live_footer,
                   .cell_layout = cell_layout,
                   .review_hours = 2,
+                  .review_note = "Draft",
                   .saved_workflow = "Unread",
                   .assigned_team = "Unassigned"};
     if (view.app) {

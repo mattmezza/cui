@@ -14286,6 +14286,16 @@
           "scope": "A dedicated NumberInput fits the padded cell with both step buttons. Headless C covers pointer, keyboard and targeted accessibility actions, scalar changes with stable key resolution, clipping, loading and draft preservation across row replacement. High-level language wrappers and physical assistive technology acceptance remain open."
         },
         {
+          "name": "retained keyed multiline editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "docs/BRIDGE_COMPONENTS.md#edit-a-multiline-note-in-a-keyed-datatable-cell"
+          ],
+          "scope": "A dedicated retained C Textarea fits the padded keyed body cell. Headless tests cover copied multiline Change, local wheel scrolling, read-only and disabled behavior, independent selection and focus, and stale input withdrawal after row movement, loading or clipping. The runnable C inbox edits a review note. Dedicated language builders and physical assistive technology remain open."
+        },
+        {
           "name": "cell/row selection keyboard and mouse",
           "status": "tested",
           "evidence": [

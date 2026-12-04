@@ -1249,6 +1249,134 @@ static void cell_number_actions(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void cell_textarea_editing(void) {
+    fixture f = create(8);
+    const uint32_t row = keys[0], column = 1;
+    const cui_bridge_data_table_column_layout_v1 widths[] = {
+        {94, 20, 0, 0}, {94, 20, 0, 0}, {94, 20, 0, 0}};
+    assert(cui_bridge_set_visual_size(f.app, f.table, 312, 210) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(f.app, f.table, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, widths, 3, sizeof *widths) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node area, conflict = {91, 73};
+    assert(cui_bridge_data_table_cell_textarea_create_v1(f.app, f.table, row, column, "Review note",
+                                                         &area) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_input_create_v1(f.app, f.table, row, column, "Duplicate",
+                                                      &conflict) == CUI_BRIDGE_INVALID_STATE);
+    assert(conflict.slot == 91 && conflict.generation == 73);
+    cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                            .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                            .width = 72,
+                                            .height = 32,
+                                            .flags = CUI_BRIDGE_TEXTAREA_NO_INDENT_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(f.app, area, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, area, "First") == CUI_BRIDGE_OK);
+    step(f);
+    const cui_id id = bridge_node(f.app, area)->id, cell = cui_table_cell_id(f.id, row, column + 1);
+    cui_bridge_rect field;
+    assert(cui_bridge_node_bounds(f.app, area, &field) == CUI_BRIDGE_OK);
+    assert(field.width == 72 && field.height == 32);
+    assert(semantic(f, id) && semantic(f, id)->role == CUI_ROLE_TEXTBOX);
+    assert(semantic(f, id)->name.length == 11 &&
+           !memcmp(semantic(f, id)->name.data, "Review note", 11));
+    assert(cui_semantic_parent(f.app->ui, id) == cell);
+    check_control_address(f, area, row, column);
+
+    click(f, field, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_focused(f.app->ui) == id);
+    key(f, CUI_BRIDGE_KEY_END);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_queue_text(f.app, "Later") == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_notification_v1 notice;
+    uint32_t required;
+    char text[64];
+    const uint32_t mask = full_mask | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+    assert(cui_bridge_poll_value_notification_v1(f.app, sizeof notice, mask, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node_kind == CUI_BRIDGE_TEXTAREA &&
+           notice.node.slot == area.slot && notice.node.generation == area.generation &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT && notice.text_length == 11 &&
+           !strcmp(text, "First\nLater"));
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+    selected(f, 0, 0);
+
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_HOME,
+                                CUI_BRIDGE_MOD_CTRL, 0) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_bridge_node_record *editor = bridge_node(f.app, area);
+    const bridge_data_table_owned *owner = bridge_node(f.app, f.table)->data_table;
+    assert(editor->textarea_state.scroll_y == 0 && editor->textarea_state.maximum_y > 0);
+    const float table_scroll = owner->state.scroll_y;
+    assert(cui_bridge_queue_scroll(f.app, field.x + 10, field.y + 10, 0, -1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(editor->textarea_state.scroll_y > 0 && owner->state.scroll_y == table_scroll);
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+
+    cui_text_input_state session;
+    assert(cui_get_text_input_config(f.app->ui, &session) && session.owner == id);
+    const cui_event stale_commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                    .composition_target = id,
+                                    .text_data = " stale",
+                                    .text_length = 6};
+    assert(cui_queue_text_input_event_v1(f.app->ui, session.generation, stale_commit));
+    const uint32_t reordered_keys[] = {keys[1], row};
+    const char *const reordered[] = {"Notes", "Draft", "Sam", "Report", "Saved note", "Alex"};
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, reordered, reordered_keys,
+                                           2) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && cui_focused(f.app->ui) != id);
+    assert(!cui_get_text_input_config(f.app->ui, &session));
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+    step(f);
+    assert(semantic(f, id) && cui_semantic_parent(f.app->ui, id) == cell);
+    check_control_address(f, area, row, column);
+    cell_input_value(f, area, "First\nLater");
+    assert(cui_queue_accessibility_action(f.app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == id);
+    layout.flags |= CUI_BRIDGE_TEXTAREA_READONLY_V1;
+    assert(cui_bridge_textarea_configure_layout_v1(f.app, area, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(f.app, " read only") == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_focused(f.app->ui) == id && !cui_get_text_input_config(f.app->ui, &session));
+    cell_input_value(f, area, "First\nLater");
+    layout.flags &= ~CUI_BRIDGE_TEXTAREA_READONLY_V1;
+    assert(cui_bridge_textarea_configure_layout_v1(f.app, area, &layout) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_get_text_input_config(f.app->ui, &session) && session.owner == id);
+
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(f.app, " hidden") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && !cui_get_text_input_config(f.app->ui, &session));
+    check_control_address(f, area, row, column);
+    cell_input_value(f, area, "First\nLater");
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(f.app, area, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, id)->disabled && semantic(f, id)->details.blocks_pointer_activation);
+    assert(cui_bridge_node_bounds(f.app, area, &field) == CUI_BRIDGE_OK);
+    click(f, field, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, 0, 0);
+    assert(poll(f, mask, &notice) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_disabled(f.app, area, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 152, 210) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && text_paint(draw(f), "Saved note"));
+    cell_input_value(f, area, "First\nLater");
+    assert(cui_bridge_node_remove(f.app, area) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 312, 210) == CUI_BRIDGE_OK);
+    assert(!semantic(f, id) && text_paint(draw(f), "Saved note"));
+    cui_bridge_destroy(f.app);
+}
+
 static void cell_select_actions(void) {
     fixture f = create(16);
     const cui_bridge_data_table_column_layout_v1 widths[] = {
@@ -3408,6 +3536,7 @@ int main(void) {
     cell_boolean_actions();
     cell_input_actions();
     cell_number_actions();
+    cell_textarea_editing();
     cell_select_actions();
     column_padding();
     sparse_content_limit();

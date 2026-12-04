@@ -2571,6 +2571,11 @@ Use the normal range and value setters and poll `CUI_BRIDGE_VALUE_SCALAR_V1`.
 Resolve the editor with the same address query. The draft survives clipping
 and movement; matrix text appears when the editor cannot fit.
 See `docs/BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell`.
+Use `cui_bridge_data_table_cell_textarea_create_v1` to edit multiline text in
+a keyed body cell. The padded cell caps the editor on both axes. Poll the
+ordinary `CUI_BRIDGE_VALUE_TEXT_V1` Change. The draft survives clipping,
+movement and loading. Enter inserts a newline. See
+`docs/BRIDGE_COMPONENTS.md#edit-a-multiline-note-in-a-keyed-datatable-cell`.
 Retained C can configure display-span groups with
 `cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
 without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`

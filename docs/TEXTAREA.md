@@ -115,6 +115,10 @@ the current document, selection and undo history, and queue no event. Use
 Applications loading an older shared provider can check for
 `cui_bridge_textarea_configure_layout_v1` before using the options.
 
+In a retained DataTable, mount the field at a stable row key. The editor
+fits that row and reports the same text changes.
+[Keyed note example](BRIDGE_COMPONENTS.md#edit-a-multiline-note-in-a-keyed-datatable-cell)
+
 ## Configure a retained Textarea in Python or JavaScript
 
 Use `textarea_layout` to size a notes field and `detail` to supply its

@@ -2096,6 +2096,44 @@ cmake --build build --target bridge_data_table_interactions_example
 The dedicated factory is available in retained C.
 [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 
+### Edit a multiline note in a keyed DataTable cell
+
+Bind keyed rows first, then mount a Textarea at the row key and zero-based
+source column. The widget owns the draft while the table owns its matrix.
+
+```c
+cui_bridge_node note;
+cui_bridge_status status = cui_bridge_data_table_cell_textarea_create_v1(
+    app, inbox, design_feedback_key, 2, "Design review note", &note);
+const cui_bridge_textarea_layout_v1 layout = {
+    .struct_size = sizeof layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .flags = CUI_BRIDGE_TEXTAREA_NO_INDENT_V1,
+};
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_textarea_configure_layout_v1(app, note, &layout);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, note, "Check the keyboard flow.");
+```
+
+The editor uses the padded cell's width and height. Positive extents cap
+either dimension. Use a larger table size for taller rows. Textarea row
+counts and auto-grow do not change DataTable row height. The field scrolls
+overflow internally. Read-only mode keeps selection, and the no-indent
+flag lets Tab leave the editor. Enter inserts a newline. Use
+`CUI_BRIDGE_VALUE_TEXT_V1` to read the copied Change after step. Resolve the
+same handle through `cui_bridge_data_table_cell_control_address_v1` for the
+table and source address. Editing keeps the grid's selection independent.
+
+Loading or clipping withdraws focus and text input. When the cell moves
+within the table or changes size, input addressed to its old box retires. The draft remains
+with the same row key. The matrix text appears when the editor cannot fit.
+The dedicated factory is available in retained C.
+
+Run the [C inbox](../bindings/bridge/examples/data_table_interactions.c)
+with `--cell-layout` to edit **Design review note** in the Review column.
+The example copies the changed note into application state.
+
 ### Choose a value in a keyed DataTable cell
 
 Mount a retained Select after binding the table's keyed rows. The factory

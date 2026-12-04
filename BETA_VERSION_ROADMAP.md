@@ -101,6 +101,10 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   Headless C covers pointer and targeted accessibility activation, stale input,
   and draft preservation through row moves. The C inbox updates a review
   estimate and its fallback text. [Numeric cells](docs/BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell)
+  Retained C also mounts a multiline Textarea at a keyed body cell. The note
+  editor scrolls within its row and preserves its draft across loading,
+  clipping and row moves, with ordinary copied text changes.
+  [Notes in cells](docs/BRIDGE_COMPONENTS.md#edit-a-multiline-note-in-a-keyed-datatable-cell)
   Dock toolbars mount DatePicker, DateTimePicker and palette ColorPicker
   with ordinary typed notices and safe retirement when moving or hiding a
   panel. [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar) ·

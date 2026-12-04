@@ -1296,6 +1296,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_input_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_input);
+/* Mount a Textarea in a keyed body cell with ordinary Textarea settings and
+ * copied TEXT Change notifications. It starts at XS and uses the node key as
+ * its accessible name. The padded cell determines both dimensions, capped
+ * by positive configured extents. The table owns row sizing. Overflow
+ * scrolls within the editor. If the box cannot fit, the cell paints its
+ * matrix text. Moving the cell within the table or omitting it retires its
+ * input and preserves its draft. The output is unchanged on failure. Call
+ * on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_textarea_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_textarea);
 /* Place a retained NumberInput in an existing keyed body cell. It starts at
  * size XS. Its key supplies its accessible name unless text is set. Ordinary
  * range, value, size and scalar Change APIs apply. Width 0 or -1 fills the

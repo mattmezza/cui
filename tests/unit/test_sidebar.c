@@ -297,7 +297,7 @@ static void test_pinned_sections_fit_scrollbar(void) {
 
     render_frame(ui, &theme, &state, &entry, 1, options);
     assert(cui_last_error(ui) == CUI_OK);
-    assert(cui_bounds(ui, bar).h == 0);
+    assert(cui_bounds(ui, bar).w == 0 && cui_bounds(ui, bar).h == 0);
     assert(header.calls == 1 && footer.calls == 1);
 
     header.height = 92;
@@ -325,7 +325,8 @@ static void test_pinned_sections_fit_scrollbar(void) {
     render_frame(ui, &theme, &state, &entry, 1, options);
     assert(cui_last_error(ui) == CUI_OK);
     assert(header.calls == 4 && footer.calls == 4);
-    assert(cui_bounds(ui, bar).h == 0 && state.scroll.y == 0);
+    assert(cui_bounds(ui, bar).w == 0 && cui_bounds(ui, bar).h == 0);
+    assert(state.scroll.y == 0);
     closef(cui_bounds(ui, entry.id).y, state.viewport.y + 12);
     cui_destroy(ui);
 }

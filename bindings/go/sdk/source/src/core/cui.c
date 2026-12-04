@@ -5832,8 +5832,9 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const float bar_width = fminf(g->thickness, extent * .5f);
             const bool show =
                 g->show_bar && height > 0 && bar_width > 0 && (g->panel || maximum > 0);
-            const cui_rect track = {owner->dimensions.width - bar_width, 0, bar_width,
-                                    show ? height : 0};
+            const cui_rect track =
+                show ? (cui_rect){owner->dimensions.width - bar_width, 0, bar_width, height}
+                     : (cui_rect){0};
             const cui_rect thumb =
                 show ? cui_scrollbar_thumb_geometry((cui_rect){0, 0, bar_width, height}, offset,
                                                     height, height + maximum, true, g->min_thumb)

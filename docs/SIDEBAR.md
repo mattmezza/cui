@@ -28,6 +28,7 @@ when either pinned section changes height. The range uses the current body
 height and estimated virtual entry heights. A follow-up frame incorporates
 new entry measurements and updates the entry gutter when overflow changes.
 The scrollbar's right edge follows parent layout, including percentage widths.
+When the track is hidden, its published bounds have zero width and height.
 The application drives frames until `cui_needs_redraw` is false.
 
 When Tab or an accessibility focus request moves focus to a mounted body control,

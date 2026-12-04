@@ -4488,6 +4488,153 @@ static void dock_fills_a_nested_column(void) {
     cui_bridge_destroy(app);
 }
 
+static void scroll_viewports_fill_height(bool side_by_side) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node heading = add(app, root, CUI_BRIDGE_ROW, "Header");
+    const cui_bridge_node body =
+        add(app, root, side_by_side ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Panes");
+    const cui_bridge_node activity = add(app, body, CUI_BRIDGE_SCROLLABLE, "Activity");
+    const cui_bridge_node guide = add(app, activity, CUI_BRIDGE_TEXT_VIEW, "Release notes");
+    const cui_bridge_node inbox = add(app, body, CUI_BRIDGE_VIRTUAL_LIST, "Inbox");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 7,
+        .padding_right = 9,
+        .padding_top = 6,
+        .padding_bottom = 10,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, body, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, body, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, heading, -1, 34) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, body, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, activity, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, inbox, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, guide, -1, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, guide,
+                               "Read the latest notes on workspace layout and report delivery.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, activity, 0, 640) == CUI_BRIDGE_OK);
+
+    cui_bridge_node third = {0};
+    for (unsigned i = 0; i < 18; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "entry-%u", i);
+        const cui_bridge_node item = add(app, inbox, CUI_BRIDGE_ITEM, key);
+        if (i == 2)
+            third = item;
+    }
+    assert(cui_bridge_set_value(app, inbox, 83) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *activity_record = bridge_node(app, activity);
+    const cui_bridge_node_record *inbox_record = bridge_node(app, inbox);
+    const cui_text_view_state *text = &bridge_node(app, guide)->text_view->state;
+    const cui_id bar_id = cui_scrollbar_id(activity_record->id, true);
+    const cui_id inbox_bar_id = cui_scrollbar_id(inbox_record->id, true);
+
+    step_width(app, options.width);
+    const cui_bridge_rect initial = bounds(app, activity);
+    const float inner_height = options.height - 124;
+    assert(initial.height == (side_by_side ? inner_height : (inner_height - 12) / 2));
+    assert(bounds(app, inbox).height == initial.height);
+    assert(cui_bounds(app->ui, inbox_bar_id).h == initial.height);
+    assert(bounds(app, footer).y == options.height - 16 - 26);
+    assert(text->viewport.w == initial.width - cui_bounds(app->ui, bar_id).w);
+    cui_bridge_rect item;
+    assert(cui_bridge_virtual_list_item_bounds(app, inbox, third, &item) == CUI_BRIDGE_OK);
+    assert(item.y == bounds(app, inbox).y - 19);
+    empty(app);
+
+    assert(cui_bridge_queue_scroll(app, initial.x + 24, initial.y + 48, 0, -1) == CUI_BRIDGE_OK);
+    app->height = 298;
+    step_width(app, 515);
+    const cui_bridge_rect small = bounds(app, activity), list = bounds(app, inbox);
+    const float new_height = app->height - 124;
+    assert(small.height == (side_by_side ? new_height : (new_height - 12) / 2));
+    assert(list.height == small.height && list.width == small.width);
+    assert(inbox_record->virtual_state.last_viewport.height == list.height);
+    assert(bounds(app, footer).y == app->height - 16 - 26);
+    assert(cui_bridge_virtual_list_item_bounds(app, inbox, third, &item) == CUI_BRIDGE_OK);
+    assert(item.y == list.y - 19);
+    const cui_rect bar = cui_bounds(app->ui, bar_id);
+    assert(bar.h == small.height && bar.y == small.y && text->viewport.w == small.width - bar.w);
+    assert(activity_record->scroll_state.y == 48 && text->viewport.y == small.y - 48);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == activity.slot &&
+           event.value == 48);
+    empty(app);
+
+    const cui_rect thumb =
+        cui_scrollbar_thumb_ex(bar, 48, bar.h, 640, true, app->theme.scrollbar.min_thumb);
+    const float x = thumb.x + thumb.w * .5f, y = thumb.y + thumb.h * .5f;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 515);
+    assert(activity_record->scroll_state.dragging_y);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y + 30) == CUI_BRIDGE_OK);
+    app->height = 124;
+    step_width(app, 515);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, activity, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, guide, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, inbox, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(bounds(app, footer).y == app->height - 16 - 26);
+    assert(cui_bounds(app->ui, bar_id).w == 0 && cui_bounds(app->ui, inbox_bar_id).w == 0);
+    assert(!cui_pressed(app->ui, bar_id) && !activity_record->scroll_state.dragging_y);
+    assert(activity_record->scroll_state.y == 48 && inbox_record->virtual_state.scroll.y == 83);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 30) == CUI_BRIDGE_OK);
+    app->height = 420;
+    step_width(app, options.width);
+    assert(bounds(app, activity).height == initial.height);
+    assert(bounds(app, inbox).height == initial.height);
+    assert(activity_record->scroll_state.y == 48 && inbox_record->virtual_state.scroll.y == 83);
+    empty(app);
+
+    assert(cui_bridge_set_visual_size(app, inbox, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, inbox).height == 160);
+    assert(bounds(app, activity).height == (side_by_side ? inner_height : inner_height - 160 - 12));
+    assert(cui_bridge_set_visual_size(app, inbox, -1, 80) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, inbox).height == 80);
+    assert(bounds(app, activity).height == (side_by_side ? inner_height : inner_height - 80 - 12));
+    empty(app);
+
+    /* Height fill keeps an omitted content height inside the horizontal gutter,
+       including when the viewport's width is fixed. */
+    const uint32_t axes = CUI_BRIDGE_SCROLLABLE_VERTICAL_V1 | CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1;
+    assert(cui_bridge_set_visual_size(app, activity, 144, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_scrollable_set_axes_v1(app, activity, axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, activity, 300, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect fitted = bounds(app, activity);
+    const cui_rect horizontal = cui_bounds(app->ui, cui_scrollbar_id(activity_record->id, false));
+    assert(fitted.width == 144 && horizontal.h > 0 &&
+           cui_bounds(app->ui, bar_id).h == fitted.height - horizontal.h);
+    assert(activity_record->scroll_state.y == 0);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == activity.slot &&
+           event.value == 0);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4590,6 +4737,8 @@ static void workspace_fills_the_changing_window_height(void) {
 
 int main(void) {
     workspace_fills_the_changing_window_height();
+    scroll_viewports_fill_height(false);
+    scroll_viewports_fill_height(true);
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
     disclosure_panel_reflows(false, false);

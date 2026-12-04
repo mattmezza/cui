@@ -492,20 +492,25 @@ cui_bridge_set_visual_size(app, actions, 138, -1);
 cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
-`-1` on the height axis lets ordinary retained Rows, Columns, Docks and
-Sidebars fill the available height. In a Column with a definite height, growing
-children share the space left after padding, gaps and fixed-height siblings.
-Fixed Rows, Columns and Docks contribute their declared height. A Sidebar
-contributes its configured or default height when it uses fixed sizing. Floating
-components use their own placement. Nested growing containers pass their
-assigned height down during the same frame. A Sidebar in place of the actions
-Column can host a pinned account menu while its list scrolls.
+`-1` on the height axis lets ordinary retained Rows, Columns, Docks, Sidebars,
+Scrollables and VirtualLists fill the available height. In a Column with a
+definite height, growing children share the space left after padding, gaps
+and fixed-height siblings. Fixed Rows, Columns and Docks contribute their
+declared height. A fixed Sidebar, Scrollable or VirtualList contributes its
+configured or default height. Floating components use their own placement.
+Nested growing containers pass their assigned height down during the same
+frame. A Sidebar in place of the actions Column can host a pinned account
+menu while its list scrolls. Mount a Scrollable or VirtualList in the
+workspace Row to keep its scrolling pane between the toolbar and status bar.
+[Fit a scrolling workspace](SCROLL.md#fill-the-height-of-a-retained-workspace)
 [Sidebar account rail](SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 
 If fixed content takes all the available height, a growing container keeps
 its zero-height position and omits its contents until space returns. If a
 flow sibling needs intrinsic measurement, the Column uses ordinary layout
 and the Dock or Sidebar may need a follow-up frame to settle that axis.
+Scrollable and VirtualList use their default heights for an unresolved
+allocation.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 
 ### Reflow an editing row

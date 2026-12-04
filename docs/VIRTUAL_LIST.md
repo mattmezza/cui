@@ -151,13 +151,16 @@ definite Column or to its share of a definite Row. For example, give a
 VirtualList and a neighboring TextView width `-1` and set a gap on their Row.
 Both panes receive their current width in the same step as a window resize.
 The list's main axis still controls whether its item extents are heights or
-widths.
+widths. Set height `-1` as well to fill a definite Row or share
+the remaining height of a definite Column. The list calculates the visible
+items and scrollbar on the resize step.
+[Fit a scrolling workspace](SCROLL.md#fill-the-height-of-a-retained-workspace)
 
 A positive width fixes the list's width. Width zero or unresolved fill uses
-300 logical pixels, and height zero uses 160. At a definite zero allocation
-the list omits its viewport and ends any scrollbar drag. The previous scroll
-offset and anchor remain available when the list returns, subject to the new
-scroll range.
+300 logical pixels. Height zero or unresolved fill uses 160. At a definite
+zero allocation on either axis, the list omits its viewport and ends any
+scrollbar drag. The previous scroll offset and anchor remain available when
+the list returns, subject to the new scroll range.
 
 #### Update rows and keep the anchor
 

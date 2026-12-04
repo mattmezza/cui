@@ -455,6 +455,10 @@ Zero content extents follow the viewport interior in fill mode. Set a positive
 scroll extent for taller or wider content. In immediate C, call
 `cui_scrollable_fit_width` in a definite Column before either begin variant.
 Pass the resolved options to its paired end. See `docs/SCROLL.md`.
+Retained Scrollable and VirtualList accept height `-1` in the same setter.
+They fill the inner height of a definite Row or share a definite Column's
+height after fixed siblings and gaps. A zero allocation omits the viewport
+and keeps its offset. See `docs/SCROLL.md#fill-the-height-of-a-retained-workspace`.
 Use `cui_bridge_set_responsive_panes_v2` with
 `CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2` on a pane whose width follows its
 contents. A resolved preferred width raises its numeric minimum. The group

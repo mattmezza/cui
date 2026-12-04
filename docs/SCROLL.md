@@ -182,3 +182,35 @@ wrap. Width zero restores the default 200 logical pixels, which is also used
 when the fill width is unresolved. Height zero uses 100. When a resolved
 width reaches zero, the viewport is omitted and active scrollbar drags end.
 Scroll offsets are kept and clamped to the visible range when it returns.
+
+## Fill the height of a retained workspace
+
+In a native window with a fixed toolbar and status bar, use a growing Row
+between them. Put a Scrollable and a VirtualList in that Row. Both can
+fill its current height and share its width.
+
+```c
+/* Direct root Column children: toolbar, workspace (Row), status_bar. */
+require(cui_bridge_set_gap(app, root, 8));
+require(cui_bridge_set_visual_size(app, toolbar, -1, 44));
+require(cui_bridge_set_visual_size(app, workspace, -1, -1));
+require(cui_bridge_set_visual_size(app, status_bar, -1, 32));
+require(cui_bridge_set_gap(app, workspace, 12));
+require(cui_bridge_set_visual_size(app, activity, -1, -1)); /* Scrollable */
+require(cui_bridge_set_visual_size(app, inbox, -1, -1));    /* VirtualList */
+require(cui_bridge_set_scroll_extent(app, activity, 0, 640));
+```
+
+A definite workspace Column divides the remaining height among its growing
+children after gaps and fixed heights. The viewport, clipping, scrollbar
+range and virtual rows use the current allocation on the resize step. The
+height limit is the allocated space. A positive authored content height
+gives Scrollable a scroll range when it exceeds the inner viewport. With
+height fill and a zero content height, the content extent follows the visible
+interior. VirtualList calculates its range from its item extents.
+
+At zero allocated height, the viewport and its scrollbars leave the frame.
+Their offsets are kept and clamped when space returns. When height is
+unresolved, Scrollable uses 100 logical pixels and VirtualList uses 160.
+Use a definite parent and fixed-height siblings to make the fill allocation
+available on the resize step.

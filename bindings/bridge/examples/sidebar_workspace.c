@@ -34,7 +34,7 @@ enum {
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node sidebar, toggle, title, summary, pages[PAGE_COUNT];
+    cui_bridge_node sidebar, toggle, page, title, summary, pages[PAGE_COUNT];
     cui_bridge_node workspace_name, workspace_picker, workspaces[2];
     cui_bridge_node account[2], account_settings[2], session_action[2];
     size_t current;
@@ -153,8 +153,12 @@ static void build_workspace(workspace *view) {
                                               "compact-footer", &compact_footer));
     build_account_control(view, compact_footer, true);
 
-    cui_bridge_node content = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
-    require(cui_bridge_set_visual_size(app, content, -1, -1));
+    view->page = child(app, body, CUI_BRIDGE_SCROLLABLE, "page", NULL);
+    require(cui_bridge_set_visual_size(app, view->page, -1, -1));
+    require(cui_bridge_set_scroll_extent(app, view->page, 0, 120));
+    require(cui_bridge_set_scrollbar_style_v1(app, view->page, &scrollbar));
+    cui_bridge_node content = child(app, view->page, CUI_BRIDGE_COLUMN, "page-content", NULL);
+    require(cui_bridge_set_visual_size(app, content, -1, 0));
     require(cui_bridge_set_gap(app, content, 10));
     cui_bridge_node title = child(app, content, CUI_BRIDGE_COLUMN, "title-style", NULL);
     require(cui_bridge_set_text_defaults_v1(app, title, 28, 0, 0));
@@ -290,6 +294,11 @@ int main(int argc, char **argv) {
     } else {
         require(cui_bridge_step(view.app, .016f));
         require(cui_bridge_step(view.app, .016f));
+        cui_bridge_rect page, rail;
+        require(cui_bridge_node_bounds(view.app, view.page, &page));
+        require(cui_bridge_node_bounds(view.app, view.sidebar, &rail));
+        if (page.y != rail.y || page.height != rail.height || page.height <= 120)
+            status = CUI_BRIDGE_INVALID_STATE;
         headless_click(&view, view.pages[ACTIVITY_PAGE]);
         if (view.current != ACTIVITY_PAGE)
             status = CUI_BRIDGE_INVALID_STATE;

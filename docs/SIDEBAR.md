@@ -503,8 +503,11 @@ for adapter limitations and remaining screen-reader checks.
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
 opens Activity under Projects. Search for Ferry in the header picker to switch
 workspaces. Both footer menus expose Account settings and toggle the sample's
-local sign-in state. Its Sidebar
-uses an [idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport). Use a C11
+local sign-in state. The navigation and page each scroll within the height
+available below the toolbar. Both use an
+[idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport).
+The page uses [height fill](SCROLL.md#fill-the-height-of-a-retained-workspace).
+Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
 for platform dependencies and the compiler and linker commands for a separate

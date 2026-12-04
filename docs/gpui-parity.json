@@ -11367,6 +11367,15 @@
           "scope": "Fixed Scrollable widths reserve row space. Fill uses the available width and current scrollbar gutters. Headless C verifies sibling and child TextView layout, explicit and omitted content extents, two-axis wheel input, drag retirement on collapse and offset restoration."
         },
         {
+          "name": "retained C viewport height during resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SCROLL.md#fill-the-height-of-a-retained-workspace"
+          ],
+          "scope": "Height fill uses the available Row or Column space between fixed workspace rows. Headless C verifies track geometry, nested TextView width, one wheel Change during resize, drag retirement at zero height and offset restoration."
+        },
+        {
           "name": "immediate C viewport width during resize",
           "status": "tested",
           "evidence": [
@@ -13441,6 +13450,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C viewport height during resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane"
+          ],
+          "scope": "Height fill uses a definite Row or a share of a definite Column. Headless C verifies the visible row offset, viewport and track geometry, collapse and restoration, and fixed or default height beside a growing Scrollable."
+        },
         {
           "name": "variable-height efficient offsets",
           "status": "tested",

@@ -4049,13 +4049,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * units or less omit the field and its addons for that frame.
  * Tree width -1 fits the current definite column or Row allocation, or uses
  * the 240-pixel default if unresolved. A definite zero width omits that frame.
- * VirtualList width -1 fills a definite Column or allocated Row share. A
- * definite zero allocation omits the viewport and keeps its scroll model.
- * Zero or unresolved width uses 300 logical pixels. Height zero uses 160.
- * Scrollable width -1 fills a definite Column or allocated Row share. A
- * definite zero allocation omits the viewport and ends scrollbar drags.
- * Width zero or unresolved fill uses 200 logical pixels. Height zero uses 100.
- * In fill mode, zero content extents use the inner viewport dimensions.
+ * VirtualList and Scrollable width -1 fill a definite Column or allocated
+ * Row share. Height -1 fills a definite Row or shares the remaining height
+ * of a definite Column with measurable fixed siblings. A definite zero
+ * allocation omits the viewport and ends scrollbar drags. Scroll offsets
+ * and the virtual model are preserved. Zero or unresolved fill uses 300 by
+ * 160 for VirtualList and 200 by 100 for Scrollable. In Scrollable fill
+ * mode, zero content extents use the inner viewport dimensions on their
+ * respective axes. Width fill also fits an omitted vertical content extent.
  * Message and MessageScroller width -1 use the inner width of a definite
  * Column or their share in a definite Row. A definite zero width omits the
  * pane. MessageScroller ends an active scrollbar drag and keeps its history.

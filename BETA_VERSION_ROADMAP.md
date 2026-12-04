@@ -18,17 +18,13 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.23**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.23) |
+| Public release | **v0.1.0-alpha.24**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.24) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live at source `64119ce7`. The public Pages build passed the headless browser check, including fonts, artwork, search and the native starter download. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | The homepage, docs and 78 interactive WASM demos are live at alpha.24, source `82298b18`. Headless Chromium verified the public gallery. Pages serves the exact native starter from GitHub Releases. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Released C component work | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
-| Packages | Alpha.23 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
+| Packages | Alpha.24 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
 | Clipboard | Immediate C and the gallery support dynamic text and synchronous or deferred completion. Retained C copies through the native host and reports typed results. The workspace share example updates its status from those results. Dedicated language builders remain open. [Clipboard guide](docs/CLIPBOARD.md) |
-
-Alpha.24 is in preparation. It batches responsive workspace sizing,
-retained component updates and typography controls. See the
-[changelog](CHANGELOG.md#010-alpha24) for the candidate changes.
 
 The [C event audit](docs/design/COMPONENT_EVENTS_REMAINING.md#exhaustive-disposition-7878)
 has a disposition for all 78 families: 53 additive typed facades, two existing
@@ -257,6 +253,11 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.24 ships responsive viewport heights, current-width disclosure and card
+content, typography controls, and additional retained C composition and typed
+events. All 11 release downloads match the staged assets. The public Go proxy
+matches all 868 source files. [Release evidence](docs/validation/alpha24-release.json)
 
 Alpha.23 improves retained layout during resize, TextView typography and
 selection, Clipboard feedback, and browser and Linux accessibility. The release

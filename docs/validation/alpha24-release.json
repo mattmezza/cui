@@ -1,0 +1,251 @@
+{
+  "release": {
+    "isDraft": false,
+    "isPrerelease": true,
+    "publishedAt": "2026-12-04T03:53:27Z",
+    "tagName": "v0.1.0-alpha.24",
+    "url": "https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.24"
+  },
+  "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+  "hosted_gates": {
+    "ci": {
+      "attempt": 1,
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/47260028602",
+      "jobs_passed": 16
+    },
+    "native_callbacks": {
+      "attempt": 1,
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/47260028666",
+      "jobs_passed": 1
+    },
+    "pages": {
+      "attempt": 1,
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/47260028646",
+      "jobs_passed": 5
+    }
+  },
+  "website": {
+    "url": "https://matteo.merola.co/cui/",
+    "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+    "version": "0.1.0-alpha.24",
+    "published_wasm_sha256": "a04da5593eaba7f3b18be476e296061b70239d8ec85b5a63526d6a00a6e47850",
+    "published_build_profile": "web-default-icons-regex",
+    "verified_starter_url": "https://matteo.merola.co/cui/downloads/cui-native.tar.gz",
+    "starter_sha256": "1299e99d29dcd22a4eda0616a4f5de5387c11697b5cb9267f6b937617bf7256c",
+    "headless_smoke": {
+      "check": "tests/web/test_website_redesign.py",
+      "result": "PASS: 78 live families, project-Pages reloads, fonts, media, clipboard, search, theme persistence, five viewport widths and reduced motion."
+    }
+  },
+  "local_validation": {
+    "checks": {
+      "native-ctest": {
+        "result": "passed",
+        "checks": 6,
+        "seconds": 0.82
+      },
+      "relocated-static-test": {
+        "result": "passed",
+        "checks": 2,
+        "seconds": 0.24
+      },
+      "exact_native_starter": {
+        "result": "passed",
+        "checks": 1,
+        "seconds": 24.79
+      },
+      "exact_dynamic_packages": {
+        "result": "passed",
+        "checks": 1,
+        "seconds": 24.68
+      },
+      "exact_compiled_packages": {
+        "result": "passed",
+        "checks": 1,
+        "seconds": 325.23
+      },
+      "exact_packaged_text": {
+        "result": "passed",
+        "fixtures": [
+          "canonical C",
+          "Python wheel",
+          "npm prebuilt"
+        ]
+      }
+    },
+    "source_inspection": {
+      "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+      "tracked_source_archive_files": 5337,
+      "starter_bundle_files": 542,
+      "starter_files_matched_to_git": 539,
+      "starter_reproduced_byte_for_byte": true,
+      "manifest_entries": 78,
+      "go_module_zip_files": 868,
+      "rust_crate_files_matched_to_git": 712,
+      "rust_crate_cargo_generated_files": [
+        "Cargo.lock",
+        "Cargo.toml"
+      ],
+      "python": {
+        "tracked_source_files_matched_to_git": 3720,
+        "build_info": {
+          "alpha": true,
+          "native_requested": true,
+          "platform": "linux-x86_64",
+          "system_development_versions": {
+            "sdl3": "3.4.18",
+            "freetype2": "26.7.20",
+            "harfbuzz": "15.0.0"
+          },
+          "system_runtime_dependencies": [
+            "linux-vdso.so.1",
+            "libm.so.6",
+            "libharfbuzz.so.0",
+            "libfreetype.so.6",
+            "libSDL3.so.0",
+            "libc.so.6",
+            "/usr/lib64/ld-linux-x86-64.so.2",
+            "libglib-2.0.so.0",
+            "libgraphite2.so.3",
+            "libz.so.1",
+            "libbz2.so.1.0",
+            "libpng16.so.16",
+            "libbrotlidec.so.1",
+            "libpcre2-8.so.0",
+            "libbrotlicommon.so.1"
+          ],
+          "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c"
+        }
+      },
+      "node": {
+        "tracked_source_files_matched_to_git": 3716,
+        "build_info": {
+          "alpha": true,
+          "node_api": 8,
+          "file_sha256": {
+            "cui.node": "63b7a53fd2302d2c73a3507ea29a1ff9f73f5f30d1b73660b48f17b8142d06f3",
+            "libcui_bridge.so": "25afd7cd44dd1c1cdb398855827a7c5db78589543486368d67c57292b6d532b0"
+          },
+          "native_requested": true,
+          "platform": "linux",
+          "arch": "x64",
+          "system_development_versions": [
+            "3.4.18",
+            "26.7.20",
+            "15.0.0"
+          ],
+          "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+          "system_runtime_dependencies": [
+            "linux-vdso.so.1",
+            "libm.so.6",
+            "libharfbuzz.so.0",
+            "libfreetype.so.6",
+            "libSDL3.so.0",
+            "libc.so.6",
+            "/usr/lib64/ld-linux-x86-64.so.2",
+            "libglib-2.0.so.0",
+            "libgraphite2.so.3",
+            "libz.so.1",
+            "libbz2.so.1.0",
+            "libpng16.so.16",
+            "libbrotlidec.so.1",
+            "libpcre2-8.so.0",
+            "libbrotlicommon.so.1"
+          ]
+        }
+      }
+    },
+    "display": "Private Linux Xvfb. Packaged text fixture uses SDL dummy."
+  },
+  "draft_asset_verification": {
+    "tag": "v0.1.0-alpha.24",
+    "source_revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+    "assets": {
+      "ASSET_MANIFEST.json": {
+        "bytes": 5642,
+        "sha256": "c3ce45060ac67cc2d2034b0965f5cb7b16a9f8b6493085ae929168d456cb75d6"
+      },
+      "RELEASE_NOTES.md": {
+        "bytes": 1507,
+        "sha256": "8753e7a28855a90cf76b0231ec153e6f74380109eef594ec2dcd488e04665b13"
+      },
+      "SHA256SUMS": {
+        "bytes": 1001,
+        "sha256": "704b60137c944f53be3f162ee4b2489a940f52d280956a91c68f01eefb3ab61e"
+      },
+      "cui-0.1.0-alpha.24-go-source-proxy.tar.gz": {
+        "bytes": 3112419,
+        "sha256": "af111fe4438d8d4a0218fe17c37a1c647bdadd0c392883354010b6956bd78a12"
+      },
+      "cui-0.1.0-alpha.24-linux-x86_64-static.tar.gz": {
+        "bytes": 2831386,
+        "sha256": "ba804110a68bb02f528164d01c3428d316df46d88e8619da390ae83f98784589"
+      },
+      "cui-0.1.0-alpha.24-native-starter.tar.gz": {
+        "bytes": 2563598,
+        "sha256": "1299e99d29dcd22a4eda0616a4f5de5387c11697b5cb9267f6b937617bf7256c"
+      },
+      "cui-0.1.0-alpha.24-source.tar.gz": {
+        "bytes": 37379583,
+        "sha256": "21c85b247867d957d35d9f65f3475993c11b1eee3103f4fd119bfc1a8ea2f6fa"
+      },
+      "cui-builders-0.1.0-alpha.24.crate": {
+        "bytes": 2761712,
+        "sha256": "8ecb91ce0891c651333597db35759063794733945360802852ae767ecff30772"
+      },
+      "cui-native-0.1.0-alpha.24.tgz": {
+        "bytes": 17084528,
+        "sha256": "a7d236a7cb4400ce1b47f4a4dce666d919d40e970817156fc98ba9bda08946fb"
+      },
+      "cui_bridge-0.1.0a24-py3-none-linux_x86_64.whl": {
+        "bytes": 20363811,
+        "sha256": "0f014d103a3934736d8f7f4ccda6ffc6f74c2b3e15a11a5337ed0a52a1687703"
+      },
+      "source-artifact-inspection.json": {
+        "bytes": 2295,
+        "sha256": "e82c3c4ff482cc6edd91c6fab8c1ca8876e6901f9abce76040f0c22f3112b082"
+      }
+    }
+  },
+  "public_go_module": {
+    "public_proxy_status": "verified",
+    "tag": "bindings/go/v0.1.0-alpha.24",
+    "revision": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+    "info_url": "https://proxy.golang.org/github.com/mattmezza/cui/bindings/go/@v/v0.1.0-alpha.24.info",
+    "version_info": {
+      "Version": "v0.1.0-alpha.24",
+      "Time": "2026-12-04T03:32:18Z",
+      "Origin": {
+        "VCS": "git",
+        "URL": "https://github.com/mattmezza/cui",
+        "Subdir": "bindings/go",
+        "Hash": "82298b18e6d0c4ed9f766355e211cc3f16f1e12c",
+        "Ref": "refs/tags/bindings/go/v0.1.0-alpha.24"
+      }
+    },
+    "zip_files_matched": 868,
+    "zip_sha256": "3f0e0ca6ce9b2f656fb9ba27efbe93eb5c6a134bcff12d1086b75e4b740d10d7"
+  },
+  "public_native_starter": {
+    "url": "https://github.com/mattmezza/cui/releases/download/v0.1.0-alpha.24/cui-0.1.0-alpha.24-native-starter.tar.gz",
+    "bytes": 2563598,
+    "sha256": "1299e99d29dcd22a4eda0616a4f5de5387c11697b5cb9267f6b937617bf7256c"
+  },
+  "scope": {
+    "native_release_assets": "Linux x86-64",
+    "physical_gpu_and_assistive_technology": "pending",
+    "registries_pypi_npm_crates_io": "pending"
+  }
+}

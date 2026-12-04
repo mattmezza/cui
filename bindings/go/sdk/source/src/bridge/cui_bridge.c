@@ -6209,6 +6209,16 @@ cui_bridge_data_table_cell_input_create_v1(cui_bridge_app *app, cui_bridge_node 
                                          BRIDGE_DATA_TABLE_CONTENT, key_utf8, out_input);
 }
 
+cui_bridge_status cui_bridge_data_table_cell_number_input_create_v1(
+    cui_bridge_app *app, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_input) {
+    if (!key_utf8 || !key_utf8[0])
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_data_table_cell_create(app, table, row_key, source_column,
+                                         CUI_BRIDGE_NUMBER_INPUT, BRIDGE_DATA_TABLE_CONTENT,
+                                         key_utf8, out_input);
+}
+
 cui_bridge_status
 cui_bridge_data_table_cell_select_create_v1(cui_bridge_app *app, cui_bridge_node table,
                                             uint32_t row_key, uint32_t source_column,
@@ -14846,6 +14856,29 @@ static bool bridge_fit_notification_control(cui_bridge_app *app, float *width, b
     return *width > 2;
 }
 
+static cui_number_options bridge_number_options(const cui_bridge_node_record *node) {
+    return (cui_number_options){.disabled = node->disabled,
+                                .design_size = (cui_design_size)node->size,
+                                .step = node->step,
+                                .width = node->visual_width,
+                                .minimum = node->minimum,
+                                .maximum = node->maximum,
+                                .has_minimum = true,
+                                .has_maximum = true};
+}
+
+static void bridge_render_number_input(cui_bridge_app *app, cui_bridge_node_record *node,
+                                       cui_str name, cui_number_options options) {
+    cui_number_result result = cui_number_input(app->ui, node->id, &app->theme, name,
+                                                &node->number_state, &node->value, options);
+    if (result.changed)
+        bridge_change(app, node->own_slot);
+    if (result.error != CUI_EDIT_OK)
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
+                        bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const bool in_card = app->notification_slot_width > 0;
@@ -17825,6 +17858,18 @@ static void bridge_table_row_paint(const cui_bridge_table_row_style_v1 *style, u
     }
 }
 
+static void bridge_block_disabled_cell_controls(cui_context *ui, size_t first) {
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    for (size_t i = first; i < count; ++i) {
+        if (semantics[i].disabled && !semantics[i].details.blocks_pointer_activation) {
+            cui_semantic_details details = semantics[i].details;
+            details.blocks_pointer_activation = true;
+            cui_set_semantic_details(ui, semantics[i].id, details);
+        }
+    }
+}
+
 static void bridge_render_table_content(cui_bridge_app *app, const cui_bridge_node_record *slot,
                                         cui_align alignment, cui_color tint) {
     const bool live = slot->table_content == BRIDGE_TABLE_CONTENT_LIVE;
@@ -17852,17 +17897,8 @@ static void bridge_render_table_content(cui_bridge_app *app, const cui_bridge_no
     bridge_apply_text_defaults(app->ui, slot);
     for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling)
         bridge_render_node(app, child);
-    if (keyed_live) {
-        size_t count;
-        const cui_semantic *semantics = cui_semantics(app->ui, &count);
-        for (size_t i = first_semantic; i < count; ++i) {
-            if (semantics[i].disabled && !semantics[i].details.blocks_pointer_activation) {
-                cui_semantic_details details = semantics[i].details;
-                details.blocks_pointer_activation = true;
-                cui_set_semantic_details(app->ui, semantics[i].id, details);
-            }
-        }
-    }
+    if (keyed_live)
+        bridge_block_disabled_cell_controls(app->ui, first_semantic);
     cui_end_box(app->ui);
     app->theme.text = previous;
 }
@@ -18300,6 +18336,7 @@ typedef struct {
     cui_rect inner, bounds;
     float pane_left, pane_right, body_height;
     float padding_left, padding_top;
+    cui_table_align align;
 } bridge_data_table_cell_view;
 
 struct bridge_data_table_live_cell {
@@ -18382,6 +18419,7 @@ bridge_data_table_view_cell(const bridge_data_table_presentation *presentation,
                 .body_height = geometry.viewport.height,
                 .padding_left = padding.left,
                 .padding_top = padding.top,
+                .align = current.align,
             };
         }
         x += current.width;
@@ -18547,6 +18585,59 @@ static void bridge_finish_bounded_choices(cui_bridge_app *app) {
     }
 }
 
+/* Center within the padded row and require the whole editor, including both
+ * buttons, to fit in the current pane before it can receive input. */
+static bool bridge_render_data_table_number(const bridge_data_table_presentation *presentation,
+                                            cui_bridge_node_record *node, bool disabled) {
+    cui_bridge_app *app = presentation->app;
+    cui_context *ui = app->ui;
+    const bridge_data_table_cell_view view = bridge_data_table_view_cell(presentation, node);
+    const cui_rect inner = view.inner;
+    cui_number_options options = bridge_number_options(node);
+    const float width = options.width > 0 ? fminf(options.width, inner.w) : inner.w;
+    float height;
+    if (width <= 2 || !cui_number_preferred_height(ui, &app->theme, options, &height) ||
+        height > inner.h) {
+        node->number_state.was_focused = false;
+        return false;
+    }
+    const float extra = inner.w - width;
+    const float x = inner.x + (view.align == CUI_TABLE_ALIGN_RIGHT    ? extra
+                               : view.align == CUI_TABLE_ALIGN_CENTER ? extra * .5f
+                                                                      : 0);
+    const float y = inner.y + (inner.h - height) * .5f;
+    if (x < view.pane_left || x + width > view.pane_right || y < 0 ||
+        y + height > view.body_height) {
+        node->number_state.was_focused = false;
+        return false;
+    }
+
+    const cui_id table = app->nodes[node->parent].id;
+    const cui_id cell = cui_table_cell_id(table, node->data_table_row_key, node->data_table_region);
+    const cui_rect prior = cui_bounds(ui, cui_numeric_part_id(node->id, 0));
+    const cui_rect body = cui_bounds(ui, cui_table_body_id(table));
+    const bool moved = prior.w > 0 && body.w > 0 &&
+                       (fabsf(prior.x - body.x - x) > .5f || fabsf(prior.y - body.y - y) > .5f ||
+                        fabsf(prior.w - width) > .5f || fabsf(prior.h - height) > .5f);
+    options.disabled |= disabled;
+    if (moved || options.disabled ||
+        (node->number_state.was_focused && !cui_core_previous_pointer_region(ui, node->id)))
+        node->number_state.was_focused = false;
+    if (moved)
+        cui_invalidate(ui);
+    cui_core_clip_semantic_descendants(ui, cell, false);
+    size_t first;
+    (void)cui_semantics(ui, &first);
+    cui_begin_box(ui, 0, (cui_box){.width = width, .fixed_width = true, .inert = moved});
+    options.width = -1;
+    bridge_render_number_input(app, node, cui_string(node->text[0] ? node->text : node->key),
+                               options);
+    cui_end_box(ui);
+    if (options.disabled)
+        bridge_block_disabled_cell_controls(ui, first);
+    return true;
+}
+
 static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *theme,
                                             const bridge_data_table_presentation *presentation,
                                             uint64_t address, cui_str text, cui_color tint,
@@ -18636,6 +18727,11 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
             }
         }
         bridge_apply_shadows(app, slot);
+        return;
+    }
+    if (slot->kind == CUI_BRIDGE_NUMBER_INPUT) {
+        if (!bridge_render_data_table_number(presentation, slot, disabled))
+            cui_data_table_text_internal(ui, text, theme->font_size, tint, presentation->text_type);
         return;
     }
     if (bridge_binary_control_kind(slot->kind)) {
@@ -24224,14 +24320,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_SIDEBAR) {
         bridge_render_sidebar(app, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
-        cui_number_options options = {.disabled = node->disabled,
-                                      .design_size = (cui_design_size)node->size,
-                                      .step = node->step,
-                                      .width = node->visual_width,
-                                      .minimum = node->minimum,
-                                      .maximum = node->maximum,
-                                      .has_minimum = true,
-                                      .has_maximum = true};
+        cui_number_options options = bridge_number_options(node);
         const bool in_card = app->notification_slot_width > 0;
         const bool in_settings = app->settings_description_pane != NULL;
         if (in_card) {
@@ -24255,15 +24344,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
             options.width = -1;
         }
-        cui_number_result result =
-            cui_number_input(app->ui, node->id, &app->theme, cui_string(node->text),
-                             &node->number_state, &node->value, options);
-        if (result.changed)
-            bridge_change(app, slot);
-        if (result.error != CUI_EDIT_OK)
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
-        bridge_apply_target(app, cui_numeric_part_id(node->id, 0),
-                            bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT));
+        bridge_render_number_input(app, node, cui_string(node->text), options);
         if (in_card || in_settings)
             cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {

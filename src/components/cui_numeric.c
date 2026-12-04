@@ -80,6 +80,30 @@ bool cui_number_preferred_width(const cui_theme *theme, cui_design_size size, fl
     return true;
 }
 
+static cui_input_presentation cui_number_input_type(cui_context *ui, const cui_theme *theme,
+                                                    cui_input_options field,
+                                                    cui_number_metrics metrics) {
+    cui_input_presentation type = {.metrics = {.height = metrics.height,
+                                               .font_size = metrics.font_size,
+                                               .line_height = metrics.line_height,
+                                               .padding_x = metrics.padding_x,
+                                               .padding_y = metrics.padding_y},
+                                   .foreground = theme->text};
+    cui_input_private_apply_typography(ui, field, cui_get_text_defaults_v2(ui), &type);
+    return type;
+}
+
+bool cui_number_preferred_height(cui_context *ui, const cui_theme *theme,
+                                 cui_number_options options, float *height) {
+    cui_number_metrics metrics;
+    if (!cui_number_measure(options, theme->font_size, &metrics))
+        return false;
+    const cui_input_options field = {.size = (cui_input_size)options.size,
+                                     .design_size = options.design_size};
+    *height = cui_number_input_type(ui, theme, field, metrics).metrics.height;
+    return true;
+}
+
 static void cui_number_step_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                   cui_number_metrics metrics, bool increment, bool disabled,
                                   float height, float radius) {
@@ -171,13 +195,7 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
                                .invalid = s->invalid,
                                .placeholder = o.placeholder,
                                .text_align = CUI_ALIGN_CENTER};
-    cui_input_presentation type = {.metrics = {.height = metrics.height,
-                                               .font_size = metrics.font_size,
-                                               .line_height = metrics.line_height,
-                                               .padding_x = metrics.padding_x,
-                                               .padding_y = metrics.padding_y},
-                                   .foreground = t->text};
-    cui_input_private_apply_typography(ui, field, cui_get_text_defaults_v2(ui), &type);
+    cui_input_presentation type = cui_number_input_type(ui, t, field, metrics);
     const float font = type.metrics.font_size;
     float prefix = 0, suffix = 0;
     if (width > 0) {

@@ -1114,6 +1114,134 @@ static void cell_select_notice(fixture f, cui_bridge_node control, cui_bridge_no
     selected(f, 0, 0);
 }
 
+static void cell_number_notice(fixture f, cui_bridge_node number, double value) {
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask | CUI_BRIDGE_VALUE_SCALAR_V1, &notice) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node_kind == CUI_BRIDGE_NUMBER_INPUT &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && notice.frame_sequence &&
+           notice.node.slot == number.slot && notice.node.generation == number.generation &&
+           notice.payload.scalar_value == value);
+    selected(f, 0, 0);
+    assert(poll(f, full_mask | CUI_BRIDGE_VALUE_SCALAR_V1, &notice) == CUI_BRIDGE_EMPTY);
+}
+
+static void cell_number_actions(void) {
+    fixture f = create(8);
+    const uint32_t row = keys[0], source = 1;
+    const cui_bridge_data_table_column_layout_v1 widths[] = {
+        {94, 20, 0, 0}, {94, 20, 0, 0}, {94, 20, 0, 0}};
+    assert(cui_bridge_set_visual_size(f.app, f.table, 312, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, widths, 3, sizeof *widths) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node number, unchanged = {99, 77};
+    assert(cui_bridge_data_table_cell_number_input_create_v1(
+               f.app, f.table, 0, source, "Retries", &unchanged) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_cell_number_input_create_v1(
+               f.app, f.table, 555, source, "Retries", &unchanged) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_cell_number_input_create_v1(
+               f.app, f.table, row, source, "", &unchanged) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(unchanged.slot == 99 && unchanged.generation == 77);
+    assert(cui_bridge_data_table_cell_number_input_create_v1(f.app, f.table, row, source, "Retries",
+                                                             &number) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_input_create_v1(f.app, f.table, row, source, "Duplicate",
+                                                      &unchanged) == CUI_BRIDGE_INVALID_STATE);
+    assert(unchanged.slot == 99 && unchanged.generation == 77);
+    assert(cui_bridge_set_range(f.app, number, 0, 20, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(f.app, number, 6) == CUI_BRIDGE_OK);
+    const cui_bridge_data_table_column_padding_v1 padding = {.left = 12, .right = 8, .top = 2};
+    assert(cui_bridge_data_table_set_column_padding_v1(f.app, f.table, source, &padding,
+                                                       sizeof padding) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_id id = bridge_node(f.app, number)->id,
+                 cell = cui_table_cell_id(f.id, row, source + 1);
+    const cui_id frame = cui_numeric_part_id(id, 0), plus = cui_numeric_part_id(id, 2);
+    assert(semantic(f, id) && semantic(f, id)->role == CUI_ROLE_TEXTBOX &&
+           semantic(f, id)->name.length == 7 && !memcmp(semantic(f, id)->name.data, "Retries", 7));
+    assert(cui_semantic_parent(f.app->ui, id) == cell &&
+           cui_semantic_parent(f.app->ui, plus) == cell);
+    assert(cui_bounds(f.app->ui, frame).w == 74);
+    assert(cui_bounds(f.app->ui, frame).x == cui_bounds(f.app->ui, cell).x + 12);
+    check_control_address(f, number, row, source);
+
+    assert(cui_bridge_set_visual_size(f.app, number, 62, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bounds(f.app->ui, frame).w == 62);
+    step(f);
+    cui_bridge_rect part;
+    assert(cui_bridge_numeric_part_bounds(f.app, number, 2, &part) == CUI_BRIDGE_OK);
+    click(f, part, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_number_notice(f, number, 7);
+    assert(cui_queue_accessibility_action(f.app->ui, plus, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cell_number_notice(f, number, 8);
+
+    assert(cui_focused(f.app->ui) == id);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(f.app, "25") == CUI_BRIDGE_OK);
+    step(f);
+    cell_number_notice(f, number, 25);
+    cui_text_input_state session;
+    assert(cui_get_text_input_config(f.app->ui, &session) && session.owner == id);
+    const cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                              .composition_target = id,
+                              .text_data = "9",
+                              .text_length = 1};
+    assert(cui_queue_text_input_event_v1(f.app->ui, session.generation, commit));
+    assert(cui_bridge_numeric_part_bounds(f.app, number, 2, &part) == CUI_BRIDGE_OK);
+    click(f, part, CUI_BRIDGE_POINTER_PRIMARY);
+    const char *const reordered[] = {"Notes", "Draft", "Sam", "Report", "25 retries", "Alex"};
+    const uint32_t reordered_keys[] = {keys[1], row};
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, reordered, reordered_keys,
+                                           2) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && !cui_get_text_input_config(f.app->ui, &session));
+    selected(f, 0, 0);
+    empty(f);
+    step(f);
+    assert(semantic(f, id));
+    check_control_address(f, number, row, source);
+    double value;
+    assert(cui_bridge_get_value(f.app, number, &value) == CUI_BRIDGE_OK && value == 25);
+    assert(!strcmp(cui_edit_get_text(bridge_node(f.app, number)->edit).data, "25"));
+    empty(f);
+
+    assert(cui_bridge_set_visual_size(f.app, f.table, 154, 128) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && text_paint(draw(f), "25 retries"));
+    assert(cui_bridge_numeric_part_bounds(f.app, number, 2, &part) == CUI_BRIDGE_INVALID_STATE);
+    check_control_address(f, number, row, source);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 312, 128) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(f.app, number, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, plus)->disabled && semantic(f, plus)->details.blocks_pointer_activation);
+    assert(cui_bridge_numeric_part_bounds(f.app, number, 2, &part) == CUI_BRIDGE_OK);
+    click(f, part, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, 0, 0);
+    empty(f);
+    assert(cui_bridge_set_disabled(f.app, number, 0) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect field;
+    assert(cui_bridge_node_bounds(f.app, number, &field) == CUI_BRIDGE_OK);
+    click(f, field, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    cell_number_notice(f, number, 20);
+    assert(cui_bridge_node_remove(f.app, number) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && text_paint(draw(f), "25 retries"));
+    cui_bridge_destroy(f.app);
+}
+
 static void cell_select_actions(void) {
     fixture f = create(16);
     const cui_bridge_data_table_column_layout_v1 widths[] = {
@@ -3272,6 +3400,7 @@ int main(void) {
     cell_button_clipping();
     cell_boolean_actions();
     cell_input_actions();
+    cell_number_actions();
     cell_select_actions();
     column_padding();
     sparse_content_limit();

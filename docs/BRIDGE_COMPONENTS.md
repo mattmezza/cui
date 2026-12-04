@@ -2049,6 +2049,53 @@ matrix. Run the same `--content` example with `--native /path/to/font.ttf`
 to try editing in an SDL window. The factory and live address query are
 available to C callers. [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 
+### Edit a number in a keyed DataTable cell
+
+Bind the keyed rows, then place a NumberInput at the row key and zero-based
+source column. The key names the editor for assistive technology. Use the
+ordinary NumberInput range and value setters.
+
+```c
+cui_bridge_node hours;
+cui_bridge_status status = cui_bridge_data_table_cell_number_input_create_v1(
+    app, inbox, release_notes_key, 2, "Review hours", &hours);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_range(app, hours, 0.5, 8, 0.5);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_value(app, hours, 2);
+```
+
+The editor starts at XS. It centers vertically and fits both step buttons
+into the padded cell width. Choose a positive width to cap it, or grow the
+row if a larger size or line height needs more space. The matrix supplies
+the grid cell's accessible name and appears in place of the editor when the
+editor is too tall or cannot fit in the visible pane. Movement retires old
+input and focus while keeping the editor's draft and applied value.
+
+After step, poll with `CUI_BRIDGE_VALUE_SCALAR_V1` and match
+`CUI_BRIDGE_NOTIFY_CHANGE` from the editor handle. Read
+`event.payload.scalar_value` and resolve the table, row key and source
+column using `cui_bridge_data_table_cell_control_address_v1`. The numeric
+field follows the ordinary NumberInput rules. A parseable draft can apply a
+value while you type. Enter or an ordinary editing blur normalizes it to the
+configured range. A step button adjusts the value independently of table
+selection. Rebind the matrix if you want the new value shown in fallback
+text. Programmatic value writes emit no Change.
+
+The C inbox includes a **Review hours** editor on the **Release notes** row.
+The headless run presses its increment button and verifies the updated
+matrix. Add `--native /path/to/font.ttf` with an SDL-enabled build to open
+the inbox in a window.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+./build/bridge_data_table_interactions_example --cell-layout
+```
+
+The dedicated factory is available in retained C.
+[C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
 ### Choose a value in a keyed DataTable cell
 
 Mount a retained Select after binding the table's keyed rows. The factory

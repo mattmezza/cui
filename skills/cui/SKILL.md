@@ -2556,6 +2556,12 @@ field and releases focus and IME ownership. Poll
 `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` to save on Enter, or handle the ordinary
 Change to apply edits. Resolve the live address with the same control query.
 See `docs/BRIDGE_COMPONENTS.md#edit-a-keyed-datatable-cell-in-c`.
+For a fitted numeric field and step buttons at a keyed address, use
+`cui_bridge_data_table_cell_number_input_create_v1` in retained C.
+Use the normal range and value setters and poll `CUI_BRIDGE_VALUE_SCALAR_V1`.
+Resolve the editor with the same address query. The draft survives clipping
+and movement; matrix text appears when the editor cannot fit.
+See `docs/BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell`.
 Retained C can configure display-span groups with
 `cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
 without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`

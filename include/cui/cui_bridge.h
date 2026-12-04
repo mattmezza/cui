@@ -1296,6 +1296,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_input_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_input);
+/* Place a retained NumberInput in an existing keyed body cell. It starts at
+ * size XS. Its key supplies its accessible name unless text is set. Ordinary
+ * range, value, size and scalar Change APIs apply. Width 0 or -1 fills the
+ * padded cell. A positive width caps the editor and both step controls.
+ * If the box cannot fit in the visible pane, the matrix text appears instead.
+ * Moving or omitting the box retires old input and preserves its draft and
+ * value. It shares the address and capacity with other cell content. The
+ * output is unchanged on failure. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_number_input_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_input);
 /* Place a retained Select in an existing keyed body cell, with the key as its
  * accessible name. It starts at size XS and accepts ordinary leaf Item options
  * and Select notifications. The padded cell caps the trigger. Its popup closes

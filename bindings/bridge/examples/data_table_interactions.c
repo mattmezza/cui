@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *const headers[] = {"Subject", "Status"};
+static const char *const headers[] = {"Subject", "Status", "Review hours"};
 static const char *const messages[][2] = {
     {"Release notes", "Draft"}, {"Incident review", "Ready"}, {"Design feedback", ""}};
 static const uint32_t keys[] = {101, 205, 309};
@@ -16,8 +16,9 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node table, status, archive, subject_label, status_heading, review, watch, workflow;
-    cui_bridge_node queued, team, release_actions, flag_release;
+    cui_bridge_node queued, team, release_actions, flag_release, hours_editor;
     char saved_workflow[129], assigned_team[48];
+    double review_hours;
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
         watch_count, save_count, preview_count;
     uint32_t sort_column, sort_direction;
@@ -25,7 +26,10 @@ typedef struct {
     bool release_flagged;
 } inbox;
 
-static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
+static const char *message_cell(const inbox *view, unsigned row, unsigned column,
+                                const char *hours) {
+    if (column == 2)
+        return row == 0 ? hours : "";
     if (row == 0 && column == 1 && view->release_flagged)
         return "Flagged";
     if (view->cell_layout && row == 2 && column == 1)
@@ -35,12 +39,14 @@ static const char *message_cell(const inbox *view, unsigned row, unsigned column
 }
 
 static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direction) {
+    char hours[32];
+    snprintf(hours, sizeof hours, "%.6g h", view->review_hours);
     unsigned order[] = {0, 1, 2};
     if (column && direction) {
         for (unsigned i = 1; i < 3; ++i)
             for (unsigned j = i; j > 0; --j) {
-                int compare = strcmp(message_cell(view, order[j - 1], column - 1),
-                                     message_cell(view, order[j], column - 1));
+                int compare = strcmp(message_cell(view, order[j - 1], column - 1, hours),
+                                     message_cell(view, order[j], column - 1, hours));
                 if (direction == 1 ? compare <= 0 : compare >= 0)
                     break;
                 unsigned swap = order[j];
@@ -48,19 +54,20 @@ static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direct
                 order[j - 1] = swap;
             }
     }
-    const char *cells[6];
+    const uint32_t columns = view->cell_layout ? 3 : 2;
+    const char *cells[9];
     uint32_t row_keys[3];
     uint32_t count = 0;
     for (unsigned i = 0; i < 3; ++i) {
         if (view->archived & (1u << order[i]))
             continue;
         row_keys[count] = keys[order[i]];
-        cells[2 * count] = messages[order[i]][0];
-        cells[2 * count + 1] = message_cell(view, order[i], 1);
+        for (uint32_t col = 0; col < columns; ++col)
+            cells[columns * count + col] = message_cell(view, order[i], col, hours);
         ++count;
     }
-    return cui_bridge_data_table_set_keyed(view->app, view->table, headers, 2, cells, row_keys,
-                                           count);
+    return cui_bridge_data_table_set_keyed(view->app, view->table, headers, columns, cells,
+                                           row_keys, count);
 }
 
 static cui_bridge_status archive_selection(inbox *view) {
@@ -108,6 +115,26 @@ static cui_bridge_status save_workflow(inbox *view, cui_bridge_node control, con
     return cui_bridge_set_text(view->app, view->status, "Saved workflow status");
 }
 
+static cui_bridge_status save_review_hours(inbox *view, cui_bridge_node control, double hours) {
+    cui_bridge_node table;
+    uint32_t row, column;
+    cui_bridge_status status =
+        cui_bridge_data_table_cell_control_address_v1(view->app, control, &table, &row, &column);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (table.slot != view->table.slot || table.generation != view->table.generation ||
+        row != keys[0] || column != 2)
+        return CUI_BRIDGE_INVALID_STATE;
+    const double previous = view->review_hours;
+    view->review_hours = hours;
+    status = show_rows(view, view->sort_column, view->sort_direction);
+    if (status != CUI_BRIDGE_OK) {
+        view->review_hours = previous;
+        return status;
+    }
+    return cui_bridge_set_text(view->app, view->status, "Updated review hours");
+}
+
 static cui_bridge_status after_frame(void *user) {
     inbox *view = user;
     cui_bridge_collection_notification_v1 collection;
@@ -118,7 +145,9 @@ static cui_bridge_status after_frame(void *user) {
     const uint32_t mask =
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
         (view->checked_workflow || view->cell_layout ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
-        (view->cell_layout ? CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 : 0) |
+        (view->cell_layout ? CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+                                 CUI_BRIDGE_VALUE_SCALAR_V1
+                           : 0) |
         (view->custom_content || view->cell_layout ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1
                                                    : 0) |
         (view->custom_content ? CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 : 0);
@@ -127,6 +156,15 @@ static cui_bridge_status after_frame(void *user) {
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
                 0, &group_needed, &sets)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 event = collection.notification;
+        if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+            event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR &&
+            event.node.slot == view->hours_editor.slot &&
+            event.node.generation == view->hours_editor.generation) {
+            status = save_review_hours(view, event.node, event.payload.scalar_value);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
             event.node.slot == view->release_actions.slot &&
             event.node.generation == view->release_actions.generation) {
@@ -458,6 +496,17 @@ static cui_bridge_status build_release_actions(inbox *view) {
     return cui_bridge_set_text(app, view->flag_release, "Flag for review");
 }
 
+static cui_bridge_status build_review_hours(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_status status = cui_bridge_data_table_cell_number_input_create_v1(
+        app, view->table, keys[0], 2, "Review hours", &view->hours_editor);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_range(app, view->hours_editor, .5, 8, .5);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_value(app, view->hours_editor, view->review_hours);
+    return status;
+}
+
 static cui_bridge_status build_inbox(inbox *view) {
     cui_bridge_node root;
     cui_bridge_app *app = view->app;
@@ -466,7 +515,8 @@ static cui_bridge_status build_inbox(inbox *view) {
         CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 | CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1;
     const cui_bridge_data_table_column_layout_v1 layouts[] = {
         {208, 120, 320, flags},
-        {view->cell_layout ? 224 : 128, 86, view->cell_layout ? 280 : 200, flags}};
+        {view->cell_layout ? 224 : 128, 86, view->cell_layout ? 280 : 200, flags},
+        {112, 80, 160, flags}};
     if ((status = cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "inbox",
                                          &root)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Messages",
@@ -476,7 +526,8 @@ static cui_bridge_status build_inbox(inbox *view) {
             CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_set_row_header_events_v1(app, view->table, 1)) !=
             CUI_BRIDGE_OK ||
-        (status = cui_bridge_data_table_configure_columns_v1(app, view->table, layouts, 2,
+        (status = cui_bridge_data_table_configure_columns_v1(app, view->table, layouts,
+                                                             view->cell_layout ? 3 : 2,
                                                              sizeof layouts[0])) != CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_set_column_events_v1(app, view->table, 1)) != CUI_BRIDGE_OK)
         return status;
@@ -495,12 +546,15 @@ static cui_bridge_status build_inbox(inbox *view) {
         return status;
     if (view->cell_layout && ((status = build_cell_layout(view)) != CUI_BRIDGE_OK ||
                               (status = build_team_assignment(view)) != CUI_BRIDGE_OK ||
-                              (status = build_release_actions(view)) != CUI_BRIDGE_OK))
+                              (status = build_release_actions(view)) != CUI_BRIDGE_OK ||
+                              (status = build_review_hours(view)) != CUI_BRIDGE_OK))
         return status;
     if (view->pinned) {
         status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
         if (status != CUI_BRIDGE_OK)
             return status;
+    }
+    if (view->pinned || view->cell_layout) {
         status = cui_bridge_set_visual_size(app, view->table, -1, 192);
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -508,7 +562,7 @@ static cui_bridge_status build_inbox(inbox *view) {
     status = cui_bridge_data_table_set_interactions_v1(app, view->table, 1);
     if (status != CUI_BRIDGE_OK || !view->multiple)
         return status;
-    if ((!view->pinned &&
+    if ((!view->pinned && !view->cell_layout &&
          (status = cui_bridge_set_visual_size(app, view->table, 480, 192)) != CUI_BRIDGE_OK) ||
         (status = cui_bridge_data_table_configure_multi_selection_v1(app, view->table, 3)) !=
             CUI_BRIDGE_OK ||
@@ -650,6 +704,20 @@ static cui_bridge_status headless(inbox *view) {
             return result;
         if (view->preview_count != 1 || !view->release_flagged || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
+        if ((result = cui_bridge_numeric_part_bounds(app, view->hours_editor, 2, &bounds)) !=
+                CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        char updated[32];
+        uint32_t required;
+        result = cui_bridge_data_table_get_cell(app, view->table, 0, 2, updated, sizeof updated,
+                                                &required);
+        if (result != CUI_BRIDGE_OK)
+            return result;
+        if (view->review_hours != 2.5 || strcmp(updated, "2.5 h") || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
     if (result != CUI_BRIDGE_OK)
@@ -753,7 +821,7 @@ int main(int argc, char **argv) {
                                             font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
                                         .title_utf8 = "Message inbox",
                                         .font_path_utf8 = font,
-                                        .width = pinned ? 348 : 520,
+                                        .width = pinned ? 348 : (cell_layout ? 660 : 520),
                                         .height = 340};
     cui_bridge_status result;
     inbox view = {.app = cui_bridge_create(&options, &result),
@@ -763,6 +831,7 @@ int main(int argc, char **argv) {
                   .checked_workflow = checked_workflow,
                   .live_footer = live_footer,
                   .cell_layout = cell_layout,
+                  .review_hours = 2,
                   .saved_workflow = "Unread",
                   .assigned_team = "Unassigned"};
     if (view.app) {

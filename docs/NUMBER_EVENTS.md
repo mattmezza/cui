@@ -70,5 +70,8 @@ Unit coverage compares Base/Styled facades with legacy passive/disabled/readonly
 reduction, checks multi-step coalescing, Enter/blur normalization, finite precision,
 real edit-capacity failure after owner mutation, policy call counts, owner updates
 and ignored user data without a callback. Existing numeric tests remain unchanged.
-Bridge NumberInput still uses its existing queued LEGACY payload; this C API does
-not add typed bridge scalar events, bindings or full input-family parity.
+Retained NumberInput reports the final applied value through the bridge's
+post-step scalar Change queue. The same queue serves a
+[keyed DataTable editor](BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell).
+The synchronous callback described here belongs to the immediate Base and
+Styled C APIs.

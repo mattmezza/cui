@@ -14249,6 +14249,12 @@
           "scope": "Retained C opens a viewport-bounded Select from a padded cell. Headless tests exercise menu clicks outside the table, touch opening, keyboard and accessibility activation, independent typed selection, keyed refresh, and suspension during loading and scrolling."
         },
         {
+          "name": "retained keyed numeric editor",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_data_table_row_headers.c", "bindings/bridge/examples/data_table_interactions.c", "docs/BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell"],
+          "scope": "A dedicated NumberInput fits the padded cell with both step buttons. Headless C covers pointer, keyboard and targeted accessibility actions, scalar changes with stable key resolution, clipping, loading and draft preservation across row replacement. High-level language wrappers and physical assistive technology acceptance remain open."
+        },
+        {
           "name": "cell/row selection keyboard and mouse",
           "status": "tested",
           "evidence": [

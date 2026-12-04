@@ -96,6 +96,11 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   request when scrolling by mouse or touch. Retained C and language builders
   keep their existing copied paging snapshots.
   [DataTable callbacks](docs/TABLE_EVENTS.md#observe-visible-ranges-and-paging-requests)
+  Retained C also fits a NumberInput and both step buttons in a keyed body
+  cell. A scalar Change identifies the editor independently of grid selection.
+  Headless C covers pointer and targeted accessibility activation, stale input,
+  and draft preservation through row moves. The C inbox updates a review
+  estimate and its fallback text. [Numeric cells](docs/BRIDGE_COMPONENTS.md#edit-a-number-in-a-keyed-datatable-cell)
   Dock toolbars mount DatePicker, DateTimePicker and palette ColorPicker
   with ordinary typed notices and safe retirement when moving or hiding a
   panel. [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar) ·

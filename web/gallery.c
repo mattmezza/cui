@@ -7593,7 +7593,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                              .masked = true,
                                              .semantic_id = cui_id_from(ui, "label-masked")});
         const float paragraph_width = fminf(108, width - 80);
-        if (paragraph_width > 0) {
+        if (paragraph_width >= 72) {
             cui_begin_box(ui, 0, (cui_box){.row = width >= 320, .gap = 16});
             for (size_t i = 0; i < 2; ++i) {
                 cui_begin_box(ui, 0,
@@ -7603,7 +7603,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                         .border = t.border,
                                         .border_width = 1});
                 cui_text(ui, cui_string(i ? "Break anywhere" : "Word wrapping"), 12, t.muted);
-                cui_begin_box(ui, 0, (cui_box){.width = paragraph_width, .clip = true});
+                cui_begin_box(ui, 0,
+                              (cui_box){.width = paragraph_width,
+                                        .height = paragraph_width < 108 ? 88 : 66,
+                                        .clip = true});
                 (void)cui_text_paragraph(
                     ui, cui_string("Sync workspace now"),
                     (cui_text_paragraph_options){.font_size = 16,
@@ -7616,16 +7619,25 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
             cui_end_box(ui);
         }
-        const float filename_width = fminf(480, width - 48);
-        if (filename_width > 0) {
+        const float preview_width = fminf(480, width - 48);
+        if (preview_width > 0) {
             (void)cui_text_ellipsis_v2(
                 ui, cui_id_from(ui, "label-filename"),
                 cui_string("Workspace release notes and team review checklist.md"),
-                (cui_text_ellipsis_options_v2){.width = filename_width,
+                (cui_text_ellipsis_options_v2){.width = preview_width,
                                                .font_size = 16,
                                                .line_height = 24,
                                                .alignment = CUI_TEXT_ALIGN_START,
                                                .paint.color = t.text});
+            (void)cui_text_clamp(
+                ui, cui_id_from(ui, "label-summary"),
+                cui_string("Review the workspace settings, verify shared access, and ask the "
+                           "team to confirm the release notes before publishing."),
+                (cui_text_clamp_options){.width = preview_width,
+                                         .font_size = 16,
+                                         .line_height = 24,
+                                         .paint.color = t.text,
+                                         .max_lines = 2});
         }
         break;
     }

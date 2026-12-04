@@ -4014,18 +4014,26 @@ static float cui_core_custom_text_min_width(Clay_String *text, Clay_Dimensions *
     return record->wrap == CUI_TEXT_WRAP_NONE ? record->line_width : 0;
 }
 typedef struct {
+    size_t first, last;
+    float width;
+} cui_core_wrap_row;
+typedef struct {
     float width;
     size_t count, capacity;
     /* A height probe counts the same rows without emitting Clay lines. */
     Clay_Context *clay;
     Clay_String text;
     float line_height;
+    /* A preview stops collecting rows once its caller has enough evidence. */
+    cui_core_wrap_row *rows;
 } cui_core_wrap_rows_output;
 
 static bool cui_core_custom_wrap_emit(cui_context *ui, const cui_core_text_source *record,
                                       size_t first, size_t last,
                                       cui_core_wrap_rows_output *output) {
     if (output->count >= output->capacity) {
+        if (output->rows)
+            return true;
         cui_core_fail(ui, CUI_ERROR_CAPACITY);
         ui->layout_failed = true;
         return false;
@@ -4055,6 +4063,8 @@ static bool cui_core_custom_wrap_emit(cui_context *ui, const cui_core_text_sourc
         Clay__WrappedTextLine line = {{width, output->line_height}, text};
         Clay__WrappedTextLineArray_Add(&output->clay->wrappedTextLines, line);
     }
+    if (output->rows)
+        output->rows[output->count] = (cui_core_wrap_row){first, last, width};
     ++output->count;
     return true;
 }
@@ -4107,6 +4117,8 @@ static bool cui_core_custom_wrap_rows(cui_context *ui, const cui_core_text_sourc
             size_t next = candidate != SIZE_MAX ? candidate : i;
             if (!cui_core_custom_wrap_emit(ui, record, last, next, output))
                 return false;
+            if (output->rows && output->count == output->capacity)
+                return true;
             /* A word moved to a new row can still be wider than the pane.
              * Revisit its clusters with the new line start and measurements. */
             last = next;
@@ -4502,6 +4514,267 @@ bool cui_core_measure_paragraph_height(cui_context *ui, cui_str text, float size
     }
     *height = extent;
     return true;
+}
+
+typedef struct {
+    size_t paragraph_start, paragraph_length, byte_start, byte_end;
+    float width, height, natural_height;
+    bool rtl;
+} cui_core_clamp_row;
+
+typedef struct {
+    cui_text_clamp_options options;
+    cui_text_gradient_stop stops[8];
+    size_t count;
+    float height, marker_width, marker_height;
+    bool truncated;
+} cui_core_clamp_header;
+
+typedef struct {
+    cui_core_clamp_header header;
+    cui_core_clamp_row rows[CUI_TEXT_CLAMP_MAX_LINES];
+} cui_core_clamp_plan;
+
+static bool cui_core_make_clamp_plan(cui_context *ui, cui_str text, cui_text_clamp_options options,
+                                     cui_core_clamp_plan *plan) {
+    if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
+        !isfinite(options.width) || options.width <= 0 || !isfinite(options.font_size) ||
+        options.font_size <= 0 || options.font_size > 65535 || !isfinite(options.line_height) ||
+        options.line_height < 0 || options.line_height > 65535 ||
+        options.alignment < CUI_TEXT_ALIGN_LEFT || options.alignment > CUI_TEXT_ALIGN_END ||
+        (options.wrap != CUI_TEXT_WRAP_WORDS && options.wrap != CUI_TEXT_WRAP_ANYWHERE) ||
+        !options.max_lines || options.max_lines > CUI_TEXT_CLAMP_MAX_LINES ||
+        !cui_core_text_style_valid(options.style) ||
+        !cui_core_tracking_supported(ui, options.style))
+        return false;
+    const size_t hard_lines = cui_core_paragraph_line_count(text);
+    if (!hard_lines)
+        return false;
+
+    cui_core_paragraph_iterator iterator = {.text = text, .new_paragraph = true};
+    for (size_t i = 0; i < hard_lines; ++i) {
+        if (plan->header.count == options.max_lines) {
+            plan->header.truncated = true;
+            break;
+        }
+        cui_core_paragraph_line line;
+        if (!cui_core_next_paragraph_line(&iterator, &line))
+            return false;
+        const cui_text_line_source source = cui_core_paragraph_source(text, line);
+        const cui_str slice = {source.paragraph.data + source.byte_start,
+                               source.byte_end - source.byte_start};
+        const cui_size natural = cui_measure_text_ex(ui, slice, options.font_size, options.style);
+        const float height = options.line_height > 0 ? options.line_height : natural.height;
+        const cui_core_clamp_row base = {
+            .paragraph_start = line.paragraph_start,
+            .paragraph_length = source.paragraph.length,
+            .byte_start = source.byte_start,
+            .byte_end = source.byte_end,
+            .height = height,
+            .natural_height = natural.height,
+            .rtl = cui_core_paragraph_rtl(source.paragraph),
+        };
+        if (!slice.length) {
+            plan->rows[plan->header.count++] = base;
+            plan->header.height += height;
+            continue;
+        }
+
+        cui_core_text_preparation preparation;
+        if (!cui_core_wrap_prepare(ui, source, options.font_size, options.style, &preparation))
+            return false;
+        const cui_core_text_source record = {
+            .source = source,
+            .wrap_clusters = preparation.clusters,
+            .wrap_cluster_count = preparation.cluster_count,
+            .style = options.style,
+            .size = options.font_size,
+            .line_width = preparation.line_width,
+            .wrap = options.wrap,
+            .measure_rows = preparation.measure_rows,
+        };
+        cui_core_wrap_row rows[CUI_TEXT_CLAMP_MAX_LINES + 1];
+        cui_core_wrap_rows_output output = {
+            .width = options.width,
+            .capacity = options.max_lines - plan->header.count + 1,
+            .rows = rows,
+        };
+        const bool wrapped = cui_core_custom_wrap_rows(ui, &record, &output);
+        if (wrapped) {
+            for (size_t j = 0; j < output.count; ++j) {
+                if (plan->header.count == options.max_lines) {
+                    plan->header.truncated = true;
+                    break;
+                }
+                cui_core_clamp_row row = base;
+                row.byte_start = preparation.clusters[rows[j].first].start;
+                row.byte_end = preparation.clusters[rows[j].last - 1].end;
+                row.width = rows[j].width;
+                plan->rows[plan->header.count++] = row;
+                plan->header.height += height;
+            }
+        }
+        free(preparation.clusters);
+        if (!wrapped)
+            return false;
+        if (plan->header.truncated)
+            break;
+    }
+    return isfinite(plan->header.height);
+}
+
+bool cui_core_measure_clamped_height(cui_context *ui, cui_str text, cui_text_clamp_options options,
+                                     float *height) {
+    cui_core_clamp_plan plan = {0};
+    if (!cui_core_make_clamp_plan(ui, text, options, &plan))
+        return false;
+    *height = plan.header.height;
+    return true;
+}
+
+static cui_text_line_source cui_core_clamp_source(const char *text, cui_core_clamp_row row) {
+    return (cui_text_line_source){
+        {text + row.paragraph_start, row.paragraph_length}, row.byte_start, row.byte_end};
+}
+
+static bool cui_core_clamp_fit_marker(cui_context *ui, cui_str text, cui_core_clamp_plan *plan) {
+    const cui_text_clamp_options options = plan->header.options;
+    cui_core_clamp_row *row = &plan->rows[plan->header.count - 1];
+    const cui_size marker =
+        cui_measure_text_ex(ui, (cui_str)CUI_STR("…"), options.font_size, options.style);
+    const float available = options.width - marker.width;
+    if (available < 0) {
+        row->byte_end = row->byte_start;
+        row->width = 0;
+        return true;
+    }
+    plan->header.marker_width = marker.width;
+    plan->header.marker_height = marker.height;
+    if (row->byte_start == row->byte_end)
+        return true;
+    cui_text_line_source source = cui_core_clamp_source(text.data, *row);
+    cui_core_text_preparation preparation;
+    if (!cui_core_wrap_prepare(ui, source, options.font_size, options.style, &preparation))
+        return false;
+    const bool contextual = cui_has_text_geometry_line(ui);
+    size_t count = preparation.cluster_count;
+    float taken = preparation.line_width;
+    /* Skip expensive shaping for obviously oversized prefixes. Exact checks
+     * near the wrap are bounded when a provider has unusual cluster advances. */
+    unsigned attempts = 0;
+    while (count) {
+        source.byte_end = preparation.clusters[count - 1].end;
+        if (taken <= available || count == preparation.cluster_count) {
+            float width = taken;
+            if (!contextual || !cui_core_measure_tracked_line(ui, source, options.font_size,
+                                                              options.style, &width)) {
+                const cui_str slice = {source.paragraph.data + source.byte_start,
+                                       source.byte_end - source.byte_start};
+                width =
+                    cui_core_measure_wrap_slice(ui, slice, options.font_size, options.style, taken);
+            }
+            if (width <= available) {
+                row->byte_end = source.byte_end;
+                row->width = width;
+                free(preparation.clusters);
+                return true;
+            }
+            if (++attempts == 16)
+                break;
+        }
+        taken -= preparation.clusters[--count].advance;
+    }
+    free(preparation.clusters);
+    row->byte_end = row->byte_start;
+    row->width = 0;
+    return true;
+}
+
+static bool cui_core_clamp_paint(const cui_prepaint_info *info, const void *data,
+                                 cui_prepaint_writer *writer) {
+    const cui_core_clamp_header *header = data;
+    const cui_text_clamp_options options = header->options;
+    const cui_core_clamp_row *rows =
+        (const void *)((const unsigned char *)data + offsetof(cui_core_clamp_plan, rows));
+    const char *whole = (const char *)(rows + header->count);
+    cui_text_paint paint = options.paint;
+    if (paint.kind == CUI_TEXT_PAINT_LINEAR)
+        paint.stops = header->stops;
+    float y = info->bounds.y;
+    for (size_t i = 0; i < header->count; ++i) {
+        const cui_core_clamp_row row = rows[i];
+        const float marker = i + 1 == header->count ? header->marker_width : 0;
+        const float combined = row.width + marker;
+        const bool right = options.alignment == CUI_TEXT_ALIGN_RIGHT ||
+                           (options.alignment == CUI_TEXT_ALIGN_START && row.rtl) ||
+                           (options.alignment == CUI_TEXT_ALIGN_END && !row.rtl);
+        const float slack = info->bounds.w - combined;
+        const float x = info->bounds.x + (options.alignment == CUI_TEXT_ALIGN_CENTER ? slack * .5f
+                                          : right                                    ? slack
+                                                                                     : 0);
+        cui_draw_command command = {
+            .type = CUI_DRAW_TEXT,
+            .bounds = {x + (row.rtl ? marker : 0), y + (row.height - row.natural_height) * .5f,
+                       row.width, row.height},
+            .font_size = options.font_size,
+            .text_style = options.style,
+            .color =
+                paint.kind == CUI_TEXT_PAINT_LINEAR ? (cui_color){255, 255, 255, 255} : paint.color,
+        };
+        if (paint.kind == CUI_TEXT_PAINT_LINEAR) {
+            const cui_rect anchor = paint.anchor == CUI_TEXT_ANCHOR_LINE
+                                        ? (cui_rect){x, y, combined, row.height}
+                                        : info->bounds;
+            command.text_paint = cui_text_paint_resolve_axis(paint, anchor);
+        }
+        if (row.byte_start != row.byte_end) {
+            command.text_source = cui_core_clamp_source(whole, row);
+            if (!cui_core_prepaint_frame_text(writer, &command))
+                return false;
+        }
+        if (marker > 0) {
+            command.text_source = (cui_text_line_source){0};
+            command.text = (cui_str)CUI_STR("…");
+            command.bounds.x = x + (row.rtl ? 0 : row.width);
+            command.bounds.y = y + (row.height - header->marker_height) * .5f;
+            command.bounds.w = marker;
+            if (!cui_prepaint_emit(writer, &command, false))
+                return false;
+        }
+        y += row.height;
+    }
+    return true;
+}
+
+bool cui_text_clamp(cui_context *ui, cui_id id, cui_str text, cui_text_clamp_options options) {
+    cui_core_clamp_plan plan = {.header.options = options};
+    if (!id || !cui_text_paint_valid(options.paint, false) ||
+        !cui_core_make_clamp_plan(ui, text, options, &plan) ||
+        (plan.header.truncated && !cui_core_clamp_fit_marker(ui, text, &plan)))
+        return false;
+    if (options.paint.kind == CUI_TEXT_PAINT_LINEAR) {
+        memcpy(plan.header.stops, options.paint.stops,
+               options.paint.stop_count * sizeof(*plan.header.stops));
+        plan.header.options.paint.stops = NULL;
+    }
+    cui_begin_box(ui, id,
+                  (cui_box){.width = options.width,
+                            .height = plan.header.height,
+                            .fixed_height = true,
+                            .clip = true});
+    cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
+    cui_set_tab_stop(ui, id, false);
+    const bool ok = cui_set_prepaint_parts(
+        ui,
+        (cui_prepaint_options){.callback = cui_core_clamp_paint,
+                               .payload = &plan,
+                               .payload_bytes = offsetof(cui_core_clamp_plan, rows) +
+                                                plan.header.count * sizeof(*plan.rows),
+                               .command_budget =
+                                   plan.header.count + (plan.header.marker_width > 0) + 2},
+        text.data, text.length);
+    cui_end_box(ui);
+    return ok;
 }
 
 static bool cui_core_paragraph_colored(cui_context *ui, cui_str text, float size, cui_color color,

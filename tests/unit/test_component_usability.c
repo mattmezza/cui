@@ -169,6 +169,90 @@ static void aligned_ellipsis(cui_context *ui) {
         assert(draw.commands[i].type != CUI_DRAW_TEXT);
     assert(cui_last_error(ui) == CUI_OK);
 }
+static void clamped_paragraph(cui_context *ui) {
+    const char *const examples[] = {
+        "Ship the updated workspace guide with the original screenshots and release notes.",
+        "Intro\nשלום\xe2\x80\xa8Notes after the break",
+        "Alpha\nBeta",
+        "\n\nHidden",
+        "A label that has no room for the ellipsis",
+    };
+    const float widths[] = {90, 200, 200, 200, 1};
+    const size_t expected_runs[] = {3, 3, 2, 1, 0};
+    for (size_t i = 0; i < sizeof examples / sizeof *examples; ++i) {
+        char text[128];
+        strcpy(text, examples[i]);
+        cui_text_gradient_stop stops[] = {{0, {255, 0, 0, 255}}, {1, {0, 0, 255, 255}}};
+        const cui_text_clamp_options options = {
+            .width = widths[i],
+            .font_size = 16,
+            .line_height = 28,
+            .alignment = CUI_TEXT_ALIGN_START,
+            .wrap = i == 1 ? CUI_TEXT_WRAP_ANYWHERE : CUI_TEXT_WRAP_WORDS,
+            .paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                      .anchor = i == 1 ? CUI_TEXT_ANCHOR_LINE : CUI_TEXT_ANCHOR_BLOCK,
+                      .x1 = 1,
+                      .y1 = 1,
+                      .stops = stops,
+                      .stop_count = 2},
+            .max_lines = i == 4 ? 1 : 2,
+        };
+        assert(cui_begin_frame(ui, 260, 100, .016f));
+        assert(cui_text_clamp(ui, 4, cui_string(text), options));
+        memset(text, 0, sizeof text);
+        stops[0].color = (cui_color){0};
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(cui_bounds(ui, 4).h == 28 * options.max_lines);
+        size_t count;
+        const cui_semantic *semantics = cui_semantics(ui, &count);
+        assert(count == 1 && semantics[0].role == CUI_ROLE_LABEL && semantics[0].tab_index == -1);
+        assert(semantics[0].name.length == strlen(examples[i]) &&
+               !memcmp(semantics[0].name.data, examples[i], semantics[0].name.length));
+
+        const cui_draw_command *runs[3];
+        size_t drawn = 0;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *command = &draw.commands[j];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            assert(drawn < sizeof runs / sizeof *runs);
+            runs[drawn++] = command;
+            assert(command->text_paint.kind == CUI_TEXT_PAINT_LINEAR);
+            assert(command->text_paint.stops[0].color.r == 255);
+            assert(command->bounds.x >= 0 && command->bounds.x + command->bounds.w <= widths[i]);
+            if (command->text_source.paragraph.length) {
+                assert(cui_text_line_source_valid(command->text_source));
+                assert(cui_grapheme_boundary(command->text_source.paragraph,
+                                             command->text_source.byte_end));
+            }
+        }
+        assert(drawn == expected_runs[i]);
+        if (i == 2) {
+            assert(runs[1]->text.length == 4 && !memcmp(runs[1]->text.data, "Beta", 4));
+        } else if (drawn) {
+            const cui_draw_command *marker = runs[drawn - 1];
+            assert(marker->text.length == 3 && !memcmp(marker->text.data, "…", 3));
+            assert(marker->bounds.y >= 28 && marker->bounds.y < 56);
+            assert(marker->text_paint.y1 == 56);
+            if (drawn > 1) {
+                assert(marker->text_paint.x0 == runs[1]->text_paint.x0 &&
+                       marker->text_paint.x1 == runs[1]->text_paint.x1);
+                assert((marker->bounds.x < runs[1]->bounds.x) == (i == 1));
+            }
+        }
+    }
+    assert(cui_begin_frame(ui, 200, 100, .016f));
+    cui_text_clamp_options invalid = {.width = 120, .font_size = 16, .max_lines = 1};
+    assert(!cui_text_clamp(ui, 9, cui_string("Valid\n\xff"), invalid));
+    invalid.max_lines = CUI_TEXT_CLAMP_MAX_LINES + 1;
+    assert(!cui_text_clamp(ui, 9, cui_string("Valid"), invalid));
+    cui_end_frame(ui);
+    size_t count;
+    cui_semantics(ui, &count);
+    assert(!count && cui_last_error(ui) == CUI_OK);
+}
+
 static void missing_icons(cui_context *ui) {
     cui_theme theme = cui_theme_light();
     cui_str names[2] = {cui_string("unknown-debug-icon"), {0}};
@@ -253,6 +337,7 @@ int main(void) {
     missing_icons(ui);
     zero_ids(ui);
     aligned_ellipsis(ui);
+    clamped_paragraph(ui);
     button_three_lines(ui);
     cui_str label =
         cui_string("e\xcc\x81👩‍👩‍👧‍👧 mail subject with a very long title");

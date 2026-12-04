@@ -1337,7 +1337,8 @@ cui_tree_drop_target propose_file_move(
     .highlight = cui_string("workspace"),
     .semantic_id = cui_id_from(ui, "workspace-label")});
 
-cui_begin_box(ui, cui_id_from(ui, "narrow-label"), (cui_box){.width = 108, .clip = true});
+cui_begin_box(ui, cui_id_from(ui, "narrow-label"),
+              (cui_box){.width = 108, .height = 66, .clip = true});
 bool shown = cui_text_paragraph(ui, cui_string("Sync workspace now"),
     (cui_text_paragraph_options){.font_size = 16, .line_height = 22,
                                  .wrap = CUI_TEXT_WRAP_ANYWHERE,
@@ -1349,7 +1350,13 @@ cui_end_box(ui);
     cui_string("Workspace release notes and team review checklist.md"),
     (cui_text_ellipsis_options_v2){.width = 240, .font_size = 16,
                                   .line_height = 24, .alignment = CUI_TEXT_ALIGN_START,
-                                  .paint.color = theme.text});`,
+                                  .paint.color = theme.text});
+
+(void)cui_text_clamp(ui, cui_id_from(ui, "summary"),
+    cui_string("Review the workspace settings, verify shared access, and ask the "
+               "team to confirm the release notes before publishing."),
+    (cui_text_clamp_options){.width = 240, .font_size = 16, .line_height = 24,
+                             .max_lines = 2, .paint.color = theme.text});`,
  Badge:`#include "cui/cui_components.h"
 
 /* Call during a frame; draw_content submits your button, avatar or other child. */
@@ -1958,6 +1965,8 @@ function render(){
   height=width-48<220?430:340;
  if(selected.name==='Badge'&&badgeLayout.value==='2')
   height=Math.max(260,48+2*designHeights[designScale]);
+ if(selected.name==='Label')
+  height=width>=320?360:width>=188?480:524;
  if(selected.name==='Skeleton'&&skeletonLayout.value!=='0')
   height=Math.max(height,48+14*Number(skeletonRem.value));
  if(selected.name==='Tabs'&&$('tabs-mode').value==='2')

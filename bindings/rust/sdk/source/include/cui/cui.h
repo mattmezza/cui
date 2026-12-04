@@ -988,6 +988,22 @@ typedef struct {
  * Use solid paint with optional original-byte color spans, or linear paint.
  * Text, spans and gradient stops are copied into bounded frame storage. */
 bool cui_text_paragraph(cui_context *, cui_str, cui_text_paragraph_options);
+enum { CUI_TEXT_CLAMP_MAX_LINES = 64 };
+typedef struct {
+    float width, font_size, line_height;
+    cui_text_style style;
+    cui_text_align alignment;
+    cui_text_wrap_mode wrap;
+    cui_text_paint paint;
+    size_t max_lines;
+} cui_text_clamp_options;
+/* Fit a passive Label into a definite positive width and 1 to 64 visual lines.
+ * WORDS or ANYWHERE wraps as in cui_text_paragraph. An ellipsis marks hidden
+ * rows at the final visible line's reading end. The full strict UTF-8 text
+ * is copied as the accessible name. The marker is shaped independently.
+ * Zero line height uses natural line metrics. Paint anchors use the visible
+ * block or line, including any marker. Text and stops are copied for the frame. */
+bool cui_text_clamp(cui_context *, cui_id, cui_str, cui_text_clamp_options);
 bool cui_has_text_geometry_line(const cui_context *);
 cui_text_layout_status cui_get_text_geometry_line(cui_context *, cui_text_line_source, float,
                                                   cui_text_style, cui_text_geometry *);

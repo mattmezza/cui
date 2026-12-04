@@ -1514,8 +1514,9 @@ subsets keep their compatibility checks and documented limitations.
    shape, measurement and paint contract before it exposes tracking.
    [Canvas tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#canvas-tracking-evidence)
    Single-line Label ellipsis uses the current width and preserves the full
-   accessible name in immediate and retained C. Multiline overflow remains open.
-   [Label guide](docs/LABEL.md#shorten-a-label-to-one-line)
+   accessible name in immediate and retained C. Wrapping previews also support
+   a line limit at a definite width and put the marker on the last visible row.
+   [Label guide](docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines)
    A retained action Row reserves its current height above or below a
    filling viewport. Headless C checks a wrapped title, grouped actions,
    scoped type, focus and events on the resize step.

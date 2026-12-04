@@ -12681,8 +12681,9 @@ _Static_assert((int)CUI_BRIDGE_LABEL_ALIGN_LEFT_V1 == (int)CUI_TEXT_ALIGN_LEFT &
                    (int)CUI_BRIDGE_LABEL_ALIGN_END_V1 == (int)CUI_TEXT_ALIGN_END,
                "retained Label alignment wire values");
 
-cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                                       const cui_bridge_label_layout_v1 *layout) {
+static cui_bridge_status bridge_label_configure_layout(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const cui_bridge_label_layout_v1 *layout,
+                                                       uint32_t max_lines) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
@@ -12693,6 +12694,7 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
         if (node->label_layout) {
             free(node->label_layout);
             node->label_layout = NULL;
+            node->label_max_lines = 0;
             cui_invalidate(app->ui);
         }
         return CUI_BRIDGE_OK;
@@ -12714,8 +12716,37 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->label_layout = *layout;
+    node->label_max_lines = max_lines;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const cui_bridge_label_layout_v1 *layout) {
+    return bridge_label_configure_layout(app, handle, layout, 0);
+}
+
+_Static_assert(sizeof(cui_bridge_label_layout_v2) == 24 &&
+                   offsetof(cui_bridge_label_layout_v2, max_lines) == 20,
+               "retained Label layout V2 ABI");
+_Static_assert((int)CUI_BRIDGE_LABEL_MAX_LINES_V2 == (int)CUI_TEXT_CLAMP_MAX_LINES,
+               "retained and immediate Label limits");
+
+cui_bridge_status cui_bridge_label_configure_layout_v2(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const cui_bridge_label_layout_v2 *layout) {
+    if (!layout)
+        return bridge_label_configure_layout(app, handle, NULL, 0);
+    if (layout->struct_size != sizeof *layout ||
+        layout->schema_version != CUI_BRIDGE_LABEL_LAYOUT_V2 || !layout->max_lines ||
+        layout->max_lines > CUI_BRIDGE_LABEL_MAX_LINES_V2 || layout->width == 0 ||
+        (layout->flags & ~(CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1 | CUI_BRIDGE_LABEL_CLIP_V1)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const cui_bridge_label_layout_v1 base = {.struct_size = sizeof base,
+                                             .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                             .alignment = layout->alignment,
+                                             .flags = layout->flags,
+                                             .width = layout->width};
+    return bridge_label_configure_layout(app, handle, &base, layout->max_lines);
 }
 
 _Static_assert(sizeof(cui_bridge_text_gradient_v1) == 96 &&
@@ -24285,6 +24316,21 @@ bridge_label_ellipsis_options(const cui_bridge_app *app, const cui_bridge_node_r
     };
 }
 
+static cui_text_clamp_options bridge_label_clamp_options(const cui_bridge_app *app,
+                                                         const cui_bridge_node_record *node,
+                                                         cui_text_defaults_v2 type, float width) {
+    return (cui_text_clamp_options){
+        .width = width,
+        .font_size = type.font_size > 0 ? type.font_size : app->theme.font_size,
+        .line_height = type.line_height,
+        .alignment = (cui_text_align)node->label_layout->alignment,
+        .style = type.style,
+        .wrap = bridge_label_wrap_mode(node->label_layout),
+        .paint.color = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text,
+        .max_lines = node->label_max_lines,
+    };
+}
+
 static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *node,
                                 float assigned_width) {
     const cui_bridge_label_layout_v1 *layout = node->label_layout;
@@ -24292,6 +24338,20 @@ static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *nod
     const cui_str text = cui_string(node->text);
     const float requested_width = layout ? layout->width : 0;
     const float width = assigned_width > 0 ? assigned_width : requested_width;
+    if (node->label_max_lines) {
+        const float available = width > 0 ? width : bridge_layout_parent_width(app, node);
+        if (available == 0)
+            return;
+        cui_text_clamp_options options =
+            bridge_label_clamp_options(app, node, cui_get_text_defaults_v2(app->ui), available);
+        cui_text_gradient_stop stops[8];
+        if (node->label_gradient)
+            options.paint = bridge_text_gradient(node->label_gradient, stops);
+        if (!cui_text_clamp(app->ui, node->id, text, options))
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        bridge_apply_shadows(app, node);
+        return;
+    }
     if (layout && (layout->flags & CUI_BRIDGE_LABEL_ELLIPSIS_V1)) {
         const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
         cui_text_ellipsis_options_v2 options =
@@ -25621,6 +25681,9 @@ static bool bridge_measure_label_height(const cui_bridge_app *app,
                                         const cui_bridge_node_record *label,
                                         cui_text_defaults_v2 defaults, float width, float *height) {
     const cui_str text = cui_string(label->text);
+    if (label->label_max_lines)
+        return cui_core_measure_clamped_height(
+            app->ui, text, bridge_label_clamp_options(app, label, defaults, width), height);
     if (label->label_layout && (label->label_layout->flags & CUI_BRIDGE_LABEL_ELLIPSIS_V1))
         return cui_text_ellipsis_height(
             app->ui, text, bridge_label_ellipsis_options(app, label, defaults, width), height);

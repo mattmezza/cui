@@ -4686,6 +4686,20 @@ typedef struct {
  * Call between steps on the owner thread. Errors preserve the old layout. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_label_configure_layout_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_label_layout_v1 *);
+enum { CUI_BRIDGE_LABEL_LAYOUT_V2 = 2, CUI_BRIDGE_LABEL_MAX_LINES_V2 = 64 };
+typedef struct {
+    uint32_t struct_size, schema_version, alignment, flags;
+    float width;
+    uint32_t max_lines;
+} cui_bridge_label_layout_v2;
+/* Limit a wrapping Label to 1..64 visual rows. Choose a positive fixed width
+ * or -1 for a definite allocated width. Only WRAP_ANYWHERE and CLIP flags
+ * are accepted. The preview always clips and adds an ellipsis when more rows
+ * follow. Typography, paint and the full accessible name survive resize.
+ * NULL resets the layout. A subsequent V1 configuration replaces the limit.
+ * Call between steps on the owner thread. Errors preserve the old layout. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_label_configure_layout_v2(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_label_layout_v2 *);
 enum {
     CUI_BRIDGE_TEXT_GRADIENT_V1 = 1,
     CUI_BRIDGE_TEXT_GRADIENT_BLOCK_V1 = 0,

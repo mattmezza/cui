@@ -1869,6 +1869,9 @@ bool cui_core_measure_paragraph_height(cui_context *, cui_str, float size, float
                                        cui_text_style, cui_text_wrap_mode, float width,
                                        float *height);
 
+/* The matching definite-width preview height, without submitting a box. */
+bool cui_core_measure_clamped_height(cui_context *, cui_str, cui_text_clamp_options, float *);
+
 /* Match the ordinary and letter-spaced paths in cui_text_ex. */
 static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
                                                          float line_height, cui_text_style style,

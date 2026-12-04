@@ -88,16 +88,28 @@ def main():
 
             story('Label')
             filename = 'Workspace release notes and team review checklist.md'
+            summary = ('Review the workspace settings, verify shared access, and ask the '
+                       'team to confirm the release notes before publishing.')
             wait_text(filename)
+            wait_text('before publishing.')
+            assert semantic(summary)['b'][3] == 48
             assert semantic(filename)['b'][3] == 24
-            assert 'cui_text_ellipsis_v2' in page.locator('#snippet').text_content()
+            snippet = page.locator('#snippet').text_content()
+            assert 'cui_text_ellipsis_v2' in snippet and 'cui_text_clamp' in snippet
             wide = page.viewport_size
             page.set_viewport_size({'width': 390, 'height': wide['height']})
-            wait_text('…')
+            page.wait_for_function('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                return Array.from({length:e.gallery_count()},(_,i)=>i)
+                    .filter(i=>e.gallery_command(i,0)===2)
+                    .filter(i=>d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                        e.gallery_command_length(i)))==='…').length===2;}''')
+            assert 'before publishing.' not in text()
+            assert semantic(summary)['b'][3] == 48
             assert filename not in text()
             assert semantic(filename)['b'][3] == 24
             page.set_viewport_size(wide)
             wait_text(filename)
+            wait_text('before publishing.')
 
             story('HoverCard')
             click('Hover or focus here')

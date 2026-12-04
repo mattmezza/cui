@@ -3159,6 +3159,18 @@
           ]
         },
         {
+          "name": "multiline Label preview in C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_component_usability.c:clamped_paragraph",
+            "tests/unit/test_unicode_wrap_source.c:rendered",
+            "tests/unit/test_bridge_responsive_panes.c:wrapped_heading_reserves_workspace_height",
+            "tests/web/test_example_polish.py",
+            "docs/LABEL.md"
+          ],
+          "scope": "Definite-width word or cluster wrapping, contextual source, a bounded line count, a reading-edge marker and the original accessible name."
+        },
+        {
           "name": "aligned single-line ellipsis in C",
           "status": "tested",
           "evidence": [

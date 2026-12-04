@@ -15,11 +15,12 @@ from test_touch_components import Audit
 
 def wrapping_rows(commands, caption):
     clip_push, clip_pop = 3, 4
-    caption_index = next(i for i, (_, text) in enumerate(commands) if text == caption)
+    caption_index = next(i for i, (_, text, _, _) in enumerate(commands) if text == caption)
     depth = 0
     rows = []
-    assert commands[caption_index + 1][0] == clip_push, commands
-    for kind, text in commands[caption_index + 1:]:
+    kind, _, clip_top, clip_height = commands[caption_index + 1]
+    assert kind == clip_push and clip_height > 0, commands
+    for kind, text, y, height in commands[caption_index + 1:]:
         if kind == clip_push:
             depth += 1
         elif kind == clip_pop:
@@ -27,6 +28,7 @@ def wrapping_rows(commands, caption):
             if depth == 0:
                 return rows
         elif text:
+            assert y >= clip_top and y + height <= clip_top + clip_height + 1, commands
             rows.append(text)
     raise AssertionError(f'Unclosed wrapping example: {caption}')
 
@@ -74,9 +76,10 @@ def main():
                     return Array.from({length:e.gallery_count()}, (_,i) => [
                         e.gallery_command(i,0),
                         d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
-                            e.gallery_command_length(i)))]);
+                            e.gallery_command_length(i))),
+                        e.gallery_command(i,2),e.gallery_command(i,4)]);
                 }""")
-                rows = [text for _, text in commands if text]
+                rows = [text for _, text, _, _ in commands if text]
                 text = ''.join(rows)
                 word_rows = wrapping_rows(commands, 'Word wrapping')
                 anywhere_rows = wrapping_rows(commands, 'Break anywhere')

@@ -374,6 +374,51 @@ static void rendered(const char *font_path, const char *rtl_path) {
         green += pixels[i * 4 + 1] > pixels[i * 4];
     }
     assert(red && green);
+    const char *preview =
+        rtl_path ? "Office\nאבגד אבגד אבגד\nHidden" : "Office\noffice ä office ä\nHidden";
+    assert(cui_begin_frame(ui, 200, 200, 0));
+    const cui_text_gradient_stop stops[] = {{0, {255, 0, 0, 255}}, {1, {0, 0, 255, 255}}};
+    assert(cui_text_clamp(ui, 2, cui_string(preview),
+                          (cui_text_clamp_options){
+                              .width = 110,
+                              .font_size = 18,
+                              .line_height = 24,
+                              .alignment = CUI_TEXT_ALIGN_START,
+                              .paint = {.kind = CUI_TEXT_PAINT_LINEAR,
+                                        .anchor = CUI_TEXT_ANCHOR_LINE,
+                                        .x1 = 1,
+                                        .stops = stops,
+                                        .stop_count = 2},
+                              .max_lines = 2,
+                          }));
+    list = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 2).h == 48);
+    const cui_draw_command *final_row = NULL, *marker = NULL;
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *d = &list.commands[i];
+        if (d->type != CUI_DRAW_TEXT)
+            continue;
+        if (d->text.length == 3 && !memcmp(d->text.data, "…", 3)) {
+            marker = d;
+        } else {
+            assert(cui_text_line_source_valid(d->text_source));
+            final_row = d;
+        }
+    }
+    assert(final_row && marker && final_row->text_paint.x0 == marker->text_paint.x0 &&
+           final_row->text_paint.x1 == marker->text_paint.x1);
+    assert((marker->bounds.x < final_row->bounds.x) == (rtl_path != NULL));
+    assert(cui_software_render(renderer, &list, (cui_color){0, 0, 0, 255}));
+    pixels = cui_software_pixels(renderer, &w, &h);
+    size_t painted = 0;
+    for (unsigned y = 24; y < 48; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            const unsigned char *pixel = &pixels[(y * w + x) * 4];
+            const bool visible = pixel[0] || pixel[1] || pixel[2];
+            assert(x < 110 || !visible);
+            painted += visible;
+        }
+    assert(painted);
     cui_software_destroy(renderer);
     cui_destroy(ui);
     cui_font_close(font);

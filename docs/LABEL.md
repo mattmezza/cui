@@ -229,6 +229,59 @@ cui_bridge_status status =
 Choose ellipsis, no auto-wrap or wrap anywhere as mutually exclusive
 policies. High-level language bindings expose their ordinary Label builders.
 
+## Limit a wrapping label to a few lines
+
+Use `cui_text_clamp` for a summary that can wrap while keeping a card or
+workspace header compact. The input width is the current definite width
+in logical pixels. Call during a frame with the same width you use for the
+card's content area.
+
+```c
+#include "cui/cui.h"
+
+(void)cui_text_clamp(ui, cui_id_from(ui, "summary"),
+    cui_string("Review shared access and ask the team to confirm the release notes."),
+    (cui_text_clamp_options){
+        .width = 240,
+        .font_size = 16,
+        .line_height = 24,
+        .max_lines = 2,
+        .alignment = CUI_TEXT_ALIGN_START,
+        .paint.color = theme.text,
+    });
+```
+
+Set `max_lines` between 1 and 64. Word wrapping is the default.
+`CUI_TEXT_WRAP_ANYWHERE` can split long words at safe cluster boundaries.
+Empty rows count toward the limit. If more rows follow, the final visible
+row ends in an ellipsis at its reading edge. The component retains the
+full accessible name. A marker that cannot fit leaves that row blank.
+The final prefix and marker shape separately. If bounded measurement
+cannot fit a prefix, the final row shows the marker alone. A gradient
+can use the visible block or line as its anchor.
+
+A retained C Label uses the same policy with the V2 layout record. For a
+growing preview, mount it directly in a definite Column or in an ordinary
+Row that resolves the Label's width. A positive `width` fixes the preview's
+width. The Column can reserve the current preview height before it lays out
+a filling viewport.
+
+```c
+const cui_bridge_label_layout_v2 summary_layout = {
+    .struct_size = sizeof summary_layout,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V2,
+    .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+    .width = -1,
+    .max_lines = 2,
+};
+cui_bridge_status status =
+    cui_bridge_label_configure_layout_v2(app, summary, &summary_layout);
+```
+
+The retained Label uses scoped typography and optional gradient paint.
+Use `NULL` to reset or a V1 record to choose another policy. The higher-level
+language bindings expose the ordinary Label builder.
+
 ## Pinned Unicode provenance
 
 Generated tables in `src/components/cui_label.c` derive from official Unicode 17:

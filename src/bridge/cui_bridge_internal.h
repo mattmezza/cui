@@ -111,6 +111,7 @@ typedef struct {
     bridge_responsive_panes *responsive_panes;
     cui_bridge_container_layout_v1 *container_layout;
     cui_bridge_label_layout_v1 *label_layout;
+    uint32_t label_max_lines;
     cui_bridge_text_gradient_v1 *label_gradient;
     cui_bridge_button_variant variant;
     cui_bridge_button_size size;

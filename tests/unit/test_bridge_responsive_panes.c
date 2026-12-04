@@ -5320,7 +5320,7 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
     assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
 
     float wide_height = 0, narrow_height = 0;
-    const float widths[] = {640, 245, 245, 640, 245, 245, 640, 245};
+    const float widths[] = {640, 245, 245, 640, 245, 245, 640, 245, 640, 245, 245};
     for (size_t frame = 0; frame < sizeof widths / sizeof widths[0]; ++frame) {
         if (frame == 2)
             layout.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1;
@@ -5332,7 +5332,22 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
             layout.width = -1;
         if (frame == 6)
             layout.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1;
-        assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+        const bool clamped = frame == 8 || frame == 9;
+        if (clamped) {
+            cui_bridge_label_layout_v2 clamp = {.struct_size = sizeof clamp,
+                                                .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V2,
+                                                .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+                                                .width = -1,
+                                                .max_lines = 2};
+            assert(cui_bridge_label_configure_layout_v2(app, heading, &clamp) == CUI_BRIDGE_OK);
+            clamp.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1;
+            assert(cui_bridge_label_configure_layout_v2(app, heading, &clamp) ==
+                   CUI_BRIDGE_INVALID_ARGUMENT);
+        } else {
+            if (frame == 10)
+                layout.flags = 0;
+            assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+        }
         if (frame == 7) {
             cui_bridge_label_layout_v1 conflict = layout;
             conflict.flags |= CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1;
@@ -5360,8 +5375,11 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
             assert(label.height == narrow_height);
         if (frame == 5)
             assert(label.height < narrow_height);
-        if (frame >= 6) {
-            assert(label.height == type.line_height);
+        if (frame == 10)
+            assert(label.height > 2 * type.line_height &&
+                   bridge_node(app, heading)->label_max_lines == 0);
+        if (frame >= 6 && frame <= 9) {
+            assert(label.height == type.line_height * (clamped ? 2 : 1));
             size_t count;
             const cui_semantic *semantics = cui_semantics(app->ui, &count);
             const cui_bridge_node_record *node = bridge_node(app, heading);

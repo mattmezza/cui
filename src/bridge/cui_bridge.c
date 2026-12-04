@@ -23,6 +23,7 @@
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
+#include "../components/cui_form_layout_internal.h"
 #include "../components/cui_hover_card_internal.h"
 #include "../components/cui_icon_presentation_internal.h"
 #include "../components/cui_input_group_internal.h"
@@ -14926,28 +14927,45 @@ static void bridge_toolbar_render(cui_context *ui, const cui_theme *theme,
         bridge_render_node(binding->app, child);
     binding->app->render_disabled = previous;
 }
+typedef struct {
+    cui_bridge_app *app;
+    uint32_t slot;
+    bool measure_editors;
+} bridge_form_field_binding;
+
 static void bridge_form_render(cui_context *ui, const cui_theme *theme, void *user, float width) {
     (void)ui;
     (void)theme;
     (void)width;
-    bridge_panel_binding *binding = user;
+    bridge_form_field_binding *binding = user;
     cui_bridge_node_record *item = &binding->app->nodes[binding->slot];
     bool previous = binding->app->render_disabled;
     binding->app->render_disabled =
         previous || item->disabled || binding->app->nodes[item->parent].disabled;
     for (uint32_t child = item->first_child; child; child = binding->app->nodes[child].next_sibling)
-        bridge_render_node(binding->app, child);
+        bridge_render_node_at_height(binding->app, child, -1, binding->measure_editors);
     binding->app->render_disabled = previous;
 }
-static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node) {
+static cui_form_options bridge_form_options(const cui_bridge_node_record *node, float width) {
+    cui_form_options options = cui_form_options_default();
+    options.width = width;
+    options.horizontal_labels =
+        node->form_inline_min_width > 0 && width >= node->form_inline_min_width;
+    if (options.horizontal_labels)
+        options.label_width = node->form_label_width;
+    options.name = cui_string(node->text);
+    options.design_size = (cui_design_size)node->size;
+    return options;
+}
+static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node,
+                               bool measure_editors) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_FORM_DEFAULT_WIDTH);
     if (width == 0)
         return;
-    const bool horizontal_labels =
-        node->form_inline_min_width > 0 && width >= node->form_inline_min_width;
+    const cui_form_options options = bridge_form_options(node, width);
     typedef struct {
         cui_form_field fields[64];
-        bridge_panel_binding bindings[64];
+        bridge_form_field_binding bindings[64];
     } scratch_type;
     scratch_type *scratch = malloc(sizeof *scratch);
     if (!scratch) {
@@ -14957,25 +14975,18 @@ static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node
     size_t count = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
-        scratch->bindings[count] = (bridge_panel_binding){app, child};
-        scratch->fields[count] =
-            (cui_form_field){.id = item->id,
-                             .control = item->first_child ? app->nodes[item->first_child].id : 0,
-                             .label = cui_string(item->text),
-                             .description = cui_string(item->detail),
-                             .disabled = item->disabled || node->disabled,
-                             .align = horizontal_labels ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
-                             .render_control = bridge_form_render,
-                             .user = &scratch->bindings[count]};
+        scratch->bindings[count] = (bridge_form_field_binding){app, child, measure_editors};
+        scratch->fields[count] = (cui_form_field){
+            .id = item->id,
+            .control = item->first_child ? app->nodes[item->first_child].id : 0,
+            .label = cui_string(item->text),
+            .description = cui_string(item->detail),
+            .disabled = item->disabled || node->disabled,
+            .align = options.horizontal_labels ? CUI_ALIGN_CENTER : CUI_ALIGN_START,
+            .render_control = bridge_form_render,
+            .user = &scratch->bindings[count]};
         count++;
     }
-    cui_form_options options = cui_form_options_default();
-    options.width = width;
-    options.horizontal_labels = horizontal_labels;
-    if (horizontal_labels)
-        options.label_width = node->form_label_width;
-    options.name = cui_string(node->text);
-    options.design_size = (cui_design_size)node->size;
     if (cui_form(app->ui, node->id, &app->theme, scratch->fields, count, options) != CUI_FORM_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     free(scratch);
@@ -24596,7 +24607,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TOOLBAR) {
         bridge_render_toolbar(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_FORM) {
-        bridge_render_form(app, node);
+        bridge_render_form(app, node, measure_editors);
     } else if (node->kind == CUI_BRIDGE_INPUT_GROUP) {
         bridge_render_input_group(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_NOTIFICATION) {
@@ -25884,7 +25895,8 @@ static bool bridge_measure_flow_textarea_height(const cui_bridge_app *app,
 }
 
 static bool bridge_flow_container(const cui_bridge_node_record *node) {
-    return bridge_responsive_container(node) || node->kind == CUI_BRIDGE_GROUP_BOX;
+    return bridge_responsive_container(node) || node->kind == CUI_BRIDGE_GROUP_BOX ||
+           node->kind == CUI_BRIDGE_FORM;
 }
 
 static bool bridge_measure_flow_container_height(cui_bridge_app *, const cui_bridge_node_record *,
@@ -25994,6 +26006,76 @@ static bool bridge_measure_status_bar_height(const cui_bridge_app *app,
     return true;
 }
 
+static bool bridge_measure_flow_child_height(cui_bridge_app *app,
+                                             const cui_bridge_node_record *child,
+                                             cui_text_defaults_v2 type, float available,
+                                             bool assigned_width, bridge_flow_textareas *textareas,
+                                             float *height) {
+    if (bridge_flow_container(child))
+        return bridge_measure_flow_container_height(app, child, type, available, assigned_width,
+                                                    textareas, height);
+    if (child->kind == CUI_BRIDGE_LABEL)
+        return bridge_measure_label_height(app, child, type,
+                                           bridge_column_label_width(child, available), height);
+    if (child->kind == CUI_BRIDGE_TEXTAREA)
+        return bridge_measure_flow_textarea_height(app, child, available, type, textareas, height);
+    if (child->kind == CUI_BRIDGE_TOOLBAR)
+        return bridge_measure_toolbar_height(app, child, type, height);
+    if (child->kind == CUI_BRIDGE_STATUS_BAR)
+        return bridge_measure_status_bar_height(app, child, type, available, height);
+    if (child->kind == CUI_BRIDGE_ALERT)
+        return cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(child), type,
+                                      available, NULL, height);
+    return bridge_measure_flow_control_height(app, child, type, available, height);
+}
+
+static bool bridge_measure_form_height(cui_bridge_app *app, const cui_bridge_node_record *form,
+                                       cui_text_defaults_v2 defaults, float available,
+                                       bridge_flow_textareas *textareas, float *height) {
+    const float width = form->visual_width < 0 && available >= 0
+                            ? available
+                            : bridge_authored_width(form, BRIDGE_FORM_DEFAULT_WIDTH);
+    *height = 0;
+    if (width == 0)
+        return true;
+    cui_form_options options = bridge_form_options(form, width);
+    cui_theme scaled;
+    const cui_theme *theme = cui_form_layout_theme(&app->theme, &options, &scaled);
+    if (!theme)
+        return false;
+    const cui_form_field_geometry geometry = cui_form_layout_field(theme, options, width, true);
+    if (geometry.control_width <= 0)
+        return false;
+    cui_text_defaults_v2 labels = defaults;
+    if (!labels.font_size)
+        labels.font_size = theme->font_size;
+    const float gap = truncf(cui_form_layout_row_gap(options));
+    for (uint32_t slot = form->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *field = &app->nodes[slot];
+        float control_height = 0;
+        for (uint32_t control = field->first_child; control;
+             control = app->nodes[control].next_sibling) {
+            const cui_bridge_node_record *child = &app->nodes[control];
+            if (bridge_layout_floating(child->kind))
+                continue;
+            float taken;
+            /* The field lane is a zero-gap Column. Its hosted controls keep the
+             * application's theme and inherit the same text scope as the Form. */
+            if (!bridge_measure_flow_child_height(app, child, defaults, geometry.control_width,
+                                                  false, textareas, &taken))
+                return false;
+            control_height += taken;
+        }
+        float field_height;
+        if (!cui_form_measure_builtin_field(app->ui, options, geometry, labels,
+                                            cui_string(field->text), cui_string(field->detail),
+                                            control_height, &field_height))
+            return false;
+        *height += field_height + (field->next_sibling ? gap : 0);
+    }
+    return isfinite(*height);
+}
+
 /* A fitted GroupBox inherits the minima of its contents. Do not guess a
  * minimum for compound controls whose preferred width would exceed the card. */
 static bool bridge_group_box_body_width(cui_bridge_app *app, const cui_bridge_node_record *group,
@@ -26026,6 +26108,9 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
                                                  cui_text_defaults_v2 defaults, float parent_width,
                                                  bool assigned_width,
                                                  bridge_flow_textareas *textareas, float *height) {
+    if (container->kind == CUI_BRIDGE_FORM)
+        return bridge_measure_form_height(app, container, defaults, parent_width, textareas,
+                                          height);
     const bool group_box = container->kind == CUI_BRIDGE_GROUP_BOX;
     if (!group_box && container->visual_height != 0) {
         *height = container->visual_height;
@@ -26097,26 +26182,8 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
         if (responsive && available == 0)
             continue;
         float taken;
-        bool measured;
-        if (bridge_flow_container(child))
-            measured = bridge_measure_flow_container_height(app, child, type, available, responsive,
-                                                            textareas, &taken);
-        else if (child->kind == CUI_BRIDGE_LABEL)
-            measured = bridge_measure_label_height(
-                app, child, type, bridge_column_label_width(child, available), &taken);
-        else if (child->kind == CUI_BRIDGE_TEXTAREA)
-            measured =
-                bridge_measure_flow_textarea_height(app, child, available, type, textareas, &taken);
-        else if (child->kind == CUI_BRIDGE_TOOLBAR)
-            measured = bridge_measure_toolbar_height(app, child, type, &taken);
-        else if (child->kind == CUI_BRIDGE_STATUS_BAR)
-            measured = bridge_measure_status_bar_height(app, child, type, available, &taken);
-        else if (child->kind == CUI_BRIDGE_ALERT)
-            measured = cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(child),
-                                              type, available, NULL, &taken);
-        else
-            measured = bridge_measure_flow_control_height(app, child, type, available, &taken);
-        if (!measured)
+        if (!bridge_measure_flow_child_height(app, child, type, available, responsive, textareas,
+                                              &taken))
             return false;
         content = across ? fmaxf(content, taken) : content + taken;
         ++count;
@@ -26128,7 +26195,7 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
 }
 
 static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
-    return pane->kind == CUI_BRIDGE_GROUP_BOX ||
+    return pane->kind == CUI_BRIDGE_GROUP_BOX || pane->kind == CUI_BRIDGE_FORM ||
            (pane->visual_height == 0 && bridge_responsive_container(pane));
 }
 

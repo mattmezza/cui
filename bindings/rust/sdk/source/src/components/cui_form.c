@@ -1,24 +1,94 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_form_private.h"
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_form_events.h"
 #include "cui/cui_icon.h"
 #include "cui_button_paint_internal.h"
+#include "cui_form_layout_internal.h"
 #include "cui_input_group_internal.h"
 #include "cui_input_private.h"
 #include "cui_text_defaults_internal.h"
+#include <float.h>
 #include <math.h>
 static float cui_form_private_form_gap(cui_form_options o) {
     return o.size == CUI_FORM_LARGE                                ? 12
            : o.size == CUI_FORM_SMALL || o.size == CUI_FORM_XSMALL ? 6
                                                                    : 8;
 }
+const cui_theme *cui_form_layout_theme(const cui_theme *t, cui_form_options *o, cui_theme *scaled) {
+    if (o->design_size == CUI_DESIGN_INHERIT)
+        return t;
+    cui_design_metrics design;
+    if (!cui_design_measure(o->design_size, t->font_size / 16, &design))
+        return NULL;
+    *scaled = *t;
+    scaled->font_size = design.font_size;
+    scaled->control_height = design.control_height;
+    scaled->padding = design.padding_x;
+    scaled->gap = design.gap;
+    if (o->gap_x == 0)
+        o->gap_x = design.gap * 3;
+    if (o->gap_y == 0)
+        o->gap_y = design.gap;
+    return scaled;
+}
+float cui_form_layout_row_gap(cui_form_options o) {
+    return o.gap_y > 0 ? o.gap_y : cui_form_private_form_gap(o);
+}
+cui_form_field_geometry cui_form_layout_field(const cui_theme *t, cui_form_options o, float width,
+                                              bool has_label) {
+    const float gap =
+        o.design_size == CUI_DESIGN_INHERIT ? (o.size == CUI_FORM_LARGE ? 8 : 4) : t->gap;
+    const float inner_gap = o.horizontal_labels ? gap : gap / 2;
+    const float label_width = o.horizontal_labels ? fminf(o.label_width > 0 ? o.label_width : 140,
+                                                          fmaxf(0, width - inner_gap - 1))
+                                                  : width;
+    const float control_width = width - (o.horizontal_labels && has_label ? label_width + gap : 0);
+    return (cui_form_field_geometry){label_width, control_width, inner_gap, gap / 2};
+}
+static bool cui_form_wraps_builtin_text(cui_text_defaults_v2 type) {
+    return (type.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
+}
+static float cui_form_label_size(cui_form_options o, cui_text_defaults_v2 type) {
+    return o.label_text_size > 0 ? o.label_text_size : type.font_size * .875f;
+}
+static bool cui_form_measure_text(cui_context *ui, cui_str text, float size, float width,
+                                  cui_text_defaults_v2 type, float *height) {
+    if (!text.length) {
+        *height = 0;
+        return true;
+    }
+    if (cui_form_wraps_builtin_text(type))
+        return cui_core_measure_paragraph_height(ui, text, size, type.line_height, type.style,
+                                                 CUI_TEXT_WRAP_WORDS, width, height);
+    return cui_core_measure_fitting_text_height(ui, text, size, 0, (cui_text_style){0}, width,
+                                                height);
+}
+bool cui_form_measure_builtin_field(cui_context *ui, cui_form_options o,
+                                    cui_form_field_geometry field, cui_text_defaults_v2 type,
+                                    cui_str label, cui_str description, float control_height,
+                                    float *height) {
+    float heading, help;
+    /* The legacy clipped label Row gives its text its intrinsic width. The
+     * description lives in the control lane and wraps to that lane's width. */
+    const float label_width = cui_form_wraps_builtin_text(type) ? field.label_width : FLT_MAX;
+    if (!cui_form_measure_text(ui, label, cui_form_label_size(o, type), label_width, type,
+                               &heading) ||
+        !cui_form_measure_text(ui, description, type.font_size * .75f, field.control_width, type,
+                               &help))
+        return false;
+    const float body = o.horizontal_labels ? fmaxf(heading, control_height)
+                                           : heading + truncf(field.inner_gap) + control_height;
+    *height = body + (description.length ? truncf(field.field_gap) + help : 0);
+    return isfinite(*height);
+}
 static void cui_form_private_label(cui_context *ui, const cui_theme *t, const cui_form_field *f,
                                    cui_form_options o, float width, cui_text_defaults_v2 type) {
     const cui_str marker = cui_string("*");
     const bool required = f->required && (f->label.length || f->render_label);
-    const bool wrap = (type.fields & ~CUI_TEXT_DEFAULT_COLOR) != 0;
-    const float size = o.label_text_size > 0 ? o.label_text_size : type.font_size * .875f;
+    const bool wrap = cui_form_wraps_builtin_text(type);
+    const float size = cui_form_label_size(o, type);
     float gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : t->gap / 2;
     float marker_width = 0;
     if (wrap && required && !f->render_label) {
@@ -55,18 +125,16 @@ static void cui_form_private_label(cui_context *ui, const cui_theme *t, const cu
 static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cui_form_field *f,
                                    cui_form_cell cell, cui_form_options o,
                                    cui_text_defaults_v2 type) {
-    float gap = o.design_size == CUI_DESIGN_INHERIT ? (o.size == CUI_FORM_LARGE ? 8 : 4) : t->gap;
-    float inner_gap = o.horizontal_labels ? gap : gap / 2;
-    float lw = o.label_width > 0 ? o.label_width : 140;
-    lw = fminf(lw, fmaxf(0, cell.width - inner_gap - 1));
-    bool has_label = !f->no_label_indent;
-    float control_width = cell.width - (o.horizontal_labels && has_label ? lw + inner_gap : 0);
-    cui_begin_box(ui, f->id, (cui_box){.width = cell.width, .gap = gap / 2});
+    const bool has_label = !f->no_label_indent;
+    const cui_form_field_geometry field = cui_form_layout_field(t, o, cell.width, has_label);
+    const float control_width = field.control_width;
+    cui_begin_box(ui, f->id, (cui_box){.width = cell.width, .gap = field.field_gap});
     cui_begin_box(
         ui, f->id ^ UINT64_C(0x77f9cf130c3825ba),
-        (cui_box){.width = -1, .row = o.horizontal_labels, .gap = inner_gap, .align_y = f->align});
+        (cui_box){
+            .width = -1, .row = o.horizontal_labels, .gap = field.inner_gap, .align_y = f->align});
     if (has_label)
-        cui_form_private_label(ui, t, f, o, o.horizontal_labels ? lw : cell.width, type);
+        cui_form_private_label(ui, t, f, o, field.label_width, type);
     cui_begin_box(ui, f->id ^ UINT64_C(0x6d83e029ab908f21), (cui_box){.width = control_width});
     if (f->render_control)
         f->render_control(ui, t, f->user, control_width);
@@ -74,9 +142,9 @@ static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cu
     cui_end_box(ui);
     if (f->render_description || f->description.length || (f->invalid && f->error.length)) {
         cui_begin_box(ui, cui_form_description_id(f->id),
-                      (cui_box){.width = -1, .row = o.horizontal_labels, .gap = inner_gap});
+                      (cui_box){.width = -1, .row = o.horizontal_labels, .gap = field.inner_gap});
         if (has_label && o.horizontal_labels) {
-            cui_begin_box(ui, 0, (cui_box){.width = lw});
+            cui_begin_box(ui, 0, (cui_box){.width = field.label_width});
             cui_end_box(ui);
         }
         cui_begin_box(ui, f->id ^ UINT64_C(0x51e73c496a39c41b), (cui_box){.width = control_width});
@@ -86,7 +154,7 @@ static void cui_form_private_field(cui_context *ui, const cui_theme *t, const cu
             const bool error = f->invalid && f->error.length;
             cui_str text = error ? f->error : f->description;
             cui_color color = error ? t->danger : t->muted;
-            if (type.fields & ~CUI_TEXT_DEFAULT_COLOR)
+            if (cui_form_wraps_builtin_text(type))
                 (void)cui_text_paragraph_colored(ui, text, type.font_size * .75f, color,
                                                  type.line_height, type.style, true, NULL, 0);
             else
@@ -109,21 +177,9 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
             return CUI_FORM_OK;
     }
     cui_theme scaled;
-    if (o.design_size != CUI_DESIGN_INHERIT) {
-        cui_design_metrics design;
-        if (!cui_design_measure(o.design_size, t->font_size / 16, &design))
-            return CUI_FORM_INVALID;
-        scaled = *t;
-        scaled.font_size = design.font_size;
-        scaled.control_height = design.control_height;
-        scaled.padding = design.padding_x;
-        scaled.gap = design.gap;
-        t = &scaled;
-        if (o.gap_x == 0)
-            o.gap_x = design.gap * 3;
-        if (o.gap_y == 0)
-            o.gap_y = design.gap;
-    }
+    t = cui_form_layout_theme(t, &o, &scaled);
+    if (!t)
+        return CUI_FORM_INVALID;
     cui_form_cell cells[256];
     size_t rows;
     cui_form_error e = cui_form_plan(f, count, o, cells, 256, &rows);
@@ -134,7 +190,7 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
             return CUI_FORM_DUPLICATE_ID;
     float width = o.width > 0 ? o.width : 480;
     float gx = o.gap_x > 0 ? o.gap_x : cui_form_private_form_gap(o) * 3;
-    float gy = o.gap_y > 0 ? o.gap_y : cui_form_private_form_gap(o);
+    float gy = cui_form_layout_row_gap(o);
     float unit = (width - gx * ((o.columns ? o.columns : 1) - 1)) / (o.columns ? o.columns : 1);
     cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
     if (!type.font_size)

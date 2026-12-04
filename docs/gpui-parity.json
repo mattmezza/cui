@@ -7437,6 +7437,15 @@
             "docs/FORMS.md"
           ],
           "scope": "A retained Form can switch between inline and stacked labels using its share of a definite Row beside a Tree. Headless checks cover the first resize frame and retained Input focus."
+        },
+        {
+          "name": "Retained field reflow beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/FORMS.md#reserve-form-height-beside-a-growing-viewport"
+          ],
+          "scope": "In a definite Column, a retained Form with measurable fields contributes its wrapped height above or below the viewport. Tests cover scoped typography, label orientation, editor growth, focus, accessible associations and single delivery of edits."
         }
       ],
       "upstream_doc": {

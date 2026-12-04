@@ -146,6 +146,28 @@ cmake --build build --target bridge_form_sizes_example
 Open it in a resizable native window using
 `./build/bridge_form_sizes_example --native third_party/inter/Inter-Regular.otf`.
 
+## Reserve Form height beside a growing viewport
+
+Place a retained Form and a viewport in the same definite Column. The
+viewport uses the remaining height after the Form's fields, wrapped labels
+and descriptions, and gaps. Child order controls whether the Form sits
+above or below the viewport. A growing Form uses the current Column width
+at every resize. A fixed Form keeps its authored width.
+
+```c
+cui_bridge_set_gap(app, settings_column, 8);
+cui_bridge_set_visual_size(app, form, -1, 0);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+The height calculation supports measurable controls such as Input, InputGroup,
+NumberInput, Button and Textarea, including a growing Textarea inside a
+definite editing Row. A Form above the viewport reserves the edited
+Textarea's height on the same frame. A Form below an already submitted
+viewport measures committed text at the new width and requests another
+frame if the edit changes that height. A field with custom or unmeasurable
+content uses ordinary layout.
+
 # InputGroup
 
 For a search field with a leading magnifier, use one inline custom addon. Retain

@@ -922,6 +922,10 @@ its wrapped heading, children and theme spacing. The C fixture covers sized
 and fitting cards, unbreakable text, scoped type, a growing Textarea, and
 focus and event delivery during resize.
 [GroupBox height](docs/CONTENT.md#reserve-groupbox-height-above-or-below-a-growing-pane)
+Retained Form reserves its field heights beside a filling viewport in a
+definite Column. The C fixture checks both orders, scoped wrapping, the
+inline-to-stacked breakpoint, live editing and accessible label associations.
+[Form height](docs/FORMS.md#reserve-form-height-beside-a-growing-viewport)
 Retained Accordion and Collapsible apply configured fill widths inside a
 definite Row or Column, including joined and clipped cards. Headless C
 checks open-panel reflow, a Button activation during resize, zero-width

@@ -2245,6 +2245,11 @@ Column or share a Row. Set `label_width` and `inline_min_width` with
 `cui_bridge_form_configure_layout_v1`. The threshold uses the padded pane's
 inner width. Use input width `-1` to fill each field lane. Pass NULL to
 restore stacked labels. See `docs/FORMS.md#fit-a-retained-form-to-its-pane`.
+A retained Form with measurable fields can reserve its current height above
+or below a filling viewport in a definite Column. A growing Textarea above
+the viewport updates its reservation during the edit. A later edit that
+changes the reserved height requests another frame. See
+`docs/FORMS.md#reserve-form-height-beside-a-growing-viewport`.
 For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
 steps. A typed Footer Button queues a click and, by default, an owner CLOSE.

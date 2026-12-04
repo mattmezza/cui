@@ -356,6 +356,10 @@ the longest browser shard took 10 minutes 49 seconds. The build took 3 minutes
 88 browser check steps. Based on the recorded step durations, the new groups
 each carry 5 minutes 6 seconds to 5 minutes 47 seconds of checks, plus runner
 setup. Two additional runners perform setup and download the same artifact.
+The first [five-shard run](https://github.com/mattmezza/cui/actions/runs/47281687227)
+took 11 minutes 27 seconds from push to verification, compared with 14 minutes
+16 seconds for the baseline. Its longest browser shard took 7 minutes
+48 seconds. Runner speed and cache warmth vary across runs.
 
 The Resizable audit starts each isolated browser case at its target viewport
 and component route. One local comparison on the same gallery build and

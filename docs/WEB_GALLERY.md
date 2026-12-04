@@ -228,12 +228,18 @@ it does not establish HSLA popup or tab coverage.
 ## CI execution
 
 Pages builds the default and regex-enabled gallery once, then shares those exact
-artifacts with three independent browser-check groups. All existing checks remain
+artifacts with five independent browser-check groups. All existing checks remain
 required; deployment waits for the build and every group. Each group has a private
 runner and headless Chromium, so probes and temporary servers remain isolated.
 The transfer contains only generated gallery/fixture files, including `.nojekyll`;
 its artifact expires after one day. Dependency versions and Action revisions remain
 pinned. No cross-revision CUI gallery or fixture binary cache is used.
+
+The gallery requests the catalog, guide content, theme presets, API index and
+icon inventory at URLs keyed by each file's content. This gives a fresh page
+a new cache key when its data changes. The deployment check fetches those
+same URLs and verifies their checksums from `build-info.json`. The plain JSON
+URLs remain available to tools that need the current published exports.
 
 Pages caches dependency inputs separately from those tested artifacts. The existing
 Python setup caches pip downloads using the workflow as its dependency key, covering

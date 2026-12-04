@@ -488,6 +488,10 @@ assets, 78 catalog entries, matching API headers and the native starter
 archive. All three Chromium shards passed. A public browser test also
 verified the independent code font and link activation in TextView, including
 clicking an image inside a link.
+The live Pages workflow now runs the same browser checks across five shards.
+The gallery uses content-keyed requests for the catalog, guides, theme presets,
+API index and icon inventory. The Pages verifier checks their digests alongside
+the shell and WASM. Stable JSON export paths remain available for direct access.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
 [Pages deployment](https://github.com/mattmezza/cui/actions/runs/46998667250) ·
 [Live build metadata](https://matteo.merola.co/cui/build-info.json)

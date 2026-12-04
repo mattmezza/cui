@@ -58,6 +58,8 @@ def main():
             verify_navigation_during_compile(browser, base)
             page = browser.new_page(viewport={'width': 1280, 'height': 960}, permissions=['clipboard-read', 'clipboard-write'])
             errors = []
+            requested = set()
+            page.on('request', lambda request: requested.add(request.url))
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(base + 'docs/layout_guide/')
             page.wait_for_function('window.cuiGallery?.documents && !document.querySelector("#docs-page").hidden')
@@ -74,7 +76,11 @@ def main():
             archive = page.request.get(base + 'downloads/cui-native.tar.gz')
             assert archive.ok
             assert hashlib.sha256(archive.body()).hexdigest() == info['downloads']['downloads/cui-native.tar.gz']['sha256']
-            api = page.request.get(base + 'api-index.json').json()
+            assets = info['gallery_data_sha256']
+            api_path = next(path for path in assets if path.startswith('api-index.json?'))
+            api_link = page.locator('.docs-downloads').get_by_role('link', name='Header-derived API index')
+            assert api_link.get_attribute('href') == './' + api_path
+            api = page.request.get(base + api_path).json()
             assert api['source_revision'] == info['source_revision']
             assert any(symbol['name'] == 'cui_text_ellipsis' for symbol in api['symbols'])
             header = page.request.get(base + 'headers/cui.h')
@@ -84,6 +90,8 @@ def main():
             page.wait_for_function('window.cuiGallery?.renderedComponent==="Icon"')
             page.wait_for_function('document.querySelector("#icon-catalog-results").children.length>0')
             page.wait_for_function('document.querySelector("#component-declarations").textContent.includes("cui_icon_asset")')
+            assert all(base + asset in requested for asset in assets), requested
+            assert all(base + asset.partition('?')[0] not in requested for asset in assets), requested
             page.locator('#icon-catalog-search').fill('clock-3')
             assert '0 matching' in page.locator('#icon-catalog-count').inner_text()
             page.locator('#icon-catalog-embedded').uncheck()

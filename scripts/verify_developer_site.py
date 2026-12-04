@@ -21,6 +21,27 @@ def verify_gallery_wasm(fetch, script, digest):
         raise ValueError('Published gallery WASM differs from build metadata: ' + path)
 
 
+def verify_gallery_data(fetch, script, digests):
+    names = {'catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json'}
+    if not isinstance(digests, dict) or {url.partition('?')[0] for url in digests} != names:
+        raise ValueError('Missing published gallery data checksums')
+    if len(digests) != len(names):
+        raise ValueError('Expected one URL per gallery data file')
+    assets = {}
+    for url, digest in digests.items():
+        name = url.partition('?')[0]
+        if (not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or
+                url != f'{name}?v={digest[:16]}'):
+            raise ValueError('Invalid published gallery data URL or checksum: ' + url)
+        if f"fetch('./{url}'".encode('ascii') not in script:
+            raise ValueError('Published gallery script points to different gallery data: ' + name)
+        asset = fetch(url)
+        if hashlib.sha256(asset).hexdigest() != digest:
+            raise ValueError('Published gallery data differs from build metadata: ' + url)
+        assets[name] = asset
+    return assets
+
+
 def verify(base, revision):
     def fetch(path):
         url = urljoin(base, path)
@@ -44,10 +65,11 @@ def verify(base, revision):
             raise ValueError('Published gallery shell asset differs: ' + path)
         if path.partition('?')[0] == 'gallery.js':
             verify_gallery_wasm(fetch, asset, info.get('gallery_wasm_sha256'))
-    catalog = json.loads(fetch('catalog.json'))
+            gallery_data = verify_gallery_data(fetch, asset, info.get('gallery_data_sha256'))
+    catalog = json.loads(gallery_data['catalog.json'])
     if len(catalog['components']) != 78:
         raise ValueError('Published component catalog lost entries')
-    api = json.loads(fetch('api-index.json'))
+    api = json.loads(gallery_data['api-index.json'])
     names = {symbol['name'] for symbol in api['symbols']}
     if api['source_revision'] != revision or not {'cui_first_diagnostic', 'cui_text_ellipsis', 'cui_icon_query'} <= names:
         raise ValueError('Published API index does not match the developer APIs')

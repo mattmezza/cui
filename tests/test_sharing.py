@@ -62,6 +62,26 @@ class SharingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'invalid gallery WASM checksum'):
             VERIFY.verify_gallery_wasm(fetch, script, None)
 
+    def test_gallery_data_matches_published_shell(self):
+        info = json.loads((OUTPUT / 'build-info.json').read_text())
+        script = (OUTPUT / 'gallery.js').read_bytes()
+        digests = info['gallery_data_sha256']
+
+        def fetch(url):
+            return (OUTPUT / urlsplit(url).path).read_bytes()
+
+        assets = VERIFY.verify_gallery_data(fetch, script, digests)
+        api = next(url for url in digests if url.startswith('api-index.json?'))
+        self.assertEqual(json.loads(assets['api-index.json'])['source_revision'],
+                         info['source_revision'])
+        self.assertIn(f'href="./{api}"', (OUTPUT / 'index.html').read_text())
+        with self.assertRaisesRegex(ValueError, 'data differs'):
+            VERIFY.verify_gallery_data(lambda url: b'{}' if url == api else fetch(url),
+                                       script, digests)
+        with self.assertRaisesRegex(ValueError, 'points to different gallery data'):
+            VERIFY.verify_gallery_data(fetch, script.replace(api.encode(), b'api-index.json'),
+                                       digests)
+
     def test_home_answers_and_machine_readable_identity(self):
         markup = (OUTPUT / 'index.html').read_text()
         import re

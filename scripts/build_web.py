@@ -197,7 +197,6 @@ def main():
     example = (ROOT / 'examples/settings_recipes/virtual_groups.c').read_text(encoding='utf-8')
     settings_workspaces = model + '\n' + example.split('#include "workspace_pages.h"\n', 1)[1]
     javascript = javascript.replace("'__CUI_SETTINGS_WORKSPACE_EXAMPLE__'", json.dumps(settings_workspaces))
-    shell_assets = write_gallery_shell(out, index, javascript)
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out), '--profile', 'web-default-icons' + ('-regex' if args.regex_library else '')], check=True)
     icon_archive = json.loads((ROOT / 'third_party/gpui_icons/icons.json').read_text())
@@ -236,6 +235,17 @@ def main():
              'docs': ['docs/VIDEO_PLAYER.md', 'docs/VIDEO_GUIDE.md']}}
     ]
     (out / 'catalog.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    gallery_data = {}
+    for name in ('catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json'):
+        digest = hashlib.sha256((out / name).read_bytes()).hexdigest()
+        url = f'{name}?v={digest[:16]}'
+        fetch = f"fetch('./{name}'"
+        if javascript.count(fetch) != 1:
+            raise ValueError(f'Expected one gallery fetch for {name}')
+        javascript = javascript.replace(fetch, f"fetch('./{url}'")
+        index = index.replace(f'"./{name}"', f'"./{url}"')
+        gallery_data[url] = digest
+    shell_assets = write_gallery_shell(out, index, javascript)
     notices = (ROOT / 'LICENSE').read_text(encoding='utf-8') + '\n\nClay layout engine\n==================\n' + (ROOT / 'third_party/clay/LICENSE').read_text(encoding='utf-8') + '\n\nNanoSVG\n=======\n' + (ROOT / 'third_party/nanosvg/LICENSE').read_text(encoding='utf-8') + '\n\nGPUI Kit icons\n==============\n' + (ROOT / 'third_party/gpui_icons/LICENSE').read_text(encoding='utf-8') + '\n\n' + (ROOT / 'web/TOOLCHAIN_NOTICES.txt').read_text(encoding='utf-8')
     notices += '\n\nGPUI Kit theme presets\n======================\n' + (ROOT / 'third_party/gpui_themes/LICENSE').read_text(encoding='utf-8')
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')
@@ -252,6 +262,7 @@ def main():
                              'target': 'wasm32-wasi', 'zig': version}
     info['shell_assets_sha256'] = shell_assets
     info['gallery_wasm_sha256'] = wasm_digest
+    info['gallery_data_sha256'] = gallery_data
     info['downloads'] = {'downloads/cui-native.tar.gz': {'sha256': checksum, 'bytes': archive.stat().st_size}}
     (out / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     subprocess.run([sys.executable, str(ROOT / 'scripts/build_sharing.py'), '--output', str(out)], check=True)

@@ -14,6 +14,8 @@ bool cui_choice_measure_trigger(cui_context *, const cui_theme *, cui_str, cui_d
                                 cui_text_defaults_v2, float *width, float *height);
 bool cui_dropdown_measure_trigger(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                   cui_text_defaults_v2, float *width, float *height);
+bool cui_combobox_measure_query_height(cui_context *, const cui_theme *, cui_design_size,
+                                       float height, cui_text_defaults_v2, float *out);
 /* Fixed trigger bounds for in-flow compound controls. The popup is independent. */
 bool cui_select_sized_internal(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
                                cui_str placeholder, const cui_choice_item *, size_t count,

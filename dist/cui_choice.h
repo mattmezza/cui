@@ -632,6 +632,27 @@ size_t cui_core_dispatch_capacity(void);
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_COMBOBOX_QUERY_INTERNAL_H
+#define CUI_COMBOBOX_QUERY_INTERNAL_H
+
+/* Styled controls supply a synchronous hit test using their own query layout.
+ * Base callers use the geometry already provided by the popup state. */
+typedef struct {
+    cui_input_hit_test_fn test;
+    void *user;
+} cui_combobox_query_hit;
+
+cui_combobox_result
+cui_base_combobox_with_query_hit(cui_context *, cui_id, cui_str, cui_edit *,
+                                 const cui_choice_item *, size_t, cui_choice_item *, size_t,
+                                 cui_id *, cui_choice_popup *, bool disabled, cui_selection_handler,
+                                 cui_selection_event_result *, const cui_combobox_query_hit *);
+cui_combobox_result cui_base_combobox_multi_with_query_hit(
+    cui_context *, cui_id, cui_str, cui_edit *, const cui_choice_item *, size_t, cui_choice_item *,
+    bool *, size_t, bool *, cui_choice_popup *, bool disabled, const cui_combobox_query_hit *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_DROPDOWN_METADATA_INTERNAL_H
 #define CUI_DROPDOWN_METADATA_INTERNAL_H
 
@@ -3036,7 +3057,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
     cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
     size_t count, cui_choice_item *filtered, size_t capacity, cui_id *selected,
     cui_choice_popup *state, bool disabled, bool keep_open, cui_choice_activation_fn commit_fn,
-    void *commit_user, cui_selection_handler handler, cui_selection_event_result *observed) {
+    void *commit_user, cui_selection_handler handler, cui_selection_event_result *observed,
+    const cui_combobox_query_hit *styled_hit) {
     cui_combobox_result result = {.error = CUI_EDIT_OK};
     if (!query || !selected || !state || !state->overlay.id || (!items && count) ||
         (!filtered && capacity) || capacity < count || cui_edit_get_state(query).multiline) {
@@ -3057,16 +3079,19 @@ static cui_combobox_result cui_choice_reduce_combobox(
     cui_id active_before_edit = state->list.active;
     cui_input_hit_geometry hit = {ui, state->query_viewport, state->query_font_size,
                                   state->query_scroll_x};
+    const cui_combobox_query_hit query_hit =
+        styled_hit ? *styled_hit
+                   : (cui_combobox_query_hit){
+                         state->query_font_size > 0 ? cui_base_input_hit_test : NULL, &hit};
     cui_input_list_query_edits query_edits = {0};
-    cui_input_result input_result = cui_base_input_list_query(
-        ui, input, name, query, &state->query_behavior,
-        (cui_base_input_options){.disabled = disabled,
-                                 .delegate_home_end = state->overlay.open,
-                                 .delegate_up_down = true,
-                                 .hit_test =
-                                     state->query_font_size > 0 ? cui_base_input_hit_test : NULL,
-                                 .hit_test_user = &hit},
-        &query_edits);
+    cui_input_result input_result =
+        cui_base_input_list_query(ui, input, name, query, &state->query_behavior,
+                                  (cui_base_input_options){.disabled = disabled,
+                                                           .delegate_home_end = state->overlay.open,
+                                                           .delegate_up_down = true,
+                                                           .hit_test = query_hit.test,
+                                                           .hit_test_user = query_hit.user},
+                                  &query_edits);
     result.query_changed = input_result.changed;
     result.error = input_result.error;
     cui_str text = cui_edit_get_text(query);
@@ -3309,13 +3334,25 @@ bool cui_base_selection_remove(cui_context *ui, cui_id chip, cui_str name, bool 
     return false;
 }
 
+cui_combobox_result cui_base_combobox_with_query_hit(
+    cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
+    size_t count, cui_choice_item *filtered, size_t capacity, cui_id *selected,
+    cui_choice_popup *state, bool disabled, cui_selection_handler handler,
+    cui_selection_event_result *observed, const cui_combobox_query_hit *hit) {
+    if (observed && (!ui || !input))
+        return (cui_combobox_result){.error = CUI_EDIT_INVALID_ARGUMENT};
+    return cui_choice_reduce_combobox(ui, input, name, query, items, count, filtered, capacity,
+                                      selected, state, disabled, false, NULL, NULL, handler,
+                                      observed, hit);
+}
+
 cui_combobox_result cui_base_combobox(cui_context *ui, cui_id input, cui_str name, cui_edit *query,
                                       const cui_choice_item *items, size_t count,
                                       cui_choice_item *filtered, size_t capacity, cui_id *selected,
                                       cui_choice_popup *state, bool disabled) {
-    return cui_choice_reduce_combobox(ui, input, name, query, items, count, filtered, capacity,
-                                      selected, state, disabled, false, NULL, NULL,
-                                      (cui_selection_handler){0}, NULL);
+    return cui_base_combobox_with_query_hit(ui, input, name, query, items, count, filtered,
+                                            capacity, selected, state, disabled,
+                                            (cui_selection_handler){0}, NULL, NULL);
 }
 cui_combobox_event_result cui_base_combobox_events(cui_context *ui, cui_id input, cui_str name,
                                                    cui_edit *query, const cui_choice_item *items,
@@ -3325,29 +3362,23 @@ cui_combobox_event_result cui_base_combobox_events(cui_context *ui, cui_id input
                                                    cui_selection_handler handler) {
     cui_combobox_event_result result;
     memset(&result, 0, sizeof(result));
-    if (!ui || !input) {
-        result.legacy.error = CUI_EDIT_INVALID_ARGUMENT;
-        return result;
-    }
-    result.legacy = cui_choice_reduce_combobox(ui, input, name, query, items, count, filtered,
-                                               capacity, selected, state, disabled, false, NULL,
-                                               NULL, handler, &result.events);
+    result.legacy =
+        cui_base_combobox_with_query_hit(ui, input, name, query, items, count, filtered, capacity,
+                                         selected, state, disabled, handler, &result.events, NULL);
     return result;
 }
 
-cui_combobox_result cui_base_combobox_multi(cui_context *ui, cui_id input, cui_str name,
-                                            cui_edit *query, const cui_choice_item *items,
-                                            size_t count, cui_choice_item *filtered,
-                                            bool *filtered_selected, size_t capacity,
-                                            bool *selected, cui_choice_popup *state,
-                                            bool disabled) {
+cui_combobox_result cui_base_combobox_multi_with_query_hit(
+    cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
+    size_t count, cui_choice_item *filtered, bool *filtered_selected, size_t capacity,
+    bool *selected, cui_choice_popup *state, bool disabled, const cui_combobox_query_hit *hit) {
     if (!selected || (!filtered_selected && capacity))
         return (cui_combobox_result){.error = CUI_EDIT_INVALID_ARGUMENT};
     cui_choice_multi_reducer reducer = {.items = items, .count = count, .selected = selected};
     cui_id action = 0;
     cui_combobox_result result = cui_choice_reduce_combobox(
         ui, input, name, query, items, count, filtered, capacity, &action, state, disabled, true,
-        cui_choice_multi_activate, &reducer, (cui_selection_handler){0}, NULL);
+        cui_choice_multi_activate, &reducer, (cui_selection_handler){0}, NULL, hit);
     if (result.error != CUI_EDIT_OK)
         return result;
     size_t source = 0;
@@ -3357,6 +3388,17 @@ cui_combobox_result cui_base_combobox_multi(cui_context *ui, cui_id input, cui_s
         filtered_selected[i] = source < count ? selected[source++] : false;
     }
     return result;
+}
+
+cui_combobox_result cui_base_combobox_multi(cui_context *ui, cui_id input, cui_str name,
+                                            cui_edit *query, const cui_choice_item *items,
+                                            size_t count, cui_choice_item *filtered,
+                                            bool *filtered_selected, size_t capacity,
+                                            bool *selected, cui_choice_popup *state,
+                                            bool disabled) {
+    return cui_base_combobox_multi_with_query_hit(ui, input, name, query, items, count, filtered,
+                                                  filtered_selected, capacity, selected, state,
+                                                  disabled, NULL);
 }
 
 bool cui_menu_entry_is_disabled(const cui_menu_entry *entry) {
@@ -4147,6 +4189,27 @@ cui_choice_dropdown_submit(cui_context *, cui_id, cui_id, cui_str, cui_str, cons
 
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_COMBOBOX_QUERY_INTERNAL_H
+#define CUI_COMBOBOX_QUERY_INTERNAL_H
+
+/* Styled controls supply a synchronous hit test using their own query layout.
+ * Base callers use the geometry already provided by the popup state. */
+typedef struct {
+    cui_input_hit_test_fn test;
+    void *user;
+} cui_combobox_query_hit;
+
+cui_combobox_result
+cui_base_combobox_with_query_hit(cui_context *, cui_id, cui_str, cui_edit *,
+                                 const cui_choice_item *, size_t, cui_choice_item *, size_t,
+                                 cui_id *, cui_choice_popup *, bool disabled, cui_selection_handler,
+                                 cui_selection_event_result *, const cui_combobox_query_hit *);
+cui_combobox_result cui_base_combobox_multi_with_query_hit(
+    cui_context *, cui_id, cui_str, cui_edit *, const cui_choice_item *, size_t, cui_choice_item *,
+    bool *, size_t, bool *, cui_choice_popup *, bool disabled, const cui_combobox_query_hit *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_PRIVATE_DESIGN_METRICS_H
 #define CUI_PRIVATE_DESIGN_METRICS_H
 
@@ -4300,6 +4363,43 @@ typedef struct cui_scroll_y_projection {
  * end_frame. The optional range and the offset publish on successful layout. */
 bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_X_INTERNAL_H
+#define CUI_SCROLL_X_INTERNAL_H
+
+typedef struct {
+    float seed, submitted, text_width;
+    float caret; /* Negative when caret reveal is inactive. */
+    float placeholder_width;
+    cui_id placeholder;
+    cui_align align;
+} cui_scroll_x_projection;
+
+/* Called on the open named viewport, after its paint children were submitted. */
+void cui_core_project_scroll_x(cui_context *, cui_id, cui_scroll_x_projection);
+bool cui_core_painted_scroll_x(const cui_context *, cui_id, float *);
+float cui_core_prior_scroll_x(const cui_context *, cui_id, float fallback);
+
+static inline float cui_core_scroll_x_clamp(float seed, float width, float text_width,
+                                            float caret) {
+    if (width > 0 && caret >= 0) {
+        if (caret < seed)
+            seed = caret;
+        if (caret + 1 > seed + width)
+            seed = caret + 1 - width;
+    }
+    float maximum = text_width + (caret >= 0 ? 1 : 0) - width;
+    if (maximum < 0)
+        maximum = 0;
+    return seed < maximum ? seed : maximum;
+}
+
+static inline float cui_core_scroll_x_alignment(float width, float content, cui_align align) {
+    float extra = width > content ? width - content : 0;
+    return align == CUI_ALIGN_CENTER ? extra * .5f : align == CUI_ALIGN_END ? extra : 0;
+}
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -4467,6 +4567,50 @@ size_t cui_core_dispatch_capacity(void);
 
 
 
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_PRIVATE_H
+#define CUI_INPUT_PRIVATE_H
+
+typedef struct {
+    cui_input_metrics metrics;
+    cui_text_style style;
+    cui_color foreground;
+} cui_input_presentation;
+
+/* A composite query can run its own reducer while sharing Input's interactive
+ * text geometry and the caret affinity used by its painter. */
+typedef struct {
+    cui_id id;
+    cui_edit *edit;
+    cui_input_hit_geometry measured;
+    cui_text_style style;
+} cui_input_query_hit;
+size_t cui_input_private_query_hit_test(void *, cui_str, float x, float y);
+
+void cui_input_private_apply_typography(cui_context *, cui_input_options, cui_text_defaults_v2,
+                                        cui_input_presentation *);
+void cui_input_private_paint(cui_context *, cui_id, const cui_theme *, cui_edit *,
+                             cui_input_state *, cui_input_options, const cui_input_presentation *);
+
+struct cui_input_list_query_edits;
+cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
+                                      cui_input_state *, cui_input_options,
+                                      const cui_input_presentation *,
+                                      struct cui_input_list_query_edits *);
+/* Prepare and reduce once, never paint. Actual behavior owner remains observable
+ * during callbacks; local hit scratch does not escape the synchronous call. */
+cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                cui_edit *, cui_input_state *,
+                                                cui_input_behavior_state *, cui_input_options *,
+                                                const cui_base_input_options *, cui_rect viewport,
+                                                bool synthetic_hit, cui_component_text_handler,
+                                                const cui_input_presentation *);
+cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, const cui_theme *,
+                                                      cui_str, cui_edit *, cui_input_state *,
+                                                      cui_input_options *,
+                                                      cui_component_text_handler, const size_t *);
+#endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_MENU_PAINT_INTERNAL_H
@@ -6266,18 +6410,49 @@ cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const c
                                           options, handler, (cui_size){0});
 }
 
+static bool cui_choice_query_type(cui_context *ui, const cui_theme *theme,
+                                  cui_input_options options, cui_text_defaults_v2 defaults,
+                                  cui_input_presentation *type) {
+    if (!cui_input_measure(options, theme->font_size, &type->metrics))
+        return false;
+    type->foreground = theme->text;
+    cui_input_private_apply_typography(ui, options, defaults, type);
+    return true;
+}
+
+bool cui_combobox_measure_query_height(cui_context *ui, const cui_theme *theme,
+                                       cui_design_size size, float height,
+                                       cui_text_defaults_v2 defaults, float *out) {
+    cui_input_presentation type;
+    if (!cui_choice_query_type(
+            ui, theme, (cui_input_options){.height = height, .design_size = size}, defaults, &type))
+        return false;
+    *out = type.metrics.height;
+    return true;
+}
+
+static cui_input_query_hit cui_choice_query_hit(cui_context *ui, cui_id input, cui_edit *query,
+                                                cui_choice_popup *state,
+                                                const cui_input_presentation *type) {
+    const cui_id viewport = cui_input_viewport_id(input);
+    state->query_viewport = cui_bounds(ui, viewport);
+    state->query_font_size = type->metrics.font_size;
+    return (cui_input_query_hit){
+        .id = input,
+        .edit = query,
+        .measured = {ui, state->query_viewport, state->query_font_size,
+                     cui_core_prior_scroll_x(ui, viewport, state->query_scroll_x)},
+        .style = type->style};
+}
+
 static void cui_choice_paint_query(cui_context *ui, cui_id input, const cui_theme *theme,
-                                   cui_str name, cui_edit *query, cui_choice_popup *state,
-                                   bool disabled, cui_edit_result error,
-                                   cui_design_size design_size, cui_size query_size) {
+                                   cui_edit *query, cui_choice_popup *state,
+                                   cui_input_options options, const cui_input_presentation *type,
+                                   cui_edit_result error) {
     cui_input_state paint_state = {.behavior = state->query_behavior,
                                    .scroll_x = state->query_scroll_x};
-    cui_input_paint(ui, input, theme, name, query, &paint_state,
-                    (cui_input_options){.width = query_size.width,
-                                        .height = query_size.height,
-                                        .disabled = disabled,
-                                        .invalid = error != CUI_EDIT_OK,
-                                        .design_size = design_size});
+    options.invalid = error != CUI_EDIT_OK;
+    cui_input_private_paint(ui, input, theme, query, &paint_state, options, type);
     state->query_scroll_x = paint_state.scroll_x;
 }
 static cui_combobox_result cui_combobox_render(
@@ -6296,25 +6471,20 @@ static cui_combobox_result cui_combobox_render(
         result.error = capacity < count ? CUI_EDIT_CAPACITY : CUI_EDIT_INVALID_ARGUMENT;
         return result;
     }
-    state->query_viewport = cui_bounds(ui, cui_input_viewport_id(input));
-    cui_input_metrics input_metrics;
-    if (!cui_input_measure((cui_input_options){.design_size = options.design_size},
-                           theme->font_size, &input_metrics)) {
+    const cui_input_options input_options = {.width = query_size.width,
+                                             .height = query_size.height,
+                                             .disabled = options.disabled,
+                                             .design_size = options.design_size};
+    cui_input_presentation type;
+    if (!cui_choice_query_type(ui, theme, input_options, cui_get_text_defaults_v2(ui), &type)) {
         result.error = CUI_EDIT_INVALID_ARGUMENT;
         return result;
     }
-    state->query_font_size = input_metrics.font_size;
-    if (observed) {
-        cui_combobox_event_result base =
-            cui_base_combobox_events(ui, input, name, query, items, count, filtered, capacity,
-                                     selected, state, options.disabled, handler);
-        result = base.legacy;
-        *observed = base.events;
-    } else
-        result = cui_base_combobox(ui, input, name, query, items, count, filtered, capacity,
-                                   selected, state, options.disabled);
-    cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
-                           options.design_size, query_size);
+    cui_input_query_hit hit = cui_choice_query_hit(ui, input, query, state, &type);
+    result = cui_base_combobox_with_query_hit(
+        ui, input, name, query, items, count, filtered, capacity, selected, state, options.disabled,
+        handler, observed, &(cui_combobox_query_hit){cui_input_private_query_hit_test, &hit});
+    cui_choice_paint_query(ui, input, theme, query, state, input_options, &type, result.error);
     if (!state->overlay.open)
         return result;
     cui_control_label_type label;
@@ -6617,19 +6787,18 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         result.error = capacity < count ? CUI_EDIT_CAPACITY : CUI_EDIT_INVALID_ARGUMENT;
         return result;
     }
-    state->query_viewport = cui_bounds(ui, cui_input_viewport_id(input));
-    cui_input_metrics input_metrics;
-    if (!cui_input_measure((cui_input_options){.design_size = options.design_size},
-                           theme->font_size, &input_metrics)) {
+    const cui_input_options input_options = {.disabled = options.disabled,
+                                             .design_size = options.design_size};
+    cui_input_presentation type;
+    if (!cui_choice_query_type(ui, theme, input_options, cui_get_text_defaults_v2(ui), &type)) {
         result.error = CUI_EDIT_INVALID_ARGUMENT;
         return result;
     }
-    state->query_font_size = input_metrics.font_size;
-    result =
-        cui_base_combobox_multi(ui, input, name, query, items, count, filtered, filtered_selected,
-                                capacity, selected, state, options.disabled);
-    cui_choice_paint_query(ui, input, theme, name, query, state, options.disabled, result.error,
-                           options.design_size, (cui_size){0});
+    cui_input_query_hit hit = cui_choice_query_hit(ui, input, query, state, &type);
+    result = cui_base_combobox_multi_with_query_hit(
+        ui, input, name, query, items, count, filtered, filtered_selected, capacity, selected,
+        state, options.disabled, &(cui_combobox_query_hit){cui_input_private_query_hit_test, &hit});
+    cui_choice_paint_query(ui, input, theme, query, state, input_options, &type, result.error);
     if (cui_choice_chips(ui, input, theme, items, count, selected, options.disabled)) {
         result.changed = true;
         cui_base_combobox_publish_value(ui, input, query);

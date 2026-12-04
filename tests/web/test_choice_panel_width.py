@@ -265,7 +265,7 @@ def choice_scoped_rows(audit, touch):
         }''', labels)
         # The gallery starts with the named base token, which keeps its font size.
         assert typography == {label: [2, 16, 40, 2] for label in labels}, (component, typography)
-        if component == 'Select':
+        if trigger:
             assert audit.target(trigger, trigger_role)['f'][4] > trigger_height
         press(audit, audit.target(second, 14), touch)
         if trigger:
@@ -277,6 +277,33 @@ def choice_scoped_rows(audit, touch):
         expect(option).to_have_attribute('aria-posinset', '2')
         if component in ('List', 'Select'):
             expect(option).to_have_attribute('aria-setsize', '3')
+        if component == 'Combobox':
+            proxy = page.locator('#cui-ime-input')
+            page.keyboard.press('Control+a')
+            page.keyboard.type('ii')
+            expect(proxy).to_have_value('ii')
+            query = page.evaluate('''() => {
+                const e = cuiGallery.exports, decoder = new TextDecoder();
+                for (let i = 0; i < e.gallery_count(); i++) {
+                    if (e.gallery_command(i, 0) !== 2) continue;
+                    const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                        e.gallery_command_text(i), e.gallery_command_length(i)));
+                    if (text === 'ii') return {
+                        name: text, f: Array.from({length: 5}, (_, j) => e.gallery_command(i, j)),
+                        family: e.gallery_command_family(i), size: e.gallery_command(i, 11),
+                        weight: e.gallery_command(i, 22)
+                    };
+                }
+                return null;
+            }''')
+            assert (query['family'], query['size'], query['f'][4], query['weight']) == (2, 16, 40, 2)
+            press(audit, query, touch)
+            page.wait_for_function('cuiGallery.exports.gallery_combobox_query_selection(1) === 1')
+            page.keyboard.type('X')
+            expect(proxy).to_have_value('iXi')
+            page.keyboard.press('Control+a')
+            page.keyboard.press('Backspace')
+            expect(proxy).to_have_value('')
         audit.configure('choice-typography', False)
         assert audit.target(first, 14)['f'][4] == before[4]
         if trigger:

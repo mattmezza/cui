@@ -951,9 +951,11 @@ heights beside a filling viewport. Headless C covers open and close during
 resize, a single Select change, and typography and explicit Combobox sizing.
 The preferences example applies a selected digest format to the live preview.
 [Popup controls](docs/RESPONSIVE_LAYOUT.md#fit-popup-controls-beside-a-filling-viewport)
-Scoped Combobox query typography remains open. Measurement, the caret and
-pointer hit testing need to use the same resolved face. The popup labels
-already use the scope.
+Combobox queries use the scoped Input font for text, caret and pointer
+placement in immediate and retained C. Named sizes retain their font size,
+and natural queries reserve the larger line before a retained viewport
+gets its height. Headless C and the WASM gallery cover query editing with
+these metrics. [Choice typography](docs/CHOICE.md#share-typography-with-built-in-option-labels)
 Standalone retained Button, Clipboard and linear Progress reserve their
 current height in a definite Column with a filling viewport. Headless C
 checks both child orders, size changes, and activation during resize. The

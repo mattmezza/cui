@@ -1281,9 +1281,10 @@ DropdownButton dismiss one menu level per plain Escape. See
 `docs/CHOICE.md#use-select-inside-a-dialog` and `docs/MENU_EVENTS.md`.
 Built-in List, Select, Combobox and flat Menu option rows can inherit
 `cui_set_text_defaults_v2` from a surrounding box. Positive row heights stay
-fixed. Named sizes keep their font size. Select and Menu triggers and
-multi-selection chips also use the scope. Fixed retained Selects ellipsize at
-their allocated width. Use the current viewport for responsive popup row counts.
+fixed. Named sizes keep their font size. Select and Menu triggers,
+Combobox queries and multi-selection chips use the scope. Combobox shares
+the resolved query font with its caret and hit test. Positive retained Combobox
+heights stay fixed. Fixed retained Selects ellipsize at their allocated width. Use the current viewport for responsive popup row counts.
 See `docs/CHOICE.md#share-typography-with-built-in-option-labels` for the C code.
 Mounted List, Select and Combobox options expose one-based positions and
 logical set sizes. Combobox uses the filtered matches. When composing a

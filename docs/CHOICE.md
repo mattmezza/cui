@@ -345,8 +345,11 @@ popup rows each frame. Pass the current viewport during resize. Select and Menu
 triggers inherit the same face and line height. Natural trigger heights can grow,
 and a fixed retained Select stays within its allocated box and ellipsizes long
 captions. Multi-selection chips follow the scope with their own padding.
-The Combobox query uses Input size metrics. Scoped typography applies to its
-popup labels.
+The styled Combobox query follows the single-line Input typography rules.
+Scope the family, weight, italic, supported letter spacing, line height and
+query color on the enclosing box. Named design sizes keep their font size.
+The caret, selection and pointer placement use the resolved query font.
+Base-only Combobox callers supply their own geometry.
 
 ### Share typography across a nested menu
 
@@ -393,7 +396,8 @@ Group the controls in a content-sized Row to reserve the tallest trigger.
 The popup can open over the viewport while the viewport keeps its height.
 
 Natural Select and Menu triggers use the scoped line height. The Combobox
-uses the Input size metrics, including an optional explicit height.
+uses the scoped Input metrics. Its natural height grows with the line
+height. A positive retained height keeps the allocated field height.
 The split action uses the resolved DropdownButton size.
 [Responsive controls and a filling viewport](RESPONSIVE_LAYOUT.md#fit-popup-controls-beside-a-filling-viewport)
 

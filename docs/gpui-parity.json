@@ -6487,7 +6487,9 @@
         "tests/unit/test_bridge_choice_sizes.c",
         "tests/integration/test_accessibility_native.c",
         "tests/web/test_ime_additional.py",
-        "tests/unit/test_bridge_responsive_panes.c"
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/unit/test_combobox_events.c",
+        "tests/web/test_choice_panel_width.py"
       ],
       "status": "tested",
       "platforms": {
@@ -6554,6 +6556,17 @@
             "docs/NATIVE_ACCESSIBILITY.md#popup-triggers"
           ],
           "scope": "Focused plain queries in single and multi Combobox use the C input queue for whole-value and range edits and optional host clipboard requests. Headless C checks stale values and the ordering of Enter with replacements and paste. An independent Linux AT-SPI client verifies Styled whole and range edits and retained replacement, cut and paste. Retained C reports query changes independently of the committed option. Physical screen-reader acceptance remains open."
+        },
+        {
+          "name": "scoped editable query typography and resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_combobox_events.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Styled single, typed and multi-selection Combobox queries inherit Input typography. C checks measured placement, caret geometry, query-only edits, named sizing, explicit retained height and remaining viewport height. Chromium exercises the scoped font and editing at the painted glyph boundary with pointer and emulated touch."
         },
         {
           "name": "shaped query character geometry",

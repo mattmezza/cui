@@ -6208,8 +6208,9 @@ static void popup_triggers_reserve_preview_height(bool in_row, bool trailing) {
         if (frame > 0 && frame < 4)
             assert(combo_height == 47);
         if (frame == 4) {
-            assert(combo_height == 37);
-            assert(in_row ? view.height == preview_height : view.height == preview_height + 10);
+            assert(combo_height == 61.875f);
+            const float gained = combo_height - (in_row ? 48 : 47);
+            assert(fabsf(view.height - (preview_height - gained)) < .02f);
         }
         if (frame == 1)
             preview_height = view.height;

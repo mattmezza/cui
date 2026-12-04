@@ -25215,14 +25215,9 @@ static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
     if (node->kind == CUI_BRIDGE_COMBOBOX) {
         if (width)
             *width = bridge_row_requested_width(app, node);
-        if (height) {
-            const cui_input_options options = {.height = node->visual_height, .design_size = size};
-            cui_input_metrics metrics;
-            /* The query uses the standalone Input painter's metrics. */
-            if (!cui_input_measure(options, app->theme.font_size, &metrics))
-                return false;
-            *height = metrics.height;
-        }
+        if (height && !cui_combobox_measure_query_height(app->ui, &app->theme, size,
+                                                         node->visual_height, type, height))
+            return false;
         return !width || *width > 0;
     }
     cui_str text = cui_string(node->text);

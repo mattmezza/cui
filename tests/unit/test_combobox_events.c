@@ -3,6 +3,7 @@
 #include "cui/cui_components.h"
 #include "cui/cui_surface.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 static cui_context *ui;
 static cui_edit *query;
@@ -230,7 +231,127 @@ static void test_modal_query_escape(void) {
     }
 }
 
+static cui_size measure_query(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){text.length * size * (style.family == 3 ? 1 : .5f), size};
+}
+
+static void test_scoped_query_typography(unsigned variant) {
+    cui_context *context =
+        cui_create((cui_config){.max_elements = 512, .measure_styled = measure_query});
+    char buffer[64] = "deploy";
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    assert(context && edit);
+    cui_choice_popup state;
+    cui_choice_popup_init(&state, 177);
+    const cui_choice_item options[] = {{20, {"deploy service", 14}, false}};
+    cui_choice_item filtered[1];
+    bool picks[1] = {false}, filtered_picks[1];
+    cui_id selection = 0;
+    const cui_color ink = {26, 86, 164, 255};
+    const cui_theme theme = cui_theme_light();
+    const cui_choice_popup_options options_ui = {
+        .viewport = {0, 0, 480, 400},
+        .design_size = variant == 1 ? CUI_DESIGN_BASE : CUI_DESIGN_INHERIT,
+    };
+    const cui_text_defaults_v2 typography = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                  CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
+                  CUI_TEXT_DEFAULT_COLOR,
+        .font_size = 28,
+        .line_height = 40,
+        .style = {.family = 3, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+        .color = ink,
+    };
+    const float font_size = variant == 1 ? 16 : typography.font_size;
+    const cui_id field = 2, viewport = cui_input_viewport_id(field);
+    assert(cui_edit_select(edit, 6, 6) == CUI_EDIT_OK);
+    float original_height = 0;
+    for (unsigned frame_no = 0; frame_no < 5; ++frame_no) {
+        const bool scoped = frame_no > 0 && frame_no < 4;
+        if (frame_no == 1)
+            cui_focus(context, field);
+        if (frame_no == 2) {
+            const cui_rect bounds = cui_bounds(context, viewport);
+            cui_event tap = {
+                .type = CUI_EVENT_POINTER_DOWN,
+                .x = bounds.x +
+                     cui_measure_text_ex(context, cui_string("de"), font_size, typography.style)
+                         .width,
+                .y = bounds.y + bounds.h / 2,
+            };
+            assert(cui_queue_event(context, tap));
+            tap.type = CUI_EVENT_POINTER_UP;
+            assert(cui_queue_event(context, tap));
+        }
+        if (frame_no == 3)
+            assert(cui_queue_event(context, (cui_event){.type = CUI_EVENT_TEXT, .text = "X"}));
+
+        assert(cui_begin_frame(context, frame_no < 2 ? 480 : 340, 400, .016f));
+        cui_begin_box(context, 1, (cui_box){.width = -1});
+        if (scoped)
+            assert(cui_set_text_defaults_v2(context, typography));
+        cui_combobox_result result;
+        if (variant == 2) {
+            result = cui_combobox_multi(context, field, &theme, cui_string("Find"), edit, options,
+                                        1, filtered, filtered_picks, 1, picks, &state, options_ui);
+        } else if (variant == 1) {
+            cui_combobox_event_result events = cui_combobox_events(
+                context, field, &theme, cui_string("Find"), edit, options, 1, filtered, 1,
+                &selection, &state, options_ui, (cui_selection_handler){0});
+            result = events.legacy;
+            assert(events.events.change_count == 0);
+        } else {
+            result = cui_combobox(context, field, &theme, cui_string("Find"), edit, options, 1,
+                                  filtered, 1, &selection, &state, options_ui);
+        }
+        cui_end_box(context);
+        const cui_draw_list drawing = cui_end_frame(context);
+        assert(cui_last_error(context) == CUI_OK && result.error == CUI_EDIT_OK);
+        assert(!result.changed && result.query_changed == (frame_no == 3));
+        const char *query_text = frame_no < 3 ? "deploy" : "deXploy";
+        assert(strcmp(query_text, buffer) == 0);
+        const cui_draw_command *query_command = NULL;
+        for (size_t i = 0; i < drawing.count; i++) {
+            const cui_draw_command *cmd = &drawing.commands[i];
+            if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == strlen(query_text) &&
+                !memcmp(cmd->text.data, query_text, cmd->text.length)) {
+                query_command = cmd;
+                break;
+            }
+        }
+        assert(query_command);
+        const float height = cui_bounds(context, field).h;
+        if (!frame_no)
+            original_height = height;
+        if (scoped) {
+            assert(height > original_height && query_command->bounds.h == typography.line_height);
+            assert(query_command->font_size == font_size);
+            assert(query_command->text_style.family == 3 &&
+                   query_command->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD &&
+                   query_command->text_style.italic);
+            assert(!memcmp(&query_command->color, &ink, sizeof ink));
+        } else {
+            assert(height == original_height && query_command->text_style.family == 0);
+        }
+        if (frame_no == 2) {
+            cui_rect caret;
+            assert(cui_edit_get_state(edit).cursor == 2 && cui_edit_get_state(edit).anchor == 2);
+            assert(cui_text_input_rect(context, &caret) && caret.h == typography.line_height);
+            const float x =
+                cui_bounds(context, viewport).x +
+                cui_measure_text_ex(context, cui_string("de"), font_size, typography.style).width;
+            assert(fabsf(caret.x - x) < .02f);
+        }
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(context);
+}
+
 int main(void) {
+    for (unsigned variant = 0; variant < 3; ++variant)
+        test_scoped_query_typography(variant);
     test_modal_query_escape();
     test_localized_query();
     for (unsigned styled = 0; styled < 2; styled++) {

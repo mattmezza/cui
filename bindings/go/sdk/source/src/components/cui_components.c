@@ -3376,6 +3376,17 @@ static size_t cui_input_cached_hit_test(void *payload, cui_str text, float x, fl
     }
     return cui_base_input_measured_hit_test_styled(&hit->measured, text, x, hit->style);
 }
+
+size_t cui_input_private_query_hit_test(void *payload, cui_str text, float x, float y) {
+    cui_input_query_hit *query = payload;
+    cui_input_visual_cache *cache = cui_input_visual_resource(query->measured.ui, query->id);
+    if (!cache)
+        return cui_base_input_hit_test_styled(&query->measured, text, x, y, query->style);
+    cui_input_cached_hit hit = {query->measured, cache, query->style};
+    cui_input_visual_bind(hit.cache, query->edit);
+    return cui_input_cached_hit_test(&hit, text, x, y);
+}
+
 static bool cui_input_visual_caret(const cui_text_geometry *geometry, size_t byte,
                                    cui_text_affinity preferred, float *x) {
     cui_text_caret carets[2];

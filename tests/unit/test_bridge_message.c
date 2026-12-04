@@ -1171,7 +1171,7 @@ static void test_scroll_notification_capacity_and_inert(void) {
     assert(cui_begin_frame(app->ui, 640, 640, .016f));
     cui_begin_box(app->ui, UINT64_C(0x1000000), (cui_box){.inert = true});
     assert(!cui_frame_sequence(app->ui));
-    bridge_render_message_scroller(app, &app->nodes[scroller.slot], -1);
+    bridge_render_message_scroller(app, &app->nodes[scroller.slot], -1, 0);
     cui_end_box(app->ui);
     (void)cui_end_frame(app->ui);
     assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==

@@ -562,9 +562,9 @@ For a reply composer below a filling pane, mount the pane first. The Column
 measures the Textarea's committed rows at the current width on resize. That
 also works inside a measurable group with a definite width. If typing changes
 the trailing Textarea's height, a single filling TextView, vertical Scrollable,
-vertical VirtualList, DataTable or Tree can resize in the same frame. Other
-filling panes update on the next frame.
-[Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [Filling DataTable](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Filling Tree](TREE.md#fit-the-file-tree-to-its-pane)
+vertical VirtualList, DataTable, Tree or MessageScroller can resize in the same
+frame. Other filling panes update on the next frame.
+[Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [Filling DataTable](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Filling Tree](TREE.md#fit-the-file-tree-to-its-pane) · [Filling conversation](MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
 children of one Column.

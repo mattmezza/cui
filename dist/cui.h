@@ -2096,6 +2096,8 @@ void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replac
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
 /* A named, paint-capable box in the current submission. This is not visibility. */
 bool cui_core_has_paint_box(const cui_context *, cui_id);
+/* Attach both bottom-left corners. Keep the offset supplied at box begin. */
+void cui_core_attach_open_box_bottom(cui_context *);
 /* Height declared by a fixed box already submitted under the current box.
  * Call before layout, for a descendant whose height is already resolved. */
 bool cui_core_submitted_descendant_fixed_height(const cui_context *, cui_id, float *);
@@ -13312,6 +13314,16 @@ void cui_begin_absolute_box(cui_context *ui, cui_id id, cui_box box, cui_rect bo
     box.fixed_height = bounds.h >= 0;
     box.width_percent = box.height_percent = false;
     cui_core_begin_box(ui, id, box, &bounds, 0, true);
+}
+void cui_core_attach_open_box_bottom(cui_context *ui) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
+        return;
+    cui_core_select_context(ui);
+    Clay_FloatingElementConfig *floating = &Clay__GetOpenLayoutElement()->config.floating;
+    if (floating->attachTo == CLAY_ATTACH_TO_PARENT)
+        floating->attachPoints = (Clay_FloatingAttachPoints){
+            .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM};
 }
 void cui_end_box(cui_context *ui) {
     if (!cui_core_active(ui))

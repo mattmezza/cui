@@ -557,6 +557,8 @@ cui_dropdown_button_result cui_dropdown_button(cui_context *, cui_id container, 
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
 /* A named, paint-capable box in the current submission. This is not visibility. */
 bool cui_core_has_paint_box(const cui_context *, cui_id);
+/* Attach both bottom-left corners. Keep the offset supplied at box begin. */
+void cui_core_attach_open_box_bottom(cui_context *);
 /* Height declared by a fixed box already submitted under the current box.
  * Call before layout, for a descendant whose height is already resolved. */
 bool cui_core_submitted_descendant_fixed_height(const cui_context *, cui_id, float *);

@@ -14035,6 +14035,22 @@ static cui_bridge_event_payload *bridge_enqueue_event(cui_bridge_app *app, uint3
     app->event_count++;
     return &app->event_payloads[tail];
 }
+static void bridge_move_tail_event(cui_bridge_app *app, uint32_t position) {
+    uint32_t index = app->event_count - 1;
+    if (position == index)
+        return;
+    uint32_t slot = (app->event_head + index) % app->max_events;
+    const cui_bridge_event event = app->events[slot];
+    const cui_bridge_event_payload payload = app->event_payloads[slot];
+    for (; index > position; --index) {
+        const uint32_t previous = (app->event_head + index - 1) % app->max_events;
+        app->events[slot] = app->events[previous];
+        app->event_payloads[slot] = app->event_payloads[previous];
+        slot = previous;
+    }
+    app->events[slot] = event;
+    app->event_payloads[slot] = payload;
+}
 static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint32_t slot,
                                                       uint64_t frame,
                                                       cui_bridge_event_payload payload) {
@@ -16525,6 +16541,9 @@ struct bridge_flow_scroll {
     bool keep_document_line;
     bool table_can_load, table_load_pending, table_disabled;
     size_t table_previous_rows;
+    double message_previous_offset;
+    uint32_t message_event_index;
+    bool message_previous_following, message_scrolled_up;
 };
 
 static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
@@ -16869,7 +16888,7 @@ _Static_assert(sizeof(cui_bridge_message_scroll_notice_v1) <= sizeof(union {
                "Message scroll must preserve the V1 payload union");
 
 static void bridge_observe_message_scroll(cui_bridge_node_record *node,
-                                          cui_message_scroller_view view) {
+                                          cui_message_scroller_view view, uint64_t frame) {
     cui_bridge_message_scroll_notice_v1 notice = {.previous_offset = node->value,
                                                   .offset = view.scroll,
                                                   .previous_following =
@@ -16882,9 +16901,7 @@ static void bridge_observe_message_scroll(cui_bridge_node_record *node,
         notice.flags |= CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1;
     node->value = view.scroll;
     node->message_reading_history = !view.following_tail;
-    const uint64_t frame =
-        node->message_capture_scroll && notice.flags ? cui_frame_sequence(node->owner->ui) : 0;
-    if (frame) {
+    if (node->message_capture_scroll && notice.flags && frame) {
         bridge_enqueue_event(
             node->owner, node->own_slot, frame, CUI_BRIDGE_EVENT_CHANGE,
             (cui_bridge_event_payload){.value = view.scroll,
@@ -16892,7 +16909,7 @@ static void bridge_observe_message_scroll(cui_bridge_node_record *node,
                                        .payload_kind = CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL,
                                        .notification.message_scroll = notice});
     } else if (offset_changed) {
-        bridge_change(node->owner, node->own_slot);
+        bridge_change_at(node->owner, node->own_slot, frame, 0, NULL);
     }
 }
 
@@ -16902,9 +16919,11 @@ static void bridge_button_paint_layer(void *, const cui_button_style_info *,
 static cui_button_surface_styles bridge_button_styles(uint32_t, cui_button_surface_fn, void *);
 
 static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node,
-                                           float assigned_height) {
+                                           float assigned_height, float height_limit) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH);
-    const float height = bridge_scroll_viewport_height(node, assigned_height);
+    const float estimate = bridge_scroll_viewport_height(node, assigned_height);
+    const bool fitting = height_limit > 0;
+    const float height = fitting ? fmaxf(1, estimate) : estimate;
     const bool visible = bridge_scroll_viewport_has_space(app->ui, width, height);
     if (!visible || (node->message_scroller && cui_bounds(app->ui, node->id).w <= 0))
         cui_message_scroller_omit_viewport(node->message_scroller);
@@ -16965,13 +16984,23 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
     if (style.custom_cursor)
         style.cursor = (cui_cursor)(node->control_cursor - 1);
     bool styled = jump || node->button_paints || node->state_backgrounds || style.custom_cursor;
-    cui_message_scroller_result result = cui_message_scroller_with_jump_style(
+    bridge_flow_scroll fit = {.node = node};
+    if (fitting)
+        cui_message_private_event_snapshot(node->message_scroller, &fit.message_previous_offset,
+                                           &fit.message_previous_following);
+    cui_message_scroller_result result = cui_message_scroller_render_internal(
         app->ui, node->id, &app->theme, node->message_scroller, bridge_message_row, &binding,
-        options, styled ? &style : NULL);
+        options, styled ? &style : NULL, height_limit);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else {
-        bridge_observe_message_scroll(node, result.view);
+        if (fitting) {
+            fit.message_event_index = app->event_count;
+            fit.message_scrolled_up = result.view.scrolled_up;
+            bridge_track_flow_scroll(app, fit);
+        } else {
+            bridge_observe_message_scroll(node, result.view, cui_frame_sequence(app->ui));
+        }
         bridge_schedule_presentation(app, result.next_wake_seconds);
     }
 }
@@ -24872,6 +24901,8 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                 bridge_finish_fitted_data_table(app, record);
             continue;
         }
+        if (node->kind == CUI_BRIDGE_MESSAGE_SCROLLER)
+            continue;
         if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
             cui_text_view_state *state = &node->text_view->state;
             if (state->viewport.h <= 0) {
@@ -24893,6 +24924,29 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
             record->change->value = node->value;
         else if (record->initial_y != scroll->y)
             bridge_change_at(app, node->own_slot, app->last_core_frame, 0, NULL);
+    }
+    /* Finalize the other panes' queued payloads before moving any entries.
+       Insert conversation notices after the pane's row actions and before a
+       later sibling's change, even when it determined the final height. */
+    uint32_t inserted = 0;
+    for (bridge_flow_scroll *record = ordered; record && app->frame_error == CUI_BRIDGE_OK;
+         record = record->next) {
+        cui_bridge_node_record *node = record->node;
+        if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+            continue;
+        cui_message_scroller_view view;
+        if (!cui_message_scroller_finish_fit(
+                node->message_scroller, cui_bounds(app->ui, node->id).h,
+                record->message_previous_offset, record->message_previous_following, &view)) {
+            bridge_retire_surface_descendants(app, node);
+            continue;
+        }
+        if (view.scrolled_up != record->message_scrolled_up)
+            cui_invalidate(app->ui);
+        const uint32_t before = app->event_count;
+        bridge_observe_message_scroll(node, view, app->last_core_frame);
+        if (app->event_count > before)
+            bridge_move_tail_event(app, record->message_event_index + inserted++);
     }
 }
 
@@ -25018,7 +25072,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             cui_end_focus_scope(app->ui);
         cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_MESSAGE_SCROLLER) {
-        bridge_render_message_scroller(app, node, assigned_height);
+        bridge_render_message_scroller(app, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_CAROUSEL) {
         bridge_render_carousel(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_RESIZABLE) {
@@ -27111,10 +27165,10 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const float child_height = !fills_height    ? -1
                                    : column.growers ? fmaxf(0, column.remaining) / column.growers
                                                     : row_height;
-        const bool fitted_grid =
-            item->kind == CUI_BRIDGE_DATA_TABLE && column.has_trailing_growing_textarea;
-        const bool fitted_tree =
-            item->kind == CUI_BRIDGE_TREE && column.has_trailing_growing_textarea;
+        const bool fitted_rows =
+            column.has_trailing_growing_textarea &&
+            (item->kind == CUI_BRIDGE_DATA_TABLE || item->kind == CUI_BRIDGE_TREE ||
+             item->kind == CUI_BRIDGE_MESSAGE_SCROLLER);
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
         } else if (allocated) {
@@ -27127,12 +27181,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (fills_height && column.growers == 1 && column.has_trailing_intrinsics &&
-                   (child_height > 0 || fitted_grid || fitted_tree) &&
+                   (child_height > 0 || fitted_rows) &&
                    ((item->kind == CUI_BRIDGE_TEXT_VIEW && column.has_trailing_growing_textarea &&
                      app->notification_slot_width <= 0) ||
                     (item->kind == CUI_BRIDGE_VIRTUAL_LIST && !item->virtual_horizontal &&
                      column.has_trailing_growing_textarea) ||
-                    fitted_grid || fitted_tree ||
+                    fitted_rows ||
                     (item->kind == CUI_BRIDGE_SCROLLABLE && item->visual_width == -1 &&
                      !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)))) {
             projecting_viewport = true;
@@ -27144,6 +27198,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_data_table(app, child, item, child_height, height);
             else if (item->kind == CUI_BRIDGE_TREE)
                 bridge_render_tree(app, child, item, child_height, height);
+            else if (item->kind == CUI_BRIDGE_MESSAGE_SCROLLER)
+                bridge_render_message_scroller(app, item, child_height, height);
             else
                 bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

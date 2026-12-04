@@ -4075,6 +4075,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * A single filling Tree before an auto-growing Textarea in an ordinary
  * definite Column updates its rows, scroll range and visible Item reveals
  * on the edit frame.
+ * A single filling MessageScroller in that layout updates its clipped rows,
+ * scrollbar and jump position on the edit frame. It follows the tail or
+ * preserves the reading position within the new scroll limits.
  * VirtualList and Scrollable width -1 fill a definite Column or allocated
  * Row share. Height -1 fills a definite Row or shares the remaining height
  * of a definite Column with measurable fixed siblings. A definite zero

@@ -3620,6 +3620,16 @@ void cui_begin_absolute_box(cui_context *ui, cui_id id, cui_box box, cui_rect bo
     box.width_percent = box.height_percent = false;
     cui_core_begin_box(ui, id, box, &bounds, 0, true);
 }
+void cui_core_attach_open_box_bottom(cui_context *ui) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
+        return;
+    cui_core_select_context(ui);
+    Clay_FloatingElementConfig *floating = &Clay__GetOpenLayoutElement()->config.floating;
+    if (floating->attachTo == CLAY_ATTACH_TO_PARENT)
+        floating->attachPoints = (Clay_FloatingAttachPoints){
+            .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM};
+}
 void cui_end_box(cui_context *ui) {
     if (!cui_core_active(ui))
         return;

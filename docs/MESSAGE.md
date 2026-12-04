@@ -144,6 +144,17 @@ it keeps the current row within the new scroll limits as visible row
 measurements arrive on the following frame. Custom slot
 children choose their width policy inside the row.
 
+For a conversation with a reply composer, mount the MessageScroller first
+with visual size `-1, -1` in an ordinary definite Column, followed by an
+[auto-growing Textarea](TEXTAREA.md#reflow-a-retained-textarea) and any
+fixed-height actions. When typing changes the editor's height, the history,
+scrollbar and Jump to latest button use the new viewport on that frame. The
+scroller keeps the latest message in view when following. When reading
+history, it keeps the reading position within the new scroll limits. A
+collapsed viewport preserves that policy when the editor shrinks again.
+If scroll capture is enabled, a changed offset reports the resolved value
+before the later Textarea change in the bridge queue.
+
 The runnable [C conversation](#compose-a-conversation-in-retained-c) fills
 its root Column below a fixed toolbar. The foreign-language builder guides
 cover their existing text-based conversation APIs.

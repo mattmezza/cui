@@ -3600,7 +3600,7 @@
             "bindings/bridge/examples/message_conversation.c",
             "docs/MESSAGE.md"
           ],
-          "scope": "Retained C fills available width and height in definite Rows and Columns. Headless C checks same-frame reflow, scroll input and omission. Styled C and the WASM gallery preserve measured rows when width changes, then update the reading anchor after remeasurement."
+          "scope": "Retained C fills available width and height in definite Rows and Columns. Headless C checks scroll input and omission, plus same-frame viewport, scrollbar and Jump to latest geometry before a trailing auto-growing Textarea. Tests verify tail following, reading position, typed notice order, collapse and reopening. Styled C and the WASM gallery preserve measured rows when width changes, then update the reading anchor after remeasurement."
         },
         {
           "name": "opt-in retained C history insertion, row removal and navigation with stable anchors",

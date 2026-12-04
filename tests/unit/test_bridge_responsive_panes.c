@@ -5810,6 +5810,179 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_conversation_scroll(cui_bridge_app *app, cui_bridge_node history,
+                                       double previous, double current, bool was_following,
+                                       bool following) {
+    cui_bridge_collection_notification_v1 event;
+    char text[8];
+    uint32_t required, count;
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof event, CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2, &event, text,
+               sizeof text, &required, NULL, 0, &count, NULL) == CUI_BRIDGE_OK);
+    assert(event.notification.node.slot == history.slot &&
+           event.notification.frame_sequence == app->last_core_frame &&
+           event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL);
+    const cui_bridge_message_scroll_notice_v1 notice = event.notification.payload.message_scroll;
+    const uint32_t flags =
+        CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1 |
+        (was_following != following ? CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1 : 0);
+    assert(notice.flags == flags && notice.previous_offset == previous &&
+           notice.offset == current && notice.previous_following == was_following &&
+           notice.following == following);
+}
+
+static void conversation_resizes_with_a_trailing_editor(bool following_tail) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 440,
+                                        .height = 405};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Conversation");
+    const cui_bridge_node history = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "History");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Actions");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, history, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Reply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {.struct_size = sizeof scrollbar,
+                                                     .schema_version = 1,
+                                                     .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, history, &scrollbar) == CUI_BRIDGE_OK);
+    enum { items = 22, reading_index = 8 };
+    cui_bridge_node rows[items];
+    for (size_t i = 0; i < items; ++i) {
+        char title[32];
+        snprintf(title, sizeof title, "Update %zu", i + 1);
+        rows[i] = add(app, history, CUI_BRIDGE_MESSAGE, title);
+        assert(cui_bridge_set_text(app, rows[i], title) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node message_action = {0};
+    if (following_tail) {
+        cui_bridge_node actions;
+        assert(cui_bridge_message_slot_create_v1(app, rows[items - 1], CUI_BRIDGE_MESSAGE_FOOTER_V1,
+                                                 "Message actions", &actions) == CUI_BRIDGE_OK);
+        message_action = add(app, actions, CUI_BRIDGE_BUTTON, "Acknowledge");
+        assert(cui_bridge_set_text(app, message_action, "Acknowledge") == CUI_BRIDGE_OK);
+    }
+    step_width(app, options.width);
+    if (!following_tail) {
+        assert(cui_bridge_message_scroller_scroll_to_v1(app, history, rows[reading_index]) ==
+               CUI_BRIDGE_OK);
+        step_width(app, options.width);
+    }
+    const double previous_offset = settle_conversation(app, history);
+    const cui_bridge_node_record *chat = bridge_node(app, history),
+                                 *edit = bridge_node(app, editor);
+    const cui_id bar = cui_scrollbar_id(chat->id, true),
+                 jump = cui_message_scroller_jump_id(chat->id);
+    const cui_id row = cui_message_scroller_row_id(chat->id, chat->message_scroller,
+                                                   following_tail ? items - 1 : reading_index);
+    const cui_bridge_rect initial = bounds(app, history);
+    const cui_rect old_row = cui_bounds(app->ui, row);
+    assert(old_row.h > 0);
+    const float previous_notes_height = bounds(app, editor).height;
+    if (!following_tail) {
+        for (int i = 0; i < 20; ++i)
+            step_width(app, options.width);
+        assert(cui_bounds(app->ui, jump).h > 0);
+    }
+    const cui_rect old_jump = cui_bounds(app->ui, jump);
+    const char reply[] = "Reply\nFirst detail\nSecond detail\nThird detail";
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    if (following_tail)
+        assert(cui_queue_accessibility_action(app->ui, bridge_node(app, message_action)->id,
+                                              CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_queue_text(app, reply + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect resized = bounds(app, history);
+    const float increase = bounds(app, editor).height - previous_notes_height;
+    assert(increase > 0 && fabsf(resized.height - initial.height + increase) < .02f);
+    assert(cui_bounds(app->ui, bar).h == resized.height);
+    assert(bounds(app, footer).y == app->height - 48);
+    const cui_rect current_row = cui_bounds(app->ui, row);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    if (following_tail) {
+        assert(fabsf(current_row.y - old_row.y + increase) < .02f);
+        assert(fabs(chat->value - previous_offset - increase) < .02);
+        assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == message_action.slot);
+        expect_conversation_scroll(app, history, previous_offset, chat->value, true, true);
+    } else {
+        const cui_rect new_jump = cui_bounds(app->ui, jump);
+        assert(fabsf(current_row.y - old_row.y) < .02f && chat->value == previous_offset);
+        assert(new_jump.h == old_jump.h && fabsf(new_jump.y - old_jump.y + increase) < .02f);
+    }
+    uint32_t following;
+    assert(cui_bridge_message_scroller_get_following_v1(app, history, &following) == CUI_BRIDGE_OK);
+    assert(following == following_tail && cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, reply));
+    empty(app);
+
+    const double offset = chat->value;
+    app->height -= resized.height + 1;
+    assert(cui_bridge_queue_scroll(app, resized.x + 24, resized.y + 24, 0, 1) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect collapsed;
+    assert(cui_bridge_node_bounds(app, history, &collapsed) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, bar).h == 0 && cui_bounds(app->ui, jump).h == 0);
+    assert(chat->value == offset && cui_focused(app->ui) == edit->id);
+    empty(app);
+    assert(cui_edit_select(edit->edit, 5, strlen(reply)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect reopened = bounds(app, history);
+    assert(fabsf(reopened.height - (increase - 1)) < .02f);
+    assert(cui_focused(app->ui) == edit->id && cui_bounds(app->ui, bar).h == reopened.height);
+    if (following_tail)
+        expect_conversation_scroll(app, history, offset, chat->value, true, true);
+    else
+        assert(chat->value == offset && fabsf(cui_bounds(app->ui, row).y - old_row.y) < .02f);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.node.slot == editor.slot && !strcmp(payload, "Reply"));
+    empty(app);
+
+    if (!following_tail) {
+        app->height = options.height;
+        step_width(app, options.width);
+        const cui_rect action = cui_bounds(app->ui, jump);
+        assert(action.h > 0);
+        const float x = action.x + action.w / 2, y = action.y + action.h / 2;
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        assert(cui_bridge_message_scroller_get_following_v1(app, history, &following) ==
+               CUI_BRIDGE_OK);
+        assert(following && chat->value > offset);
+        expect_conversation_scroll(app, history, offset, chat->value, false, true);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void tree_resizes_with_a_trailing_editor(bool mixed_heights) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -9944,6 +10117,8 @@ int main(void) {
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();
+    conversation_resizes_with_a_trailing_editor(true);
+    conversation_resizes_with_a_trailing_editor(false);
     tree_resizes_with_a_trailing_editor(false);
     tree_resizes_with_a_trailing_editor(true);
     data_table_resizes_with_a_trailing_editor(false, false);

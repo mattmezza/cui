@@ -3,6 +3,7 @@
 #include "cui/cui_message_events.h"
 #include "cui/cui_virtual.h"
 #include "cui_message_internal.h"
+#include "cui_scroll_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -82,33 +83,6 @@ bool cui_base_message(cui_message_options o, cui_message_plan *out) {
     *out = p;
     return true;
 }
-#ifndef CUI_MESSAGE_PRIVATE_STATE_DEFINED
-#define CUI_MESSAGE_PRIVATE_STATE_DEFINED
-typedef struct {
-    uint64_t key;
-    double raw_height;
-    cui_rect bounds;
-    float render_gap;
-    bool measured;
-} cui_message_private_row;
-struct cui_message_scroller_state {
-    cui_virtual_list *list;
-    uint64_t *keys;
-    double *heights;
-    cui_message_private_row *rows;
-    size_t capacity, count, memory_bytes;
-    uint64_t next_key;
-    double estimate, scroll;
-    cui_message_scroller_metrics metrics;
-    bool following;
-    cui_scroll_state scrollbar;
-    cui_rect viewport;
-    float jump_opacity, fade_opacity, jump_start, fade_start, jump_target, fade_target;
-    double jump_epoch, fade_epoch;
-    bool transition_initialized;
-    size_t previous_begin, previous_end;
-};
-#endif
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *s) {
     if (s) {
         s->scrollbar.dragging_y = false;
@@ -121,10 +95,10 @@ cui_id cui_message_scroller_row_id(cui_id id, const cui_message_scroller_state *
                ? cui_message_private_paint_id(id, (size_t)s->rows[index].key + 200)
                : 0;
 }
-static double cui_message_private_total(cui_message_scroller_state *s) {
+static double cui_message_private_total(const cui_message_scroller_state *s) {
     return s->metrics.padding_top + cui_virtual_total(s->list) + s->metrics.padding_bottom;
 }
-static double cui_message_private_max(cui_message_scroller_state *s) {
+static double cui_message_private_max(const cui_message_scroller_state *s) {
     return fmax(0, cui_message_private_total(s) - s->metrics.viewport_height);
 }
 static void cui_message_private_clamp(cui_message_scroller_state *s) {
@@ -206,10 +180,8 @@ bool cui_message_scroller_following(const cui_message_scroller_state *s) {
 }
 bool cui_message_scroller_scrolled_up(const cui_message_scroller_state *s) {
     return s && s->metrics.viewport_height > 0 &&
-           cui_message_private_total((cui_message_scroller_state *)s) >
-               s->metrics.viewport_height &&
-           !s->following &&
-           s->scroll + 1e-6 < cui_message_private_max((cui_message_scroller_state *)s);
+           cui_message_private_total(s) > s->metrics.viewport_height && !s->following &&
+           s->scroll + 1e-6 < cui_message_private_max(s);
 }
 bool cui_message_scroller_reset(cui_message_scroller_state *s, size_t count) {
     if (!s || count > s->capacity || count > UINT64_MAX - s->next_key)
@@ -353,6 +325,24 @@ bool cui_message_scroller_measure(cui_message_scroller_state *s, size_t index, d
     cui_message_private_clamp(s);
     return true;
 }
+cui_message_scroller_view cui_message_private_view(const cui_message_scroller_state *s,
+                                                   double height) {
+    const double total = cui_message_private_total(s), pad = s->metrics.padding_top;
+    const double maximum = fmax(0, total - height);
+    const double offset = s->following ? maximum : fmin(fmax(s->scroll, 0), maximum);
+    const double scroll = fmax(0, offset - pad);
+    const size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - 400));
+    size_t end = cui_virtual_lower_bound(s->list, scroll + height + 400);
+    if (end < s->count)
+        ++end;
+    return (cui_message_scroller_view){begin,
+                                       end,
+                                       offset,
+                                       total,
+                                       pad + cui_virtual_offset(s->list, begin),
+                                       s->following,
+                                       !s->following && offset + 1e-6 < maximum};
+}
 bool cui_message_scroller_layout(cui_message_scroller_state *s, cui_message_scroller_metrics m,
                                  cui_message_scroller_view *out) {
     if (!s || !out || !isfinite(m.viewport_height) || m.viewport_height <= 0 ||
@@ -368,19 +358,25 @@ bool cui_message_scroller_layout(cui_message_scroller_state *s, cui_message_scro
         if (!s->following && anchor.valid)
             s->scroll = cui_message_private_restore(s, anchor);
     }
-    cui_message_private_clamp(s);
-    double scroll = fmax(0, s->scroll - m.padding_top);
-    size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - 400)),
-           end = cui_virtual_lower_bound(s->list, scroll + m.viewport_height + 400);
-    if (end < s->count)
-        end++;
-    *out = (cui_message_scroller_view){begin,
-                                       end,
-                                       s->scroll,
-                                       cui_message_private_total(s),
-                                       m.padding_top + cui_virtual_offset(s->list, begin),
-                                       s->following,
-                                       cui_message_scroller_scrolled_up(s)};
+    *out = cui_message_private_view(s, m.viewport_height);
+    s->scroll = out->scroll;
+    return true;
+}
+
+bool cui_message_scroller_finish_fit(cui_message_scroller_state *s, float height,
+                                     double previous_offset, bool previous_following,
+                                     cui_message_scroller_view *view) {
+    if (height < 1) {
+        s->scroll = previous_offset;
+        s->following = previous_following;
+        s->previous_begin = s->previous_end = 0;
+        s->transition_initialized = false;
+        cui_message_scroller_omit_viewport(s);
+        return false;
+    }
+    s->metrics.viewport_height = height;
+    *view = cui_message_private_view(s, height);
+    s->scroll = view->scroll;
     return true;
 }
 cui_message_scroller_options cui_message_scroller_options_default(void) {
@@ -420,7 +416,7 @@ bool cui_message_scroller_validate_options(cui_message_scroller_options o) {
 cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id id,
                                                          cui_message_scroller_state *s,
                                                          cui_message_scroller_options o,
-                                                         bool reveal_viewport) {
+                                                         bool reveal_viewport, bool fit_height) {
     cui_message_scroller_result r = {0};
     if (!ui || !id || !s || !cui_message_scroller_validate_options(o))
         return r;
@@ -434,6 +430,10 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id
     if (!o.scrollbar)
         s->scrollbar.dragging_y = false;
     r.changed = cui_message_private_measure_previous(s);
+    /* Input uses the last resolved viewport. The new editor height is only
+       available after submission, and must not drive an early clamp. */
+    if (fit_height && s->metrics.viewport_height > 0)
+        o.height = (float)s->metrics.viewport_height;
     cui_message_scroller_metrics m = {o.height, o.padding_top, o.padding_bottom, o.row_gap};
     if (!cui_message_scroller_layout(s, m, &r.view))
         return r;
@@ -504,8 +504,15 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id
             }
         }
     s->scrollbar.y = (float)fmin(s->scroll, FLT_MAX);
-    if (o.scrollbar && cui_base_scrollbar(ui, id, &s->scrollbar, geometry, scroll, true)) {
-        if (s->scrollbar.y >= geometry.maximum_y)
+    cui_scroll_geometry input_track = geometry;
+    if (fit_height) {
+        input_track.viewport.height = s->viewport.h;
+        input_track.maximum_y =
+            s->viewport.h > 0 ? (float)fmax(0, r.view.total - s->viewport.h) : 0;
+    }
+    if (o.scrollbar &&
+        cui_base_scrollbar_internal(ui, id, &s->scrollbar, input_track, scroll, true, fit_height)) {
+        if (s->scrollbar.y >= input_track.maximum_y)
             cui_message_scroller_to_end(s);
         else
             cui_message_scroller_scroll(s, s->scrollbar.y);
@@ -588,7 +595,7 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id
 cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id,
                                                       cui_message_scroller_state *state,
                                                       cui_message_scroller_options options) {
-    return cui_message_private_scroller(ui, id, state, options, false);
+    return cui_message_private_scroller(ui, id, state, options, false, false);
 }
 
 /* Internal read-only snapshot; no layout, allocation or model mutation. */

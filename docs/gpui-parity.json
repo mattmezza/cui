@@ -6111,6 +6111,15 @@
           "scope": "The retained month grid and theme padding reserve room beside a growing document, directly and through a fitting padded Column. Headless C checks same-frame wrapping, inherited typography and one date change during resize."
         },
         {
+          "name": "retained Calendar height in definite Columns",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport"
+          ],
+          "scope": "Headless retained C verifies locale and inherited text styles, day/year/month grid sizes, and a single selected-date notice during resize. An ordinary Row can contain the Calendar. A grid change after a filling pane grants it a new height on the requested next frame."
+        },
+        {
           "name": "date/leap-year/month geometry",
           "status": "tested",
           "evidence": [

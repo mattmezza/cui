@@ -6507,6 +6507,88 @@ static void date_picker_reserves_preview_height(cui_bridge_kind kind, bool in_ro
     cui_bridge_destroy(app);
 }
 
+static void calendar_reserves_grid_height(bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 520};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.padding = 9.75f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Schedule");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node tools = in_row ? add(app, root, CUI_BRIDGE_ROW, "Dates") : root;
+    const cui_bridge_node calendar = add(app, tools, CUI_BRIDGE_CALENDAR, "Calendar");
+    if (!trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    if (in_row)
+        assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "## Schedule preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, calendar, (cui_bridge_date){2026, 7, 15}) == CUI_BRIDGE_OK);
+    const cui_bridge_date_presentation_v1 display = {
+        .struct_size = sizeof display,
+        .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+        .locale = CUI_BRIDGE_DATE_LOCALE_DE_V1,
+    };
+    assert(cui_bridge_set_date_presentation_v1(app, calendar, &display) == CUI_BRIDGE_OK);
+    const cui_id id = bridge_node(app, calendar)->id;
+    const cui_date target = {2024, 2, 29};
+    const cui_id actions[] = {0, cui_calendar_navigation_id(id, 5), cui_calendar_year_id(id, 2024),
+                              cui_calendar_month_id(id, 2), cui_calendar_day_id(id, target)};
+    const cui_calendar_view views[] = {CUI_CALENDAR_DAYS, CUI_CALENDAR_YEARS, CUI_CALENDAR_MONTHS,
+                                       CUI_CALENDAR_DAYS, CUI_CALENDAR_DAYS};
+    const float grid_heights[] = {278.4f, 252, 171.2f, 278.4f, 278.4f};
+    for (unsigned phase = 0; phase < sizeof actions / sizeof *actions; ++phase) {
+        if (phase == 1)
+            assert(cui_bridge_set_text_defaults_v1(app, tools, 22, 37, 0) == CUI_BRIDGE_OK);
+        if (actions[phase]) {
+            const cui_rect hit = cui_bounds(app->ui, actions[phase]);
+            assert(hit.w > 0 && hit.h > 0);
+            const float x = hit.x + hit.w / 2, y = hit.y + hit.h / 2;
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        }
+        app->height = 520 - 7 * phase;
+        step_width(app, 640 - 23 * phase);
+        assert(bridge_node(app, calendar)->calendar_state.view == views[phase]);
+        const cui_bridge_rect grid = bounds(app, calendar);
+        assert(fabsf(grid.height - grid_heights[phase]) < .02f);
+        assert(fabsf(grid.width - 254) < .02f);
+        if (trailing && phase > 0 && phase < 4) {
+            assert(cui_get_redraw_schedule(app->ui).immediate);
+            step_width(app, app->width);
+        }
+        const cui_bridge_rect document = bounds(app, preview), bottom = bounds(app, footer);
+        assert(document.height > 0);
+        assert(fabsf(document.height + grid.height + bottom.height + 16 - (app->height - 32)) <
+               .02f);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+        if (phase == 4) {
+            cui_bridge_notification_v1 notice;
+            char data[32];
+            uint32_t required;
+            assert(cui_bridge_poll_value_notification_v1(app, sizeof notice,
+                                                         CUI_BRIDGE_VALUE_DATE_V1, &notice, data,
+                                                         sizeof data, &required) == CUI_BRIDGE_OK);
+            assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node.slot == calendar.slot &&
+                   notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE);
+            assert(notice.payload.date.year == target.year &&
+                   notice.payload.date.month == target.month &&
+                   notice.payload.date.day == target.day);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void media_header_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -8391,6 +8473,10 @@ int main(void) {
     date_picker_reserves_preview_height(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);
     date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, false, false, true);
     date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, true, true, true);
+    calendar_reserves_grid_height(false, false);
+    calendar_reserves_grid_height(true, false);
+    calendar_reserves_grid_height(false, true);
+    calendar_reserves_grid_height(true, true);
     media_header_reserves_preview_height(false, false);
     media_header_reserves_preview_height(false, true);
     media_header_reserves_preview_height(true, false);

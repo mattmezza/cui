@@ -26068,6 +26068,12 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_popup_trigger(app, child, defaults, NULL, height);
     if (child->kind == CUI_BRIDGE_COLOR_PICKER)
         return bridge_measure_color_picker_height(app, child, defaults, intrinsics, height);
+    if (child->kind == CUI_BRIDGE_CALENDAR) {
+        if (!bridge_defer_flow_height(intrinsics, height))
+            *height = cui_picker_calendar_height(&app->theme, bridge_calendar_options(child),
+                                                 child->calendar_state.view);
+        return true;
+    }
     if (bridge_calendar_popup_kind(child->kind))
         return bridge_measure_date_picker_height(app, child, defaults, intrinsics, height);
     if (bridge_fixed_media_kind(child->kind)) {
@@ -26429,9 +26435,10 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
-           pane->kind == CUI_BRIDGE_COLOR_PICKER || bridge_calendar_popup_kind(pane->kind) ||
-           bridge_stock_choice(pane->kind) || bridge_fitting_status_label(pane->kind) ||
-           bridge_fixed_media_kind(pane->kind) || bridge_bounded_popup_kind(pane->kind) ||
+           pane->kind == CUI_BRIDGE_COLOR_PICKER || pane->kind == CUI_BRIDGE_CALENDAR ||
+           bridge_calendar_popup_kind(pane->kind) || bridge_stock_choice(pane->kind) ||
+           bridge_fitting_status_label(pane->kind) || bridge_fixed_media_kind(pane->kind) ||
+           bridge_bounded_popup_kind(pane->kind) ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

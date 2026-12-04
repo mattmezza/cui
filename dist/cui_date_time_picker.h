@@ -1059,6 +1059,7 @@ bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cu
 void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
 void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
 float cui_picker_calendar_month_width(cui_calendar_options);
+float cui_picker_calendar_height(const cui_theme *, cui_calendar_options, cui_calendar_view);
 float cui_picker_color_content_width(float requested);
 bool cui_picker_color_preferred_height(cui_context *, const cui_theme *, cui_color,
                                        cui_color_picker_options, float *);

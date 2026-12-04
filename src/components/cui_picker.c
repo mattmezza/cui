@@ -14,7 +14,12 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-enum { CUI_PICKER_CELL_GAP = 2 };
+enum {
+    CUI_PICKER_CELL_GAP = 2,
+    CUI_PICKER_DAY_ROWS = 6,
+    CUI_PICKER_MONTH_ROWS = 3,
+    CUI_PICKER_YEAR_ROWS = 5
+};
 static cui_id cui_picker_style_id(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x713d9902fd4b5a97) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
@@ -24,8 +29,30 @@ static unsigned cui_picker_style_months(cui_calendar_options o) {
 static float cui_picker_cell(cui_calendar_options o) {
     return isfinite(o.cell_size) && o.cell_size >= 20 ? fminf(o.cell_size, 128) : 32;
 }
+static float cui_picker_layout_spacing(float value) {
+    return isfinite(value) ? truncf(fminf(fmaxf(value, 0), 65535)) : 0;
+}
+static float cui_picker_calendar_weekday_height(float cell) {
+    return cell * .7f;
+}
+static unsigned cui_picker_calendar_selector_rows(cui_calendar_view view) {
+    return view == CUI_CALENDAR_YEARS ? CUI_PICKER_YEAR_ROWS : CUI_PICKER_MONTH_ROWS;
+}
+static float cui_picker_calendar_selector_height(float cell) {
+    return cell * 1.2f;
+}
 float cui_picker_calendar_month_width(cui_calendar_options o) {
     return cui_picker_cell(o) * 7 + CUI_PICKER_CELL_GAP * 6;
+}
+float cui_picker_calendar_height(const cui_theme *t, cui_calendar_options o,
+                                 cui_calendar_view view) {
+    const float cell = cui_picker_cell(o);
+    const float header = cell + 2 * cui_picker_layout_spacing(t->padding);
+    if (view == CUI_CALENDAR_DAYS)
+        return header + cui_picker_calendar_weekday_height(cell) + CUI_PICKER_DAY_ROWS * cell +
+               (CUI_PICKER_DAY_ROWS + 1) * CUI_PICKER_CELL_GAP;
+    const unsigned rows = cui_picker_calendar_selector_rows(view);
+    return header + rows * (cui_picker_calendar_selector_height(cell) + CUI_PICKER_CELL_GAP);
 }
 static bool cui_picker_style_selected(cui_date d, cui_date_selection s, bool range) {
     if (!cui_date_valid(s.start))
@@ -223,9 +250,11 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                 ui, cui_calendar_navigation_id(id, 4), t, cell,
                 o.disabled || !cui_picker_style_year_page((int)s->year_page + 20, o), false, true);
         cui_end_box(ui);
-        unsigned first = years ? s->year_page : 1, total = years ? 20 : 12;
-        const cui_size item_size = {(width - gap * 3) / 4, cell * 1.2f};
-        for (unsigned row = 0; row < total / 4; row++) {
+        const unsigned first = years ? s->year_page : 1;
+        const unsigned rows = cui_picker_calendar_selector_rows(s->view);
+        const cui_size item_size = {(width - gap * 3) / 4,
+                                    cui_picker_calendar_selector_height(cell)};
+        for (unsigned row = 0; row < rows; row++) {
             cui_begin_box(ui, 0, (cui_box){.row = true, .gap = gap});
             for (unsigned col = 0; col < 4; col++) {
                 unsigned item = first + row * 4 + col;
@@ -313,11 +342,12 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
                                         false, true);
         }
         cui_end_box(ui);
+        const float weekday_height = cui_picker_calendar_weekday_height(cell);
         cui_begin_box(ui, cui_picker_style_id(id, 30 + m), (cui_box){.row = true, .gap = gap});
         for (unsigned w = 0; w < 7; ++w) {
             cui_begin_box(ui, cui_picker_style_id(id, 100 + m * 7 + w),
                           (cui_box){.width = cell,
-                                    .height = cell * .7f,
+                                    .height = weekday_height,
                                     .align_x = CUI_ALIGN_CENTER,
                                     .align_y = CUI_ALIGN_CENTER,
                                     .clip = scoped});
@@ -325,12 +355,12 @@ static void cui_picker_paint_calendar(cui_context *ui, cui_id id, const cui_them
             const char *label = o.locale ? o.locale->weekdays[index] : NULL;
             cui_calendar_paint_label(ui, cui_string(label ? label : weekday[index]), type,
                                      scoped ? fminf(font * .8f, cell * .5f) : font * .8f,
-                                     (cui_size){cell, cell * .7f}, t->muted);
+                                     (cui_size){cell, weekday_height}, t->muted);
             cui_end_box(ui);
         }
         cui_end_box(ui);
-        for (unsigned row = 0; row < 6; ++row) {
-            cui_begin_box(ui, cui_picker_style_id(id, 200 + m * 6 + row),
+        for (unsigned row = 0; row < CUI_PICKER_DAY_ROWS; ++row) {
+            cui_begin_box(ui, cui_picker_style_id(id, 200 + m * CUI_PICKER_DAY_ROWS + row),
                           (cui_box){.row = true, .gap = gap});
             for (unsigned col = 0; col < 7; ++col) {
                 unsigned index = row * 7 + col;
@@ -811,10 +841,6 @@ enum { CUI_COLOR_TRACK_HEIGHT = 20, CUI_COLOR_CHANNEL_HEIGHT = 40, CUI_COLOR_SWA
 
 static float cui_picker_color_plane_height(float width) {
     return width * .6f;
-}
-
-static float cui_picker_layout_spacing(float value) {
-    return isfinite(value) ? truncf(fminf(fmaxf(value, 0), 65535)) : 0;
 }
 
 bool cui_picker_color_preferred_height(cui_context *ui, const cui_theme *t, cui_color color,

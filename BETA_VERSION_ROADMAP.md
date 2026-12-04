@@ -1066,11 +1066,12 @@ widths before adjacent text wraps. Cleanable pickers hold room for the
 conditional Clear button in ordinary Rows and fitting Columns. Headless C
 covers long Clear labels, inherited font changes, and one typed clear action
 during resize. It also covers numeric date entry and Calendar selection.
-DatePicker and DateTimePicker also reserve their in-flow height beside a
-filling viewport. Headless C checks localized and civil triggers, Clear,
-wrapped numeric validation during resize, and a stable trigger footprint
-when the calendar popup opens.
-[Vertical picker layout](docs/CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport)
+Calendar, DatePicker and DateTimePicker also reserve their in-flow height
+beside a filling viewport. Headless C covers Calendar day, month and year
+transitions above and below the viewport during resize, with one typed date
+change. Picker checks cover localized and civil triggers, Clear, wrapped
+numeric validation, and a stable trigger footprint when the popup opens.
+[Vertical Calendar and picker layout](docs/CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport)
 [Schedule layout](docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
 Definite retained Rows also fit default and localized TimeField before wrapping
 a growing document. Headless C checks the first frame and live resize, including

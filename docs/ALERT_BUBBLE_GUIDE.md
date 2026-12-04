@@ -56,7 +56,32 @@ Open **Review details** in the
 to see a success Alert inside a Notification. Check for the setter symbol
 when loading an older shared provider. This setter is available in retained C.
 
-## Validation
+## Keep a document filling the space beside an Alert
+
+Place a retained Alert in a definite Column before or after a filling
+TextView or other growing viewport. Use `cui_bridge_set_text` for the title
+and `cui_bridge_set_detail_text` for the message. The Alert fits its content
+within the current Column width. The Column subtracts its wrapped height,
+including the severity header and spacing, before allocating the viewport.
+
+Given an existing retained Column, create its Alert and document in the
+order they should appear.
+
+```c
+cui_bridge_node notice, document;
+cui_bridge_node_create(app, column, CUI_BRIDGE_ALERT, "status", &notice);
+cui_bridge_set_severity_v1(app, notice, CUI_BRIDGE_SEVERITY_WARNING_V1);
+cui_bridge_set_text(app, notice, "Waiting for review");
+cui_bridge_set_detail_text(app, notice, "Share the draft when the report is ready.");
+cui_bridge_node_create(app, column, CUI_BRIDGE_TEXT_VIEW, "report", &document);
+cui_bridge_set_visual_size(app, document, -1, -1);
+cui_bridge_set_text(app, document, "Quarterly workspace report");
+```
+
+You can also place the Alert inside a content-sized Column with padding.
+The outer Column uses the group's current wrapped height. When the width
+or scoped text size changes, the document viewport adjusts on the same
+frame and keeps its focus. [Retained responsive layout](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
 ## Share typography with status messages
 

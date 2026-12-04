@@ -1824,6 +1824,10 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
 /* Validate all of the source and borrow only the bytes before its first break. */
 bool cui_core_first_visual_line(cui_str text, cui_str *line);
 bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Preferred line width and longest unbreakable width for untracked text.
+ * Either output may be omitted. */
+bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
+                                  cui_text_style, float *preferred, float *minimum);
 /* Natural width used by ordinary untracked text during layout. Does not
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
@@ -1965,6 +1969,10 @@ bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cu
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);
+/* Stock text-only Alert. Supply a positive inner Column width for height, or
+ * request the natural width alone. The options supply severity, title and message. */
+bool cui_alert_measure_text(cui_context *, const cui_theme *, cui_alert_options,
+                            cui_text_defaults_v2, float available, float *preferred, float *height);
 /* Width uses Core box sizing including the internal -1 grow fallback. */
 void cui_begin_group_box_layout(cui_context *, cui_id, const cui_theme *, cui_str, float width);
 /* Resolve the icon extent without sampling Spinner motion. */

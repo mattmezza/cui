@@ -547,6 +547,8 @@
       "tests": [
         "tests/unit/test_content.c",
         "tests/unit/test_alert_bubble_slots.c",
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/web/test_alert_bubble_slots.py",
         "tests/unit/test_alert_loading_semantics.c",
         "tests/web/test_alert_loading_dom.py",
@@ -574,6 +576,16 @@
             "docs/ALERT_BUBBLE_GUIDE.md"
           ],
           "scope": "The built-in title, message and severity caption use the current face, size and line height in immediate and retained C, including Alert in Notification Body. Headless C checks full semantic names and narrow reflow. Chromium verifies the larger-type preview."
+        },
+        {
+          "name": "same-frame wrapped height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/integration/test_letter_spacing.c",
+            "docs/ALERT_BUBBLE_GUIDE.md"
+          ],
+          "scope": "Retained C fits the stock text Alert before or after a filling viewport in a definite Column, including padded fitting Columns, while preserving focus. Native font coverage compares measured and drawn bounds with tracked text."
         },
         {
           "name": "retained theme severity",

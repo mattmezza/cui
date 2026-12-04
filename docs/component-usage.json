@@ -125,7 +125,7 @@
       ],
       "state_ownership": "Caller optionally retains a bool visible flag referenced by cui_alert_options.visible.",
       "interaction": "Returns dismissal; writes supplied visibility.",
-      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground.",
+      "usage": "Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground. The Alert reserves its wrapped height alongside a filling viewport in a definite Column.",
       "docs": [
         "docs/CONTENT.md",
         "docs/ALERT_EVENTS.md",

@@ -1764,6 +1764,11 @@ A retained StatusBar reserves its current wrapped height before a definite
 Column allocates space to a growing viewport. It can sit inside a
 content-sized footer Column with a definite width, caption and padding. See
 `docs/CHROME.md#use-a-statusbar-below-a-growing-viewport`.
+A retained Alert also reserves its current wrapped height before or after a
+filling viewport in a definite Column. Set the title with `cui_bridge_set_text`
+and the message with `cui_bridge_set_detail_text`. A padded content-sized
+Column can hold the Alert and contribute its height on the current frame.
+See `docs/ALERT_BUBBLE_GUIDE.md#keep-a-document-filling-the-space-beside-an-alert`.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
 Use `cui_scrollable_end_ex` to accept wheel events deferred by children.

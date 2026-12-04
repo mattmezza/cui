@@ -5721,6 +5721,114 @@ static void input_reserves_workspace_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void alert_reserves_workspace_height(bool trailing, bool grouped) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 430};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Report");
+    cui_bridge_node viewport;
+    if (trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report details");
+    const cui_bridge_node group =
+        grouped ? add(app, page, CUI_BRIDGE_COLUMN, "Report notice") : page;
+    const cui_bridge_node alert = add(app, group, CUI_BRIDGE_ALERT, "Report status");
+    if (!trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report details");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, alert, "Waiting for review") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(
+               app, alert, "The workspace report is ready for everyone on the review team.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "Current report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    if (grouped) {
+        const cui_bridge_container_layout_v1 layout = {
+            .struct_size = sizeof layout,
+            .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+            .padding_left = 7,
+            .padding_right = 11,
+            .padding_top = 5,
+            .padding_bottom = 6,
+        };
+        assert(cui_bridge_set_container_layout_v1(app, group, &layout) == CUI_BRIDGE_OK);
+    }
+
+    const cui_id focus = bridge_node(app, viewport)->id;
+    const float widths[] = {620, 238, 620, 238, 238, 166};
+    float wide = 0, narrow = 0, scoped = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        if (i == 3) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 20,
+                .line_height = 28,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, group, &type) == CUI_BRIDGE_OK);
+        }
+        if (i == 4) {
+            assert(cui_bridge_set_severity_v1(app, alert, CUI_BRIDGE_SEVERITY_NEUTRAL_V1) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, alert, "") == CUI_BRIDGE_OK);
+        }
+        if (i == 5) {
+            assert(cui_bridge_set_text(app, alert, "WorkspaceReviewReport") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_detail_text(app, alert, "A long caption can reflow beside it.") ==
+                   CUI_BRIDGE_OK);
+        }
+        app->height = i == 2 ? 345 : options.height;
+        step_width(app, widths[i]);
+        const cui_bridge_rect notice = bounds(app, alert);
+        const cui_bridge_rect block = grouped ? bounds(app, group) : notice;
+        const cui_bridge_rect content = bounds(app, viewport);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .01f);
+        if (grouped) {
+            assert(notice.x == block.x + 7 && notice.y == block.y + 5);
+            assert(fabsf(notice.y + notice.height + 6 - block.y - block.height) < .01f);
+        }
+        if (trailing) {
+            assert(fabsf(content.y + content.height + 8 - block.y) < .01f);
+            assert(fabsf(block.y + block.height + 8 - bottom.y) < .01f);
+        } else {
+            assert(fabsf(block.y + block.height + 8 - content.y) < .01f);
+            assert(fabsf(content.y + content.height + 8 - bottom.y) < .01f);
+        }
+        assert(content.height > 0);
+        if (i == 5)
+            assert(notice.x + notice.width > widths[i] - 16);
+        else
+            assert(notice.x + notice.width <= content.x + content.width);
+        if (i == 0) {
+            wide = notice.height;
+            cui_focus(app->ui, focus);
+        } else {
+            assert(cui_focused(app->ui) == focus);
+        }
+        if (i == 1) {
+            narrow = notice.height;
+            assert(narrow > wide);
+        } else if (i == 2) {
+            assert(notice.height == wide);
+        } else if (i == 3) {
+            scoped = notice.height;
+            assert(scoped > narrow);
+        } else if (i == 4) {
+            assert(notice.height < scoped);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7032,6 +7140,10 @@ int main(void) {
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
     input_reserves_workspace_height();
+    alert_reserves_workspace_height(false, false);
+    alert_reserves_workspace_height(true, false);
+    alert_reserves_workspace_height(false, true);
+    alert_reserves_workspace_height(true, true);
     status_bar_reserves_workspace_height(false, false);
     status_bar_reserves_workspace_height(true, false);
     status_bar_reserves_workspace_height(false, true);

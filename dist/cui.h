@@ -2369,6 +2369,10 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
 /* Validate all of the source and borrow only the bytes before its first break. */
 bool cui_core_first_visual_line(cui_str text, cui_str *line);
 bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Preferred line width and longest unbreakable width for untracked text.
+ * Either output may be omitted. */
+bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
+                                  cui_text_style, float *preferred, float *minimum);
 /* Natural width used by ordinary untracked text during layout. Does not
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
@@ -13389,8 +13393,8 @@ static bool cui_core_layout_text_style(cui_context *ui, float size, float line_h
     return true;
 }
 
-bool cui_core_preferred_text_width(cui_context *ui, cui_str text, float size, float line_height,
-                                   cui_text_style style, float *width) {
+bool cui_core_fitting_text_widths(cui_context *ui, cui_str text, float size, float line_height,
+                                  cui_text_style style, float *preferred, float *minimum) {
     /* Paragraph tracking builds a different text source before entering layout. */
     if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
         !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
@@ -13402,11 +13406,21 @@ bool cui_core_preferred_text_width(cui_context *ui, cui_str text, float size, fl
         return false;
     cui_core_select_context(ui);
     Clay_String source = {false, (int32_t)text.length, text.data ? text.data : ""};
-    const float measured = Clay__MeasureTextCached(&source, &config)->unwrappedDimensions.width;
-    if (ui->error != CUI_OK || !isfinite(measured) || measured < 0)
+    const Clay__MeasureTextCacheItem *measured = Clay__MeasureTextCached(&source, &config);
+    if (ui->error != CUI_OK || !isfinite(measured->unwrappedDimensions.width) ||
+        measured->unwrappedDimensions.width < 0 ||
+        (minimum && (!isfinite(measured->minWidth) || measured->minWidth < 0)))
         return false;
-    *width = measured;
+    if (preferred)
+        *preferred = measured->unwrappedDimensions.width;
+    if (minimum)
+        *minimum = measured->minWidth;
     return true;
+}
+
+bool cui_core_preferred_text_width(cui_context *ui, cui_str text, float size, float line_height,
+                                   cui_text_style style, float *width) {
+    return cui_core_fitting_text_widths(ui, text, size, line_height, style, width, NULL);
 }
 
 bool cui_core_measure_fitting_text_height(cui_context *ui, cui_str text, float size,

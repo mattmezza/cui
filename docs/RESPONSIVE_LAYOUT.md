@@ -509,6 +509,11 @@ A retained StatusBar can replace the fixed footer Row. With definite width,
 the Column uses the tallest wrapped status label and the bar spacing to size
 the footer and viewport on the same frame.
 [StatusBar and a growing viewport](CHROME.md#use-a-statusbar-below-a-growing-viewport)
+A retained Alert also contributes its current wrapped height. Place it before
+or after the growing viewport, either directly or inside a content-sized
+Column. The Alert measures its severity, title and message with the inherited
+typography and the current width on the same frame.
+[Alert beside a growing viewport](ALERT_BUBBLE_GUIDE.md#keep-a-document-filling-the-space-beside-an-alert)
 An ordinary retained Label also contributes its current wrapped height. To
 choose alignment, clipping or a wrap policy, configure the Label with
 `cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting

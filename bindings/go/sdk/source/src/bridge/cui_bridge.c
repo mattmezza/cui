@@ -24495,6 +24495,20 @@ static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float as
         bridge_change(app, slot);
 }
 
+static cui_alert_options bridge_alert_options(const cui_bridge_node_record *node) {
+    static const cui_alert_kind kinds[] = {
+        [CUI_BRIDGE_SEVERITY_DEFAULT_V1] = CUI_ALERT_INFO,
+        [CUI_BRIDGE_SEVERITY_NEUTRAL_V1] = CUI_ALERT_DEFAULT,
+        [CUI_BRIDGE_SEVERITY_INFO_V1] = CUI_ALERT_INFO,
+        [CUI_BRIDGE_SEVERITY_SUCCESS_V1] = CUI_ALERT_SUCCESS,
+        [CUI_BRIDGE_SEVERITY_WARNING_V1] = CUI_ALERT_WARNING,
+        [CUI_BRIDGE_SEVERITY_ERROR_V1] = CUI_ALERT_ERROR,
+    };
+    return (cui_alert_options){.kind = kinds[node->status_severity],
+                               .title = cui_string(node->text),
+                               .message = cui_string(node->detail)};
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     cui_bridge_node_record *node = &app->nodes[slot];
     const float disclosure_width = bridge_disclosure_fit_width(app, node);
@@ -24699,18 +24713,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
         if (changed)
             bridge_disclosure_change(app, slot, slot, previous, evidence);
     } else if (node->kind == CUI_BRIDGE_ALERT) {
-        static const cui_alert_kind kinds[] = {
-            [CUI_BRIDGE_SEVERITY_DEFAULT_V1] = CUI_ALERT_INFO,
-            [CUI_BRIDGE_SEVERITY_NEUTRAL_V1] = CUI_ALERT_DEFAULT,
-            [CUI_BRIDGE_SEVERITY_INFO_V1] = CUI_ALERT_INFO,
-            [CUI_BRIDGE_SEVERITY_SUCCESS_V1] = CUI_ALERT_SUCCESS,
-            [CUI_BRIDGE_SEVERITY_WARNING_V1] = CUI_ALERT_WARNING,
-            [CUI_BRIDGE_SEVERITY_ERROR_V1] = CUI_ALERT_ERROR,
-        };
-        cui_alert_options options = {.kind = kinds[node->status_severity],
-                                     .title = cui_string(node->text),
-                                     .message = cui_string(node->detail)};
-        (void)cui_alert(app->ui, node->id, &app->theme, options);
+        (void)cui_alert(app->ui, node->id, &app->theme, bridge_alert_options(node));
     } else if (node->kind == CUI_BRIDGE_AVATAR) {
         const cui_avatar_options options = bridge_avatar_options(node);
         if (bridge_avatar_is_legacy(node))
@@ -25200,6 +25203,9 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_COLLAPSIBLE:
         *width = node->disclosure_config ? node->disclosure_config->width : 0;
         return *width > 0;
+    case CUI_BRIDGE_ALERT:
+        return cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(node), type, 0,
+                                      width, NULL);
     case CUI_BRIDGE_ATTACHMENT:
         return bridge_measure_attachment_width(app, node, width);
     case CUI_BRIDGE_EMPTY_VIEW:
@@ -26036,6 +26042,9 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
             measured = bridge_measure_toolbar_height(app, child, type, &taken);
         else if (child->kind == CUI_BRIDGE_STATUS_BAR)
             measured = bridge_measure_status_bar_height(app, child, type, available, &taken);
+        else if (child->kind == CUI_BRIDGE_ALERT)
+            measured = cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(child),
+                                              type, available, NULL, &taken);
         else
             measured = bridge_measure_flow_control_height(app, child, type, available, &taken);
         if (!measured)
@@ -26078,7 +26087,8 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
         else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
                  pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
                  pane->kind == CUI_BRIDGE_BUTTON_GROUP ||
-                 (pane->kind == CUI_BRIDGE_STATUS_BAR && width > 0) ||
+                 ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) &&
+                  width > 0) ||
                  bridge_measures_flow_height(pane) ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
             has_text_siblings = true;
@@ -26153,6 +26163,14 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                     pane->flow_height_reservation = height;
                     has_intrinsic_textarea = true;
                 }
+                remaining -= height;
+                continue;
+            }
+            if (pane->kind == CUI_BRIDGE_ALERT) {
+                float height;
+                if (!cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(pane),
+                                            defaults, width, NULL, &height))
+                    return (bridge_column_height_plan){0};
                 remaining -= height;
                 continue;
             }

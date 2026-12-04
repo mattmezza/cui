@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../src/components/cui_control_width_internal.h"
 #include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
@@ -547,19 +548,23 @@ static void scoped_status_text(cui_font *font) {
     const cui_theme theme = cui_theme_light();
     const cui_str message = CUI_STR("The workspace report is ready for review.");
     const cui_text_style style = tracking(2);
-    const float widths[] = {800, 220};
+    const float widths[] = {800, 220, 108};
     for (size_t f = 0; f < sizeof widths / sizeof widths[0]; f++) {
         const float width = widths[f];
-        assert(cui_begin_frame(ui, width, 400, 0));
+        assert(cui_begin_frame(ui, width, 900, 0));
         cui_begin_box(ui, 90, (cui_box){.width = width, .gap = 8});
         assert(cui_set_text_defaults_v2(
             ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_LETTER_SPACING |
                                                  CUI_TEXT_DEFAULT_FONT_SIZE,
                                        .style = style,
                                        .font_size = 24}));
-        cui_alert(
-            ui, 91, &theme,
-            (cui_alert_options){.kind = CUI_ALERT_DEFAULT, .width = width, .message = message});
+        const cui_alert_options alert_options = {
+            .kind = f == 2 ? CUI_ALERT_WARNING : CUI_ALERT_DEFAULT, .message = message};
+        const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+        float natural_width, reserved_height;
+        assert(cui_alert_measure_text(ui, &theme, alert_options, type, width, &natural_width,
+                                      &reserved_height));
+        cui_alert(ui, 91, &theme, alert_options);
         cui_bubble(ui, 92, &theme,
                    (cui_bubble_options){
                        .variant = CUI_BUBBLE_SUCCESS, .width = width, .message = message});
@@ -568,6 +573,8 @@ static void scoped_status_text(cui_font *font) {
         const cui_rect alert = cui_bounds(ui, 91);
         const cui_rect bubble = cui_bounds(ui, cui_bubble_part_id(92, CUI_BUBBLE_PART_SURFACE));
         assert(cui_last_error(ui) == CUI_OK && bubble.w > 0 && bubble.w <= width * .8f + .01f);
+        assert(fabsf(alert.h - reserved_height) < .01f);
+        assert(fabsf(alert.w - fminf(natural_width, width)) < .01f);
         size_t lines[2] = {0};
         for (size_t i = 0; i < draw.count; i++) {
             const cui_draw_command *command = &draw.commands[i];
@@ -575,7 +582,9 @@ static void scoped_status_text(cui_font *font) {
                 continue;
             const bool on_bubble = command->bounds.y >= alert.y + alert.h;
             const cui_rect parent = on_bubble ? bubble : alert;
-            assert(command->text_style.letter_spacing == 2 && command->font_size == 24);
+            assert(command->text_style.letter_spacing == 2);
+            assert(command->font_size == 24 ||
+                   (f == 2 && !on_bubble && fabsf(command->font_size - 19.2f) < .01f));
             assert(command->bounds.x + command->bounds.w <= parent.x + parent.w + .01f);
             lines[on_bubble]++;
         }

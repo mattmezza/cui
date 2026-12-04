@@ -582,6 +582,10 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
 /* Validate all of the source and borrow only the bytes before its first break. */
 bool cui_core_first_visual_line(cui_str text, cui_str *line);
 bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Preferred line width and longest unbreakable width for untracked text.
+ * Either output may be omitted. */
+bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
+                                  cui_text_style, float *preferred, float *minimum);
 /* Natural width used by ordinary untracked text during layout. Does not
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
@@ -735,6 +739,10 @@ bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cu
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);
+/* Stock text-only Alert. Supply a positive inner Column width for height, or
+ * request the natural width alone. The options supply severity, title and message. */
+bool cui_alert_measure_text(cui_context *, const cui_theme *, cui_alert_options,
+                            cui_text_defaults_v2, float available, float *preferred, float *height);
 /* Width uses Core box sizing including the internal -1 grow fallback. */
 void cui_begin_group_box_layout(cui_context *, cui_id, const cui_theme *, cui_str, float width);
 /* Resolve the icon extent without sampling Spinner motion. */
@@ -767,6 +775,15 @@ bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
                                         bool, const cui_hover_card_placement *,
                                         cui_hover_card_scope);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_ICON_PRESENTATION_INTERNAL_H
+#define CUI_ICON_PRESENTATION_INTERNAL_H
+
+/* Calculate the same dimensions as submission without preparing artwork. */
+bool cui_icon_resolve_extent(const cui_theme *, cui_icon_options, float inherited_font_size,
+                             cui_size *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -850,6 +867,7 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 }
 #endif
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -870,14 +888,96 @@ static cui_id cui_content_child(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x874e65fa19c80721) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
 
+static cui_control_label_type cui_content_status_type(cui_context *ui, cui_text_defaults_v2 type,
+                                                      float size) {
+    if (type.fields & ~CUI_TEXT_DEFAULT_COLOR)
+        return cui_control_label_typography(ui, type, size, 0, false);
+    return (cui_control_label_type){.size = size};
+}
+
 static void cui_content_status_text(cui_context *ui, cui_str text, float size, cui_color accent,
                                     cui_text_defaults_v2 type) {
-    if (type.fields & ~CUI_TEXT_DEFAULT_COLOR) {
-        const float line_height = cui_text_default_line_height(ui, type, size, type.style, 0);
-        cui_text_ex(ui, text, size, accent, line_height, type.style);
-    } else {
-        cui_text(ui, text, size, accent);
+    const cui_control_label_type label = cui_content_status_type(ui, type, size);
+    cui_text_ex(ui, text, label.size, accent, label.line_height, label.style);
+}
+
+static const struct {
+    const char *caption, *icon;
+} cui_alert_severity[] = {
+    [CUI_ALERT_INFO] = {"Information", "info"},
+    [CUI_ALERT_SUCCESS] = {"Success", "circle-check"},
+    [CUI_ALERT_WARNING] = {"Warning", "triangle-alert"},
+    [CUI_ALERT_ERROR] = {"Error", "circle-alert"},
+    [CUI_ALERT_DEFAULT] = {NULL, "info"},
+};
+
+static float cui_alert_font_size(const cui_theme *theme, cui_text_defaults_v2 type) {
+    return cui_content_positive(type.font_size, theme->font_size);
+}
+
+bool cui_alert_measure_text(cui_context *ui, const cui_theme *theme, cui_alert_options options,
+                            cui_text_defaults_v2 type, float available, float *preferred,
+                            float *height) {
+    if (height && available <= 0)
+        return false;
+    const float size = cui_alert_font_size(theme, type);
+    const float padding = truncf(theme->padding), gap = truncf(theme->gap);
+    const cui_str caption = cui_string(cui_alert_severity[options.kind].caption);
+    const cui_str texts[] = {caption, options.title, options.message};
+    const cui_control_label_type caption_type = cui_content_status_type(ui, type, size * .8f);
+    const cui_control_label_type body_type = cui_content_status_type(ui, type, size);
+    const bool tracked = body_type.style.letter_spacing != 0;
+    cui_size icon = {0};
+    const cui_str icon_name = cui_string(cui_alert_severity[options.kind].icon);
+    if (cui_icon_query(icon_name) != CUI_ICON_UNKNOWN)
+        (void)cui_icon_resolve_extent(
+            theme, (cui_icon_options){.size = CUI_ICON_CUSTOM, .custom_size = size}, 0, &icon);
+    const float caption_inset = icon.width + (icon.width > 0 && caption.length ? gap : 0);
+    float natural = caption_inset, minimum = caption_inset;
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; ++i) {
+        if (!texts[i].length)
+            continue;
+        const cui_control_label_type label = i == 0 ? caption_type : body_type;
+        const float inset = i == 0 ? caption_inset : 0;
+        float width = 0, smallest = 0;
+        if (tracked) {
+            if (preferred &&
+                !cui_core_preferred_paragraph_width(ui, texts[i], label.size, label.line_height,
+                                                    label.style, true, &width))
+                return false;
+        } else if (!cui_core_fitting_text_widths(ui, texts[i], label.size, label.line_height,
+                                                 label.style, &width, &smallest)) {
+            return false;
+        }
+        natural = fmaxf(natural, inset + width);
+        minimum = fmaxf(minimum, inset + smallest);
     }
+    if (preferred)
+        *preferred = natural + 2 * padding;
+    if (!height)
+        return true;
+    /* The fitted Alert can exceed its available width when a stock text box
+     * has a wider unbreakable word. Other text receives that same inner width. */
+    const float inner = fmaxf(minimum, available - 2 * padding);
+    float content = icon.height;
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; ++i) {
+        if (!texts[i].length)
+            continue;
+        const cui_control_label_type label = i == 0 ? caption_type : body_type;
+        const float width = fmaxf(FLT_MIN, inner - (i == 0 ? caption_inset : 0));
+        float row;
+        const bool measured =
+            tracked
+                ? cui_core_measure_paragraph_height(ui, texts[i], label.size, label.line_height,
+                                                    label.style, CUI_TEXT_WRAP_WORDS, width, &row)
+                : cui_core_measure_fitting_text_height(ui, texts[i], label.size, label.line_height,
+                                                       label.style, width, &row);
+        if (!measured)
+            return false;
+        content = i == 0 ? fmaxf(content, row) : content + gap + row;
+    }
+    *height = content + 2 * padding;
+    return isfinite(*height);
 }
 
 cui_id cui_bubble_part_id(cui_id id, cui_bubble_part part) {
@@ -898,7 +998,7 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
         return false;
     float scale = cui_content_positive(o.scale, 1);
     const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
-    const float base_size = cui_content_positive(type.font_size, t->font_size);
+    const float base_size = cui_alert_font_size(t, type);
     const float size = base_size * scale;
     const float caption_size = base_size * .8f * scale;
     cui_color accent = o.kind == CUI_ALERT_ERROR     ? t->danger
@@ -906,10 +1006,6 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
                        : o.kind == CUI_ALERT_WARNING ? t->warning
                        : o.kind == CUI_ALERT_DEFAULT ? t->text
                                                      : t->info;
-    const char *kind = o.kind == CUI_ALERT_SUCCESS   ? "Success"
-                       : o.kind == CUI_ALERT_WARNING ? "Warning"
-                       : o.kind == CUI_ALERT_ERROR   ? "Error"
-                                                     : "Information";
     cui_begin_box(ui, id,
                   (cui_box){.width = o.width > 0 ? o.width : 0,
                             .padding = t->padding * scale,
@@ -930,10 +1026,7 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
     if (o.icon.length)
         cui_content_status_text(ui, o.icon, caption_size, accent, type);
     else {
-        const char *name = o.kind == CUI_ALERT_SUCCESS   ? "circle-check"
-                           : o.kind == CUI_ALERT_WARNING ? "triangle-alert"
-                           : o.kind == CUI_ALERT_ERROR   ? "circle-alert"
-                                                         : "info";
+        const char *name = cui_alert_severity[o.kind].icon;
         cui_icon_named(ui, cui_content_child(id, 3), t,
                        o.icon_name.length ? o.icon_name : cui_string(name),
                        (cui_icon_options){.size = CUI_ICON_CUSTOM,
@@ -942,7 +1035,8 @@ bool cui_alert(cui_context *ui, cui_id id, const cui_theme *t, cui_alert_options
                                           .color = accent});
     }
     if (o.kind != CUI_ALERT_DEFAULT)
-        cui_content_status_text(ui, cui_string(kind), caption_size, accent, type);
+        cui_content_status_text(ui, cui_string(cui_alert_severity[o.kind].caption), caption_size,
+                                accent, type);
     cui_end_box(ui);
     if (!o.banner) {
         if (o.title_content)

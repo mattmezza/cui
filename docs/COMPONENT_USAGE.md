@@ -140,7 +140,7 @@ Additive C six-slot Base/Styled route: `cui/cui_dialog_composition.h` and
 
 **Interaction:** Returns dismissal; writes supplied visibility.
 
-**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground.
+**Usage:** Submit the current title/message and visibility; handle dismissal in the returned event branch. Retained C selects theme severity with cui_bridge_set_severity_v1 and targets the painted frame with ROOT or MAIN. The built-in title, message and severity caption inherit scoped typography. Theme severity supplies their foreground. The Alert reserves its wrapped height alongside a filling viewport in a definite Column.
 
 API: `cui_alert`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md).
 

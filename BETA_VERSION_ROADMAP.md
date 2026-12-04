@@ -457,6 +457,12 @@ the bar with a caption and padding while keeping the viewport anchored.
 Headless C covers root and nested Columns, plain and scoped labels, empty and
 multiline text, and preserved viewport focus during resize.
 [StatusBar footer](docs/CHROME.md#use-a-statusbar-below-a-growing-viewport)
+A retained Alert reserves its current wrapped height on either side of a
+filling viewport, directly or inside a padded, content-sized Column. C checks
+cover scoped type, narrow-to-wide resize, empty titles, unbreakable words and
+viewport focus. The font integration compares tracked text measurements to
+the drawn Alert.
+[Alert layout](docs/ALERT_BUBBLE_GUIDE.md#keep-a-document-filling-the-space-beside-an-alert)
 Dock shares the font scope across grouped tabs, built-in labels beside custom
 titles and single-pane headers in immediate C. Retained C uses the scope in
 its tab strip. A single-pane title shortens during resize and keeps its full

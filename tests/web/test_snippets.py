@@ -81,9 +81,10 @@ process.stdout.write(JSON.stringify({stories, snippets, standalone, inline}));
 '''
 
 
-def without_comments(source):
+def code_for_symbol_checks(source):
     tokens = r"""/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
-    return re.sub(tokens, lambda match: ' ' if match[0].startswith('/') else match[0],
+    # A literal still occupies an argument, including an empty string.
+    return re.sub(tokens, lambda match: ' ' if match[0].startswith('/') else '0',
                   source, flags=re.S)
 
 
@@ -131,7 +132,7 @@ def main():
     assert len(baseline) == 78 and not baseline & extensions
     assert set(stories) == baseline | extensions
     headers = '\n'.join(path.read_text() for path in (ROOT / 'include/cui').glob('*.h'))
-    declarations = without_comments(headers)
+    declarations = code_for_symbol_checks(headers)
     inline = data['inline']
     excerpts = list(snippets.items()) + [
         (story, snippet) for variants in (inline, standalone)
@@ -139,7 +140,7 @@ def main():
     ]
     for story, snippet in excerpts:
         assert snippet.strip() and 'No complete styled browser example' not in snippet, story
-        calls = without_comments(snippet)
+        calls = code_for_symbol_checks(snippet)
         for match in re.finditer(r'\b(cui_[A-Za-z_0-9]+)\s*\(', calls):
             symbol = match.group(1)
             assert re.search(r'\b' + symbol + r'\s*\(', headers), (story, symbol)

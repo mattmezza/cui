@@ -244,6 +244,11 @@ add_executable(bridge_dock_workspace_example
 target_link_libraries(bridge_dock_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_dock_workspace_example)
 add_test(NAME bridge_dock_workspace_example COMMAND bridge_dock_workspace_example)
+add_executable(bridge_dock_toolbar_editors_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/dock_toolbar_editors.c)
+target_link_libraries(bridge_dock_toolbar_editors_example PRIVATE cui_bridge)
+cui_warnings(bridge_dock_toolbar_editors_example)
+add_test(NAME bridge_dock_toolbar_editors_example COMMAND bridge_dock_toolbar_editors_example)
 add_executable(test_bridge_responsive_panes
  ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_responsive_panes.c)
 target_link_libraries(test_bridge_responsive_panes PRIVATE cui cui_software)

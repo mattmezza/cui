@@ -2087,6 +2087,10 @@ and Popover models, including a Dialog mounted in a Command slot. Closing
 a Sheet retires active choice popups in live Settings descriptions and
 Dock toolbars. Use the ancestor's Close for the result.
 See `docs/DIALOG_COMPOSITION.md#close-a-hierarchy-of-retained-surfaces`.
+For retained C Dock toolbar editing, mount an InputGroup with inline Item
+addons or a NumberInput in the toolbar Row. Poll ordinary Submit, addon
+activation and scalar Change. Use small sizes and leave room for siblings.
+See `docs/DOCK.md#add-a-filter-and-numeric-limit-to-a-retained-panel-toolbar`.
 Use `cui_bridge_node_remove` for structural teardown. The next completed
 layout returns focus from a removed surface to its eligible surviving opener.
 Removing a whole hierarchy uses the outermost removed scope that owned focus.

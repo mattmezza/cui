@@ -117,6 +117,11 @@ full-family verification. Each family links its authoritative public header.
 
 Command Base/Styled forwarding and Scrollable Base/Styled pairing are implemented. TitleBar remains an explicitly reviewed host-service exception: host dispatch success is not confirmed OS state, and existing host/close hooks already provide synchronous extension points. TextView observes link activation after the legacy hook and consumption. The Fit reveal host request keeps its original synchronous timing. The original coverage matrix remains a historical checkpoint, not a current absence claim.
 
+[Dock toolbar editors](../DOCK.md#add-a-filter-and-numeric-limit-to-a-retained-panel-toolbar)
+reuse ordinary InputGroup text, Submit and addon activation records and
+NumberInput scalar changes. A toolbar layout transition cancels the old
+interaction targets and preserves the editor drafts.
+
 HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing and virtual-window completion are explicitly accepted primitive/result exceptions in the [lifecycle checkpoint](LIFECYCLE_RESULT_EVENTS_SLICE.md). VirtualList now exposes aggregate final-offset observers. MessageScroller now exposes exact double-offset/following-tail observers. Deferred window completion remains result-only and is not a claimed callback API. No universal lifecycle coverage is asserted. Foreign binding allowlists remain separately bounded. The follow-up list records the original review plan; the status above supersedes completed/in-flight descriptions in that historical plan.
 
 ## Remaining review boundaries

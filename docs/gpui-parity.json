@@ -10356,6 +10356,17 @@
             "docs/DOCK.md"
           ],
           "scope": "DatePicker and DateTimePicker mount in the retained toolbar with ordinary typed values and lifecycle notices. Headless checks cover nonmodal placement, touch, keyboard, Core accessibility and retirement after split, clipping, disability or tab omission. Separate numeric entry belongs in the panel body. Foreign authorship remains open."
+        },
+        {
+          "name": "retained C InputGroup and NumberInput in Dock panel toolbars",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_toolbar_editors.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "Headless tests cover copied Submit, addon Click and scalar Change, narrow bounds, preserved draft after clipping, stale IME and accessibility targets after movement, disable and teardown. The Reports example filters titles and updates the result limit. Language builders omit the named toolbar API."
         }
       ],
       "upstream_doc": {

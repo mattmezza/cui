@@ -245,8 +245,9 @@ Handle `CUI_BRIDGE_NOTIFY_ACTIVATE` for the Refresh Button in the ordinary
 notification loop after each step. ButtonGroup, Checkbox, Switch and Toggle
 also keep their own events and state. The Row may contain passive labels,
 icons, images, badges, avatars, tags and key hints, as well as nested Rows and
-Columns. Use Input for single-line editing and Select or Combobox for a list
-of ordinary Item options. Use Menu or DropdownButton for commands.
+Columns. Use Input, InputGroup or NumberInput for editing, and Select or
+Combobox for a list of ordinary Item options. Use Menu or DropdownButton
+for commands.
 
 Each visible group submits its active panel's toolbar. A split or tab move
 keeps the toolbar and all its handles attached to the same Item. Disabled
@@ -295,8 +296,35 @@ old placement for one submission. Those transitions cancel active preedit
 and keep committed text and selected Items. Focus the field again to resume
 editing. A returning tab keeps its values and starts with its popup closed.
 
-The supported editable children are Input, Select and Combobox. These
-placements are available through the retained C bridge.
+## Add a filter and numeric limit to a retained panel toolbar
+
+Create an InputGroup and NumberInput as children of the Row from
+`cui_bridge_dock_panel_toolbar_create_v1`. Give the InputGroup an Item for
+its inline Apply button. Set the Item placement with
+`cui_bridge_set_step_status(app, apply, 1)` for inline end. Both editors fit
+within the enclosing pane width. Use small design sizes and explicit widths
+that leave room for siblings and the Dock's built-in controls. Fully clipped
+controls leave the pointer, keyboard, and accessibility order.
+
+Use `cui_bridge_input_set_submit_notifications_v1` to opt in to Enter
+submission. Poll with `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` and
+`CUI_BRIDGE_VALUE_SCALAR_V1`. Enter submits a copy of the InputGroup text.
+Apply produces an ordinary activation on its own Item handle, so the example
+reads the live field on that path. NumberInput sends its usual scalar
+changes. These controls keep their draft and value when the Dock moves or
+hides their panel. The bridge retires pending input from the previous
+placement and admits new input after layout settles.
+
+The [Reports example](../bindings/bridge/examples/dock_toolbar_editors.c)
+filters four report titles and updates the count when the limit changes.
+Build it with the [native prerequisites](NATIVE_APP_STARTER.md). Supply a
+font file for the SDL window or run without a font for the headless check.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_dock_toolbar_editors_example
+./build/bridge_dock_toolbar_editors_example /path/to/font.ttf
+```
 
 ## Add a command menu to a retained panel toolbar
 

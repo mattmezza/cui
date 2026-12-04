@@ -1067,7 +1067,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence, one live toolbar Row per panel with Input, Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker and popup ColorPicker children, opt-in fill sizing on each axis and customizable Maximize and Close placement. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests, named toolbar authoring, fill sizing and control placement are documented for direct C."
+        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence, one live toolbar Row per panel with Input, InputGroup, NumberInput, Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker and popup ColorPicker children, opt-in fill sizing on each axis and customizable Maximize and Close placement. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests, named toolbar authoring, fill sizing and control placement are documented for direct C."
       ]
     },
     {

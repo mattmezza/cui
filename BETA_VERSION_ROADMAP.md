@@ -109,6 +109,11 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   with ordinary typed notices and safe retirement when moving or hiding a
   panel. [Dock toolbar dates](docs/DOCK.md#pick-a-date-from-a-retained-panel-toolbar) ·
   [Dock toolbar colors](docs/DOCK.md#pick-a-color-from-a-retained-panel-toolbar)
+  Retained Dock toolbars also mount a compact InputGroup with an inline
+  Apply button and a NumberInput result limit. The Reports example consumes
+  each control's ordinary notifications. Headless checks cover clipping,
+  preserved drafts and retiring stale input when the panel moves.
+  [Dock toolbar editors](docs/DOCK.md#add-a-filter-and-numeric-limit-to-a-retained-panel-toolbar)
   Retained Settings descriptions can mount Menu or DropdownButton with typed
   commands. The preferences example gives the split button a preview action
   and a separate sample-clearing command. Pane movement or omission retires

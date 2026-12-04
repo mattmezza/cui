@@ -3636,6 +3636,7 @@ static bool bridge_dock_toolbar_kind(cui_bridge_kind kind) {
     return bridge_passive_content_kind(kind) || kind == CUI_BRIDGE_BUTTON ||
            kind == CUI_BRIDGE_BUTTON_GROUP || kind == CUI_BRIDGE_CHECKBOX ||
            kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE || kind == CUI_BRIDGE_INPUT ||
+           kind == CUI_BRIDGE_INPUT_GROUP || kind == CUI_BRIDGE_NUMBER_INPUT ||
            bridge_bounded_popup_kind(kind) || bridge_bounded_picker_kind(kind);
 }
 
@@ -3862,8 +3863,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             (p->in_passive_item_content && !bridge_passive_content_kind(kind)) ||
             (p->in_dock_toolbar &&
              (p->kind == CUI_BRIDGE_ITEM ||
-              (bridge_dock_toolbar_choice(p) ? kind != CUI_BRIDGE_ITEM
-                                             : !bridge_dock_toolbar_kind(kind)))))
+              (bridge_dock_toolbar_choice(p) || p->kind == CUI_BRIDGE_INPUT_GROUP
+                   ? kind != CUI_BRIDGE_ITEM
+                   : !bridge_dock_toolbar_kind(kind)))))
             return CUI_BRIDGE_INVALID_STATE;
         if (bridge_dock_panels_frozen(p))
             return CUI_BRIDGE_INVALID_STATE;
@@ -10383,6 +10385,8 @@ cui_bridge_status cui_bridge_set_step_status(cui_bridge_app *app, cui_bridge_nod
                            ? 2u
                            : (uint32_t)CUI_STEP_ERROR))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->in_dock_toolbar && node->step_status != step_status)
+        bridge_dock_toolbar_relayout(node);
     node->step_status = step_status;
     return CUI_BRIDGE_OK;
 }
@@ -14914,6 +14918,12 @@ static bool bridge_fit_notification_control(cui_bridge_app *app, float *width, b
     return *width > 2;
 }
 
+static float bridge_dock_editor_width(cui_bridge_app *app, float requested, float preferred) {
+    const float limit = cui_core_inherited_width_limit(app->ui);
+    const float width = requested > 0 ? requested : preferred;
+    return limit > 0 ? (requested < 0 ? limit : fminf(limit, width)) : width;
+}
+
 static cui_number_options bridge_number_options(const cui_bridge_node_record *node) {
     return (cui_number_options){.disabled = node->disabled,
                                 .design_size = (cui_design_size)node->size,
@@ -14964,9 +14974,12 @@ static void bridge_render_textarea(cui_bridge_app *app, cui_bridge_node_record *
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     const bool in_card = app->notification_slot_width > 0;
-    const bool fit = in_card || node->visual_width == -1;
-    const float width = in_card ? bridge_notification_content_width(app, node->visual_width)
-                                : bridge_fit_column_width(app, node, BRIDGE_EDIT_DEFAULT_WIDTH);
+    const bool in_toolbar = node->in_dock_toolbar;
+    const bool fit = in_card || in_toolbar || node->visual_width == -1;
+    const float width =
+        in_card      ? bridge_notification_content_width(app, node->visual_width)
+        : in_toolbar ? bridge_dock_editor_width(app, node->visual_width, BRIDGE_EDIT_DEFAULT_WIDTH)
+                     : bridge_fit_column_width(app, node, BRIDGE_EDIT_DEFAULT_WIDTH);
     if (fit && width <= 2) {
         node->input_group_state.behavior.dragging = false;
         node->input_group_state.behavior.pointer_word_active = false;
@@ -14990,7 +15003,8 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
         .width = width,
         .name = cui_string(node->key),
         .placeholder = cui_string(node->detail),
-        .input = {.disabled = node->disabled || (in_card && app->notification_slot_ending),
+        .input = {.disabled = node->disabled || (in_card && app->notification_slot_ending) ||
+                              (in_toolbar && app->dock_toolbar_input_suspended),
                   .masked = node->input_password_purpose != 0,
                   .content_type = node->input_password_purpose,
                   .clipboard = &app->edit_clipboard},
@@ -24446,29 +24460,33 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
         cui_number_options options = bridge_number_options(node);
         const bool in_card = app->notification_slot_width > 0;
         const bool in_settings = app->settings_description_pane != NULL;
+        const bool in_toolbar = node->in_dock_toolbar;
         if (in_card) {
             (void)bridge_fit_notification_control(app, &options.width, &options.disabled);
             options.disabled |= app->notification_slot_ending;
             if (cui_frame_sequence(app->ui) && cui_bounds(app->ui, node->id).w == 0)
                 node->number_state.was_focused = false;
-        } else if (in_settings) {
+        } else if (in_settings || in_toolbar) {
             float preferred = 0;
-            if (options.width == 0)
+            if (options.width == 0 || (in_toolbar && options.width < 0))
                 (void)cui_number_preferred_width(&app->theme, options.design_size, &preferred);
-            options.width = bridge_settings_editor_width(app, options.width, preferred);
+            options.width = in_toolbar
+                                ? bridge_dock_editor_width(app, options.width, preferred)
+                                : bridge_settings_editor_width(app, options.width, preferred);
+            options.disabled |= in_toolbar && app->dock_toolbar_input_suspended;
             /* A previous omission or disabled submission is not an editing blur. */
             if (node->number_state.was_focused &&
                 (options.disabled || !cui_core_previous_pointer_region(app->ui, node->id)))
                 node->number_state.was_focused = false;
         }
-        if (in_card || in_settings) {
+        if (in_card || in_settings || in_toolbar) {
             /* Keep the same width, including a tiny allocation, for the editor
              * and both step controls. NumberInput handles omission before input. */
             cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .fixed_width = true});
             options.width = -1;
         }
         bridge_render_number_input(app, node, cui_string(node->text), options);
-        if (in_card || in_settings)
+        if (in_card || in_settings || in_toolbar)
             cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         bridge_render_progress(app, node);
@@ -24586,10 +24604,14 @@ static bool bridge_suspend_description_control(cui_bridge_app *app, cui_bridge_n
 }
 
 static bool bridge_suspend_dock_toolbar_control(cui_bridge_app *app, cui_bridge_node_record *node) {
-    const bool picker = bridge_dock_toolbar_picker(node);
-    const bool popup = bridge_dock_toolbar_choice(node) || picker;
-    const bool input = node->in_dock_toolbar && node->kind == CUI_BRIDGE_INPUT;
-    if (!popup && !input)
+    if (!node->in_dock_toolbar)
+        return false;
+    const bool picker = bridge_bounded_picker_kind(node->kind);
+    const bool popup = bridge_bounded_popup_kind(node->kind) || picker;
+    const bool input = node->kind == CUI_BRIDGE_INPUT;
+    const bool group = node->kind == CUI_BRIDGE_INPUT_GROUP;
+    const bool number = node->kind == CUI_BRIDGE_NUMBER_INPUT;
+    if (!popup && !input && !group && !number)
         return false;
     const bool suspended = app->dock_toolbar_input_suspended;
     cui_overlay *overlay = bridge_popup_overlay(node);
@@ -24601,9 +24623,10 @@ static bool bridge_suspend_dock_toolbar_control(cui_bridge_app *app, cui_bridge_
         else
             bridge_retire_popup_overlay(app, overlay);
     }
-    if (suspended && (input || node->kind == CUI_BRIDGE_COMBOBOX)) {
-        cui_input_behavior_state *behavior =
-            input ? &node->input_state.behavior : &node->choice_popup.query_behavior;
+    if (suspended && (input || group || node->kind == CUI_BRIDGE_COMBOBOX)) {
+        cui_input_behavior_state *behavior = group   ? &node->input_group_state.behavior
+                                             : input ? &node->input_state.behavior
+                                                     : &node->choice_popup.query_behavior;
         behavior->dragging = false;
         behavior->pointer_word_active = false;
     }

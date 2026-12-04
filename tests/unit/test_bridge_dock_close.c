@@ -1131,6 +1131,140 @@ static void test_title_typography(void) {
     cui_bridge_destroy(app);
 }
 
+static void assert_editor_text(cui_edit *editor, const char *expected) {
+    const cui_str text = cui_edit_get_text(editor);
+    assert(text.length == strlen(expected) && !memcmp(text.data, expected, text.length));
+}
+
+static void test_panel_toolbar_compound_editors(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    assert(cui_bridge_set_visual_size(app, w.dock, 540, 310) == CUI_BRIDGE_OK);
+    cui_bridge_node toolbar;
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "Editor tools", &toolbar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, toolbar, 8) == CUI_BRIDGE_OK);
+    cui_bridge_node query = add(app, toolbar, CUI_BRIDGE_INPUT_GROUP, "Filter issues");
+    cui_bridge_node apply = toolbar_option(app, query, "Apply");
+    assert(cui_bridge_set_step_status(app, apply, CUI_INPUT_GROUP_INLINE_END) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, query, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, query, 150, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, query, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node number = add(app, toolbar, CUI_BRIDGE_NUMBER_INPUT, "Result limit");
+    assert(cui_bridge_set_visual_size(app, number, 110, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, number, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_range(app, number, 1, 100, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 5) == CUI_BRIDGE_OK);
+    const cui_id query_id = bridge_input_group_field_id(bridge_node(app, query)->id);
+    const cui_id apply_id = bridge_node(app, apply)->id;
+    const cui_id number_id = bridge_node(app, number)->id;
+    const cui_id increment = cui_numeric_part_id(number_id, 2);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_rect field = cui_bounds(app->ui, query_id);
+    const cui_rect addon = cui_bounds(app->ui, apply_id);
+    assert(field.w > 0 && addon.w > 0 && field.x + field.w <= addon.x + 1);
+    assert(fabsf((field.y + field.h / 2) - (addon.y + addon.h / 2)) < 2);
+    assert(cui_core_previous_pointer_region(app->ui, increment));
+
+    click(app, query_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && cui_focused(app->ui) == query_id);
+    assert(cui_bridge_queue_text(app, "review") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_text(&w, query, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_TEXT, 0, "review");
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_text(&w, query, CUI_BRIDGE_NOTIFY_SUBMIT, CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT, 0,
+                        "review");
+    click(app, apply_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_text(&w, apply, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE, 0, "");
+
+    click(app, increment);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 notice;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &notice, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && same(notice.node, number) &&
+           notice.payload.scalar_value == 6);
+    click(app, number_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && cui_focused(app->ui) == number_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "-") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *numeric = bridge_node(app, number);
+    assert(numeric->value == 6);
+    assert_editor_text(numeric->number_state.edit, "-");
+    assert(cui_queue_accessibility_action(app->ui, increment, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_gap(app, toolbar, 700) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_core_previous_pointer_region(app->ui, increment) &&
+           cui_focused(app->ui) != number_id);
+    cui_bridge_collection_notification_v1 record;
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_gap(app, toolbar, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_core_previous_pointer_region(app->ui, increment));
+    assert(numeric->value == 6);
+    assert_editor_text(numeric->number_state.edit, "-");
+
+    click(app, query_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && cui_focused(app->ui) == query_id);
+    cui_text_input_state ime;
+    assert(cui_get_text_input_config(app->ui, &ime) && ime.owner == query_id);
+    assert(cui_queue_text_input_event_v1(
+        app->ui, ime.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = query_id}));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_queue_text_input_event_v1(app->ui, ime.generation,
+                                         (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                                     .composition_target = query_id,
+                                                     .text_data = "stale",
+                                                     .text_length = 5}));
+    assert(cui_queue_accessibility_action(app->ui, apply_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_move_split(app, w.dock, w.draft, w.issues, 1, .5, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY && cui_focused(app->ui) != query_id);
+    assert_editor_text(bridge_node(app, query)->edit, "review");
+    assert(cui_accessibility_action_supported(app->ui, apply_id, CUI_ACCESSIBILITY_ACTIVATE));
+
+    assert(cui_bridge_set_visual_size(app, query, 420, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, w.dock, 180, 310) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_rect narrow_group = cui_bounds(app->ui, bridge_node(app, query)->id);
+    assert(narrow_group.w > 0 && narrow_group.w <= 180);
+    assert(!cui_core_previous_pointer_region(app->ui, increment));
+    assert(cui_bridge_set_visual_size(app, w.dock, 540, 310) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, query, 150, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, toolbar, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, apply_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_action_supported(app->ui, increment, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_node_remove(app, query) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, toolbar, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, number, 420, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, w.dock, 180, 310) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_rect narrow_number = cui_bounds(app->ui, cui_numeric_part_id(number_id, 0));
+    assert(narrow_number.w > 0 && narrow_number.w <= 180);
+    assert(cui_bridge_node_remove(app, toolbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 9) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, query, 1) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_title_typography();
     test_close_requests();
@@ -1139,6 +1273,7 @@ int main(void) {
     test_modal_blocks_requests();
     test_panel_toolbar();
     test_panel_toolbar_editing();
+    test_panel_toolbar_compound_editors();
     test_panel_toolbar_menus();
     test_panel_toolbar_calendars();
     test_fixed_panel_menu();

@@ -698,10 +698,10 @@ workspace. Headless C verifies font and size changes, explicit height, the
 anchored footer and one ordinary Change while the field stays focused.
 [Retained Input layout](docs/INPUT.md#configure-retained-input-in-c)
 In definite retained Columns, auto-growing Textarea reserves its current
-edited and wrapped height above a filling viewport, including in a nested
-captioned group beside a navigation rail. Headless C covers a grouped fixed
-reference below that viewport, an anchored footer and one Change while resize
-preserves focus.
+edited and wrapped height above a filling viewport. Headless C covers a
+captioned group next to navigation, an editing Row with a fixed-width Input,
+a fixed reference below the viewport and an anchored footer. Resizing
+preserves focus and the edit produces one Change.
 [Retained Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea)
 Immediate C paragraphs and retained Labels offer word wrapping, explicit
 line breaks only, or wrapping anywhere at grapheme or shaped-cluster

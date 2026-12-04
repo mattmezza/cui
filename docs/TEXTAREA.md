@@ -380,9 +380,10 @@ In a retained Column with a definite size, place a Textarea that sizes to
 its rows before the first height-filling child, for example a TextView with
 visual height `-1`. The Textarea handles input and wraps at the current width
 before the Column splits the remaining height. To group it with a caption or
-other measurable controls, use ordinary nested Columns with a definite width
-and height `0`. A grouped editor contributes its height after input just like
-a direct child. An explicit `layout.height` works on either side of the
+other measurable controls, use ordinary nested Rows or Columns with a definite
+width and height `0`. A Row beside a fixed-width Input uses the taller of the
+Input and the resized Textarea. A Column adds the current heights of its
+children. An explicit `layout.height` works on either side of the
 filling child. Use one for a Textarea placed below the viewport.
 
 ```c

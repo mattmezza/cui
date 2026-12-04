@@ -113,11 +113,13 @@ the live annotations does not alter this frame.
 See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
 In a definite retained Column, an auto-growing Textarea above a filling
-viewport can be a direct child or live in nested content-sized Columns. The
-bridge measures the surrounding fixed content early and reads the editor's
-submitted height after applying its input. It uses that height before
-submitting the viewport. A trailing Textarea with an explicit height can be
-measured earlier, including inside a group. Input and event order stay the same.
+viewport can be a direct child or live in nested content-sized Rows and
+Columns. When the Row can compute each growing child's width before
+submission, the editor receives its exact share. The bridge measures fixed
+content up front and reads the editor's submitted height after input. It
+recomputes a Row's maximum or a Column's sum before submitting the filling
+viewport and leaves interaction in declaration order. A trailing Textarea
+with an explicit height can be measured earlier, including inside a group.
 
 ## Acceptance
 

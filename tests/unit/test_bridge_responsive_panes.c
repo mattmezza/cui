@@ -6292,12 +6292,12 @@ static void grouped_editors_reserve_workspace_height(bool nested) {
     cui_bridge_destroy(app);
 }
 
-static void textarea_reserves_workspace_height(bool grouped, bool sidebar) {
+static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool editing_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
                                         .width = 580,
-                                        .height = 410};
+                                        .height = editing_row ? 500 : 410};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
@@ -6317,13 +6317,25 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar) {
     cui_bridge_node caption = {0};
     if (grouped) {
         caption = add(app, header, CUI_BRIDGE_LABEL, "Caption");
-        form = add(app, header, CUI_BRIDGE_COLUMN, "Draft form");
+        form = add(app, header, editing_row ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Draft form");
         assert(cui_bridge_set_text(app, caption, "Draft title") == CUI_BRIDGE_OK);
         assert(cui_bridge_set_gap(app, header, 5) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_visual_size(app, header, -1, 0) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_visual_size(app, form, -1, 0) == CUI_BRIDGE_OK);
     }
     const cui_bridge_node editor = add(app, form, CUI_BRIDGE_TEXTAREA, "Draft heading");
+    cui_bridge_node field = {0};
+    const float field_gap = 8;
+    cui_bridge_input_layout_v1 reference_field = {.struct_size = sizeof reference_field,
+                                                   .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                                   .width = 96,
+                                                   .height = 76};
+    if (editing_row) {
+        assert(grouped);
+        field = add(app, form, CUI_BRIDGE_INPUT, "Ticket number");
+        assert(cui_bridge_set_gap(app, form, field_gap) == CUI_BRIDGE_OK);
+        assert(cui_bridge_input_configure_layout_v1(app, field, &reference_field) == CUI_BRIDGE_OK);
+    }
     const cui_bridge_node document = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Reading pane");
     const cui_bridge_node reference_pane =
         grouped ? add(app, page, CUI_BRIDGE_COLUMN, "Reference pane") : page;
@@ -6347,7 +6359,7 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar) {
         .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
         .width = -1,
         .min_rows = 1,
-        .max_rows = 8,
+        .max_rows = editing_row ? 12 : 8,
         .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
     };
     const cui_bridge_textarea_layout_v1 fixed = {
@@ -6372,19 +6384,25 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar) {
                             580 + reserved_width};
     float previous_height = 0;
     for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        if (editing_row && i == 1) {
+            reference_field.width = 112;
+            assert(cui_bridge_input_configure_layout_v1(app, field, &reference_field) ==
+                   CUI_BRIDGE_OK);
+        }
         if (i == 2) {
             assert(cui_edit_select(edit->edit, strlen(initial), strlen(initial)) == CUI_EDIT_OK);
             cui_focus(app->ui, edit->id);
             assert(cui_bridge_queue_text(app, addition) == CUI_BRIDGE_OK);
         }
         step_width(app, widths[i]);
-        const cui_bridge_rect field = bounds(app, editor);
+        const cui_bridge_rect draft = bounds(app, editor);
         const cui_bridge_rect content = bounds(app, document);
         const cui_bridge_rect reference = bounds(app, notes);
         const cui_bridge_rect bottom = bounds(app, footer);
-        const cui_bridge_rect top_area = grouped ? bounds(app, header) : field;
+        const cui_bridge_rect top_area = grouped ? bounds(app, header) : draft;
         const cui_bridge_rect reference_area = grouped ? bounds(app, reference_pane) : reference;
-        assert(field.width == widths[i] - 32 - reserved_width - (grouped ? 18 : 0));
+        const float controls_width = editing_row ? reference_field.width + field_gap : 0;
+        assert(draft.width == widths[i] - 32 - reserved_width - (grouped ? 18 : 0) - controls_width);
         assert(content.y == top_area.y + top_area.height + 7);
         assert(reference_area.y == content.y + content.height + 7 &&
                reference.height == fixed.height);
@@ -6392,14 +6410,24 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar) {
                bottom.y == app->height - 48);
         if (grouped) {
             const cui_bridge_rect label = bounds(app, caption);
-            assert(label.y == top_area.y + 5 && field.y == label.y + label.height + 5);
-            assert(reference.y == reference_area.y + 5 && reference.width == field.width);
+            assert(label.y == top_area.y + 5 && draft.y == label.y + label.height + 5);
+            assert(reference.y == reference_area.y + 5 && reference.width == draft.width + controls_width);
+        }
+        if (editing_row) {
+            const cui_bridge_rect other = bounds(app, field), row = bounds(app, form);
+            assert(other.width == reference_field.width && other.height == reference_field.height);
+            assert(other.y == draft.y && other.x == draft.x + draft.width + field_gap);
+            assert(row.height == fmaxf(draft.height, other.height));
+            if (i == 0)
+                assert(draft.height < other.height);
+            if (i == 2)
+                assert(draft.height > other.height);
         }
         if (i == 1 || i == 2)
-            assert(field.height > previous_height);
+            assert(draft.height > previous_height);
         if (i == 3)
-            assert(field.height < previous_height);
-        previous_height = field.height;
+            assert(draft.height < previous_height);
+        previous_height = draft.height;
         if (i == 2) {
             assert(cui_focused(app->ui) == edit->id);
             cui_bridge_event_ex event;
@@ -6556,9 +6584,10 @@ int main(void) {
     wrapped_button_group_reserves_workspace_height(true, true);
     grouped_editors_reserve_workspace_height(false);
     grouped_editors_reserve_workspace_height(true);
-    textarea_reserves_workspace_height(false, false);
-    textarea_reserves_workspace_height(true, false);
-    textarea_reserves_workspace_height(true, true);
+    textarea_reserves_workspace_height(false, false, false);
+    textarea_reserves_workspace_height(true, false, false);
+    textarea_reserves_workspace_height(true, true, false);
+    textarea_reserves_workspace_height(true, true, true);
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);

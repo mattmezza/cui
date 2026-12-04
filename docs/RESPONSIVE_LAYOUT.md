@@ -520,8 +520,9 @@ filling viewport. The Column reserves its final height after applying
 the named size, typography or explicit height. [Retained Input](INPUT.md#configure-retained-input-in-c)
 A Textarea can reserve the height of its current wrapped rows and edit
 before a filling viewport in a definite Column. Set its width to `-1` to use
-the Column's inner width. To group the Textarea with a caption, put them in a
-Column with a definite width and a content-sized height before the viewport.
+the Column's inner width. To group it with a caption or a fixed-width Input,
+use a content-sized Column or Row with a definite width before the viewport.
+The Row reserves the height of its tallest child after the Textarea wraps.
 Give a Textarea after a filling child an explicit height so the Column can
 reserve it before submission, including inside a group.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
@@ -703,6 +704,18 @@ single-line Input width `-1` if it should also share the remaining space.
 The workspace example uses two growing editors, an InputGroup with a Reset
 action and a Textarea. Use an outer [responsive pane policy](#stack-retained-panes-when-they-no-longer-fit)
 to choose when to stack editors.
+
+To put the editing Row above a document that fills the remaining height, make
+the Textarea and fixed-width Input the Row's children. Mount the guide after
+the Row in the same definite-sized Column and let it fill both dimensions.
+
+```c
+cui_bridge_set_visual_size(app, editors, -1, 0); /* Textarea and Input */
+cui_bridge_set_visual_size(app, guide, -1, -1);  /* TextView below the Row */
+```
+
+The bridge reserves the taller editor on each frame. The TextView gives up
+space as the draft wraps and takes it back as the Row gets shorter.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The

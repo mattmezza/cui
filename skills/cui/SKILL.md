@@ -1212,8 +1212,9 @@ allocates. Wrapped and unwrapped rows and visible overlays use the new
 width in that frame. The retained bridge applies this path to eligible growing
 fields. Fold and inline-token authoring uses the immediate C edit model.
 Place an auto-growing editor above a height-filling viewport. It can be
-grouped in definite-width Columns with height `0`. Give a trailing Textarea
-an explicit height so the viewport can reserve that space.
+grouped in definite-width Rows or Columns with height `0`. A Row reserves
+its tallest child's current height. Give a trailing Textarea an explicit
+height so the viewport can reserve that space.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

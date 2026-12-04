@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.25
+
+- Retained DataTable, TextView, Tree and MessageScroller can fill the space
+  available between fixed workspace rows, or the inner height of a side-by-side
+  layout. DataTable keeps its headings and summary in view as the body resizes.
+- TextView can keep the current line visible when a resize changes wrapping.
+  Retained height-fill reading panes and the scrollable gallery demo use this
+  behavior. Immediate C can opt in with a caller-owned scroll anchor.
+- MessageScroller keeps measured row heights during width changes, which keeps
+  the conversation near the same message as the visible rows reflow. The
+  retained conversation example shows a growing history below a fixed toolbar.
+
 ## 0.1.0-alpha.24
 
 - Retained Scrollable and VirtualList fill the height between fixed toolbar

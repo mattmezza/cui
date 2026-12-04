@@ -254,6 +254,11 @@ feature test does not establish complete component parity.
 
 ## Release wrap-up
 
+The alpha.25 candidate collects responsive height for DataTable, TextView,
+Tree and MessageScroller, plus reading-position fixes for TextView and
+MessageScroller. Published assets and Pages are tracked in the release
+validation record after deployment. [Changelog](CHANGELOG.md#010-alpha25)
+
 Alpha.24 ships responsive viewport heights, current-width disclosure and card
 content, typography controls, and additional retained C composition and typed
 events. All 11 release downloads match the staged assets. The public Go proxy

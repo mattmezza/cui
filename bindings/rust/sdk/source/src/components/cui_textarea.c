@@ -11,6 +11,7 @@
 #include "cui/cui_scroll.h"
 #include "cui_scroll_private.h"
 #include "cui_text_defaults_internal.h"
+#include "cui_textarea_layout_internal.h"
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
@@ -24,6 +25,57 @@ static size_t cui_textarea_visible_rows(cui_textarea_options options, size_t cou
     if (maximum < minimum)
         maximum = minimum;
     return count < minimum ? minimum : count > maximum ? maximum : count;
+}
+static bool cui_textarea_styled_metrics(cui_context *ui, const cui_theme *theme,
+                                        cui_text_defaults_v2 defaults,
+                                        cui_textarea_options *options, cui_textarea_metrics *out) {
+    if (!cui_textarea_measure(*options, theme->font_size, out))
+        return false;
+    if (options->design_size != CUI_DESIGN_INHERIT) {
+        cui_design_metrics design;
+        if (!cui_design_measure(options->design_size, theme->font_size / 16, &design))
+            return false;
+        *out = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
+                                      design.padding_y};
+    } else if (options->size == CUI_TEXTAREA_MEDIUM && defaults.font_size > 0) {
+        out->line_height *= defaults.font_size / out->font_size;
+        out->font_size = defaults.font_size;
+    }
+    options->text_style = cui_text_style_with_defaults(options->text_style, defaults.style);
+    out->line_height = cui_text_default_line_height(ui, defaults, out->font_size,
+                                                    options->text_style, out->line_height);
+    return true;
+}
+
+bool cui_textarea_intrinsic_height(cui_context *ui, const cui_theme *theme, const cui_edit *edit,
+                                   const cui_textarea_state *state, cui_textarea_options options,
+                                   cui_text_defaults_v2 defaults, float parent_width,
+                                   float *height) {
+    cui_textarea_metrics metrics;
+    if (!cui_textarea_styled_metrics(ui, theme, defaults, &options, &metrics))
+        return false;
+    const float border = !options.no_appearance && !options.no_border ? 1 : 0;
+    size_t rows = 0;
+    if (options.auto_grow) {
+        const cui_edit_composition *composition = state->composition;
+        const bool composing = composition && composition->active;
+        if ((composing && !state->composition_owned) || state->fold_count)
+            return false;
+        const cui_edit_content content =
+            composing ? (cui_edit_content){.text = cui_edit_composition_view(edit, composition)}
+                      : cui_edit_get_content(edit);
+        const float outer_width = options.width < 0   ? parent_width
+                                  : options.width > 0 ? options.width
+                                                      : 280;
+        const float width = fmaxf(1, outer_width - 2 * (metrics.padding_x + border));
+        const size_t limit = cui_textarea_visible_rows(options, SIZE_MAX);
+        if (!cui_textarea_count_rows(ui, content, metrics, width, !options.no_wrap,
+                                     options.text_style, limit, &rows))
+            return false;
+    }
+    *height = cui_textarea_visible_rows(options, rows) * metrics.line_height +
+              2 * (metrics.padding_y + border);
+    return isfinite(*height) && *height <= 1000000;
 }
 static float cui_textarea_prefix(cui_context *ui, cui_str text, cui_textarea_line line,
                                  size_t offset, float font, cui_text_style style) {
@@ -294,27 +346,13 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     if (!ui || !id || !theme || !edit || !state ||
         (cui_edit_get_content(edit).token_count &&
          !cui_edit_content_valid(cui_edit_get_content(edit))) ||
-        !cui_textarea_measure(options, theme->font_size, &metrics) || !isfinite(options.width) ||
-        !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
-        options.rows > 65536 || options.min_rows > 65536 || options.max_rows > 65536 ||
-        (options.placeholder.length && !options.placeholder.data))
+        !isfinite(options.width) || !isfinite(options.height) || options.height < 0 ||
+        options.height > 1000000 || options.rows > 65536 || options.min_rows > 65536 ||
+        options.max_rows > 65536 || (options.placeholder.length && !options.placeholder.data))
         return result;
-    if (options.design_size != CUI_DESIGN_INHERIT) {
-        cui_design_metrics design;
-        if (!cui_design_measure(options.design_size, theme->font_size / 16, &design))
-            return result;
-        metrics = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
-                                         design.padding_y};
-    }
-    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    options.text_style = cui_text_style_with_defaults(options.text_style, defaults.style);
-    if (options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_TEXTAREA_MEDIUM &&
-        defaults.font_size > 0) {
-        metrics.line_height *= defaults.font_size / metrics.font_size;
-        metrics.font_size = defaults.font_size;
-    }
-    metrics.line_height = cui_text_default_line_height(ui, defaults, metrics.font_size,
-                                                       options.text_style, metrics.line_height);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!cui_textarea_styled_metrics(ui, theme, defaults, &options, &metrics))
+        return result;
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const cui_size previous_viewport = {state->viewport.w, state->viewport.h};

@@ -1561,6 +1561,11 @@ subsets keep their compatibility checks and documented limitations.
    fixed, growing or natural width. Headless C verifies compact and wrapped
    summaries, inherited typography and an anchored footer beside a sidebar.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
+   A trailing Textarea reserves its committed rows at the new width on resize.
+   Headless C verifies TextView and Scrollable layouts, scoped typography,
+   the row cap, and focus and notification delivery. When typing changes the
+   trailing editor's height, the earlier pane catches up on the next frame.
+   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private

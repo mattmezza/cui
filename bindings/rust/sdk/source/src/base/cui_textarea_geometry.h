@@ -32,6 +32,9 @@ cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state 
                                               float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
+/* Count visual rows up to limit, without allocating or retaining row data. */
+bool cui_textarea_count_rows(cui_context *, cui_edit_content, cui_textarea_metrics, float width,
+                             bool wrap, cui_text_style, size_t limit, size_t *count);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
 void cui_textarea_publish_lines(cui_context *, cui_id, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */

@@ -380,17 +380,20 @@ For a flexible editing pane beside navigation, put the Textarea in an
 The same field rewraps when the pane moves between the horizontal and
 stacked layouts.
 
-In a retained Column with a definite size, place a Textarea that sizes to
-its rows before the first height-filling child, for example a TextView with
-visual height `-1`. The Textarea handles input and wraps at the current width
-before the Column splits the remaining height. To group it with a caption or
+In a retained Column with a definite size, a Textarea before the first
+height-filling child handles input and wraps before the Column splits the
+remaining height. For example, a TextView can fill with visual height `-1`.
+To group the editor with a caption or
 other measurable controls, use ordinary nested Rows or Columns with a definite
 width and height `0`. A Row beside a fixed-width Input uses the taller of the
 Input and the resized Textarea. A Column adds the current heights of its
 children. In a [stacking pane group](RESPONSIVE_LAYOUT.md#reflow-an-editing-row),
 the parent reserves the tallest pane side by side and both heights plus the
-gap when stacked. An explicit `layout.height` works on either side of the
-filling child. Use one for a Textarea placed below the viewport.
+gap when stacked. A trailing Textarea can size to its committed rows at the
+current width during resize, including inside those groups. When input
+changes the trailing editor's height during submission, the bridge requests
+another frame for the pane above it. Use an explicit `layout.height` for a
+constant reservation.
 
 ```c
 const cui_bridge_textarea_layout_v1 notes_layout = {

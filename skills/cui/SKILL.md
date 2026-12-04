@@ -1146,8 +1146,9 @@ Box typography styles the value and immediate C prefix and suffix together.
 Explicit sizes retain their font size. See `docs/NUMERIC.md`. Single-line Input keeps
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
-the viewport. In a definite retained Column, put a Textarea sized to its rows
-before the filling child. Give a trailing Textarea an explicit height. See
+the viewport. A definite retained Column sizes a trailing Textarea at its
+current width on resize. Edits that change its height update the earlier
+pane on the next frame. See
 `docs/TEXTAREA.md#reflow-a-retained-textarea`. Growing single-line Input uses
 the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
@@ -1227,12 +1228,12 @@ Use Styled C `cui_textarea_reflow_v1` for a field whose width a sibling
 allocates. Wrapped and unwrapped rows and visible overlays use the new
 width in that frame. The retained bridge applies this path to eligible growing
 fields. Fold and inline-token authoring uses the immediate C edit model.
-Place an auto-growing editor above a height-filling viewport. It can be
-grouped in definite-width Rows or Columns with height `0`. A Row reserves
+Place an auto-growing editor in a definite Column. It can be grouped in
+definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
-Give a trailing Textarea an explicit height so the viewport can reserve
-that space.
+Put the editor above the pane when a height change from typing must resize
+the pane on the same frame.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

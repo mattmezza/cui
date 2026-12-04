@@ -287,6 +287,8 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
             continue;
         }
         if (state->count == state->capacity) {
+            if (!state->lines)
+                return CUI_TEXTAREA_OK;
             state->count = 0;
             return CUI_TEXTAREA_CAPACITY;
         }
@@ -329,13 +331,16 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
                 hard = false;
             }
         }
-        float measured = cui_textarea_width(ui, text, start, finish, font, style);
-        if (measured > maximum) {
-            maximum = measured;
-            widest_row = state->count;
+        if (state->lines) {
+            float measured = cui_textarea_width(ui, text, start, finish, font, style);
+            if (measured > maximum) {
+                maximum = measured;
+                widest_row = state->count;
+            }
+            state->lines[state->count] = (cui_textarea_line){
+                start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
         }
-        state->lines[state->count++] = (cui_textarea_line){
-            start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
+        ++state->count;
         if (finish == text.length)
             break;
         start = next;
@@ -388,6 +393,25 @@ static bool cui_textarea_valid_metrics(cui_context *ui, cui_textarea_metrics met
            metrics.line_height > 0 && style.weight >= CUI_TEXT_WEIGHT_NORMAL &&
            style.weight < CUI_TEXT_WEIGHT_COUNT && isfinite(style.letter_spacing) &&
            (style.letter_spacing == 0 || (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING));
+}
+
+bool cui_textarea_count_rows(cui_context *ui, cui_edit_content content,
+                             cui_textarea_metrics metrics, float width, bool wrap,
+                             cui_text_style style, size_t limit, size_t *count) {
+    if (!ui || !count || !limit || !isfinite(width) || width <= 0 ||
+        !cui_textarea_valid_metrics(ui, metrics, style) ||
+        (content.token_count && !cui_edit_content_valid(content)))
+        return false;
+    /* A count uses the same row breaks as rendering but needs no row storage. */
+    cui_textarea_state measure = {.capacity = limit,
+                                  .font_size = metrics.font_size,
+                                  .wrap_width = width,
+                                  .layout_wrap = wrap,
+                                  .text_style = style};
+    if (cui_textarea_build_rows(ui, &measure, content, 0, NULL, 0) != CUI_TEXTAREA_OK)
+        return false;
+    *count = measure.count;
+    return true;
 }
 
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,

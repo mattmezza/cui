@@ -118,15 +118,19 @@ Columns. When the Row can compute each growing child's width before
 submission, the editor receives its exact share. The bridge measures fixed
 content up front and reads the editor's submitted height after input. It
 recomputes a Row's maximum or a Column's sum before submitting the filling
-viewport and leaves interaction in declaration order. A trailing Textarea
-with an explicit height can be measured earlier, including inside a group.
-When the group has a responsive pane policy, both passes use its current
-width allocations and axis. Skipped zero-width panes contribute neither
-height nor a gap.
+viewport and leaves interaction in declaration order. A fixed or auto-growing
+trailing Textarea can reserve its committed height before the pane is
+submitted. Auto-grow counts at most the visible row cap using the styled
+editor's wrap and typography rules. It needs no additional line workspace and
+leaves the last painted rows available for input. Responsive groups use the
+current width allocations and axis. Skipped zero-width panes contribute
+neither height nor a gap.
 
 A trailing auto-growing editor can change height during its input reducer,
-after an earlier filling viewport has used its provisional height to select
-visible rows and compute its scroll range. Supporting that order requires
+after an earlier filling viewport has selected visible rows and computed
+its scroll range. The bridge requests another frame when the committed
+height differs from the reservation. Applying the edit and updating the
+earlier viewport in the same frame requires
 finalizing those viewport projections after measurement. The current Core
 height hook changes a box's size but leaves previously selected paint and
 scrollbar ranges to the component. Keep input in declaration order and verify

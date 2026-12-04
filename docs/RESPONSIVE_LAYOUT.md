@@ -523,8 +523,10 @@ before a filling viewport in a definite Column. Set its width to `-1` to use
 the Column's inner width. To group it with a caption or a fixed-width Input,
 use a content-sized Column or Row with a definite width before the viewport.
 The Row reserves the height of its tallest child after the Textarea wraps.
-Give a Textarea after a filling child an explicit height so the Column can
-reserve it before submission, including inside a group.
+For a reply composer below a filling pane, mount the pane first. The Column
+measures the Textarea's committed rows at the current width on resize. That
+also works inside a measurable group with a definite width. If typing changes
+the trailing Textarea's height, the earlier pane catches up on the next frame.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
@@ -722,6 +724,23 @@ cui_bridge_set_visual_size(app, guide, -1, -1);  /* TextView below the Row */
 
 The bridge reserves the taller editor on each frame. The TextView gives up
 space as the draft wraps and takes it back as the Row gets shorter.
+
+For a conversation, mount the scrollable history first and the reply Textarea
+second in a definite Column. Its row limits keep the composer from taking over
+the page as the window narrows.
+
+```c
+const cui_bridge_textarea_layout_v1 reply_layout = {
+    .struct_size = sizeof reply_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 1,
+    .max_rows = 6,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+cui_bridge_set_visual_size(app, history, -1, -1);
+cui_bridge_textarea_configure_layout_v1(app, reply, &reply_layout);
+```
 
 To stack the controls on narrow screens, put each field in its own Column
 inside `editors` and give both fields width `-1`. The two Column handles

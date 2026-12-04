@@ -37,6 +37,7 @@
 #include "../components/cui_status_internal.h"
 #include "../components/cui_text_defaults_internal.h"
 #include "../components/cui_text_overflow_internal.h"
+#include "../components/cui_textarea_layout_internal.h"
 #include "../components/cui_toolbar_internal.h"
 #include "../components/cui_tree_paint_internal.h"
 #include "../core/cui_column_width_internal.h"
@@ -25853,11 +25854,12 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
 }
 
 typedef struct {
-    bool submitted, has_intrinsic;
+    bool submitted, premeasure, has_intrinsic;
 } bridge_flow_textareas;
 
 static bool bridge_measure_flow_textarea_height(const cui_bridge_app *app,
                                                 const cui_bridge_node_record *node, float width,
+                                                cui_text_defaults_v2 defaults,
                                                 bridge_flow_textareas *textareas, float *height) {
     const cui_bridge_textarea_layout_v1 *layout = node->textarea_layout;
     *height = layout ? layout->height : 0;
@@ -25868,7 +25870,9 @@ static bool bridge_measure_flow_textarea_height(const cui_bridge_app *app,
     if (textareas->submitted)
         return cui_core_submitted_descendant_fixed_height(app->ui, node->id, height);
     textareas->has_intrinsic = true;
-    return true;
+    return !textareas->premeasure ||
+           cui_textarea_intrinsic_height(app->ui, &app->theme, node->edit, &node->textarea_state,
+                                         bridge_textarea_options(node), defaults, width, height);
 }
 
 static bool bridge_measure_flow_container_height(cui_bridge_app *, const cui_bridge_node_record *,
@@ -25934,7 +25938,8 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
         } else if (child->kind == CUI_BRIDGE_TEXTAREA) {
             if (growing && available == 0)
                 continue;
-            if (!bridge_measure_flow_textarea_height(app, child, available, textareas, &taken))
+            if (!bridge_measure_flow_textarea_height(app, child, available, type, textareas,
+                                                     &taken))
                 return false;
         } else {
             if (child->kind == CUI_BRIDGE_INPUT && growing && available == 0)
@@ -26026,7 +26031,7 @@ static bool bridge_measure_flow_container_height(cui_bridge_app *app,
                 app, child, type, bridge_column_label_width(child, available), &taken);
         else if (child->kind == CUI_BRIDGE_TEXTAREA)
             measured =
-                bridge_measure_flow_textarea_height(app, child, available, textareas, &taken);
+                bridge_measure_flow_textarea_height(app, child, available, type, textareas, &taken);
         else if (child->kind == CUI_BRIDGE_TOOLBAR)
             measured = bridge_measure_toolbar_height(app, child, type, &taken);
         else if (child->kind == CUI_BRIDGE_STATUS_BAR)
@@ -26079,8 +26084,8 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
             float height;
-            bridge_flow_textareas textareas = {0};
-            if (!bridge_measure_flow_textarea_height(app, pane, width, growers ? NULL : &textareas,
+            bridge_flow_textareas textareas = {.premeasure = growers > 0};
+            if (!bridge_measure_flow_textarea_height(app, pane, width, defaults, &textareas,
                                                      &height))
                 return (bridge_column_height_plan){0};
             if (textareas.has_intrinsic) {
@@ -26139,11 +26144,10 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             }
             if (bridge_measures_flow_height(pane)) {
                 float height;
-                /* Editors preceding a filling pane can report their height after input. */
-                bridge_flow_textareas textareas = {0};
-                if (!bridge_measure_flow_container_height(
-                        app, pane, defaults, width, assigned_widths,
-                        before_grower ? &textareas : NULL, &height))
+                /* Reserve later editors at their current widths before mounting a filling pane. */
+                bridge_flow_textareas textareas = {.premeasure = !before_grower};
+                if (!bridge_measure_flow_container_height(app, pane, defaults, width,
+                                                          assigned_widths, &textareas, &height))
                     return (bridge_column_height_plan){0};
                 if (textareas.has_intrinsic) {
                     pane->flow_height_reservation = height;
@@ -26296,13 +26300,15 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
     bridge_apply_text_defaults(app->ui, node);
     uint32_t pane = 0;
+    bool filling_pane_submitted = false;
     for (uint32_t child = available == 0 || assigned_height == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
         const bool reconcile_height =
             column.has_intrinsic_textarea && item->flow_height_reservation >= 0;
         const bool measure_child_editors = measure_editors || reconcile_height;
-        const float child_height = !bridge_fills_layout_height(item) ? -1
+        const bool fills_height = bridge_fills_layout_height(item);
+        const float child_height = !fills_height    ? -1
                                    : column.growers ? fmaxf(0, column.remaining) / column.growers
                                                     : row_height;
         if (bridge_layout_floating(item->kind)) {
@@ -26347,18 +26353,23 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             item->textarea_state.focused = false;
         }
         if (reconcile_height) {
-            /* Reconcile the provisional height before assigning any filling child's size. */
             bridge_flow_textareas textareas = {.submitted = true};
+            const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(app->ui);
             float measured;
-            const bool resolved = item->kind == CUI_BRIDGE_TEXTAREA
-                                      ? bridge_measure_flow_textarea_height(app, item, column_width,
-                                                                            &textareas, &measured)
-                                      : bridge_measure_flow_container_height(
-                                            app, item, cui_get_text_defaults_v2(app->ui),
-                                            column_width, allocated, &textareas, &measured);
-            if (resolved)
-                column.remaining += item->flow_height_reservation - measured;
+            const bool resolved =
+                item->kind == CUI_BRIDGE_TEXTAREA
+                    ? bridge_measure_flow_textarea_height(app, item, column_width, defaults,
+                                                          &textareas, &measured)
+                    : bridge_measure_flow_container_height(app, item, defaults, column_width,
+                                                           allocated, &textareas, &measured);
+            if (resolved && item->flow_height_reservation != measured) {
+                if (filling_pane_submitted)
+                    cui_invalidate(app->ui);
+                else
+                    column.remaining += item->flow_height_reservation - measured;
+            }
         }
+        filling_pane_submitted |= fills_height;
     }
     cui_end_box(app->ui);
     bridge_apply_shadows(app, node);

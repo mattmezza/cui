@@ -293,6 +293,9 @@ cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state 
                                               float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
+/* Count visual rows up to limit, without allocating or retaining row data. */
+bool cui_textarea_count_rows(cui_context *, cui_edit_content, cui_textarea_metrics, float width,
+                             bool wrap, cui_text_style, size_t limit, size_t *count);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
 void cui_textarea_publish_lines(cui_context *, cui_id, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
@@ -589,6 +592,8 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
             continue;
         }
         if (state->count == state->capacity) {
+            if (!state->lines)
+                return CUI_TEXTAREA_OK;
             state->count = 0;
             return CUI_TEXTAREA_CAPACITY;
         }
@@ -631,13 +636,16 @@ static cui_textarea_error cui_textarea_build_rows(cui_context *ui, cui_textarea_
                 hard = false;
             }
         }
-        float measured = cui_textarea_width(ui, text, start, finish, font, style);
-        if (measured > maximum) {
-            maximum = measured;
-            widest_row = state->count;
+        if (state->lines) {
+            float measured = cui_textarea_width(ui, text, start, finish, font, style);
+            if (measured > maximum) {
+                maximum = measured;
+                widest_row = state->count;
+            }
+            state->lines[state->count] = (cui_textarea_line){
+                start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
         }
-        state->lines[state->count++] = (cui_textarea_line){
-            start, finish, next, measured, hard, paragraph_start, paragraph_end, logical_line};
+        ++state->count;
         if (finish == text.length)
             break;
         start = next;
@@ -690,6 +698,25 @@ static bool cui_textarea_valid_metrics(cui_context *ui, cui_textarea_metrics met
            metrics.line_height > 0 && style.weight >= CUI_TEXT_WEIGHT_NORMAL &&
            style.weight < CUI_TEXT_WEIGHT_COUNT && isfinite(style.letter_spacing) &&
            (style.letter_spacing == 0 || (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING));
+}
+
+bool cui_textarea_count_rows(cui_context *ui, cui_edit_content content,
+                             cui_textarea_metrics metrics, float width, bool wrap,
+                             cui_text_style style, size_t limit, size_t *count) {
+    if (!ui || !count || !limit || !isfinite(width) || width <= 0 ||
+        !cui_textarea_valid_metrics(ui, metrics, style) ||
+        (content.token_count && !cui_edit_content_valid(content)))
+        return false;
+    /* A count uses the same row breaks as rendering but needs no row storage. */
+    cui_textarea_state measure = {.capacity = limit,
+                                  .font_size = metrics.font_size,
+                                  .wrap_width = width,
+                                  .layout_wrap = wrap,
+                                  .text_style = style};
+    if (cui_textarea_build_rows(ui, &measure, content, 0, NULL, 0) != CUI_TEXTAREA_OK)
+        return false;
+    *count = measure.count;
+    return true;
 }
 
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
@@ -1705,6 +1732,9 @@ cui_textarea_error cui_textarea_project_width(cui_context *, cui_textarea_state 
                                               float width);
 void cui_textarea_project_viewport(cui_textarea_state *, cui_rect, bool reveal_caret,
                                    float caret_x);
+/* Count visual rows up to limit, without allocating or retaining row data. */
+bool cui_textarea_count_rows(cui_context *, cui_edit_content, cui_textarea_metrics, float width,
+                             bool wrap, cui_text_style, size_t limit, size_t *count);
 float cui_textarea_caret_x(cui_context *, cui_str, const cui_textarea_state *);
 void cui_textarea_publish_lines(cui_context *, cui_id, cui_str, const cui_textarea_state *);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
@@ -1953,6 +1983,16 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXTAREA_LAYOUT_INTERNAL_H
+#define CUI_TEXTAREA_LAYOUT_INTERNAL_H
+
+/* Measure committed display at a known width before reducing this frame's input. */
+bool cui_textarea_intrinsic_height(cui_context *, const cui_theme *, const cui_edit *,
+                                   const cui_textarea_state *, cui_textarea_options,
+                                   cui_text_defaults_v2, float parent_width, float *height);
+#endif
+
 #include <math.h>
 #include <string.h>
 static cui_id cui_textarea_child(cui_id id, size_t row, unsigned part) {
@@ -1966,6 +2006,57 @@ static size_t cui_textarea_visible_rows(cui_textarea_options options, size_t cou
     if (maximum < minimum)
         maximum = minimum;
     return count < minimum ? minimum : count > maximum ? maximum : count;
+}
+static bool cui_textarea_styled_metrics(cui_context *ui, const cui_theme *theme,
+                                        cui_text_defaults_v2 defaults,
+                                        cui_textarea_options *options, cui_textarea_metrics *out) {
+    if (!cui_textarea_measure(*options, theme->font_size, out))
+        return false;
+    if (options->design_size != CUI_DESIGN_INHERIT) {
+        cui_design_metrics design;
+        if (!cui_design_measure(options->design_size, theme->font_size / 16, &design))
+            return false;
+        *out = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
+                                      design.padding_y};
+    } else if (options->size == CUI_TEXTAREA_MEDIUM && defaults.font_size > 0) {
+        out->line_height *= defaults.font_size / out->font_size;
+        out->font_size = defaults.font_size;
+    }
+    options->text_style = cui_text_style_with_defaults(options->text_style, defaults.style);
+    out->line_height = cui_text_default_line_height(ui, defaults, out->font_size,
+                                                    options->text_style, out->line_height);
+    return true;
+}
+
+bool cui_textarea_intrinsic_height(cui_context *ui, const cui_theme *theme, const cui_edit *edit,
+                                   const cui_textarea_state *state, cui_textarea_options options,
+                                   cui_text_defaults_v2 defaults, float parent_width,
+                                   float *height) {
+    cui_textarea_metrics metrics;
+    if (!cui_textarea_styled_metrics(ui, theme, defaults, &options, &metrics))
+        return false;
+    const float border = !options.no_appearance && !options.no_border ? 1 : 0;
+    size_t rows = 0;
+    if (options.auto_grow) {
+        const cui_edit_composition *composition = state->composition;
+        const bool composing = composition && composition->active;
+        if ((composing && !state->composition_owned) || state->fold_count)
+            return false;
+        const cui_edit_content content =
+            composing ? (cui_edit_content){.text = cui_edit_composition_view(edit, composition)}
+                      : cui_edit_get_content(edit);
+        const float outer_width = options.width < 0   ? parent_width
+                                  : options.width > 0 ? options.width
+                                                      : 280;
+        const float width = fmaxf(1, outer_width - 2 * (metrics.padding_x + border));
+        const size_t limit = cui_textarea_visible_rows(options, SIZE_MAX);
+        if (!cui_textarea_count_rows(ui, content, metrics, width, !options.no_wrap,
+                                     options.text_style, limit, &rows))
+            return false;
+    }
+    *height = cui_textarea_visible_rows(options, rows) * metrics.line_height +
+              2 * (metrics.padding_y + border);
+    return isfinite(*height) && *height <= 1000000;
 }
 static float cui_textarea_prefix(cui_context *ui, cui_str text, cui_textarea_line line,
                                  size_t offset, float font, cui_text_style style) {
@@ -2236,27 +2327,13 @@ static cui_textarea_result cui_textarea_common(cui_context *ui, cui_id id, const
     if (!ui || !id || !theme || !edit || !state ||
         (cui_edit_get_content(edit).token_count &&
          !cui_edit_content_valid(cui_edit_get_content(edit))) ||
-        !cui_textarea_measure(options, theme->font_size, &metrics) || !isfinite(options.width) ||
-        !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
-        options.rows > 65536 || options.min_rows > 65536 || options.max_rows > 65536 ||
-        (options.placeholder.length && !options.placeholder.data))
+        !isfinite(options.width) || !isfinite(options.height) || options.height < 0 ||
+        options.height > 1000000 || options.rows > 65536 || options.min_rows > 65536 ||
+        options.max_rows > 65536 || (options.placeholder.length && !options.placeholder.data))
         return result;
-    if (options.design_size != CUI_DESIGN_INHERIT) {
-        cui_design_metrics design;
-        if (!cui_design_measure(options.design_size, theme->font_size / 16, &design))
-            return result;
-        metrics = (cui_textarea_metrics){design.font_size, design.line_height, design.padding_x,
-                                         design.padding_y};
-    }
-    cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    options.text_style = cui_text_style_with_defaults(options.text_style, defaults.style);
-    if (options.design_size == CUI_DESIGN_INHERIT && options.size == CUI_TEXTAREA_MEDIUM &&
-        defaults.font_size > 0) {
-        metrics.line_height *= defaults.font_size / metrics.font_size;
-        metrics.font_size = defaults.font_size;
-    }
-    metrics.line_height = cui_text_default_line_height(ui, defaults, metrics.font_size,
-                                                       options.text_style, metrics.line_height);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!cui_textarea_styled_metrics(ui, theme, defaults, &options, &metrics))
+        return result;
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const cui_size previous_viewport = {state->viewport.w, state->viewport.h};

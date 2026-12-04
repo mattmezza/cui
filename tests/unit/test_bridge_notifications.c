@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
 #include <assert.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -454,7 +455,159 @@ static void programmatic_legacy(void) {
     assert(result.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY);
     assert(result.node_kind == CUI_BRIDGE_QUESTIONNAIRE && result.frame_sequence == 0 &&
            result.flags == 0);
+    assert(result.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           result.legacy.type == CUI_BRIDGE_EVENT_CHANGE);
+    assert(result.legacy.value == 2 && result.legacy.checked == 1);
+    assert(!strcmp(text, "{\"event\":2,\"item\":0,\"current\":0,\"complete\":1,\"selected\":[]}"));
+    cui_bridge_event_ex legacy;
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.value == 3 && legacy.checked == 1);
+    assert(!strcmp(text, "{\"event\":3,\"item\":0,\"current\":0,\"complete\":1,\"selected\":[]}"));
     cui_bridge_destroy(app);
+}
+static void assert_same_handle(cui_bridge_node actual, cui_bridge_node expected) {
+    assert(actual.slot == expected.slot && actual.generation == expected.generation);
+}
+static cui_bridge_status questionnaire_poll(cui_bridge_app *app,
+                                            cui_bridge_collection_notification_v1 *event,
+                                            char *text, uint32_t capacity, uint32_t *required) {
+    uint32_t selected;
+    cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+        app, sizeof *event, CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2, event, text, capacity, required,
+        NULL, 0, &selected, NULL);
+    if (status == CUI_BRIDGE_OK || status == CUI_BRIDGE_CAPACITY)
+        assert(selected == 0);
+    return status;
+}
+static cui_bridge_notification_v1
+expect_questionnaire(cui_bridge_app *app, cui_bridge_node survey, uint32_t kind, uint8_t reason,
+                     cui_bridge_node current, cui_bridge_node related, uint16_t choices,
+                     bool complete, bool has_frame, const char *json) {
+    char text[192];
+    uint32_t required;
+    cui_bridge_collection_notification_v1 record;
+    assert(questionnaire_poll(app, &record, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 event = record.notification;
+    assert(record.schema_version == 1 && event.schema_version == 1);
+    assert(event.kind == kind && event.payload_kind == CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE);
+    assert(event.node_kind == CUI_BRIDGE_QUESTIONNAIRE);
+    assert_same_handle(event.node, survey);
+    cui_bridge_questionnaire_notice_v1 value = event.payload.questionnaire;
+    assert_same_handle(value.current, current);
+    assert_same_handle(value.related_question, related);
+    assert(value.reason == reason && value.selected_choices == choices &&
+           value.complete == complete);
+    assert(event.flags == (has_frame ? CUI_BRIDGE_NOTIFY_HAS_FRAME : 0u));
+    assert((event.frame_sequence != 0) == has_frame);
+    assert(event.legacy.type == CUI_BRIDGE_EVENT_CHANGE);
+    assert(event.legacy.value == reason && event.legacy.checked == complete);
+    assert(required == event.text_length + 1 && event.legacy.text_length == event.text_length);
+    assert(!strcmp(text, json));
+    return event;
+}
+static void questionnaire_notifications(void) {
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2);
+    cui_bridge_node root;
+    cui_bridge_app *app = create(12, &root);
+    cui_bridge_node survey = node(app, root, CUI_BRIDGE_QUESTIONNAIRE, "Profile");
+    cui_bridge_node apps = node(app, survey, CUI_BRIDGE_ITEM, "Which apps do you use?");
+    cui_bridge_node mail = node(app, apps, CUI_BRIDGE_ITEM, "Mail");
+    cui_bridge_node calendar = node(app, apps, CUI_BRIDGE_ITEM, "Calendar");
+    cui_bridge_node plan = node(app, survey, CUI_BRIDGE_ITEM, "Choose a plan");
+    cui_bridge_node free_plan = node(app, plan, CUI_BRIDGE_ITEM, "Free");
+    assert(cui_bridge_questionnaire_set_question(app, apps, 1, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_set_question(app, plan, 1, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_next(app, survey) == CUI_BRIDGE_INVALID_STATE);
+
+    assert(cui_bridge_set_disabled(app, survey, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, mail, CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_submit(app, survey) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_collection_notification_v1 record;
+    char text[192];
+    uint32_t required = 0;
+    assert(questionnaire_poll(app, &record, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_disabled(app, survey, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(app, mail, &bounds) == CUI_BRIDGE_OK);
+    queue_click(app, bounds);
+    assert(cui_bridge_node_bounds(app, calendar, &bounds) == CUI_BRIDGE_OK);
+    queue_click(app, bounds);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_next(app, survey) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, free_plan, CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_submit(app, survey) == CUI_BRIDGE_OK);
+    assert(cui_bridge_questionnaire_submit(app, survey) == CUI_BRIDGE_OK);
+
+    cui_bridge_node current, absent = {0};
+    uint32_t complete;
+    assert(cui_bridge_questionnaire_get_state(app, survey, &current, &complete) == CUI_BRIDGE_OK);
+    assert_same_handle(current, plan);
+    assert(complete == 1);
+    memset(&record, 0x5a, sizeof record);
+    const cui_bridge_collection_notification_v1 sentinel = record;
+    text[0] = '!';
+    assert(questionnaire_poll(app, &record, text, 1, &required) == CUI_BRIDGE_CAPACITY);
+    assert(required > 1 && text[0] == '!' && !memcmp(&record, &sentinel, sizeof record));
+    cui_bridge_notification_v1 first = expect_questionnaire(
+        app, survey, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1, apps,
+        apps, 1, false, true,
+        "{\"event\":1,\"item\":1,\"current\":1,\"complete\":0,\"selected\":[1]}");
+    cui_bridge_notification_v1 second = expect_questionnaire(
+        app, survey, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1, apps,
+        apps, 3, false, true,
+        "{\"event\":1,\"item\":1,\"current\":1,\"complete\":0,\"selected\":[1,2]}");
+    assert(first.frame_sequence == second.frame_sequence);
+    expect_questionnaire(app, survey, CUI_BRIDGE_NOTIFY_CHANGE,
+                         CUI_BRIDGE_QUESTIONNAIRE_CURRENT_CHANGED_V1, plan, apps, 0, false, false,
+                         "{\"event\":0,\"item\":2,\"current\":2,\"complete\":0,\"selected\":[]}");
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.value == 1 && legacy.checked == 0);
+    assert(legacy.frame_sequence > second.frame_sequence);
+    assert(!strcmp(text, "{\"event\":1,\"item\":2,\"current\":2,\"complete\":0,\"selected\":[1]}"));
+    expect_questionnaire(app, survey, CUI_BRIDGE_NOTIFY_COMMIT,
+                         CUI_BRIDGE_QUESTIONNAIRE_COMPLETED_V1, plan, absent, 0, true, false,
+                         "{\"event\":2,\"item\":0,\"current\":2,\"complete\":1,\"selected\":[]}");
+    for (unsigned i = 0; i < 2; i++)
+        expect_questionnaire(
+            app, survey, CUI_BRIDGE_NOTIFY_SUBMIT, CUI_BRIDGE_QUESTIONNAIRE_SUBMIT_V1, plan, absent,
+            0, true, false,
+            "{\"event\":3,\"item\":0,\"current\":2,\"complete\":1,\"selected\":[]}");
+    assert(questionnaire_poll(app, &record, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_questionnaire_previous(app, survey) == CUI_BRIDGE_OK);
+    expect_questionnaire(
+        app, survey, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_QUESTIONNAIRE_CURRENT_CHANGED_V1, apps,
+        plan, 3, true, false,
+        "{\"event\":0,\"item\":1,\"current\":1,\"complete\":1,\"selected\":[1,2]}");
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    press(app, mail, CUI_BRIDGE_OK);
+    expect_questionnaire(app, survey, CUI_BRIDGE_NOTIFY_CHANGE,
+                         CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1, apps, apps, 2, false, true,
+                         "{\"event\":1,\"item\":1,\"current\":1,\"complete\":0,\"selected\":[2]}");
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_questionnaire(
+        app, survey, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1, apps,
+        apps, 3, false, true,
+        "{\"event\":1,\"item\":1,\"current\":1,\"complete\":0,\"selected\":[1,2]}");
+    assert(cui_bridge_questionnaire_next(app, survey) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, survey) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = node(app, root, CUI_BRIDGE_QUESTIONNAIRE, "Replacement");
+    assert(replacement.slot == survey.slot && replacement.generation != survey.generation);
+    assert(questionnaire_poll(app, &record, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+    assert_same_handle(first.payload.questionnaire.current, apps);
+    assert(first.payload.questionnaire.selected_choices == 1);
 }
 static void surface(void) {
     cui_bridge_node root;
@@ -482,6 +635,7 @@ int main(void) {
     table_interaction_capacity();
     selected_handle();
     programmatic_legacy();
+    questionnaire_notifications();
     surface();
     puts("V1 bridge notifications: enqueue snapshots, legacy ABI/queue, capacities and allowlist "
          "PASS");

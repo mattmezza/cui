@@ -278,6 +278,11 @@ add_executable(bridge_clipboard_share_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/clipboard_share.c)
 target_link_libraries(bridge_clipboard_share_example PRIVATE cui_bridge)
 cui_warnings(bridge_clipboard_share_example)
+add_executable(bridge_questionnaire_profile_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/questionnaire_profile.c)
+target_link_libraries(bridge_questionnaire_profile_example PRIVATE cui_bridge)
+cui_warnings(bridge_questionnaire_profile_example)
+add_test(NAME bridge_questionnaire_profile_example COMMAND bridge_questionnaire_profile_example)
 add_executable(bridge_password_input_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/password_input.c)
 target_link_libraries(bridge_password_input_example PRIVATE cui_bridge)

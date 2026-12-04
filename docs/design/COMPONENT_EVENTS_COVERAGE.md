@@ -222,3 +222,10 @@ Selection snapshots are also supported for the explicit RadioGroup/Tabs/Select/L
 allowlist. Python, JS/TypeScript, Go and Rust have owning value polls; Rust static builds require their paired SDK.
 
 Questionnaire now also offers the bounded persistent C observer in [QUESTIONNAIRE_OBSERVER.md](../QUESTIONNAIRE_OBSERVER.md). It freezes copied payloads before legacy callbacks, including one Completed/Submit pair, while preserving live legacy mutation and callback replacement. Caller-owned attachment/frame lifetimes, BUSY detach, capacity/depth failures and UNKNOWN metadata are explicit; no language observer facade or full-family uniformity is claimed.
+
+The retained C Questionnaire has an opt-in typed projection of its existing
+FIFO. It copies current, previous or answered question handles, selected choice
+bits and completion at the model callback. The legacy CHANGE records and JSON
+remain available through the same queue. See the
+[retained event guide](../QUESTIONNAIRE.md#read-typed-events-in-retained-c) and
+[headless regression](../../tests/unit/test_bridge_notifications.c).

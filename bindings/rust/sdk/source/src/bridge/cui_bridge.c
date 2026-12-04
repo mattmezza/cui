@@ -423,14 +423,19 @@ struct bridge_speech_owned {
     unsigned char queue[8192];
     cui_bridge_node_record *node;
 };
+enum {
+    BRIDGE_QUESTIONNAIRE_LIMIT = 16,
+    BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY = BRIDGE_QUESTIONNAIRE_LIMIT * BRIDGE_QUESTIONNAIRE_LIMIT
+};
 struct bridge_questionnaire_owned {
     cui_questionnaire_state state;
-    cui_questionnaire_item items[16];
-    cui_questionnaire_choice choices[256];
-    cui_questionnaire_item_runtime item_runtime[16];
-    cui_questionnaire_choice_runtime choice_runtime[256];
-    uint32_t question_slots[16], choice_slots[256];
-    uint32_t count, choice_count, last_item, last_event;
+    cui_questionnaire_item items[BRIDGE_QUESTIONNAIRE_LIMIT];
+    cui_questionnaire_choice choices[BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY];
+    cui_questionnaire_item_runtime item_runtime[BRIDGE_QUESTIONNAIRE_LIMIT];
+    cui_questionnaire_choice_runtime choice_runtime[BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY];
+    uint32_t question_slots[BRIDGE_QUESTIONNAIRE_LIMIT];
+    uint32_t choice_slots[BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY];
+    uint32_t count, choice_count;
     cui_bridge_node_record *node;
 };
 struct bridge_dock_toolbar_layout {
@@ -492,16 +497,6 @@ static bool bridge_inside_settings(const cui_bridge_app *, const cui_bridge_node
 static void bridge_settings_field_change(void *user) {
     cui_bridge_node_record *field = user;
     bridge_change(field->owner, field->own_slot);
-}
-static void bridge_questionnaire_event(const cui_questionnaire_state *state,
-                                       cui_questionnaire_event event, void *user) {
-    bridge_questionnaire_owned *owned = user;
-    cui_bridge_node_record *node = owned->node;
-    owned->last_item = event.item < UINT32_MAX ? (uint32_t)event.item : UINT32_MAX;
-    owned->last_event = (uint32_t)event.kind;
-    node->value = event.kind;
-    node->checked = state->complete;
-    bridge_change(node->owner, node->own_slot);
 }
 static cui_speech_error bridge_speech_recognizer_start(void *user, cui_speech_sink sink,
                                                        void **session) {
@@ -2872,6 +2867,14 @@ cui_bridge_status cui_bridge_questionnaire_set_question(cui_bridge_app *app, cui
     question->step_status = required | (multiple << 1);
     return CUI_BRIDGE_OK;
 }
+static cui_bridge_node bridge_questionnaire_handle(const cui_bridge_app *app,
+                                                   const bridge_questionnaire_owned *owned,
+                                                   size_t index) {
+    if (index >= owned->count)
+        return (cui_bridge_node){0};
+    uint32_t slot = owned->question_slots[index];
+    return (cui_bridge_node){slot, app->nodes[slot].generation};
+}
 cui_bridge_status cui_bridge_questionnaire_get_state(cui_bridge_app *app, cui_bridge_node handle,
                                                      cui_bridge_node *current, uint32_t *complete) {
     cui_bridge_node_record *node;
@@ -2884,11 +2887,7 @@ cui_bridge_status cui_bridge_questionnaire_get_state(cui_bridge_app *app, cui_br
     if (!current || !complete)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_questionnaire_owned *owned = node->questionnaire;
-    size_t index = owned->state.current;
-    *current = index < owned->count
-                   ? (cui_bridge_node){owned->question_slots[index],
-                                       app->nodes[owned->question_slots[index]].generation}
-                   : (cui_bridge_node){0};
+    *current = bridge_questionnaire_handle(app, owned, owned->state.current);
     *complete = owned->state.complete;
     return CUI_BRIDGE_OK;
 }
@@ -4005,7 +4004,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
                 count >= ((p->kind == CUI_BRIDGE_QUESTIONNAIRE ||
                            (p->kind == CUI_BRIDGE_ITEM && p->parent &&
                             app->nodes[p->parent].kind == CUI_BRIDGE_QUESTIONNAIRE))
-                              ? 16u
+                              ? BRIDGE_QUESTIONNAIRE_LIMIT
                               : 64u))
                 return CUI_BRIDGE_CAPACITY;
         }
@@ -13859,6 +13858,84 @@ static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint3
     return bridge_enqueue_event(app, slot, frame, CUI_BRIDGE_EVENT_CLICK, payload);
 }
 
+_Static_assert(sizeof(cui_bridge_questionnaire_notice_v1) ==
+                       sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_questionnaire_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Questionnaire must preserve the V1 payload union");
+_Static_assert(BRIDGE_QUESTIONNAIRE_LIMIT <= 16, "Questionnaire choice mask must fit uint16_t");
+static void bridge_questionnaire_event(const cui_questionnaire_state *state,
+                                       cui_questionnaire_event event, void *user) {
+    const bridge_questionnaire_owned *owned = user;
+    cui_bridge_node_record *node = owned->node;
+    cui_bridge_app *app = node->owner;
+    node->value = event.kind;
+    node->checked = state->complete;
+    if (app->event_count == app->max_events) {
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+        return;
+    }
+
+    static const uint8_t reasons[] = {
+        [CUI_QUESTIONNAIRE_CURRENT_CHANGED] = CUI_BRIDGE_QUESTIONNAIRE_CURRENT_CHANGED_V1,
+        [CUI_QUESTIONNAIRE_ANSWER_CHANGED] = CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1,
+        [CUI_QUESTIONNAIRE_COMPLETED] = CUI_BRIDGE_QUESTIONNAIRE_COMPLETED_V1,
+        [CUI_QUESTIONNAIRE_SUBMIT] = CUI_BRIDGE_QUESTIONNAIRE_SUBMIT_V1,
+    };
+    size_t related = event.kind == CUI_QUESTIONNAIRE_CURRENT_CHANGED ? event.previous : event.item;
+    cui_bridge_questionnaire_notice_v1 notice = {
+        .current = bridge_questionnaire_handle(app, owned, state->current),
+        .related_question = bridge_questionnaire_handle(app, owned, related),
+        .reason = reasons[event.kind],
+        .complete = state->complete};
+
+    char snapshot[192];
+    int written =
+        snprintf(snapshot, sizeof snapshot,
+                 "{\"event\":%u,\"item\":%u,\"current\":%u,\"complete\":%u,\"selected\":[",
+                 (unsigned)event.kind, event.item < owned->count ? (unsigned)event.item + 1 : 0,
+                 state->current < owned->count ? (unsigned)state->current + 1 : 0,
+                 (unsigned)state->complete);
+    if (written < 0 || (size_t)written >= sizeof snapshot) {
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        return;
+    }
+    size_t length = (size_t)written;
+    if (event.item < owned->count)
+        for (size_t c = 0; c < owned->items[event.item].choice_count; c++) {
+            if (!cui_questionnaire_choice_selected(state, event.item, c))
+                continue;
+            written = snprintf(snapshot + length, sizeof snapshot - length, "%s%u",
+                               notice.selected_choices ? "," : "", (unsigned)c + 1);
+            if (written < 0 || (size_t)written >= sizeof snapshot - length) {
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+                return;
+            }
+            length += (size_t)written;
+            notice.selected_choices |= (uint16_t)(UINT32_C(1) << c);
+        }
+    if (sizeof snapshot - length < 3) {
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        return;
+    }
+    memcpy(snapshot + length, "]}", 3);
+    length += 2;
+    char *text = malloc(length + 1);
+    if (!text) {
+        app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+        return;
+    }
+    memcpy(text, snapshot, length + 1);
+    bridge_enqueue_event(
+        app, node->own_slot, cui_frame_sequence(app->ui), CUI_BRIDGE_EVENT_CHANGE,
+        (cui_bridge_event_payload){.checked = state->complete,
+                                   .value = event.kind,
+                                   .text = text,
+                                   .text_length = (uint32_t)length,
+                                   .payload_kind = CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE,
+                                   .notification.questionnaire = notice});
+}
+
 static uint32_t bridge_button_evidence(const cui_button_click_event *event, uint32_t *source,
                                        uint32_t *index) {
     cui_component_event_metadata activation;
@@ -14048,47 +14125,6 @@ static cui_bridge_event_payload *bridge_change_at(cui_bridge_app *app, uint32_t 
         payload.text_length = (uint32_t)length;
         payload.payload_kind = CUI_BRIDGE_PAYLOAD_COLOR_RGBA;
         payload.notification.color_rgba = bridge_pack_color(node->color);
-    } else if (node->kind == CUI_BRIDGE_QUESTIONNAIRE && node->questionnaire) {
-        bridge_questionnaire_owned *owned = node->questionnaire;
-        char snapshot[192];
-        int written =
-            snprintf(snapshot, sizeof snapshot,
-                     "{\"event\":%u,\"item\":%u,\"current\":%u,\"complete\":%u,\"selected\":[",
-                     owned->last_event, owned->last_item == UINT32_MAX ? 0 : owned->last_item + 1,
-                     owned->state.current < owned->count ? (uint32_t)owned->state.current + 1 : 0,
-                     (unsigned)owned->state.complete);
-        if (written < 0 || (size_t)written >= sizeof snapshot) {
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return NULL;
-        }
-        size_t length = (size_t)written;
-        bool separator = false;
-        if (owned->last_item < owned->count)
-            for (size_t c = 0; c < owned->items[owned->last_item].choice_count; c++)
-                if (cui_questionnaire_choice_selected(&owned->state, owned->last_item, c)) {
-                    written = snprintf(snapshot + length, sizeof snapshot - length, "%s%u",
-                                       separator ? "," : "", (unsigned)c + 1);
-                    if (written < 0 || (size_t)written >= sizeof snapshot - length) {
-                        app->frame_error = CUI_BRIDGE_CORE_ERROR;
-                        return NULL;
-                    }
-                    length += (size_t)written;
-                    separator = true;
-                }
-        if (sizeof snapshot - length < 3) {
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return NULL;
-        }
-        snapshot[length++] = ']';
-        snapshot[length++] = '}';
-        snapshot[length] = 0;
-        payload.text = malloc(length + 1);
-        if (!payload.text) {
-            app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return NULL;
-        }
-        memcpy(payload.text, snapshot, length + 1);
-        payload.text_length = (uint32_t)length;
     } else if (node->kind == CUI_BRIDGE_CALENDAR || node->kind == CUI_BRIDGE_DATE_PICKER) {
         cui_date start = node->date_selection.start, end = node->date_selection.end;
         char formatted[sizeof("YYYY-MM-DD / YYYY-MM-DD")];
@@ -22284,7 +22320,7 @@ static void bridge_render_questionnaire(cui_bridge_app *app, uint32_t slot,
     if (!owned->state.initialized) {
         owned->count = owned->choice_count = 0;
         for (uint32_t qslot = node->first_child; qslot; qslot = app->nodes[qslot].next_sibling) {
-            if (owned->count == 16) {
+            if (owned->count == BRIDGE_QUESTIONNAIRE_LIMIT) {
                 app->frame_error = CUI_BRIDGE_CAPACITY;
                 return;
             }
@@ -22302,7 +22338,7 @@ static void bridge_render_questionnaire(cui_bridge_app *app, uint32_t slot,
             item->choices = &owned->choices[owned->choice_count];
             for (uint32_t cslot = question->first_child; cslot;
                  cslot = app->nodes[cslot].next_sibling) {
-                if (owned->choice_count == 256) {
+                if (owned->choice_count == BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY) {
                     app->frame_error = CUI_BRIDGE_CAPACITY;
                     return;
                 }
@@ -22317,9 +22353,10 @@ static void bridge_render_questionnaire(cui_bridge_app *app, uint32_t slot,
             }
         }
         cui_questionnaire_workspace workspace = {.items = owned->item_runtime,
-                                                 .item_capacity = 16,
+                                                 .item_capacity = BRIDGE_QUESTIONNAIRE_LIMIT,
                                                  .choices = owned->choice_runtime,
-                                                 .choice_capacity = 256};
+                                                 .choice_capacity =
+                                                     BRIDGE_QUESTIONNAIRE_CHOICE_CAPACITY};
         if (cui_questionnaire_init(&owned->state, owned->items, owned->count, workspace,
                                    bridge_questionnaire_event, owned) != CUI_QUESTIONNAIRE_OK) {
             app->frame_error = CUI_BRIDGE_INVALID_STATE;
@@ -25840,7 +25877,8 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 |
     CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 | CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2 |
     CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_PLOT_SERIES_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_CLIPBOARD_V2;
+    CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2 | CUI_BRIDGE_COLLECTION_CLIPBOARD_V2 |
+    CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -25918,9 +25956,9 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
             payload.payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
         }
         uint64_t payload_bit = UINT64_C(1) << payload.payload_kind;
-        const uint64_t legacy_projection = BRIDGE_LEGACY_PROJECTION_PAYLOADS |
-                                           CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
-                                           CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+        const uint64_t legacy_projection =
+            BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
+            CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2;
         value.payload_kind = (legacy_projection & payload_bit) && !(enabled_payloads & payload_bit)
                                  ? CUI_BRIDGE_PAYLOAD_LEGACY
                                  : payload.payload_kind;
@@ -25941,6 +25979,13 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
          * intact for legacy callbacks and for the legacy snapshot below. */
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND)
             value.kind = CUI_BRIDGE_NOTIFY_ACTIVATE;
+        if (value.payload_kind == CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE) {
+            if (payload.notification.questionnaire.reason == CUI_BRIDGE_QUESTIONNAIRE_COMPLETED_V1)
+                value.kind = CUI_BRIDGE_NOTIFY_COMMIT;
+            else if (payload.notification.questionnaire.reason ==
+                     CUI_BRIDGE_QUESTIONNAIRE_SUBMIT_V1)
+                value.kind = CUI_BRIDGE_NOTIFY_SUBMIT;
+        }
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
             payload.notification.data_table_interaction.reason == CUI_BRIDGE_DATA_TABLE_CONTEXT_V1)
             value.kind = CUI_BRIDGE_NOTIFY_REQUEST;

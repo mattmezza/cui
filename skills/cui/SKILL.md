@@ -1575,6 +1575,13 @@ See `docs/COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c`.
 
 Questionnaire typed observation is an optional persistent C attachment, separate from pure snapshot copy-out. Consult `docs/QUESTIONNAIRE_OBSERVER.md` for matching-header/library rebuild, caller-owned observer/handler/frame arenas, BUSY detach pinning, frozen Completed/Submit payloads and capacity/depth failures. Typed handlers are observational; input metadata is UNKNOWN. Language builders do not expose this observer facade.
 
+For retained C Questionnaire, negotiate `CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2`
+and drain `cui_bridge_poll_collection_notification_v2`. CHANGE copies question
+handles and choice bits, COMMIT signals completion and SUBMIT signals a
+successful submission. The same record retains legacy JSON and is consumed
+once. Language builders use the legacy event. See
+`docs/QUESTIONNAIRE.md#read-typed-events-in-retained-c`.
+
 For localized/custom Questionnaire progress, read `docs/QUESTIONNAIRE_PROGRESS.md`
 and `include/cui/cui_questionnaire_progress.h`. Masks preserve explicit empty/zero
 values; strings survive frame consumption and child callbacks are borrowed/pure.

@@ -177,3 +177,61 @@ Optional [progress presentation](QUESTIONNAIRE_PROGRESS.md) now supports localiz
 accessible/visible text, decorative children and explicit bounded progress text
 metrics via an independent C header. The legacy helper keeps its English sentence
 and previous paint. This does not change other-part typography or add a Form role.
+
+## Read typed events in retained C
+
+Create a `CUI_BRIDGE_QUESTIONNAIRE` with an Item for each question and a nested
+Item for each choice. Set whether each question is required and supports
+multiple choices with `cui_bridge_questionnaire_set_question` before the first
+step. The bridge owns the initialized model.
+
+Check `cui_bridge_collection_notification_payloads_v2()` for
+`CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2` and pass that bit to
+`cui_bridge_poll_collection_notification_v2`. In a native app, drain the queue
+from the `cui_bridge_run` callback. With a custom loop, drain after
+`cui_bridge_step`. Check `payload_kind == CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE`
+before reading `payload.questionnaire`.
+
+| Reason | Notification kind | `related_question` | Choice bits |
+| --- | --- | --- | --- |
+| `CURRENT_CHANGED_V1` | CHANGE | Previous question | Choices selected on the new current question |
+| `ANSWER_CHANGED_V1` | CHANGE | Question that changed | Choices selected on that question |
+| `COMPLETED_V1` | COMMIT | Zero handle | Zero |
+| `SUBMIT_V1` | SUBMIT | Zero handle | Zero |
+
+Each reason in the table has the prefix `CUI_BRIDGE_QUESTIONNAIRE_`.
+`current` gives the active question when the event was recorded, or a zero
+handle when there was none. Bit 0 represents the first defined choice and
+bit 15 the last supported slot. `complete` is the completion flag at capture
+time. First completion emits COMMIT before SUBMIT. Further successful
+submissions emit SUBMIT even when already complete.
+
+The model applies accepted transitions and queues records synchronously. A
+frame can contain multiple records. A record from a between-frame call has
+no frame sequence. The bridge callback does not receive the input source or
+event index. Polling observes accepted state and cannot veto it or affect
+input consumption. The structure and text are copied into caller storage.
+Question handles are historical identities, and removing the Questionnaire
+discards its pending records. For the live model, use
+`cui_bridge_questionnaire_get_state` and
+`cui_bridge_questionnaire_choice_selected`. For a full synchronous submission
+snapshot with caller-owned storage, use the direct C
+[Questionnaire observer](QUESTIONNAIRE_OBSERVER.md).
+
+The same FIFO serves legacy and typed polls. Legacy polls and
+`notification.legacy` see CHANGE, the original `value` and `checked` fields,
+and the original JSON. The typed poll still copies that text. A 192-byte buffer
+is enough for a Questionnaire record. Keep the queue's usual capacity retry
+for other components when polling a mixed UI. Perform a side effect such as
+saving preferences once, on SUBMIT. Python, JS/TS, Go and Rust continue to
+expose the legacy Questionnaire event.
+
+Build the [workspace preferences example](../bindings/bridge/examples/questionnaire_profile.c)
+with the [native build prerequisites](NATIVE_APP_STARTER.md). Run it with a
+font file to open the form, or without a font to exercise it headlessly.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_questionnaire_profile_example
+./build/bridge_questionnaire_profile_example /path/to/font.ttf
+```

@@ -8299,6 +8299,7 @@
         "tests/unit/test_questionnaire_presentation_header.cpp",
         "tests/web/test_questionnaire_presentation_gallery.py",
         "tests/unit/test_questionnaire_geometry.c",
+        "tests/unit/test_bridge_notifications.c",
         "tests/fixtures/questionnaire_geometry/legacy_card.h",
         "tests/fixtures/questionnaire_geometry/header.cpp"
       ],
@@ -8358,6 +8359,12 @@
           "name": "ordered text, paste and confirmation in one frame",
           "status": "tested",
           "evidence": ["tests/unit/test_questionnaire_styled.c"]
+        },
+        {
+          "name": "retained C typed navigation, choice, completion and submit notices",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_notifications.c", "bindings/bridge/examples/questionnaire_profile.c"],
+          "scope": "Headless pointer inputs and programmatic calls use one owning FIFO with typed and unchanged legacy JSON views. Retained submission records include completion and current question. Language builders continue to expose legacy JSON."
         }
       ],
       "last_tested_commit": "745517a545507b863712e116335e0c1dfbc2a993",

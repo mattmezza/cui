@@ -816,6 +816,9 @@ API: `cui_questionnaire_init`, `cui_questionnaire_begin`, `cui_questionnaire_end
 
 Typed observation: `cui/cui_questionnaire_observer.h`; [lifetime and copied-payload guide](QUESTIONNAIRE_OBSERVER.md).
 
+Retained C uses the wide collection poll for typed choice, navigation,
+completion and submit records. [Retained event guide](QUESTIONNAIRE.md#read-typed-events-in-retained-c)
+
 Named text presentation: `cui/cui_questionnaire_presentation.h`; [policies, composition and lifetimes](QUESTIONNAIRE_PRESENTATION.md).
 
 Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum bounds](QUESTIONNAIRE_GEOMETRY.md).

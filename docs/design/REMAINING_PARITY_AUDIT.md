@@ -182,6 +182,12 @@ existing retained JSON events. Review checkpoint, implementation and tests as
 separate changes. Exercise real answer input, mixed old/new polls, capacity
 retry, state mutation before polling and completion ordering headlessly.
 
+Implemented in retained C. The [guide](../QUESTIONNAIRE.md#read-typed-events-in-retained-c)
+documents the capability and links to the runnable example.
+The [headless regression](../../tests/unit/test_bridge_notifications.c)
+exercises pointer and keyboard changes, legacy polls, full-generation handles,
+short-buffer retry, first completion, repeated submission and removal.
+
 Preserve shared-FIFO single consumption, old-poll downgrade, capacity retry,
 optional-symbol negotiation and owning wrapper copies. Existing manual polls do
 not bind direct-C facades, add per-input multiplicity, register callbacks or offer

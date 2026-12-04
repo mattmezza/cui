@@ -20,7 +20,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.23**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.23) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.23. The release deployment verified source `0f4dee60` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live at source `64119ce7`. The public Pages build passed the headless browser check, including fonts, artwork, search and the native starter download. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Released C component work | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.23 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -1212,6 +1212,9 @@ subsets keep their compatibility checks and documented limitations.
    Questionnaire already has a persistent C observer with frozen answer and
    submission payloads. Input origin remains unknown at the Base callback.
    [Questionnaire observer](docs/QUESTIONNAIRE_OBSERVER.md)
+   Retained C also reports typed navigation, answer, completion and submission
+   through the existing queue. The language builders still receive legacy JSON.
+   [Retained Questionnaire events](docs/QUESTIONNAIRE.md#read-typed-events-in-retained-c)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for

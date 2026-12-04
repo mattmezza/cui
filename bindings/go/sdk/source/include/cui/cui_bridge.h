@@ -1909,6 +1909,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_PLOT_SERIES_ACTIVATION 47u
 #define CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION 48u
 #define CUI_BRIDGE_PAYLOAD_CLIPBOARD 49u
+#define CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE 50u
+#define CUI_BRIDGE_COLLECTION_QUESTIONNAIRE_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_QUESTIONNAIRE)
 #define CUI_BRIDGE_COLLECTION_CLIPBOARD_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CLIPBOARD)
 #define CUI_BRIDGE_COLLECTION_CHART_SERIES_ACTIVATION_V2                                           \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CHART_SERIES_ACTIVATION)
@@ -2373,6 +2375,24 @@ enum {
 typedef struct {
     uint32_t status, bytes, source, flags, event_index;
 } cui_bridge_clipboard_notice_v1;
+enum {
+    CUI_BRIDGE_QUESTIONNAIRE_CURRENT_CHANGED_V1 = 0,
+    CUI_BRIDGE_QUESTIONNAIRE_ANSWER_CHANGED_V1 = 1,
+    CUI_BRIDGE_QUESTIONNAIRE_COMPLETED_V1 = 2,
+    CUI_BRIDGE_QUESTIONNAIRE_SUBMIT_V1 = 3
+};
+/* Historical handles include their generation. related_question is the
+ * previous question for CURRENT_CHANGED, the answered question for
+ * ANSWER_CHANGED, and zero otherwise. Bit 0 represents the first defined
+ * choice. selected_choices describes the new current question for
+ * CURRENT_CHANGED and related_question for ANSWER_CHANGED. It is zero for
+ * COMPLETED and SUBMIT. complete is exactly 0 or 1. Only the frame sequence
+ * is available as input evidence. The text buffer still holds legacy JSON. */
+typedef struct {
+    cui_bridge_node current, related_question;
+    uint16_t selected_choices;
+    uint8_t reason, complete;
+} cui_bridge_questionnaire_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -2418,6 +2438,7 @@ typedef union {
     cui_bridge_chart_activation_notice_v1 chart_activation;
     cui_bridge_chart_series_activation_notice_v1 chart_series_activation;
     cui_bridge_clipboard_notice_v1 clipboard;
+    cui_bridge_questionnaire_notice_v1 questionnaire;
     cui_bridge_plot_activation_notice_v1 plot_activation;
     cui_bridge_plot_series_activation_notice_v1 plot_series_activation;
 } cui_bridge_notification_value_v1;
@@ -3112,7 +3133,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * CHART_ACTIVATION, CHART_SERIES_ACTIVATION, PLOT_ACTIVATION and
  * PLOT_SERIES_ACTIVATION yield optional ACTIVATE records with copied source
  * data. CLIPBOARD yields a COMMIT or LIFECYCLE result when enabled on the
- * Clipboard node. Older polls skip these records.
+ * Clipboard node. Older polls skip these records. QUESTIONNAIRE provides a
+ * typed view of the same retained CHANGE records. Its COMPLETED and SUBMIT
+ * reasons project to COMMIT and SUBMIT while legacy.type remains CHANGE.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(

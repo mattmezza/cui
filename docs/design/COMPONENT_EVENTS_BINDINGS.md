@@ -449,7 +449,7 @@ representation. **No notification emission promise is inferred from membership.*
 | Tree | Retained C and all five language bindings distinguish net selection from branch expansion with historical handles and available input evidence. They can opt into typed Item activations and use their legacy Click projection. All five language bindings dispatch typed Tree-owner handlers after step. Retained C uses the shared typed poll and can compose passive content without changing the Item's semantics or event origin. A retained subtree move is a silent owner operation. Immediate C has per-transition callbacks. Language builders omit custom retained row authoring and the move setter. |
 | Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, VirtualList, Chart, Plot, Table | Existing producer-specific Legacy/common initial records where implemented. |
 | TextView | Existing retained authoring. The observer and Fit reveal hook are [immediate C](../TEXT_VIEW.md#observe-link-activations). |
-| Questionnaire | [Persistent typed observation and bounded copy-out](../QUESTIONNAIRE_OBSERVER.md) use caller-owned storage in direct C. The retained bridge and language builders omit these APIs. |
+| Questionnaire | [Persistent typed observation and bounded copy-out](../QUESTIONNAIRE_OBSERVER.md) use caller-owned storage in direct C. Retained C exposes [typed queue records](../QUESTIONNAIRE.md#read-typed-events-in-retained-c) for answer and current-question changes, completion and submission. Python, JS/TS, Go and Rust still expose the legacy JSON event. |
 
 Toolbar, Sidebar, Scrollable, HoverCard and Tooltip in that remainder now have direct-C typed facades,
 as do numerous other families audited in their guides. That does not add foreign

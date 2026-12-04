@@ -12747,7 +12747,16 @@
             "bindings/bridge/examples/typography.c",
             "docs/TYPOGRAPHY.md"
           ],
-          "scope": "Native C opens explicit collection faces and named instances from files or borrowed data. Headless native raster and metrics match manual coordinates, and hidden SDL verifies retained heading reflow and failure atomicity. OS discovery and high-level language helpers are open."
+          "scope": "Native C opens explicit collection faces and named instances from files or borrowed data. Headless native raster and metrics match manual coordinates, and hidden SDL verifies retained heading reflow and failure atomicity. High-level language helpers are open."
+        },
+        {
+          "name": "Linux system font family matching",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_system_fonts.c",
+            "docs/TYPOGRAPHY.md"
+          ],
+          "scope": "Optional Fontconfig resolves an installed family or generic alias. An isolated collection fixture verifies exact-family rejection, closest numeric weight and width, source metrics and glyph pixels, and resolver, match and face lifetimes. Other platform resolvers and foreign helpers are open."
         },
         {
           "name": "Selectable bundled variable font families in the Theme gallery",

@@ -26,6 +26,19 @@ SDL3_OBJECTS := $(SDL3_SOURCES:%.c=build/%.o)
 OBJECTS := $(PORTABLE_OBJECTS) $(TEXT_OBJECTS) $(BIDI_OBJECTS) $(SDL3_OBJECTS)
 LIBRARIES := build/vendor/libcui_sdl3.a build/vendor/libcui_text.a build/vendor/libcui_bidi.a build/vendor/libcui.a
 
+ifeq ($(CUI_BUILD_FONTCONFIG),1)
+ifeq ($(shell $(PKG_CONFIG) --exists 'fontconfig >= 2.13' && echo yes),)
+$(error Install Fontconfig development headers and ensure pkg-config can find fontconfig >= 2.13)
+endif
+NATIVE_CFLAGS += $(shell $(PKG_CONFIG) --cflags fontconfig)
+LDLIBS += $(shell $(PKG_CONFIG) --libs fontconfig)
+FONTCONFIG_OBJECTS := $(FONTCONFIG_SOURCES:%.c=build/%.o)
+OBJECTS += $(FONTCONFIG_OBJECTS)
+LIBRARIES := build/vendor/libcui_system_fonts.a $(LIBRARIES)
+build/vendor/libcui_system_fonts.a: $(FONTCONFIG_OBJECTS)
+	$(AR) rcs $@ $^
+endif
+
 all: $(TARGET)
 
 $(TARGET): $(APP_OBJECTS) $(LIBRARIES)

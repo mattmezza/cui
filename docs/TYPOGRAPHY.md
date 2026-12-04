@@ -190,7 +190,76 @@ cui_bridge_status loaded = cui_bridge_register_font_face_with_axes_v2(
 A failed registration leaves the current face in its style slot. The SDL
 bridge owns the newly opened face, refreshes metrics on success and keeps its
 existing 64-slot limit. Use collection and named-instance selection from
-native C. OS family discovery and high-level language helpers remain open.
+native C. High-level language helpers remain open.
+
+## Use an installed system font on Linux
+
+Enable the optional Fontconfig provider to resolve installed family names,
+including the system's `sans-serif`, `serif` and `monospace` aliases.
+Build with the FreeType, HarfBuzz and Fontconfig development packages
+available to `pkg-config`.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_FONTCONFIG=ON
+cmake --build build --target cui_system_fonts
+```
+
+Link `cui_system_fonts` in CMake, or use
+`pkg-config --cflags --libs --static cui-system-fonts` with an installation
+that includes the adapter. From the extracted native source bundle, use
+`make CUI_BUILD_FONTCONFIG=1` to build and link the same provider.
+
+Set up a resolver once, select faces, and assign the faces to your application's
+own family IDs. This example installs the system monospace face as a code style
+in the font used by your native renderer.
+
+```c
+#include "cui/cui_system_fonts.h"
+
+bool install_code_face(cui_font *font, cui_context *ui) {
+    const cui_text_style code = {.family = 7, .monospace = true};
+    cui_system_fonts *fonts = cui_system_fonts_create();
+    if (!fonts)
+        return false;
+    cui_system_font_match *match = cui_system_fonts_match(
+        fonts, (cui_system_font_request){
+            .family = "monospace",
+            .style = code,
+            .policy = CUI_SYSTEM_FONT_ALLOW_SUBSTITUTION,
+        });
+    cui_system_fonts_destroy(fonts);
+    const bool installed = cui_system_font_register(match, font, code);
+    cui_system_font_match_destroy(match);
+    if (installed)
+        cui_text_metrics_changed(ui);
+    return installed;
+}
+```
+
+With `CUI_SYSTEM_FONT_REQUIRE_FAMILY` (the default), the resolver chooses
+the closest style within the installed family. Use
+`CUI_SYSTEM_FONT_ALLOW_SUBSTITUTION` for generic aliases and fallback
+families. An explicit `weight` from 1 to 1000 or a positive `width_percent`
+asks Fontconfig for the closest supported numeric weight or stretch.
+Resolution carries through any selected collection index, named instance
+and variation coordinates. For exact design coordinates, open the font
+file directly with the [collection and axis APIs](#select-a-face-from-a-font-collection).
+CUI uses the selected face and coordinates for shaping and painting.
+The same explicit glyph fallback settings still apply.
+
+Open a matched source as an independent root with `cui_system_font_open`.
+For retained SDL C, get the borrowed path, indices and axes with
+`cui_system_font_match_source` and pass them to
+`cui_bridge_register_font_face_with_axes_v2`. Copy each axis tag and value
+into a `cui_bridge_font_axis_v1` array. Retain the match through that call.
+Opened faces and style registrations have independent lifetimes. A matched
+file can still fail to open, for example if it was removed after lookup.
+A failed style registration preserves the old face. Recreate the resolver
+to see Fontconfig configuration or installed-font changes.
+[Fontconfig reference](https://fontconfig.pages.freedesktop.org/fontconfig/fontconfig-devel/)
+
+System lookup is available in native C on Linux. macOS, Windows, browser
+and high-level language lookup remain open.
 
 ## Share size and color with a box
 

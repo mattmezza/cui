@@ -1484,8 +1484,13 @@ subsets keep their compatibility checks and documented limitations.
    Native C and retained SDL C can select explicit TTC and OTC faces and
    named variable-font instances. The native fixture tests loaded metrics
    and glyphs, and hidden SDL tests immediate heading reflow after replacing
-   a style slot. Automatic OS family lookup is a separate provider gap.
+   a style slot. The optional Linux Fontconfig provider resolves installed
+   families and generic aliases. Headless C uses an isolated font database
+   to test exact-family rejection, numeric weight and width matching, and
+   the selected face's geometry and raster. macOS and Windows lookup remain
+   open.
    [Font collection guide](docs/TYPOGRAPHY.md#select-a-face-from-a-font-collection)
+   [Linux system fonts](docs/TYPOGRAPHY.md#use-an-installed-system-font-on-linux)
    Headless Chromium showed that Canvas tracking adds a final gap and can
    change shaped advances. The browser needs a provider that matches CUI's
    shape, measurement and paint contract before it exposes tracking.

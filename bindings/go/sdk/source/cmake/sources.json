@@ -355,6 +355,9 @@
     ],
     "software": [
       "backends/software/cui_software.c"
+    ],
+    "fontconfig": [
+      "backends/fontconfig/cui_system_fonts.c"
     ]
   }
 }

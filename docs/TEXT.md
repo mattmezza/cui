@@ -47,7 +47,9 @@ The native registry allocates sparse entries for registered IDs and supports the
 full nonzero `uint32_t` range. Removing a family's regular registration leaves
 its separately registered variants intact. Removing an absent style succeeds.
 Native C can [select a collection face or named instance](TYPOGRAPHY.md#select-a-face-from-a-font-collection)
-when the host supplies a font file or embedded data.
+when the host supplies a font file or embedded data. On Linux the optional
+[Fontconfig provider](TYPOGRAPHY.md#use-an-installed-system-font-on-linux) can
+choose these source files by installed family name.
 
 One caller-opened face can be borrowed by several registrations. Replacing or
 removing a borrowed registration does not close that face, and closing the

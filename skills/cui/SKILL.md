@@ -955,6 +955,11 @@ For TTC or OTC files and named variable instances, use
 `cui_bridge_register_font_face_with_axes_v2` in retained SDL C.
 Collection indices start at zero and named instances at one. See
 `docs/TYPOGRAPHY.md#select-a-face-from-a-font-collection`.
+On Linux, `CUI_BUILD_FONTCONFIG=ON` enables the system-font provider.
+Use `cui_system_fonts_match` with an installed family. Opt into substitution
+for `sans-serif`, `serif` or `monospace`. Use `cui_system_font_register`
+to install the match in a C style slot between frames.
+See `docs/TYPOGRAPHY.md#use-an-installed-system-font-on-linux`.
 The language builders expose size and foreground. See
 `docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
 `bindings/bridge/examples/typography.c`.

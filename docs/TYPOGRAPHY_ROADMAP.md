@@ -7,6 +7,7 @@ No font dependency, production code or renderer was changed for this audit.
 The current APIs include [body, heading and code tokens](TYPOGRAPHY_TOKENS.md),
 [variable face registration](TYPOGRAPHY.md#register-a-variable-font-once-per-style),
 [collection faces and named instances](TYPOGRAPHY.md#select-a-face-from-a-font-collection),
+[Linux system lookup](TYPOGRAPHY.md#use-an-installed-system-font-on-linux),
 [native cluster letter spacing](LETTER_SPACING.md) and
 [linear gradient text](TEXT_GRADIENT.md) in software, SDL_Renderer, SDL_GPU,
 Sokol GLCORE and the Canvas gallery. Follow the linked guides for provider
@@ -18,7 +19,7 @@ remain open.
 
 | Request | Current support and evidence | Remaining work |
 | --- | --- | --- |
-| Body, heading, mono families | `cui_text_style.family` is an application `uint32_t` ID. `cui_font_register_style` opens/owns a face; `cui_font_set_style` borrows one. See `include/cui/cui_text.h`, `src/text/cui_text.c:family_find`, `docs/TYPOGRAPHY.md`. | Typography tokens supply semantic roles. Explicit collection indices and named instances can select a face from a file or borrowed memory. Automatic OS family lookup remains open. |
+| Body, heading, mono families | `cui_text_style.family` is an application `uint32_t` ID. `cui_font_register_style` opens/owns a face; `cui_font_set_style` borrows one. See `include/cui/cui_text.h`, `src/text/cui_text.c:family_find`, `docs/TYPOGRAPHY.md`. | Typography tokens supply semantic roles. Explicit collection indices and named instances can select a face from a file or borrowed memory. The optional Fontconfig provider resolves installed families on Linux. Native discovery on macOS and Windows remains open. |
 | Weight, italic, monospace | Nine named weights from Thin through Black and independent italic and monospace flags. Exact face registrations drive native measure, metrics and raster. [Weight guide](TYPOGRAPHY.md#choose-a-font-weight) | Native face registration accepts axis coordinates. Requested numeric weight and stretch remain outside the style record. |
 | Condensed type | Register a static condensed face or a variable instance with a `wdth` axis under a distinct family ID. The retained Table scope now applies it to built-in cells and captions and measures row height with the same face. [Example](TABLE.md#use-a-condensed-face-in-a-retained-table) | An independent same-family stretch key needs a versioned style, provider and draw transport. |
 | Size and line height | Float logical sizes; explicit line height or zero for natural measurement. Core interns family, size, style and line height. | Named tokens are available. Continue applying inherited typography to compound controls. |

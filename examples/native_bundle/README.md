@@ -63,6 +63,13 @@ font provenance and SHA-256 pins in `assets/fonts/manifest.json`, upstream
 dependency records in `upstream-dependencies.json`, and checksums for every payload
 file in `bundle-manifest.json` (excluding that checksum manifest itself).
 
+On Linux, add Fontconfig development packages and run
+`make CUI_BUILD_FONTCONFIG=1` to link the optional system-font resolver.
+Include `cui/cui_system_fonts.h` and call `cui_system_fonts_match` to look
+up installed fonts, then `cui_system_font_register` to install a match in
+your application's style slot. The starter continues to load its bundled
+faces unless you change its font setup.
+
 `--frames` accepts positive decimal integers through `UINT_MAX`; only successful
 renders count. A bounded run fails if the window closes early, layout/rendering
 fails, a font is missing, or capture fails. `--capture` requires `--frames` and

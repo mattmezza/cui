@@ -1584,8 +1584,10 @@ subsets keep their compatibility checks and documented limitations.
    Scrollable considers each wheel event once at its routed target. Headless C
    and Chromium verify that a single batch can reach and leave a boundary without
    reapplying an earlier delta. Headless C also verifies ancestor handoff and
-   the final-offset observer. TextView still reduces keyboard scroll before its
-   nested wheel input. [Wheel routing](docs/SCROLL.md)
+   the final-offset observer. TextView now applies ordinary wheel and keyboard
+   scrolling routed to the document in queue order. Headless C and Chromium
+   verify both orderings. Initial pointer routing still uses the previously
+   displayed viewport. [Wheel routing](docs/SCROLL.md) · [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)
    A Core regression test checks that closing a popup preserves the accessibility
    text values of surviving controls.
    Input and Textarea preserve the committed caret and selection during finger

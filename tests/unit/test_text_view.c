@@ -2625,6 +2625,32 @@ static void test_keyboard_scroll_with_hidden_bar(void) {
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
     frame(ui, &f, o);
     assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0));
+
+    const cui_event wheel = {.type = CUI_EVENT_SCROLL,
+                             .x = f.state.viewport.x + 10,
+                             .y = f.state.viewport.y + 10,
+                             .dy = 10,
+                             .scroll_precise = true};
+    const cui_event end = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END};
+    assert(cui_queue_event(ui, wheel) && cui_queue_event(ui, end));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1));
+    assert(cui_queue_event(ui, end) && cui_queue_event(ui, wheel));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit - 10 && !cui_event_consumed(ui, 0));
+    assert(cui_event_consumed(ui, 1));
+    assert(cui_queue_event(ui, end));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0));
+
+    assert(cui_text_view_reveal(&f.state, (cui_text_view_range){0, 1}) == CUI_TEXT_VIEW_OK);
+    assert(cui_queue_event(ui, end));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == 0 && !f.state.reveal_pending && !cui_event_consumed(ui, 0));
+    assert(cui_queue_event(ui, end));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0));
+
     o.selectable = true;
     assert(cui_text_view_select(&f.state, 2, 4));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEUP}));

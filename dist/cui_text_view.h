@@ -5688,6 +5688,76 @@ float cui_core_fixed_row_inner_height(cui_context *);
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_PRIVATE_H
+#define CUI_SCROLL_PRIVATE_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+
+/* Compose a viewport whose focused key target is its owning component. */
+bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,
+                                        cui_scroll_state *, cui_scroll_options,
+                                        cui_scroll_key_route);
+/* Vertical-only layout. The supplied width estimates the scrollbar geometry;
+ * the viewport and content fill the current horizontal allocation. */
+bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
+                                            cui_scroll_state *, cui_scroll_options);
+/* Keep the supplied scroll extent while fitting layout to the submitted children. */
+bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                      cui_scroll_options);
+/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+ * Input uses the supplied estimate and the previous target map. The scroll range,
+ * painted offset and track are resolved from the current layout. */
+void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                       cui_scroll_options);
+bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_id panel, cui_id header,
+                                     bool virtualized, float *offset, float *maximum);
+/* Submit and register current-frame vertical geometry while the owner is open. */
+struct cui_scroll_y_projection;
+bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
+                                  cui_scroll_options, struct cui_scroll_y_projection);
+/* Submit projected placeholders and return the submitted thumb color. */
+cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                               const cui_theme *, cui_scroll_options, bool vertical,
+                                               float opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
 #define CUI_TEXT_DEFAULTS_INTERNAL_H
 
@@ -6639,52 +6709,6 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
         }
     }
 }
-static void cui_text_view_scroll_keys(cui_context *ui, cui_id id, cui_text_view_state *s,
-                                      float viewport, float line_height, bool selectable) {
-    const float maximum = s->height - viewport;
-    if (!cui_pointer_scope_allowed(ui, id))
-        return;
-    /* A resize may have already moved the bottom edge past the previous offset. */
-    s->scroll.y = isfinite(s->scroll.y) ? fminf(maximum, fmaxf(0, s->scroll.y)) : 0;
-    size_t count;
-    const cui_event *events = cui_frame_events(ui, &count);
-    for (size_t i = 0; i < count; ++i) {
-        const cui_event *event = &events[i];
-        if (event->type != CUI_EVENT_KEY_DOWN || cui_event_target(ui, i) != id ||
-            cui_event_consumed(ui, i) || (event->modifiers & (CUI_MOD_SHIFT | CUI_MOD_ALT)))
-            continue;
-        const bool command = (event->modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
-        float next;
-        switch (event->key) {
-        case CUI_KEY_UP:
-        case CUI_KEY_DOWN:
-            if (command)
-                continue;
-            next = s->scroll.y + (event->key == CUI_KEY_UP ? -line_height : line_height);
-            break;
-        case CUI_KEY_PAGEUP:
-        case CUI_KEY_PAGEDOWN:
-            if (command)
-                continue;
-            next = s->scroll.y + (event->key == CUI_KEY_PAGEUP ? -viewport : viewport);
-            break;
-        case CUI_KEY_HOME:
-        case CUI_KEY_END:
-            if (selectable && !command)
-                continue;
-            next = event->key == CUI_KEY_HOME ? 0 : maximum;
-            break;
-        default:
-            continue;
-        }
-        next = fminf(maximum, fmaxf(0, next));
-        if (next != s->scroll.y) {
-            s->scroll.y = next;
-            (void)cui_consume_event(ui, i);
-            cui_invalidate(ui);
-        }
-    }
-}
 static cui_color cui_text_view_foreground(const cui_text_view_state *s,
                                           const cui_text_view_glyph *g, cui_text_view_style style,
                                           cui_text_view_options o) {
@@ -7570,12 +7594,20 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
     }
     const bool keyboard_scroll = o.scrollable && !o.disabled && s->height > viewport;
     cui_set_tab_stop(ui, id, keyboard_scroll);
-    if (keyboard_scroll) {
-        if (!details.focusable) {
-            details.focusable = true;
-            cui_set_semantic_details(ui, id, details);
-        }
-        cui_text_view_scroll_keys(ui, id, s, viewport, style.line_height, o.selectable);
+    if (keyboard_scroll && !details.focusable) {
+        details.focusable = true;
+        cui_set_semantic_details(ui, id, details);
+    }
+    body_scroll.disabled = o.disabled;
+    body_scroll.content_height = s->height;
+    cui_scroll_key_route scroll_keys = {.target = keyboard_scroll ? id : 0,
+                                        .line_step = style.line_height,
+                                        .edges = o.selectable ? CUI_SCROLL_EDGE_REQUIRED_COMMAND
+                                                              : CUI_SCROLL_EDGE_OPTIONAL_COMMAND};
+    /* Keep explicit reveal and live selection updates between keys and wheel. */
+    if (keyboard_scroll && (s->reveal_pending || (s->selecting && !o.shared_selection))) {
+        cui_base_scroll_keys(ui, &s->scroll, body_scroll, scroll_keys);
+        scroll_keys.target = 0;
     }
     if (s->reveal_pending) {
         cui_rect r = {0};
@@ -7671,15 +7703,11 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
         scroll_theme.scrollbar = *body_scroll.scrollbar_style;
         scroll_theme.scrollbar.reduced_motion |= o.reduced_motion;
         cui_id scroll_id = id ^ UINT64_C(0x891dd9c052ad9f04);
-        cui_scroll_options scroll = {.width = width,
-                                     .height = viewport,
-                                     .content_height = s->height,
-                                     .vertical = true,
-                                     .disabled = o.disabled,
-                                     .scrollbar_style = &scroll_theme.scrollbar};
-        if (cui_scrollable_begin(ui, scroll_id, &scroll_theme, &s->scroll, scroll)) {
+        body_scroll.scrollbar_style = &scroll_theme.scrollbar;
+        if (cui_scroll_private_begin_with_keys(ui, scroll_id, &scroll_theme, &s->scroll,
+                                               body_scroll, scroll_keys)) {
             cui_text_view_paint(ui, id, theme, s, presentation, o, viewport, dispatch);
-            cui_scrollable_end_ex(ui, scroll_id, &scroll_theme, &s->scroll, scroll);
+            cui_scrollable_end_ex(ui, scroll_id, &scroll_theme, &s->scroll, body_scroll);
         }
     } else
         cui_text_view_paint(ui, id, theme, s, presentation, o, viewport, dispatch);

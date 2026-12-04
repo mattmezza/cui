@@ -1942,6 +1942,8 @@ An overflowing TextView is a Tab stop even with hidden bars. Up, Down and
 Page Up/Down preserve selection. Control or Command with Home/End scrolls
 selectable views to either end. Scroll keys use the resized viewport's range
 and consume events only when they move the document.
+Queued wheel and keyboard scrolling routed to the document use arrival order
+in ordinary frames. Explicit reveal and selection drag retain their precedence.
 See `docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard`.
 TextView honors Unicode line and paragraph separators in rendered text.
 Triple-click selects the logical line. Copying across lines preserves the

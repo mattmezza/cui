@@ -5435,6 +5435,23 @@ static void text_views_fill_a_reading_workspace(bool side_by_side) {
     assert(cui_focused(app->ui) == record->id && state->anchor == 0 && state->cursor == 9);
     assert(cui_event_consumed(app->ui, 0));
     empty(app);
+
+    const cui_bridge_rect resized = bounds(app, draft);
+    const float bottom = content_height - resized.height;
+    assert(cui_bridge_queue_scroll(app, resized.x + 24, resized.y + 24, 0, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(state->scroll.y == bottom && cui_event_consumed(app->ui, 0) &&
+           cui_event_consumed(app->ui, 1));
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(app, resized.x + 24, resized.y + 24, 0, 1) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(state->scroll.y == bottom - 48 && !cui_event_consumed(app->ui, 0) &&
+           cui_event_consumed(app->ui, 1));
+    assert(cui_focused(app->ui) == record->id && state->anchor == 0 && state->cursor == 9);
+    empty(app);
     cui_bridge_destroy(app);
 }
 

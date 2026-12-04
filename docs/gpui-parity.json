@@ -15742,7 +15742,7 @@
             "tests/web/test_site_extensions.py",
             "docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard"
           ],
-          "scope": "Headless C checks that scroll keys use the current range on the first resized frame. Immediate C covers edge event consumption and retained C covers height-fill reflow with focus and selection preserved. Chromium exercises Tab, Page Down and Control+Home with hidden bars."
+          "scope": "Headless C checks that scroll keys use the current range on the first resized frame. Immediate C covers edge event consumption and retained C covers height-fill reflow with focus and selection preserved. Chromium exercises Tab, Page Down and Control+Home with hidden bars. C and Chromium verify both orderings of a wheel delta and End in one batch. Headless C also verifies programmatic reveal precedence over keyboard scroll."
         },
         {
           "name": "immediate reading pane collapse and reflow",

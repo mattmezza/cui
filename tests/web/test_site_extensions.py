@@ -236,6 +236,33 @@ def text_view_keyboard_scroll(page):
     page.keyboard.press('Control+Home')
     page.wait_for_function(f'() => ({stats})()[2] === 0')
     assert page.evaluate(stats) == initial
+
+    page.keyboard.press('Control+End')
+    page.wait_for_function(f'() => ({stats})()[2] > 0')
+    bottom = page.evaluate(stats)[2]
+    for wheel_first in (True, False):
+        before = page.evaluate('''({id, wheelFirst}) => {
+            const canvas = document.querySelector('#preview'), e = cuiGallery.exports;
+            const index = Array.from({length: e.gallery_semantic_count()}, (_, i) => i)
+                .find(i => String(e.gallery_semantic_id(i)) === id);
+            const rect = canvas.getBoundingClientRect();
+            const wheel = new WheelEvent('wheel', {clientX: rect.left + e.gallery_semantic(index, 1) + 10,
+                clientY: rect.top + e.gallery_semantic(index, 2) + 10, deltaY: -12, cancelable: true});
+            const end = new KeyboardEvent('keydown', {key: 'End', ctrlKey: true, cancelable: true});
+            const frame = cuiGallery.frame;
+            for (const input of wheelFirst ? [wheel, end] : [end, wheel]) {
+                if (canvas.dispatchEvent(input)) throw new Error('Preview did not admit ' + input.type);
+            }
+            if (cuiGallery.frame !== frame) throw new Error('Scroll inputs were split');
+            return frame;
+        }''', {'id': semantic_id, 'wheelFirst': wheel_first})
+        page.wait_for_function('before => cuiGallery.frame > before', arg=before)
+        cursor, anchor, offset = page.evaluate(stats)
+        assert [cursor, anchor] == initial[:2]
+        assert (offset == bottom if wheel_first else 0 < offset < bottom), (offset, bottom)
+        assert page.evaluate(semantic_flag, [semantic_id, 7, 1])
+    page.keyboard.press('Control+Home')
+    page.wait_for_function(f'() => ({stats})()[2] === 0')
     page.locator('#scrollbar-policy').select_option('0')
     page.locator('#text-view-scroll').uncheck()
 

@@ -120,8 +120,23 @@ bool cui_core_begin_scroll_reduction(cui_context *, size_t index, cui_id target)
 #ifndef CUI_SCROLL_INTERNAL_H
 #define CUI_SCROLL_INTERNAL_H
 
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  bool keyboard);
+                                  cui_scroll_key_route);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
 
 #define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
 
@@ -381,9 +396,8 @@ bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *
     return changed;
 }
 
-static void cui_scroll_reduce_key(cui_scroll_state *s, cui_key key, cui_scroll_options o,
+static void cui_scroll_reduce_key(cui_scroll_state *s, cui_key key, float step,
                                   cui_scroll_geometry g) {
-    const float step = cui_scroll_positive(o.wheel_step, 48);
     switch (key) {
     case CUI_KEY_LEFT:
     case CUI_KEY_RIGHT:
@@ -415,19 +429,35 @@ static void cui_scroll_reduce_key(cui_scroll_state *s, cui_key key, cui_scroll_o
         break;
     }
 }
+static bool cui_scroll_key_allowed(const cui_event *event, cui_scroll_edge_keys edges) {
+    if (edges == CUI_SCROLL_EDGE_UNMODIFIED)
+        return !event->modifiers;
+    if (event->modifiers & (CUI_MOD_SHIFT | CUI_MOD_ALT))
+        return false;
+    const bool command = (event->modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
+    if (event->key == CUI_KEY_HOME || event->key == CUI_KEY_END)
+        return command || edges == CUI_SCROLL_EDGE_OPTIONAL_COMMAND;
+    return !command;
+}
 static void cui_scroll_reduce_input(cui_context *ui, cui_id id, cui_scroll_state *s,
-                                    cui_scroll_options o, cui_scroll_geometry g, bool keys) {
+                                    cui_scroll_options o, cui_scroll_geometry g,
+                                    cui_scroll_key_route keys) {
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count && !o.disabled; ++i) {
         const cui_event *event = &events[i];
-        const bool key = keys && event->type == CUI_EVENT_KEY_DOWN && !event->modifiers;
-        if ((!key && event->type != CUI_EVENT_SCROLL) || cui_event_target(ui, i) != id ||
-            cui_event_consumed(ui, i))
+        const bool key = event->type == CUI_EVENT_KEY_DOWN;
+        const cui_id target = key ? keys.target : id;
+        if (!target || (!key && event->type != CUI_EVENT_SCROLL) ||
+            cui_event_target(ui, i) != target || cui_event_consumed(ui, i))
             continue;
         const float old_x = s->x, old_y = s->y;
         if (key) {
-            cui_scroll_reduce_key(s, event->key, o, g);
+            if (!cui_scroll_key_allowed(event, keys.edges))
+                continue;
+            const float step =
+                cui_scroll_positive(keys.line_step, cui_scroll_positive(o.wheel_step, 48));
+            cui_scroll_reduce_key(s, event->key, step, g);
             if (s->x != old_x || s->y != old_y) {
                 (void)cui_consume_event(ui, i);
                 cui_invalidate(ui);
@@ -445,6 +475,15 @@ static void cui_scroll_reduce_input(cui_context *ui, cui_id id, cui_scroll_state
                 cui_defer_scroll_event(ui, i, id);
         }
     }
+}
+void cui_base_scroll_keys(cui_context *ui, cui_scroll_state *s, cui_scroll_options o,
+                          cui_scroll_key_route keys) {
+    if (!keys.target || !cui_pointer_scope_allowed(ui, keys.target))
+        return;
+    const cui_scroll_geometry g = cui_scroll_layout(o);
+    s->x = cui_scroll_limit(s->x, g.maximum_x);
+    s->y = cui_scroll_limit(s->y, g.maximum_y);
+    cui_scroll_reduce_input(ui, 0, s, o, g, keys);
 }
 static bool cui_scroll_can_focus(cui_scroll_options o, cui_scroll_geometry g) {
     return !o.disabled && (g.maximum_x > 0 || g.maximum_y > 0);
@@ -474,7 +513,7 @@ bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
     o = cui_scroll_resolve(NULL, o);
     cui_scroll_geometry g = cui_scroll_layout(o);
     float old_x = s->x, old_y = s->y;
-    cui_scroll_reduce_input(ui, id, s, o, g, false);
+    cui_scroll_reduce_input(ui, id, s, o, g, (cui_scroll_key_route){0});
     size_t count;
     const cui_semantic *nodes = cui_semantics(ui, &count);
     bool focusable = false;
@@ -487,7 +526,7 @@ bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *s,
-                                  cui_scroll_options o, bool keyboard) {
+                                  cui_scroll_options o, cui_scroll_key_route keys) {
     if (!ui || !id || !s)
         return false;
     o = cui_scroll_resolve(NULL, o);
@@ -497,8 +536,11 @@ bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *
         s->dragging_x = s->dragging_y = false;
     s->x = cui_scroll_limit(s->x, g.maximum_x);
     s->y = cui_scroll_limit(s->y, g.maximum_y);
-    const bool focusable = keyboard && cui_scroll_can_focus(o, g);
-    cui_scroll_reduce_input(ui, id, s, o, g, focusable && cui_pointer_scope_allowed(ui, id));
+    const bool has_range = cui_scroll_can_focus(o, g);
+    const bool focusable = keys.target == id && has_range;
+    if (!has_range || (keys.target && !cui_pointer_scope_allowed(ui, keys.target)))
+        keys.target = 0;
+    cui_scroll_reduce_input(ui, id, s, o, g, keys);
     cui_interact(ui, id, CUI_ROLE_GROUP, cui_string("Scrollable content"), o.disabled, false, 0);
     if (o.horizontal && !o.hide_scrollbars)
         cui_base_scrollbar(ui, id, s, g, o, false);
@@ -508,7 +550,7 @@ bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable(cui_context *ui, cui_id id, cui_scroll_state *s, cui_scroll_options o) {
-    return cui_base_scrollable_internal(ui, id, s, o, false);
+    return cui_base_scrollable_internal(ui, id, s, o, (cui_scroll_key_route){0});
 }
 
 bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, cui_rect viewport,
@@ -577,7 +619,8 @@ static bool cui_base_scrollable_begin_observed(cui_context *ui, cui_id id, cui_s
     scope->private_entry = (cui_scroll_offset){state->x, state->y};
     scope->private_active = true;
     scope->private_styled = false;
-    return cui_base_scrollable_internal(ui, id, state, options, keyboard);
+    return cui_base_scrollable_internal(ui, id, state, options,
+                                        (cui_scroll_key_route){.target = keyboard ? id : 0});
 }
 bool cui_base_scrollable_events(cui_context *ui, cui_id id, cui_scroll_state *state,
                                 cui_scroll_options options, cui_scroll_event_scope *scope) {
@@ -586,7 +629,8 @@ bool cui_base_scrollable_events(cui_context *ui, cui_id id, cui_scroll_state *st
 bool cui_base_scrollable_keyboard_v1(cui_context *ui, cui_id id, cui_scroll_state *state,
                                      cui_scroll_options options, cui_scroll_event_scope *scope) {
     if (!scope)
-        return cui_base_scrollable_internal(ui, id, state, options, true);
+        return cui_base_scrollable_internal(ui, id, state, options,
+                                            (cui_scroll_key_route){.target = id});
     return cui_base_scrollable_begin_observed(ui, id, state, options, scope, true);
 }
 
@@ -629,28 +673,6 @@ cui_scroll_event_result cui_base_scrollable_finish_events(cui_context *ui, cui_i
 
 /* src/components/cui_scroll.c */
 /* SPDX-License-Identifier: MIT */
-/* SPDX-License-Identifier: MIT */
-#ifndef CUI_SCROLL_INTERNAL_H
-#define CUI_SCROLL_INTERNAL_H
-
-bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  bool keyboard);
-
-#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
-
-/* Call after resolving the scrollbar style against the theme. */
-static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
-    return !options.hide_scrollbars && options.scrollbar_style &&
-           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
-            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
-}
-/* Reserve an axis overlay for post-measurement placement. Input uses the
- * previous viewport and range. The reserved semantic is finalized by layout. */
-bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
-                                           cui_size previous_viewport, float previous_maximum,
-                                           cui_scroll_options, bool vertical, float *opacity);
-#endif
-
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_COLUMN_WIDTH_INTERNAL_H
 #define CUI_COLUMN_WIDTH_INTERNAL_H
@@ -717,7 +739,48 @@ bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
 #define CUI_SCROLL_PRIVATE_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
 
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+
+/* Compose a viewport whose focused key target is its owning component. */
+bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,
+                                        cui_scroll_state *, cui_scroll_options,
+                                        cui_scroll_key_route);
 /* Vertical-only layout. The supplied width estimates the scrollbar geometry;
  * the viewport and content fill the current horizontal allocation. */
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
@@ -770,7 +833,7 @@ static cui_scroll_options cui_scroll_measured(cui_context *ui, cui_id id, cui_sc
 }
 static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_scroll_state *s, cui_scroll_options o, bool grow_width,
-                                        bool fit_content_height, bool keyboard) {
+                                        bool fit_content_height, cui_scroll_key_route keys) {
     if (!ui || !id || !t || !s)
         return false;
     o = cui_scroll_resolve(t, o);
@@ -782,8 +845,9 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     bool reveal = !o.disabled && ((!vertical_only && g.maximum_x > 0) || g.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
-    cui_base_scrollable_internal(ui, id, s, measured, keyboard);
-    const bool focus_ring = keyboard && reveal && cui_interaction_state(ui, id).focus_visible;
+    cui_base_scrollable_internal(ui, id, s, measured, keys);
+    const bool focus_ring =
+        keys.target == id && reveal && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
                   (cui_box){.width = grow_width ? -1 : cui_scroll_component_positive(o.width, 320),
                             .height = cui_scroll_component_positive(o.height, 240),
@@ -817,7 +881,12 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
 }
 bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_scroll_state *s,
                           cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, false, false, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, false, (cui_scroll_key_route){0});
+}
+bool cui_scroll_private_begin_with_keys(cui_context *ui, cui_id id, const cui_theme *theme,
+                                        cui_scroll_state *state, cui_scroll_options options,
+                                        cui_scroll_key_route keys) {
+    return cui_scrollable_begin_layout(ui, id, theme, state, options, false, false, keys);
 }
 bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state,
                               cui_scroll_options *options) {
@@ -835,11 +904,11 @@ bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state,
 }
 bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cui_theme *t,
                                             cui_scroll_state *s, cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, true, false, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, true, false, (cui_scroll_key_route){0});
 }
 bool cui_scroll_private_begin_virtual(cui_context *ui, cui_id id, const cui_theme *t,
                                       cui_scroll_state *s, cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, false, true, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, true, (cui_scroll_key_route){0});
 }
 static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_theme *t,
                                       cui_scroll_options o, bool enabled, float opacity,
@@ -1083,7 +1152,8 @@ static bool cui_scrollable_begin_observed(cui_context *ui, cui_id id, const cui_
     admitted.private_frame = cui_frame_sequence(ui);
     admitted.private_entry = (cui_scroll_offset){state->x, state->y};
     admitted.private_active = admitted.private_styled = true;
-    if (!cui_scrollable_begin_layout(ui, id, theme, state, options, false, false, keyboard))
+    if (!cui_scroll_private_begin_with_keys(ui, id, theme, state, options,
+                                            (cui_scroll_key_route){.target = keyboard ? id : 0}))
         return false;
     *scope = admitted;
     return true;
@@ -1098,7 +1168,8 @@ bool cui_scrollable_begin_keyboard_v1(cui_context *ui, cui_id id, const cui_them
                                       cui_scroll_state *state, cui_scroll_options options,
                                       cui_scroll_event_scope *scope) {
     if (!scope)
-        return cui_scrollable_begin_layout(ui, id, theme, state, options, false, false, true);
+        return cui_scroll_private_begin_with_keys(ui, id, theme, state, options,
+                                                  (cui_scroll_key_route){.target = id});
     return cui_scrollable_begin_observed(ui, id, theme, state, options, scope, true);
 }
 

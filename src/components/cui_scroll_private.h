@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
 #define CUI_SCROLL_PRIVATE_H
-#include "cui/cui_scroll.h"
+#include "../base/cui_scroll_internal.h"
 
+/* Compose a viewport whose focused key target is its owning component. */
+bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,
+                                        cui_scroll_state *, cui_scroll_options,
+                                        cui_scroll_key_route);
 /* Vertical-only layout. The supplied width estimates the scrollbar geometry;
  * the viewport and content fill the current horizontal allocation. */
 bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,

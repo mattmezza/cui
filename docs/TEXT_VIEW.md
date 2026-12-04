@@ -741,6 +741,12 @@ the same frame. If resizing brings the document to the bottom, Up still moves
 one line and Down remains unconsumed. A scroll key only consumes the event if
 it changes the offset within that range.
 
+Wheel and keyboard scroll events already routed to the document apply in queue
+order. When an explicit reveal is pending or a local selection drag is active,
+the view applies its keyboard scroll first, then reveal or selection
+updates, then wheel input. Initial pointer routing uses the previously displayed
+viewport. A nested scrollable can still hand off an event as it finishes.
+
 Links remain separate tab stops with their own activation. The document
 itself leaves the Tab order when it fits its viewport, is disabled or is
 omitted. Immediate C and retained C use the same behavior.

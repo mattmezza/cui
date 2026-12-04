@@ -348,7 +348,14 @@ Browser probes let Playwright select its installed executable. The optional
 Each shard installs or reuses the pinned browser and verifies that it starts.
 If the runner is missing shared libraries, the shard installs Playwright’s
 Chromium system dependencies and retries the launch. Every shard tests the same
-built gallery artifact. Deployment waits for all three shards.
+built gallery artifact. Deployment waits for all five shards.
+
+In the [three-shard baseline](https://github.com/mattmezza/cui/actions/runs/47279397861)
+the longest browser shard took 10 minutes 49 seconds. The build took 3 minutes
+2 seconds, and the deploy job took 15 seconds. The five-shard split preserves all
+88 browser check steps. Based on the recorded step durations, the new groups
+each carry 5 minutes 6 seconds to 5 minutes 47 seconds of checks, plus runner
+setup. Two additional runners perform setup and download the same artifact.
 
 The Resizable audit starts each isolated browser case at its target viewport
 and component route. One local comparison on the same gallery build and

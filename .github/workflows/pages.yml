@@ -67,7 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Balance checked steps using their hosted elapsed times.
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -147,7 +148,7 @@ jobs:
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_surface_shadow_gallery.py
       - name: Verify developer documentation and icon discovery
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 5 }}
         run: |
           uv run tests/test_docs.py
           uv run tests/web/test_developer_docs.py
@@ -200,7 +201,7 @@ jobs:
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_avatar_variants.py --directory build/web
       - name: Exercise component behavior in Chromium
-        if: ${{ matrix.shard == 1 }}
+        if: ${{ matrix.shard == 4 }}
         run: uv run tests/web/test_browser.py
       - name: Verify real touch contacts scrolling and opt-in pinch
         if: ${{ matrix.shard == 1 }}
@@ -267,10 +268,10 @@ jobs:
         if: ${{ matrix.shard == 2 }}
         run: uv run tests/web/test_touch_more.py
       - name: Verify mobile page swipe fallback and control ownership
-        if: ${{ matrix.shard == 1 }}
+        if: ${{ matrix.shard == 5 }}
         run: uv run tests/web/test_touch_page_navigation.py
       - name: Verify visible pane resizing across desktop mobile and touch
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 5 }}
         run: |
           uv run tests/web/test_resizable_drag.py --directory build/web
           uv run tests/web/test_resizable_repeated_drag.py --directory build/web
@@ -291,10 +292,10 @@ jobs:
         if: ${{ matrix.shard == 2 }}
         run: uv run tests/web/test_tabs_scroll_chaining.py
       - name: Verify expanded design sizes and tab overflow
-        if: ${{ matrix.shard == 1 }}
+        if: ${{ matrix.shard == 4 }}
         run: uv run tests/web/test_design_sizes.py
       - name: Verify localized date and year selection
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 5 }}
         run: uv run tests/web/test_date_locale_year.py
       - name: Verify sidebar icon clipping
         if: ${{ matrix.shard == 2 }}
@@ -306,7 +307,7 @@ jobs:
         if: ${{ matrix.shard == 2 }}
         run: uv run tests/web/test_hover_card_release.py --directory build/web
       - name: Verify Plot mouse and touch viewport interactions
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         run: uv run tests/web/test_plot_interactions.py
       - name: Verify portrait stacks and compact conversation touch behavior
         if: ${{ matrix.shard == 3 }}
@@ -333,7 +334,7 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_status_motion.py
       - name: Verify disabled and loading Button activation barriers
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 5 }}
         run: |
           uv run tests/web/test_button_activation_blocker.py
           uv run tests/web/test_button_blocker_scroll_scope.py
@@ -347,7 +348,7 @@ jobs:
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_button_numeric.py
       - name: Notification component source shadow consumers
-        if: ${{ matrix.shard == 1 }}
+        if: ${{ matrix.shard == 5 }}
         run: uv run tests/web/test_notification_shadows.py --output build/notification-shadow-probe
       - name: Verify typed Button artwork and loading replacement
         if: ${{ matrix.shard == 3 }}
@@ -370,7 +371,7 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_pointer_presence.py --directory build/web
       - name: Verify copied Chart tooltip rows with actual WASM pixels
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 5 }}
         run: |
           uv run tests/web/test_chart_typed_tooltip.py
           uv run tests/web/test_chart_tooltip_gallery.py
@@ -395,7 +396,7 @@ jobs:
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_core_prepaint.py
       - name: Verify contextual gradient text and real WASM typography controls
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 4 }}
         run: |
           uv run tests/web/test_text_gradient.py
           uv run tests/web/test_gradient_gallery.py

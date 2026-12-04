@@ -103,7 +103,10 @@ def validate(text):
     ):
         if section.index('name: '+cache_name) > section.index('name: '+consumer_name):
             errors.append('cache restored after its consumer')
-    for required in ('shard: [1, 2, 3]', 'fail-fast: false', 'needs: [build, browser-checks]',
+    for step in steps(browser):
+        if 'matrix.shard ==' in step and not re.search(r'(?m)^        if: \$\{\{ matrix\.shard == [1-5] \}\}$', step):
+            errors.append('browser check must use a defined shard: '+step.splitlines()[0])
+    for required in ('shard: [1, 2, 3, 4, 5]', 'fail-fast: false', 'needs: [build, browser-checks]',
                      'contents: read', 'python tests/test_pages_tool_cache.py'):
         if required not in text:
             errors.append('missing existing gate or cache contract: '+required)
@@ -226,6 +229,10 @@ class CacheTests(unittest.TestCase):
         ):
             with self.subTest(after=after):
                 self.assertTrue(validate(source.replace(before, after)))
+
+    def test_rejects_browser_checks_assigned_to_missing_shards(self):
+        source = WORKFLOW.read_text().replace('matrix.shard == 5', 'matrix.shard == 6', 1)
+        self.assertTrue(any('defined shard' in error for error in validate(source)))
 
     def test_gallery_probes_require_the_shared_artifact(self):
         source = WORKFLOW.read_text()

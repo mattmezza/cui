@@ -25,6 +25,7 @@
 #include "../components/cui_hover_card_internal.h"
 #include "../components/cui_icon_presentation_internal.h"
 #include "../components/cui_input_group_internal.h"
+#include "../components/cui_input_private.h"
 #include "../components/cui_kbd_layout_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
@@ -25470,7 +25471,7 @@ static float bridge_column_share_height(const cui_bridge_app *app,
                                         const cui_bridge_node_record *column, float remaining,
                                         float width) {
     uint32_t growers = 0, children = 0;
-    bool has_labels = false;
+    bool has_text_siblings = false;
     const cui_text_defaults_v2 defaults =
         cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), column->text_defaults);
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
@@ -25480,8 +25481,9 @@ static float bridge_column_share_height(const cui_bridge_app *app,
         ++children;
         if (bridge_fills_layout_height(pane))
             ++growers;
-        else if (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0)
-            has_labels = true;
+        else if (pane->kind == CUI_BRIDGE_INPUT ||
+                 (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
+            has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_SIDEBAR)
             remaining -= bridge_sidebar_extent(pane).height;
         else if (bridge_scroll_viewport_kind(pane->kind))
@@ -25502,10 +25504,19 @@ static float bridge_column_share_height(const cui_bridge_app *app,
     }
     if (!growers)
         return -1;
-    if (has_labels) {
+    if (has_text_siblings) {
         const float size = defaults.font_size > 0 ? defaults.font_size : app->theme.font_size;
         for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
             const cui_bridge_node_record *pane = &app->nodes[child];
+            if (pane->kind == CUI_BRIDGE_INPUT) {
+                const cui_input_options options = bridge_input_options(pane);
+                cui_input_presentation type = {0};
+                if (!cui_input_measure(options, app->theme.font_size, &type.metrics))
+                    return -1;
+                cui_input_private_apply_typography(app->ui, options, defaults, &type);
+                remaining -= type.metrics.height;
+                continue;
+            }
             if (pane->kind != CUI_BRIDGE_LABEL)
                 continue;
             const cui_str text = cui_string(pane->text);

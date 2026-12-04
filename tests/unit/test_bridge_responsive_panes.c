@@ -5423,6 +5423,77 @@ static void fitting_heading_reserves_workspace_height(bool paragraph) {
     cui_bridge_destroy(app);
 }
 
+static void input_reserves_workspace_height(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 540,
+                                        .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Search page");
+    const cui_bridge_node input = add(app, root, CUI_BRIDGE_INPUT, "Filter notes");
+    const cui_bridge_node draft = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, draft, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, input, "draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, draft, "Workspace notes") == CUI_BRIDGE_OK);
+    cui_bridge_input_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = -1,
+    };
+    assert(cui_bridge_input_configure_layout_v1(app, input, &layout) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 22,
+        .line_height = 41,
+    };
+    float default_height = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        if (i == 1) {
+            assert(cui_bridge_set_text_defaults_v2(app, root, &type) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, bridge_node(app, input)->id);
+            assert(cui_bridge_queue_text(app, " review") == CUI_BRIDGE_OK);
+        }
+        if (i == 2)
+            assert(cui_bridge_set_design_size(app, input, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+        if (i == 3) {
+            layout.height = 37;
+            assert(cui_bridge_input_configure_layout_v1(app, input, &layout) == CUI_BRIDGE_OK);
+        }
+        app->height = options.height - 20 * i;
+        step_width(app, options.width - 50 * i);
+        const cui_bridge_rect field = bounds(app, input);
+        const cui_bridge_rect content = bounds(app, draft);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(field.width == app->width - 32 && content.y == field.y + field.height + 7);
+        assert(bottom.y == app->height - 48 && content.y + content.height + 7 == bottom.y);
+        if (i == 0)
+            default_height = field.height;
+        if (i == 1) {
+            assert(field.height > default_height &&
+                   cui_focused(app->ui) == bridge_node(app, input)->id);
+            cui_bridge_event_ex event;
+            char text[64];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == input.slot);
+            assert(strstr(text, " review") && strlen(text) == strlen("draft review"));
+        }
+        if (i == 3)
+            assert(field.height == layout.height);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5528,6 +5599,7 @@ int main(void) {
     wrapped_heading_reserves_workspace_height(true);
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
+    input_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);

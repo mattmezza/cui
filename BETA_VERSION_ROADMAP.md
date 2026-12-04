@@ -676,6 +676,10 @@ footer stays anchored on width and height changes, that fitting Labels keep
 their geometry, and that the viewport collapses and returns. General
 intrinsic sizing remains open.
 [Retained Label layout](docs/LABEL.md#align-a-retained-label-at-its-allocated-width)
+Retained single-line Input also reserves its current height above a filling
+workspace. Headless C verifies font and size changes, explicit height, the
+anchored footer and one ordinary Change while the field stays focused.
+[Retained Input layout](docs/INPUT.md#configure-retained-input-in-c)
 Immediate C paragraphs and retained Labels offer word wrapping, explicit
 line breaks only, or wrapping anywhere at grapheme or shaped-cluster
 boundaries. The gallery compares word and cluster wrapping at the same

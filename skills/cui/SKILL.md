@@ -1141,7 +1141,8 @@ before growing siblings wrap.
 See `docs/DESIGN_SIZES.md` and `docs/OTP.md`.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
 height, design size, read-only and alignment. Use
-`cui_bridge_input_set_placeholder_v1` for the copied hint. The Settings
+`cui_bridge_input_set_placeholder_v1` for the copied hint. A definite Column
+reserves an Input's current height before sizing a filling sibling. The Settings
 renderer manages its own fields. Python and JS/TS use `input_layout` and
 `placeholder` with `supports_input_layout`. Go uses `InputLayout` and
 `Placeholder` with `SupportsInputLayout`. Rust uses `input_layout` and

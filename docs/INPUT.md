@@ -517,6 +517,12 @@ cover same-frame multiline rewrap or animated width overrides. See the
 
 ## Configure retained Input in C
 
+Place a filter field directly above a height-filling TextView or DataTable
+in a definite Column. The Column first reserves the Input's resolved height,
+including scoped typography when height is automatic. Resizing keeps the
+editor focused and the viewport sized to the room below it.
+[Responsive workspace](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+
 Use the retained bridge when the application owns a tree of widgets and handles
 copied events between steps. This function adds a growing single-line Input to
 an existing Column or Form item.

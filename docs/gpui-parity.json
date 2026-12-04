@@ -7609,6 +7609,7 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
+            "tests/unit/test_bridge_responsive_panes.c:input_reserves_workspace_height",
             "bindings/python/test_components.py",
             "bindings/node/test/components.test.cjs",
             "bindings/typescript/components.typecheck.ts",
@@ -7616,7 +7617,7 @@
             "bindings/rust/tests/input_layout.rs",
             "docs/INPUT.md"
           ],
-          "scope": "Independently rendered Input, including Form fields. C tests cover resize, copied placeholder, legacy geometry and change queue, read-only edit rejection, reset and removal. Language builders keep basic editing on older providers and require both V1 setters for configurable presentation. Built-in Settings fields have their own renderer."
+          "scope": "Independently rendered Input, including Form fields. C tests cover resize, copied placeholder, legacy geometry and change queue, read-only edit rejection, reset and removal. A definite Column reserves the rendered single-line height before sizing a filling sibling. Headless C changes typography and field size while preserving focus and one Change. Language builders keep basic editing on older providers and require both V1 setters for configurable presentation. Built-in Settings fields have their own renderer."
         },
         {
           "name": "UTF-8 insertion/deletion/selection",

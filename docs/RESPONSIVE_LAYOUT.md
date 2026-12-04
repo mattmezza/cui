@@ -507,6 +507,9 @@ choose alignment, clipping or a wrap policy, configure the Label with
 or growing Label a definite positive inner Column width. Hard breaks and the
 scoped line height contribute to the reservation. The viewport and footer
 move on that same resize frame. [Label layout](LABEL.md#align-a-retained-label-at-its-allocated-width)
+A single-line Input such as a search field can also sit directly above a
+filling viewport. The Column reserves its final height after applying
+the named size, typography or explicit height. [Retained Input](INPUT.md#configure-retained-input-in-c)
 Nested growing containers pass their assigned height down during the same
 frame. A Sidebar in place of the actions Column can host a pinned account
 menu while its list scrolls. Mount a Scrollable, VirtualList, DataTable or

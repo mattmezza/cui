@@ -140,13 +140,13 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_button_click_snapshot.py
       - name: Verify exact Notification transition motion and reduced deadlines
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_notification_source_motion.py --output build/notification-source-motion-probe
       - name: Verify segmented Tab shadow branches and measured caster
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_tabs_source_shadows.py --output build/tabs-source-shadows-probe
       - name: Actual Popover appearance consumers
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         run: uv run tests/web/test_popover_appearance.py --output build/popover-appearance-probe
       - name: Gallery Popover and Notification shadow policies
         if: ${{ matrix.shard == 3 }}
@@ -352,7 +352,7 @@ jobs:
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_button_numeric.py
       - name: Notification component source shadow consumers
-        if: ${{ matrix.shard == 5 }}
+        if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_notification_shadows.py --output build/notification-shadow-probe
       - name: Verify typed Button artwork and loading replacement
         if: ${{ matrix.shard == 3 }}

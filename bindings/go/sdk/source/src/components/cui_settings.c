@@ -82,6 +82,16 @@ void cui_settings_virtual_destroy(cui_settings_virtual *workspace) {
     free(workspace->pages);
     free(workspace);
 }
+void cui_settings_omit_viewport_internal(cui_settings_state *state,
+                                         cui_settings_virtual *workspace) {
+    state->resize.active_handle = 0;
+    state->resize.dragging = false;
+    for (size_t p = 0; p < state->capacity; ++p)
+        state->pages[p].scroll_state.dragging_x = state->pages[p].scroll_state.dragging_y = false;
+    if (workspace)
+        workspace->sidebar_scroll.dragging_x = workspace->sidebar_scroll.dragging_y = false;
+}
+
 size_t cui_settings_virtual_memory_bytes(const cui_settings_virtual *workspace) {
     return workspace ? workspace->memory_bytes : 0;
 }

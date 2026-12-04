@@ -417,6 +417,10 @@ Tree keeps its pending reveal and selection. The conversation keeps its
 history and follows the latest message only when it was already following.
 [Tree guide](docs/TREE.md#fit-the-file-tree-to-its-pane) ·
 [Conversation guide](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
+Retained Settings now sizes to the available workspace height in the same
+frame. Its controls and popups leave a collapsed pane while values, page and
+scroll survive. The runnable preferences example keeps its status row below
+the scrolling pane. [Settings guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

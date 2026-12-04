@@ -4053,6 +4053,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * DescriptionList accepts a fixed width or 0/-1 to fill. Its height is
  * intrinsic, so pass zero for height. Default labels narrow with the cells
  * at a definite width. A definite zero width omits the list for the frame.
+ * Settings height -1 fills a definite Row or shares the remaining height of
+ * a definite Column with measurable siblings. Zero or unresolved height uses
+ * the window height minus the standard root insets. A definite zero allocation
+ * omits the pane and dismisses its popups, preserving fields, selection and scroll.
  * Form width -1 uses the current definite column or Row allocation, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
  * InputGroup width -1 fits the current definite column or Row allocation.

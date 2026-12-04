@@ -25,6 +25,9 @@ typedef bool (*cui_settings_description_fn_internal)(cui_context *, cui_id, cons
                                                      const cui_settings_description_pane_internal *,
                                                      void *);
 
+/* End viewport gestures while keeping page selection and measured scroll positions. */
+void cui_settings_omit_viewport_internal(cui_settings_state *, cui_settings_virtual *);
+
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,

@@ -11496,6 +11496,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_bridge_settings_select.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/unit/test_settings.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_input_layout.c",
@@ -11509,7 +11510,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Retained descriptions support actions, Boolean controls, Input, NumberInput, Textarea, Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. Rich Editor descendants, unconstrained oversized Menu layout, full host styling and language wrappers for descriptions and virtualization remain open; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Retained C can fill both workspace axes while preserving preferences and scroll across collapse. Retained descriptions support actions, Boolean controls, Input, NumberInput, Textarea, Select, Combobox, Menu, DropdownButton, DatePicker, DateTimePicker and palette ColorPicker. Rich Editor descendants, unconstrained oversized Menu layout, full host styling and language wrappers for descriptions and virtualization remain open; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

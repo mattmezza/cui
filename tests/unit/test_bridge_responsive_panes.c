@@ -6,7 +6,10 @@
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                            const char *key) {
     cui_bridge_node node;
-    assert(cui_bridge_node_create(app, parent, kind, key, &node) == CUI_BRIDGE_OK);
+    const cui_bridge_status status = cui_bridge_node_create(app, parent, kind, key, &node);
+    if (status != CUI_BRIDGE_OK)
+        fprintf(stderr, "Could not create %s: %s\n", key, cui_bridge_status_message(status));
+    assert(status == CUI_BRIDGE_OK);
     return node;
 }
 
@@ -4792,6 +4795,161 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     cui_bridge_destroy(app);
 }
 
+static void settings_fills_the_workspace(bool side_by_side) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 520};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node toolbar = add(app, root, CUI_BRIDGE_ROW, "Toolbar");
+    const cui_bridge_node body =
+        add(app, root, side_by_side ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Panes");
+    const cui_bridge_node settings = add(app, body, CUI_BRIDGE_SETTINGS, "Preferences");
+    const cui_bridge_node notes = add(app, body, CUI_BRIDGE_SCROLLABLE, "Notes");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Status");
+    const cui_bridge_container_layout_v1 insets = {
+        .struct_size = sizeof insets,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 9,
+        .padding_right = 11,
+        .padding_top = 7,
+        .padding_bottom = 9,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, body, &insets) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, body, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, toolbar, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, body, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, side_by_side ? 150 : -1,
+                                      side_by_side ? -1 : 16) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 0) == CUI_BRIDGE_OK);
+
+    const cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
+    const cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Formatting");
+    const cui_bridge_node choice = add(app, group, CUI_BRIDGE_SELECT, "Indentation");
+    const cui_bridge_node saved = add(app, choice, CUI_BRIDGE_ITEM, "Spaces");
+    add(app, choice, CUI_BRIDGE_ITEM, "Tabs");
+    assert(cui_bridge_set_selected(app, choice, saved) == CUI_BRIDGE_OK);
+    for (unsigned int i = 0; i < 16; ++i) {
+        char key[32];
+        snprintf(key, sizeof key, "Editor section %u", i);
+        const cui_bridge_node section = add(app, page, CUI_BRIDGE_ITEM, key);
+        snprintf(key, sizeof key, "Enabled %u", i);
+        add(app, section, CUI_BRIDGE_CHECKBOX, key);
+    }
+
+    step_width(app, options.width);
+    cui_bridge_rect pane = bounds(app, settings), container = bounds(app, body);
+    const float reserved = side_by_side ? 16 : 40;
+    assert(pane.y == container.y + 7 && pane.height == container.height - reserved);
+    assert(pane.width == container.width - (side_by_side ? 178 : 20));
+    assert(bounds(app, footer).y == options.height - 40);
+    uint32_t virtualized, mounted;
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &virtualized, &mounted) ==
+           CUI_BRIDGE_OK);
+    assert(virtualized && mounted > 0 && mounted < 17);
+    const uint32_t wide_mounted = mounted;
+
+    app->height = 304;
+    step_width(app, 390);
+    pane = bounds(app, settings);
+    container = bounds(app, body);
+    assert(pane.width == container.width - (side_by_side ? 178 : 20));
+    assert(pane.height == container.height - reserved && bounds(app, footer).y == 264);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &virtualized, &mounted) ==
+           CUI_BRIDGE_OK);
+    assert(virtualized && mounted > 0 && mounted < wide_mounted);
+
+    app->height = options.height;
+    step_width(app, options.width);
+    step_width(app, options.width);
+    cui_bridge_rect trigger;
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &trigger) == CUI_BRIDGE_OK);
+    const float x = trigger.x + trigger.width / 2, y = trigger.y + trigger.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    bridge_settings_owned *owned = app->nodes[settings.slot].settings;
+    assert(owned->selects[0]->dropdown.menu.overlay.open);
+
+    const float collapsed_height = side_by_side ? 120 : 144;
+    app->height = collapsed_height;
+    step_width(app, options.width);
+    assert(cui_bridge_node_bounds(app, settings, &pane) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &trigger) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &virtualized, &mounted) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(!owned->selects[0]->dropdown.menu.overlay.open);
+    assert(bounds(app, footer).y == collapsed_height - 40);
+    empty(app);
+
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &trigger) == CUI_BRIDGE_OK);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, choice, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == saved.slot && selected.generation == saved.generation);
+
+    cui_settings_page_state *scroll = &owned->state.pages[0];
+    assert(scroll->viewport.h > 0 && scroll->scroll == 0);
+    assert(cui_bridge_queue_scroll(app, scroll->viewport.x + scroll->viewport.w / 2,
+                                   scroll->viewport.y + scroll->viewport.h / 2, 0,
+                                   -4) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float offset = scroll->scroll;
+    assert(offset > 0);
+    app->height = collapsed_height;
+    step_width(app, options.width);
+    assert(scroll->scroll == offset);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(scroll->scroll == offset);
+    empty(app);
+
+    if (side_by_side) {
+        const cui_id pane_id = app->nodes[settings.slot].id;
+        const cui_id split = cui_settings_part_id(pane_id, 0, 0, 0, 42);
+        const cui_id sidebar = cui_settings_part_id(pane_id, 0, 0, 0, 40);
+        const cui_rect handle = cui_bounds(app->ui, cui_resizable_handle_id(split, sidebar));
+        assert(handle.w > 0 && handle.h > 0);
+        const float handle_x = handle.x + handle.w / 2, handle_y = handle.y + handle.h / 2;
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, handle_x, handle_y) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, handle_x + 20, handle_y) ==
+               CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        assert(owned->state.resize.dragging);
+        const float sidebar_width = owned->state.sidebar_width;
+        step_width(app, 200);
+        assert(cui_bridge_node_bounds(app, settings, &pane) == CUI_BRIDGE_INVALID_STATE);
+        assert(!owned->state.resize.dragging && !owned->state.resize.active_handle);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, handle_x + 40, handle_y) ==
+               CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        assert(owned->state.sidebar_width == sidebar_width);
+        assert(cui_bridge_settings_get_viewport_v1(app, settings, &virtualized, &mounted) ==
+               CUI_BRIDGE_OK);
+        empty(app);
+    } else {
+        /* A fixed Settings pane must reserve its own height for a growing sibling. */
+        assert(cui_bridge_set_visual_size(app, settings, -1, 180) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, notes, -1, -1) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        pane = bounds(app, settings);
+        assert(pane.height == 180);
+        assert(bounds(app, notes).y == pane.y + 188);
+        assert(bounds(app, notes).height == bounds(app, body).height - 204);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void data_table_fills_the_workspace(bool side_by_side) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5217,6 +5375,8 @@ int main(void) {
     scroll_viewports_fill_height(true);
     tree_and_conversation_fill_height(false);
     tree_and_conversation_fill_height(true);
+    settings_fills_the_workspace(false);
+    settings_fills_the_workspace(true);
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();

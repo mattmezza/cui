@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
                                         .title_utf8 = "Editor preferences",
                                         .font_path_utf8 = font,
                                         .width = 720,
-                                        .height = 565};
+                                        .height = 600};
     cui_bridge_status status;
     preferences p = {.app = cui_bridge_create(&options, &status)};
     check(status);
@@ -203,7 +203,13 @@ int main(int argc, char **argv) {
         .line_height = 24,
     };
     check(cui_bridge_set_text_defaults_v2(p.app, root, &typography));
+    check(cui_bridge_set_gap(p.app, root, 8));
     cui_bridge_node settings = add(p.app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    check(cui_bridge_set_visual_size(p.app, settings, -1, -1));
+    cui_bridge_node status_bar = add(p.app, root, CUI_BRIDGE_ROW, "Status");
+    check(cui_bridge_set_visual_size(p.app, status_bar, -1, 26));
+    cui_bridge_node status_label = add(p.app, status_bar, CUI_BRIDGE_LABEL, "Settings status");
+    check(cui_bridge_set_text(p.app, status_label, "Preferences apply as you edit."));
     cui_bridge_node page = add(p.app, settings, CUI_BRIDGE_ITEM, "Editor");
     cui_bridge_node group = add(p.app, page, CUI_BRIDGE_ITEM, "Formatting");
     p.field = add(p.app, group, CUI_BRIDGE_SELECT, "Indentation");

@@ -73,6 +73,27 @@ remaining width, and Settings lays out its navigation and fields at 360
 logical pixels.
 [Shared row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
+To fit both axes below a toolbar and above a status bar, put those rows and
+the pane in a definite Column. The Settings pane uses the height left after
+padding, gaps and fixed siblings. In a definite Row it uses the Row's inner
+height. The navigation and scrolling area follow the new allocation in the
+same frame.
+
+```c
+check(cui_bridge_set_gap(app, workspace, 8));
+check(cui_bridge_set_visual_size(app, toolbar, -1, 32));
+check(cui_bridge_set_visual_size(app, preferences, -1, -1));
+check(cui_bridge_set_visual_size(app, status_bar, -1, 26));
+```
+
+A zero allocation withdraws the controls and closes their popups. Field
+values, the selected page, the pending group reveal and scroll position
+survive. When space returns, scroll is clamped against the new viewport.
+A positive height fixes the pane's height. Zero or an unresolved fill uses
+the window height minus the two standard 16-unit insets. Run the retained
+preferences example to try the growing pane with a fixed status row.
+[Example source](../bindings/bridge/examples/settings_choices.c)
+
 ## Mount Settings in a dialog
 
 Create a named Body slot on a composed retained Dialog and use that slot as the

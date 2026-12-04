@@ -416,7 +416,7 @@ API: `cui_label`, `cui_label_source`, `cui_label_prepare`, `cui_set_text_default
 
 **Interaction:** cui_status_render_fn paints rich content; no action callback.
 
-**Usage:** Supply elapsed time/loading status and compose children using resolved style and opacity.
+**Usage:** Supply elapsed time and loading status. Typed text uses box typography, and callbacks receive the resolved font size, tint and opacity.
 
 API: `cui_marker`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 
@@ -525,7 +525,7 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Presentation only; no action callback.
 
-**Usage:** Submit text, timing and reduced-motion preference; honor animation wake deadlines.
+**Usage:** Submit single-line text, timing and reduced-motion preference. Use box typography or override size and tint, and honor animation wake deadlines.
 
 API: `cui_shimmer_text`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 

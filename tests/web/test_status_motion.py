@@ -218,6 +218,46 @@ def shimmer_first_frame(page):
     assert result['phase'] == 0 and result['wake'] > 0, result
 
 
+def shimmer_resize_clip(page):
+    result = page.evaluate("""() => {
+        const e = cuiGallery.exports;
+        function frame(now, width) {
+            e.gallery_time(now, 1 / 60, 0);
+            if (!e.gallery_frame(59, 0, 0, width, 220)) throw Error('Shimmer frame failed');
+            const label = Array.from({length: e.gallery_semantic_count()}, (_, i) => i)
+                .find(i => e.gallery_semantic(i, 0) === 19);
+            const limit = e.gallery_semantic(label, 1) + e.gallery_semantic(label, 3);
+            const clips = [], lines = [];
+            for (let i = 0; i < e.gallery_count(); i++) {
+                const f = n => e.gallery_command(i, n);
+                if (f(0) === 3) clips.push(f(1) + f(3));
+                if (f(0) === 4) clips.pop();
+                if (f(0) === 2) lines.push({
+                    x: f(1), y: f(2), size: f(11), weight: f(22), alpha: f(8),
+                    right: Math.min(width, ...clips), depth: clips.length,
+                });
+            }
+            return {lines, limit};
+        }
+        e.gallery_time(72, 1 / 60, 0);
+        e.gallery_shimmer_mode(3);
+        e.gallery_shimmer_mode(0);
+        frame(72, 380);
+        const wide = frame(72.4, 380);
+        return {wide, narrow: frame(72.42, 146)};
+    }""")
+    assert result['narrow']['limit'] < result['wide']['limit'], result
+    for snapshot in result.values():
+        lines = snapshot['lines']
+        assert len(lines) > 1 and lines[0]['alpha'] == 255, snapshot
+        for line in lines:
+            assert line['size'] == 24 and line['weight'] == 1, snapshot
+            assert abs(line['x'] - lines[0]['x']) < .02, snapshot
+            assert abs(line['y'] - lines[0]['y']) < .02, snapshot
+            assert line['right'] <= snapshot['limit'] + .02, snapshot
+        assert all(0 < line['alpha'] < 255 and line['depth'] >= 2 for line in lines[1:]), snapshot
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory',type=Path,default=Path('build/web'))
@@ -278,8 +318,9 @@ def main():
             page.wait_for_timeout(100)
             assert page.evaluate('cuiGallery.exports.gallery_redraw()')==0
             shimmer_first_frame(page)
+            shimmer_resize_clip(page)
             assert not errors,errors
             browser.close()
     finally: server.shutdown()
-    print('Spinner/Skeleton scheduling, responsive Skeleton recipes, Progress and first-frame Shimmer PASS')
+    print('Spinner/Skeleton scheduling, responsive Skeleton recipes, Progress and Shimmer resize PASS')
 if __name__=='__main__': main()

@@ -3265,7 +3265,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Text wrapping, inherited font styling and arbitrary separator styling remain incomplete. Custom child widths/layout are application supplied. Default shimmer now uses alpha-aware Oklab and the source lightness fallback."
+        "Typed text uses scoped typography. Text wrapping and arbitrary separator styling remain incomplete. Custom child widths/layout are application supplied. Default shimmer now uses alpha-aware Oklab and the source lightness fallback."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -3289,7 +3289,7 @@
           ]
         },
         {
-          "name": "spinner suppression, clipped shimmer, pulse and bounded animation deadlines",
+          "name": "spinner suppression, current-box shimmer clipping, pulse and bounded animation deadlines",
           "status": "tested",
           "evidence": [
             "tests/unit/test_status.c",
@@ -4905,7 +4905,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Single-line text only; inherited styled runs, wrapping, ellipsis and font weight await rich text infrastructure. Caller supplies elapsed time and schedules base-plan deadlines."
+        "Scoped typography applies to a single line. Rich text runs, wrapping and ellipsis remain incomplete. Caller supplies elapsed time and schedules base-plan deadlines."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -4937,7 +4937,7 @@
           ]
         },
         {
-          "name": "alpha-aware perceptual/custom highlights, font/color override and clipped width",
+          "name": "alpha-aware perceptual/custom highlights, scoped typography and current-frame clipping",
           "status": "tested",
           "evidence": [
             "tests/unit/test_status.c",

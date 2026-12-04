@@ -431,6 +431,9 @@ edited draft when the Column collapses.
 Fitted Attachment titles, descriptions and status text use scoped typography.
 Headless C checks styled percentage and Retry widths and line heights.
 [Fitted file metadata](docs/MEDIA.md#fit-file-names-and-descriptions)
+Marker and Shimmer measure and paint with scoped typography. Their highlights
+follow the current text box and keep its ancestor clips through resize.
+[Status component guide](docs/STATUS_COMPONENTS.md)
 Sidebar fits its body scrollbar between the current pinned header and footer.
 Headless C checks overflow appearing and disappearing during a pinned height
 change, with one submission per section and current scroll clamping.

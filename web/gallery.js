@@ -1391,7 +1391,15 @@ void draw_copy_link(cui_context *ui, const cui_theme *theme, cui_clipboard_state
             .design_size = CUI_DESIGN_BASE,
         });
 }`,
- Shimmer:'cui_shimmer_text(ui, id, &theme, &shimmer,\n    cui_string("Loading content"), cui_shimmer_options_default());',
+ Shimmer:`cui_begin_box(ui, cui_id_from(ui, "loading-text-style"), (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.weight = CUI_TEXT_WEIGHT_MEDIUM}, .line_height = 32,
+});
+cui_shimmer_options options = cui_shimmer_options_default();
+options.font_size = 24;
+cui_shimmer_text(ui, id, &theme, &shimmer, cui_string("Loading content"), options);
+cui_end_box(ui);`,
  Message:'cui_message_body body = {\n    .slot = {.text = cui_string("Can you review the release notes?")},\n    .typed_bubble = true, .bubble = CUI_BUBBLE_SECONDARY};\ncui_message_options options = cui_message_options_default();\noptions.width = 360;\noptions.max_bubble_width = 280;\noptions.header.text = cui_string("Alex Morgan · 09:30");\noptions.body = &body;\noptions.body_count = 1;\noptions.footer.text = cui_string("Delivered · 09:30");\ncui_message(ui, id, &theme, options);\n/* Supply slot render callbacks for portraits and reaction controls. */',
  MessageScroller:`cui_message_scroller_options options = cui_message_scroller_options_default();
 options.jump_width = 148;

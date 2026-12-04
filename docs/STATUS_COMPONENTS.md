@@ -50,8 +50,9 @@ remain application owned. Default width is 480; set it to the host container wid
 Plain and Border start-align by default; Separator centers. Explicit start/end
 alignment leaves only the divider on the opposite side. Border adds an 8px bottom
 inset and a single bottom edge. Typed icon slots suppress automatically inserted
-spinner loading; direct children do not. Typed text shimmer uses twelve nested
-clipped glyph overlays, matching the frozen source's twelve-layer feathered band.
+spinner loading; direct children do not. Typed text uses scoped font size, face,
+line height and tint. Shimmer draws its twelve-layer feathered band inside the
+current text box, with the same glyph origin and ancestor clips as the base text.
 Relative spread defaults to 0.3 and clamps to 0.05–1; absolute spread clamps to at
 least 1px. Duration defaults to two seconds, with a minimum 1ms. Reverse and once
 are supported. The default highlight mixes 20% muted text with 80% of the light/dark theme endpoint in alpha-premultiplied Oklab. If the endpoint has similar HSL lightness, it switches to the opposite endpoint. Applications can override the highlight color. Rich-only content receives
@@ -305,11 +306,27 @@ absolute spread, reverse, once and reduced motion follow the frozen source.
 zero when settled. Keep the start time and current time in double precision on
 the same monotonic clock. Subtract the start time when setting `now_seconds`
 and add it to a positive deadline when scheduling a host-clock wake. Explicit IDs
-allow identical sibling labels to animate independently. Font size/color may be
-set per instance; otherwise theme text styling is used. Optional maximum width
-clips the single line without changing glyph positions. Default Label semantics
+allow identical sibling labels to animate independently. Set shared size, tint,
+face and line height with `cui_set_text_defaults_v2` on the containing box.
+`font_size` and `custom_color` can override the scoped size and tint per instance.
+Optional maximum width clips the base text and all highlight layers at the same
+glyph positions, including the first frame after a resize. Default Label semantics
 can be disabled with role None. State must live through `cui_end_frame`.
 
-Standalone Shimmer remains partial: inherited styled-text runs, wrapping,
-truncation/ellipsis and font weight depend on the future rich text pipeline.
-Reduced-motion text remains visible and settles without continuous redraw.
+```c
+cui_begin_box(ui, cui_id_from(ui, "loading-text-style"), (cui_box){0});
+cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    .fields = CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+    .style = {.weight = CUI_TEXT_WEIGHT_MEDIUM}, .line_height = 32,
+});
+cui_shimmer_options loading = cui_shimmer_options_default();
+loading.font_size = 24;
+loading.now_seconds = elapsed_seconds;
+loading.max_width = available_width;
+cui_shimmer_text(ui, id, &theme, &state, cui_string("Loading content"), loading);
+cui_end_box(ui);
+```
+
+Shimmer supports one style per single line. Rich text runs, wrapping and
+ellipsis remain open. Reduced-motion text stays visible and settles without
+continuous redraw.

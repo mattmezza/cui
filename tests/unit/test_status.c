@@ -113,6 +113,94 @@ static void shimmer_render(void) {
     cui_destroy(ui);
 }
 
+static cui_size measure_loading_text(void *user, cui_str text, float size, cui_text_style style) {
+    (void)user;
+    return (cui_size){(float)text.length * size * (style.family == 7 ? .5f : .25f), size};
+}
+
+static void loading_text_follows_current_scope(void) {
+    cui_context *ui = cui_create((cui_config){.measure_styled = measure_loading_text});
+    assert(ui);
+    cui_theme theme = cui_theme_dark();
+    cui_marker_state marker_state = {0};
+    cui_shimmer_state shimmer_state = {0};
+    cui_marker_options marker = cui_marker_options_default();
+    marker.width = 130;
+    marker.loading = true;
+    marker.loading_style = CUI_MARKER_SHIMMER;
+    marker.now_seconds = 1;
+    marker.custom_highlight = true;
+    marker.highlight = (cui_color){240, 220, 102, 255};
+    cui_shimmer_options shimmer = cui_shimmer_options_default();
+    shimmer.now_seconds = marker.now_seconds;
+    shimmer.custom_highlight = true;
+    shimmer.highlight = marker.highlight;
+    shimmer.max_width = 58;
+    cui_marker_child marker_label = {.kind = CUI_MARKER_TEXT, .text = CUI_STR("Working")};
+    cui_str shimmer_label = CUI_STR("Uploading");
+    const cui_color tint = {21, 54, 127, 255};
+
+    for (unsigned frame = 0; frame < 3; ++frame) {
+        float size = frame == 0 ? 14 : 24;
+        float pad = frame == 0 ? 8 : 32;
+        shimmer.font_size = frame == 0 ? 0 : 16;
+        marker.reduced_motion = shimmer.reduced_motion = frame == 2;
+        assert(cui_begin_frame(ui, 260, 200, .016f));
+        cui_begin_box(ui, 17, (cui_box){.width = 150, .padding = pad, .clip = true});
+        assert(cui_set_text_defaults_v2(
+            ui,
+            (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
+                                             CUI_TEXT_DEFAULT_WEIGHT |
+                                             CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_COLOR,
+                                   .font_size = size,
+                                   .line_height = 32,
+                                   .style = {.family = 7, .weight = CUI_TEXT_WEIGHT_LIGHT},
+                                   .color = tint}));
+        assert(cui_marker(ui, 18, &theme, &marker_state, &marker_label, 1, marker));
+        assert(cui_shimmer_text(ui, 19, &theme, &shimmer_state, shimmer_label, shimmer));
+        cui_end_box(ui);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+
+        cui_rect text_boxes[] = {marker_state.text_bounds[0], shimmer_state.text_bounds};
+        const cui_draw_command *base_text[2] = {0};
+        size_t highlights[2] = {0};
+        unsigned clip_depth = 0;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *c = &draw.commands[i];
+            if (c->type == CUI_DRAW_CLIP_PUSH)
+                ++clip_depth;
+            if (c->type == CUI_DRAW_CLIP_POP) {
+                assert(clip_depth);
+                --clip_depth;
+            }
+            if (c->type != CUI_DRAW_TEXT)
+                continue;
+            const size_t label = c->text.length == shimmer_label.length ? 1 : 0;
+            assert(c->font_size == (label && shimmer.font_size ? shimmer.font_size : size));
+            assert(c->text_style.family == 7 && c->text_style.weight == CUI_TEXT_WEIGHT_LIGHT);
+            if (equal(c->color, tint)) {
+                assert(!base_text[label]);
+                base_text[label] = c;
+            } else {
+                assert(c->color.r == marker.highlight.r && c->color.a > 0 && c->color.a < 255);
+                assert(base_text[label] && clip_depth >= 2);
+                assert(fabsf(c->bounds.x - base_text[label]->bounds.x) < .02f);
+                assert(fabsf(c->bounds.y - base_text[label]->bounds.y) < .02f);
+                ++highlights[label];
+            }
+        }
+        assert(!clip_depth);
+        for (size_t label = 0; label < 2; ++label) {
+            assert(base_text[label] && text_boxes[label].h == 32);
+            assert((highlights[label] != 0) == (frame != 2));
+        }
+        assert(text_boxes[0].x == pad && text_boxes[1].x == pad);
+        assert(text_boxes[0].w == size * .5f * marker_label.text.length);
+    }
+    cui_destroy(ui);
+}
+
 static void marker_highlight_colors(void) {
     cui_context *ui = cui_create((cui_config){.width = 500, .height = 300});
     assert(ui);
@@ -1382,6 +1470,7 @@ int main(void) {
 #ifndef CUI_STATUS_BASE_ONLY
     marker_render();
     shimmer_render();
+    loading_text_follows_current_scope();
     marker_highlight_colors();
     notification_render();
     notification_close_frame_observation();

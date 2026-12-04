@@ -315,31 +315,24 @@ static void cui_status_line(cui_context *ui, cui_str text, float font, cui_color
     else
         cui_text(ui, text, font, color);
 }
-static void cui_status_shimmer(cui_context *ui, cui_id id, cui_rect b, cui_str text, float font,
+static void cui_status_shimmer(cui_context *ui, cui_id id, float width, cui_str text, float font,
                                cui_color color, float phase, float spread, bool absolute, bool dark,
                                float line_height, const cui_text_style *style) {
-    if (b.w <= 0 || b.h <= 0)
+    if (width <= 0 || !text.length)
         return;
-    float half = absolute ? fmaxf(1, spread) : b.w * fmaxf(.05f, fminf(spread, 1)),
-          padding = half / b.w + .05f, center = (phase * (1 + 2 * padding) - padding) * b.w;
+    float half = absolute ? fmaxf(1, spread) : width * fmaxf(.05f, fminf(spread, 1)),
+          padding = half / width + .05f, center = (phase * (1 + 2 * padding) - padding) * width;
     color.a = (uint8_t)(color.a * (1 - powf(1 - (dark ? .6f : .75f), 1.0f / 12)));
     for (size_t layer = 0; layer < 12; layer++) {
         float radius = half * (1 - (float)layer / 12), left = fmaxf(0, center - radius),
-              right = fminf(b.w, center + radius);
+              right = fminf(width, center + radius);
         if (right <= left)
             continue;
-        cui_begin_portal(ui, cui_status_child_id(id, layer),
-                         (cui_box){.width = right - left,
-                                   .height = b.h,
-                                   .fixed_width = true,
-                                   .fixed_height = true,
-                                   .clip = true,
-                                   .offset_x = -left,
-                                   .inert = true},
-                         (cui_rect){b.x + left, b.y, right - left, b.h}, 2);
-        cui_begin_box(
-            ui, cui_status_child_id(id, layer + 20),
-            (cui_box){.width = b.w, .height = b.h, .fixed_width = true, .fixed_height = true});
+        cui_begin_absolute_box(ui, cui_status_child_id(id, layer),
+                               (cui_box){.clip = true, .offset_x = -left, .inert = true},
+                               (cui_rect){left, 0, right - left, -1});
+        cui_begin_box(ui, cui_status_child_id(id, layer + 20),
+                      (cui_box){.width = width, .height = -1, .fixed_width = true});
         cui_status_line(ui, text, font, color, line_height, style);
         cui_end_box(ui);
         cui_end_box(ui);
@@ -360,15 +353,22 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
     cui_shimmer_plan plan;
     if (!ui || !id || !t || !state || (text.length && !text.data) || !cui_base_shimmer(o, &plan))
         return false;
-    float font = o.font_size > 0 ? o.font_size : t->font_size;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type = cui_control_label_typography(
+        ui, defaults, o.font_size > 0 ? o.font_size : t->font_size, 0, o.font_size == 0);
+    const cui_text_style *style = defaults.fields & ~CUI_TEXT_DEFAULT_COLOR ? &type.style : NULL;
+    float font = type.size;
     if (!isfinite(font) || font <= 0)
         return false;
-    cui_color color = o.custom_color ? o.color : t->text;
+    cui_color color = o.custom_color                             ? o.color
+                      : defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color
+                                                                 : t->text;
     if (plan.animated && (!state->initialized || state->last_phase != plan.phase))
         cui_invalidate(ui);
     state->initialized = true;
     state->last_phase = plan.phase;
-    cui_size size = cui_measure_text(ui, text, font);
+    cui_size size = cui_measure_text_ex(ui, text, font, type.style);
+    float height = type.line_height > 0 ? type.line_height : size.height;
     cui_begin_box(ui, id, (cui_box){.max_width = o.max_width, .clip = o.max_width > 0});
     if (o.role != CUI_ROLE_NONE) {
         cui_interact(ui, id, o.role, text, false, false, 0);
@@ -378,17 +378,17 @@ bool cui_shimmer_text(cui_context *ui, cui_id id, const cui_theme *t, cui_shimme
     cui_begin_box(
         ui, glyphs,
         (cui_box){
-            .width = size.width, .height = size.height, .fixed_width = true, .fixed_height = true});
-    cui_text(ui, text, font, color);
+            .width = size.width, .height = height, .fixed_width = true, .fixed_height = true});
+    cui_status_line(ui, text, font, color, type.line_height, style);
     cui_track_bounds(ui, glyphs, &state->text_bounds);
-    cui_end_box(ui);
     if (!o.reduced_motion && text.length) {
         bool dark = t->background.r + t->background.g + t->background.b < 384;
         cui_color highlight =
             o.custom_highlight ? o.highlight : cui_status_highlight(t, color, dark);
-        cui_status_shimmer(ui, cui_status_child_id(id, 501), state->text_bounds, text, font,
-                           highlight, plan.phase, o.spread, o.absolute_spread, dark, 0, NULL);
+        cui_status_shimmer(ui, cui_status_child_id(id, 501), size.width, text, font, highlight,
+                           plan.phase, o.spread, o.absolute_spread, dark, type.line_height, style);
     }
+    cui_end_box(ui);
     cui_end_box(ui);
     return true;
 }
@@ -464,21 +464,20 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
         if (c->kind == CUI_MARKER_TEXT) {
             cui_status_line(ui, c->text, font, t->muted, line_height, style);
             cui_track_bounds(ui, child, &state->text_bounds[i]);
+            if (o.loading && !o.reduced_motion && o.loading_style == CUI_MARKER_SHIMMER) {
+                bool dark = t->background.r + t->background.g + t->background.b < 384;
+                cui_color highlight =
+                    o.custom_highlight ? o.highlight : cui_status_highlight(t, t->muted, dark);
+                cui_status_shimmer(ui, cui_status_child_id(child, 50), widths[i], c->text, font,
+                                   highlight, p.phase, o.shimmer_spread, o.absolute_spread, dark,
+                                   line_height, style);
+            }
         } else if (c->render)
             c->render(ui, cui_status_child_id(child, 49), c->user, font, t->muted,
                       c->kind == CUI_MARKER_CONTENT ? p.rich_opacity : 1);
         else if (c->text.length)
             cui_text(ui, c->text, font, t->muted);
         cui_end_box(ui);
-        if (c->kind == CUI_MARKER_TEXT && (!style || c->text.length) && o.loading &&
-            !o.reduced_motion && o.loading_style == CUI_MARKER_SHIMMER) {
-            bool dark = t->background.r + t->background.g + t->background.b < 384;
-            cui_color highlight =
-                o.custom_highlight ? o.highlight : cui_status_highlight(t, t->muted, dark);
-            cui_status_shimmer(ui, cui_status_child_id(child, 50), state->text_bounds[i], c->text,
-                               font, highlight, p.phase, o.shimmer_spread, o.absolute_spread, dark,
-                               line_height, style);
-        }
     }
     if (o.variant == CUI_MARKER_SEPARATOR && p.alignment != CUI_MARKER_ALIGN_END) {
         cui_begin_box(ui, cui_status_child_id(id, 102),
@@ -500,7 +499,17 @@ bool cui_marker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_marke
 }
 bool cui_marker(cui_context *ui, cui_id id, const cui_theme *t, cui_marker_state *state,
                 const cui_marker_child *children, size_t count, cui_marker_options o) {
-    return cui_marker_styled(ui, id, t, state, children, count, o, 0, NULL);
+    if (!ui || !t)
+        return false;
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    const cui_control_label_type type =
+        cui_control_label_typography(ui, defaults, t->font_size, 0, true);
+    const cui_text_style *style = defaults.fields & ~CUI_TEXT_DEFAULT_COLOR ? &type.style : NULL;
+    cui_theme scoped = *t;
+    scoped.font_size = type.size;
+    if (defaults.fields & CUI_TEXT_DEFAULT_COLOR)
+        scoped.muted = defaults.color;
+    return cui_marker_styled(ui, id, &scoped, state, children, count, o, type.line_height, style);
 }
 #include "cui/cui_components.h"
 typedef struct {

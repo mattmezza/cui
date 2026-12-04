@@ -130,9 +130,11 @@ typedef struct {
 cui_marker_options cui_marker_options_default(void);
 bool cui_base_marker(cui_marker_options options, const cui_marker_child *children, size_t count,
                      cui_marker_plan *plan);
+/* Typed text uses box typography. Shimmer clips within the current text box. */
 bool cui_marker(cui_context *ui, cui_id id, const cui_theme *theme, cui_marker_state *state,
                 const cui_marker_child *children, size_t count, cui_marker_options options);
-/* Standalone single-line shimmer. Caller supplies elapsed animation time. */
+/* Standalone single-line shimmer with box typography. Caller supplies elapsed
+ * animation time. Explicit font size and color take priority over defaults. */
 typedef struct {
     double now_seconds, duration;
     float spread, font_size, max_width;

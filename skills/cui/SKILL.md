@@ -1950,6 +1950,8 @@ current text and insets when a definite retained Row sizes growing siblings.
 See `docs/BADGE.md`, `docs/STATUS_COMPONENTS.md` and `docs/RESPONSIVE_LAYOUT.md`.
 For Shimmer, supply elapsed time from a double-precision monotonic clock.
 Add the start time to a positive plan deadline to schedule a host wake.
+Marker text and standalone Shimmer share the enclosing box's typography.
+Their shimmer clips to the current text box and ancestor clips.
 Built-in Checkbox, Switch, Toggle and standalone Radio labels contribute their
 current widths to the same retained Row layout. A standalone Radio includes
 its copied Base paint geometry and label metrics. See `docs/CONTROLS.md`.

@@ -7303,8 +7303,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_shimmer_plan plan;
         if (cui_base_shimmer(options, &plan) && plan.next_wake_seconds > 0)
             next_wake = shimmer_started + plan.next_wake_seconds;
+        cui_begin_box(ui, cui_id_from(ui, "shimmer-text-style"), (cui_box){0});
+        cui_set_text_defaults_v2(
+            ui,
+            (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                   .line_height = 32,
+                                   .style = {.weight = CUI_TEXT_WEIGHT_MEDIUM}});
         cui_shimmer_text(ui, cui_id_from(ui, "shimmer"), &t, &shimmer_state,
                          cui_string("Preparing your workspace"), options);
+        cui_end_box(ui);
         break;
     }
     case 58: {

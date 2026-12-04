@@ -345,9 +345,28 @@ popup rows each frame. Pass the current viewport during resize. Select and Menu
 triggers inherit the same face and line height. Natural trigger heights can grow,
 and a fixed retained Select stays within its allocated box and ellipsizes long
 captions. Multi-selection chips follow the scope with their own padding.
-Combobox uses the Input typography rules for its query. Hierarchical Menu rows
-have their own presentation. A row callback can explicitly apply the scope to
-its content and choose its row height via the options.
+Combobox uses the Input typography rules for its query.
+
+### Share typography across a nested menu
+
+The same text defaults apply to the built-in labels, section headings and
+shortcuts in `cui_menu_tree`, `cui_context_menu` and the DropdownButton menu.
+Submenus inherit the scope of the trigger. Set a named design size through
+`cui_menu_tree_options.popup.design_size` to keep that preset's font size.
+Family, weight, italic, supported tracking and line height still follow the
+scope. The menu's state determines foreground color.
+
+Automatic rows grow to fit a larger resolved line height. With scoped typography,
+a positive `popup.row_height` fixes the action row height and caps the label's
+line box to it. Section headings size to their own text, and separators and
+icons keep their preset metrics. Built-in labels use one line in the space
+beside the shortcut and any icons. The semantic name keeps the full label.
+Custom row delegates own the content within their assigned row.
+
+Changing the scope on an open menu updates layout and scroll capacity in the
+same frame. Input queued against the last painted menu uses its previous
+bounds. The **Serif labels** option in the DropdownButton gallery applies the
+scope to both the split action and its menu.
 
 ### Place a choice beside a growing document
 

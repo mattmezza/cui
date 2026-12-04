@@ -4423,6 +4423,15 @@ size_t cui_core_dispatch_capacity(void);
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_MENU_PAINT_INTERNAL_H
+#define CUI_MENU_PAINT_INTERNAL_H
+
+/* Width of a popup containing plain labels, before viewport clamping. */
+float cui_choice_menu_label_width_internal(cui_context *, const cui_theme *, cui_menu_tree_options,
+                                           const cui_menu_entry *, size_t count);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
 #define CUI_TEXT_DEFAULTS_INTERNAL_H
 
@@ -6682,6 +6691,32 @@ static cui_menu_metrics cui_choice_menu_metrics(const cui_theme *theme,
     }
     return metrics;
 }
+static float cui_choice_menu_line_height(cui_menu_metrics metrics, cui_menu_tree_options options) {
+    return options.popup.design_size ? metrics.label_height : metrics.font_size * 1.618034f;
+}
+static cui_control_label_type cui_choice_menu_type(cui_context *ui, cui_menu_metrics metrics,
+                                                   cui_menu_tree_options options) {
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return (cui_control_label_type){0};
+    return cui_control_label_typography(ui, defaults, metrics.font_size,
+                                        cui_choice_menu_line_height(metrics, options),
+                                        options.popup.design_size == CUI_DESIGN_INHERIT);
+}
+float cui_choice_menu_label_width_internal(cui_context *ui, const cui_theme *theme,
+                                           cui_menu_tree_options options,
+                                           const cui_menu_entry *entries, size_t count) {
+    const cui_menu_metrics metrics = cui_choice_menu_metrics(theme, options);
+    const cui_control_label_type type = cui_choice_menu_type(ui, metrics, options);
+    float widest = 0;
+    if (!type.size && count)
+        widest = cui_measure_text(ui, entries[count - 1].label, metrics.font_size).width;
+    else
+        for (size_t i = 0; i < count; ++i)
+            widest = fmaxf(widest,
+                           cui_measure_text_ex(ui, entries[i].label, type.size, type.style).width);
+    return widest + 2 * metrics.padding_x + 2 * metrics.padding;
+}
 static float cui_choice_menu_row_height(const cui_menu_entry *entry, cui_menu_metrics metrics) {
     return entry->kind == CUI_MENU_SEPARATOR ? metrics.separator_height
            : entry->kind == CUI_MENU_LABEL   ? metrics.label_height
@@ -6744,6 +6779,14 @@ static void cui_choice_menu_retain_metrics(cui_menu_tree_state *state, cui_menu_
     state->separator_height = metrics.separator_height;
     state->row_gap = metrics.gap;
 }
+static void cui_choice_menu_text(cui_context *ui, cui_str text, cui_color color,
+                                 cui_control_label_type type, float size, float line_height,
+                                 float row_height) {
+    if (type.size > 0)
+        cui_text_line(ui, text, type.size, color, fminf(type.line_height, row_height), type.style);
+    else
+        cui_text_with_line_height(ui, text, size, color, line_height);
+}
 static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *theme,
                                              const cui_menu_entry *entries, size_t count,
                                              cui_menu_tree_state *state, size_t level,
@@ -6752,8 +6795,16 @@ static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *t
     cui_menu_metrics metrics = cui_choice_menu_metrics(theme, options);
     cui_list_state *cursor = &state->levels[level];
     float density = cui_choice_menu_density(theme, options);
-    float line_height =
-        options.popup.design_size ? metrics.label_height : metrics.font_size * 1.618034f;
+    const float line_height = cui_choice_menu_line_height(metrics, options);
+    const cui_control_label_type type = cui_choice_menu_type(ui, metrics, options);
+    if (type.size > 0) {
+        const bool fixed = isfinite(options.popup.row_height) && options.popup.row_height > 0;
+        const float row_inset = fmaxf(0, metrics.row_height - line_height);
+        metrics.row_height = fixed ? options.popup.row_height
+                                   : fmaxf(metrics.row_height, type.line_height + row_inset);
+        metrics.label_height = fmaxf(metrics.label_height, type.line_height);
+    }
+    cui_choice_menu_retain_metrics(state, metrics);
     float maximum_height = options.max_height > 0 && isfinite(options.max_height)
                                ? options.max_height
                                : fminf(options.popup.viewport.h / 2, 450 * density);
@@ -6889,6 +6940,8 @@ static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *t
     }
     for (size_t i = begin; i < end; i++) {
         const cui_menu_entry *entry = &entries[i];
+        const float row_height = cui_choice_menu_row_height(entry, metrics);
+        const float styled_height = type.size > 0 ? fminf(type.line_height, row_height) : 0;
         bool expanded = level + 1 < state->depth && state->path[level] == entry->id;
         cui_base_menu_entry(ui, entry, options.popup.disabled, expanded, scope);
         if (entry->kind != CUI_MENU_SEPARATOR && entry->kind != CUI_MENU_LABEL)
@@ -6905,7 +6958,7 @@ static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *t
                                              : theme->popover_foreground;
         cui_begin_box(
             ui, entry->id,
-            (cui_box){.height = cui_choice_menu_row_height(entry, metrics),
+            (cui_box){.height = row_height,
                       .width = -1,
                       .radius = entry->kind == CUI_MENU_SEPARATOR ? 0 : metrics.radius,
                       .gap = options.popup.design_size ? metrics.gap : 4 * density,
@@ -6936,19 +6989,27 @@ static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *t
                     cui_checkmark(ui, icon_size, foreground);
                 cui_end_box(ui);
             }
-            cui_begin_box(ui, 0, (cui_box){.width = -1});
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = -1,
+                                    .height = entry->render ? 0 : styled_height,
+                                    .clip = type.size > 0 && !entry->render});
             if (entry->render)
                 entry->render(ui, entry->render_user);
             else
-                cui_text_with_line_height(ui, entry->label, metrics.font_size,
-                                          entry->kind == CUI_MENU_LABEL ? theme->muted : foreground,
-                                          line_height);
+                cui_choice_menu_text(ui, entry->label,
+                                     entry->kind == CUI_MENU_LABEL ? theme->muted : foreground,
+                                     type, metrics.font_size, line_height, row_height);
             cui_end_box(ui);
             if (checked && options.checks_on_right)
                 cui_checkmark(ui, icon_size, foreground);
-            if (entry->shortcut.length)
-                cui_text_with_line_height(ui, entry->shortcut, metrics.font_size, foreground,
-                                          line_height);
+            if (entry->shortcut.length) {
+                if (type.size > 0)
+                    cui_begin_box(ui, 0, (cui_box){.height = styled_height, .clip = true});
+                cui_choice_menu_text(ui, entry->shortcut, foreground, type, metrics.font_size,
+                                     line_height, row_height);
+                if (type.size > 0)
+                    cui_end_box(ui);
+            }
             if (entry->kind == CUI_MENU_SUBMENU)
                 (void)cui_icon_named(ui, entry->id ^ UINT64_C(0x9e3f5d2a91bca002), theme,
                                      cui_string("chevron-right"),
@@ -6961,7 +7022,8 @@ static void cui_choice_menu_level_with_scope(cui_context *ui, const cui_theme *t
         cui_end_box(ui);
     }
     if (!count)
-        cui_text(ui, cui_string("No actions"), theme->font_size, theme->muted);
+        cui_choice_menu_text(ui, cui_string("No actions"), theme->muted, type, theme->font_size, 0,
+                             metrics.row_height);
     if (overlay && maximum > 0)
         cui_scrollbar_overlay_paint(ui, scope, theme, 0, offset, bar_viewport, bar_content, bars);
     if (level + 1 < state->depth) {

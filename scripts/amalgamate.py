@@ -218,6 +218,7 @@ def generate(name,sources):
         for private_name in ['cui_dock_close_internal.h', 'cui_chart_focus_internal.h',
                              'cui_control_width_internal.h', 'cui_time_field_presentation_internal.h',
                              'cui_pagination_paint_internal.h', 'cui_avatar_layout_internal.h',
+                             'cui_menu_paint_internal.h',
                              'cui_icon_presentation_internal.h']:
             include = f'#include "{private_name}"'
             if include in code:

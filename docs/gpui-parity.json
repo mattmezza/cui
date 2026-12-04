@@ -2060,6 +2060,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "scoped typography in the split action menu",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_dropdown_styles_gallery.py"
+          ],
+          "scope": "Built-in menu rows use the trigger's typography scope. Headless Chromium checks the inherited face and line height, with mouse and touch activation in the WASM gallery."
+        },
+        {
           "name": "optional pressed state on the primary action",
           "status": "tested",
           "evidence": [
@@ -4049,6 +4058,14 @@
           "limitations": [
             "Preserves the aggregate applied change queue and actual producer precision. Retained C uses typed manual polling."
           ]
+        },
+        {
+          "name": "scoped text metrics in page jump menus",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_pagination.c"
+          ],
+          "scope": "A retained pager sizes its open jump menu from its current page labels and font. Focus and one typed page change are verified through reflow."
         },
         {
           "name": "controlled page bounds",
@@ -10574,6 +10591,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "scoped typography for hierarchical menu rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_dropdown_styles_gallery.py"
+          ],
+          "scope": "Built-in labels, section headings and shortcuts follow inherited font metrics, including in submenus. An explicit named size or row height takes precedence over the corresponding geometry. Custom delegates remain responsible for their content."
+        },
         {
           "name": "accessible menu triggers and submenu state",
           "status": "tested",

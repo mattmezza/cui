@@ -48,19 +48,20 @@ def main():
                 assert a.page.locator('#dropdown-shadow').is_disabled()
                 unstyled_height = a.target('Export workspace', 1)['f'][4]
                 a.configure('choice-typography', True)
-                typography = a.page.evaluate("""() => {
-                    const e = cuiGallery.exports, decoder = new TextDecoder();
-                    for (let i = 0; i < e.gallery_count(); ++i) {
-                        if (e.gallery_command(i, 0) !== 2) continue;
-                        const label = decoder.decode(new Uint8Array(
-                            e.memory.buffer, e.gallery_command_text(i), e.gallery_command_length(i)));
-                        if (label === 'Export workspace')
-                            return [e.gallery_command_family(i), e.gallery_command(i, 11),
-                                    e.gallery_command(i, 4), e.gallery_command(i, 22)];
-                    }
-                }""")
+                def typography(label):
+                    return a.page.evaluate("""text => {
+                        const e = cuiGallery.exports, decoder = new TextDecoder();
+                        for (let i = 0; i < e.gallery_count(); ++i) {
+                            if (e.gallery_command(i, 0) !== 2) continue;
+                            const label = decoder.decode(new Uint8Array(
+                                e.memory.buffer, e.gallery_command_text(i), e.gallery_command_length(i)));
+                            if (label === text)
+                                return [e.gallery_command_family(i), e.gallery_command(i, 11),
+                                        e.gallery_command(i, 4), e.gallery_command(i, 22)];
+                        }
+                    }""", label)
                 assert a.target('Export workspace', 1)['f'][4] == unstyled_height
-                assert typography == [2, 16, min(40, unstyled_height), 2], typography
+                assert typography('Export workspace') == [2, 16, min(40, unstyled_height), 2]
                 assert 'cui_set_text_defaults_v2' in a.page.locator('#snippet').inner_text()
                 for policy in ('0', '1'):
                     a.configure('dropdown-paint', policy)
@@ -70,6 +71,9 @@ def main():
                     assert a.page.evaluate('cuiGallery.exports.gallery_clicks()') == before+1
                     activate('Export options')
                     assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+                    assert a.target('Priority', 16)['f'][4] >= 40
+                    row_type = typography('Priority')
+                    assert row_type == [2, 16, 40, 2], row_type
                     activate('Priority', 16)
                     assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                     assert a.page.evaluate('cuiGallery.exports.gallery_clicks()') == before+1

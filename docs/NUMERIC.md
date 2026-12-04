@@ -226,6 +226,12 @@ bool draw_numbered_results(cui_context *ui, cui_id id, const cui_theme *theme,
 
 Opening, scrolling and dismissing the menu leave the page unchanged. Select a row by pointer, touch, keyboard or accessibility activation to commit in that frame. Escape or a pointer press outside dismisses the menu. Focus returns to the ellipsis when it is still present, or to the corresponding Previous or Next control after a jump removes it. Use a stable pager ID across frames. Changing the owner page, total or budget closes the existing menu and rejects its queued row actions. The [retained C bridge configuration](BRIDGE_COMPONENTS.md#configure-a-retained-pager-from-c) exposes layout and labels with copied storage. The language bindings expose these options with the existing page-change event. [Python](BINDING_BUILDERS.md#configure-pagination-from-python) · [JS/TS](BINDING_BUILDERS.md#configure-pagination-from-javascript-and-typescript) · [Go](GO_BUILDERS.md#configure-pagination-from-go) · [Rust](RUST_BUILDERS.md#configure-pagination-from-rust).
 
+Jump menu rows follow the surrounding [menu typography](CHOICE.md#share-typography-across-a-nested-menu).
+When a scope supplies font metrics, the popup measures its available page
+labels in that face and fits the longest measured label up to the viewport
+width. An open menu can resize as the scope changes and keeps its active page
+and focus.
+
 ### Translate the navigation
 
 Pass a `cui_pagination_labels` through `.labels` to name the group, navigation buttons and ellipsis menus in your application's language. Each empty field falls back to its English default. Supply single-line UTF-8 spans and keep both the descriptor and spans valid and unchanged through the call, including its synchronous callback. CUI copies the submitted text and accessible names into the frame. No application strings are held by persistent menu state. Icons keep these accessible names even when no caption is visible. The Base API uses the same labels for group and button semantics in custom layouts. Numbered pages keep their decimal labels.

@@ -489,6 +489,11 @@ Custom row bodies and explicit row heights keep their geometry.
 Select and Menu triggers and multi-selection chips share the style. A retained
 Select with explicit dimensions keeps its box and ellipsizes to the current width.
 [Choice typography guide](docs/CHOICE.md#share-typography-with-built-in-option-labels)
+Hierarchical menus use the scope for labels, headings and shortcuts.
+Headless C checks submenu focus and one action while typography changes.
+Retained Pagination fits the numeric labels of an open jump menu to its
+current face, and the WASM DropdownButton verifies styled rows after opening.
+[Nested menu typography](docs/CHOICE.md#share-typography-across-a-nested-menu)
 
 Standalone Badge and Tag labels use the surrounding typography in immediate
 and retained C. Named sizes keep control of text size and padding. The Badge

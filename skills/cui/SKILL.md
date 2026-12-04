@@ -1614,6 +1614,10 @@ DropdownButton's primary label and its built-in leading and trailing text use
 box typography. Named sizes keep their own font size. In an ordinary retained
 Row, the styled label width is reserved before growing siblings wrap. See
 `docs/CHOICE.md` section `Share typography across the split action`.
+For built-in nested menu labels and shortcuts, set text defaults on the
+trigger's containing box. Automatic rows fit the line and named menu sizes
+keep their font size. Pagination jump menus measure page labels in the same
+scope. See `docs/CHOICE.md#share-typography-across-a-nested-menu`.
 
 For bounded DropdownButton paint, read `docs/DROPDOWN_BUTTON_STYLES.md` and
 `include/cui/cui_dropdown_button_styles.h`. NULL/zero retains the legacy path;

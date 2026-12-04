@@ -1514,6 +1514,15 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_MENU_PAINT_INTERNAL_H
+#define CUI_MENU_PAINT_INTERNAL_H
+
+/* Width of a popup containing plain labels, before viewport clamping. */
+float cui_choice_menu_label_width_internal(cui_context *, const cui_theme *, cui_menu_tree_options,
+                                           const cui_menu_entry *, size_t count);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_PAGINATION_PAINT_INTERNAL_H
 #define CUI_PAGINATION_PAINT_INTERNAL_H
 
@@ -2121,19 +2130,14 @@ static void cui_pagination_paint_menu(cui_context *ui, cui_id id, const cui_them
         return;
     cui_id trigger = cui_pagination_gap_id(id, state->side);
     cui_rect anchor = cui_bounds(ui, trigger);
-    float density = theme->font_size / 16;
-    cui_menu_metrics metrics = cui_menu_size_metrics(CUI_MENU_SMALL, density, theme->radius);
-    cui_size label =
-        cui_measure_text(ui, state->entries[state->count - 1].label, metrics.font_size);
-    cui_menu_popup_paint(
-        ui, theme, cui_pagination_gap_name(labels, state->side), state->entries, state->count,
-        &state->menu, anchor,
-        (cui_menu_tree_options){.popup = {.viewport = viewport,
-                                          .side = CUI_POPUP_BELOW,
-                                          .width = fmaxf(88, label.width + 2 * metrics.padding_x +
-                                                                 2 * metrics.padding + 12)},
-                                .size = CUI_MENU_SMALL,
-                                .max_height = 240});
+    cui_menu_tree_options options = {.popup = {.viewport = viewport, .side = CUI_POPUP_BELOW},
+                                     .size = CUI_MENU_SMALL,
+                                     .max_height = 240};
+    const float labels_width =
+        cui_choice_menu_label_width_internal(ui, theme, options, state->entries, state->count);
+    options.popup.width = fmaxf(88, labels_width + 12);
+    cui_menu_popup_paint(ui, theme, cui_pagination_gap_name(labels, state->side), state->entries,
+                         state->count, &state->menu, anchor, options);
 }
 typedef struct {
     cui_id trigger;

@@ -1869,6 +1869,98 @@ static void test_menu_configuration(void) {
     cui_destroy(ui);
 }
 
+static cui_draw_list scoped_menu_scene(cui_context *ui, cui_menu_tree_state *state, cui_id *action,
+                                       cui_menu_tree_options options, bool scoped) {
+    static const cui_menu_entry children[] = {
+        {.id = 63, .label = {"Publish", 7}, .kind = CUI_MENU_ACTION, .shortcut = {"Ctrl+P", 6}},
+    };
+    static const cui_menu_entry entries[] = {
+        {.id = 50, .label = {"Actions", 7}, .kind = CUI_MENU_LABEL},
+        {.id = 51,
+         .label = {"Release options", 15},
+         .kind = CUI_MENU_SUBMENU,
+         .children = children,
+         .child_count = 1},
+        {.id = 52, .label = {"Discard", 7}, .kind = CUI_MENU_ACTION},
+    };
+    const cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 640, 420, .016f));
+    cui_begin_box(ui, 0, (cui_box){.width = -1});
+    if (scoped)
+        assert(cui_set_text_defaults_v2(
+            ui, (cui_text_defaults_v2){
+                    .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
+                              CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_FONT_SIZE |
+                              CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                    .style = {.family = 39, .weight = CUI_TEXT_WEIGHT_SEMIBOLD, .italic = true},
+                    .font_size = 24,
+                    .line_height = 42}));
+    (void)cui_menu_tree(ui, 2, &theme, cui_string("Project"), entries, 3, action, state, options);
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+
+static void assert_scoped_menu_label(cui_context *ui, cui_draw_list draw, const char *label,
+                                     cui_rect row, float size, float height) {
+    const size_t length = strlen(label);
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT || cmd->text.length != length ||
+            memcmp(cmd->text.data, label, length))
+            continue;
+        assert(cmd->text_style.family == 39 && cmd->text_style.weight == CUI_TEXT_WEIGHT_SEMIBOLD &&
+               cmd->text_style.italic);
+        assert(cmd->font_size == size && cmd->bounds.h == height);
+        /* Styled draw commands place the natural face inside the chosen line box. */
+        const float natural = cui_measure_text_ex(ui, cmd->text, size, cmd->text_style).height;
+        assert(fabsf(cmd->bounds.y + natural / 2 - (row.y + row.h / 2)) < .01f);
+        return;
+    }
+    assert(!"Expected a styled menu text command");
+}
+
+static void test_menu_tree_typography(void) {
+    cui_context *ui = choice_create((cui_config){.width = 640, .height = 420});
+    assert(ui);
+    cui_menu_tree_state state;
+    cui_menu_tree_init(&state, 1300);
+    cui_menu_tree_options options = {.popup = {.viewport = {0, 0, 640, 420}, .width = 228}};
+    cui_id action = 0;
+    scoped_menu_scene(ui, &state, &action, options, false);
+    click(ui, 2);
+    scoped_menu_scene(ui, &state, &action, options, false);
+    const cui_rect plain = cui_bounds(ui, 51);
+    assert(plain.h == 26 && state.depth == 1 && cui_focused(ui) == 51);
+
+    key(ui, CUI_KEY_RIGHT);
+    cui_draw_list draw = scoped_menu_scene(ui, &state, &action, options, true);
+    const cui_rect parent = cui_bounds(ui, 51);
+    const cui_rect child = cui_bounds(ui, 63);
+    assert(state.depth == 2 && cui_focused(ui) == 63 && !action);
+    assert(parent.h > plain.h && child.h == parent.h && child.x > parent.x);
+    assert(state.row_height > parent.h && state.label_height == 42);
+    assert_scoped_menu_label(ui, draw, "Actions", cui_bounds(ui, 50), 24, 42);
+    assert_scoped_menu_label(ui, draw, "Release options", parent, 24, 42);
+    assert_scoped_menu_label(ui, draw, "Publish", child, 24, 42);
+    assert_scoped_menu_label(ui, draw, "Ctrl+P", child, 24, 42);
+
+    options.popup.design_size = CUI_DESIGN_BASE;
+    options.popup.row_height = 32;
+    draw = scoped_menu_scene(ui, &state, &action, options, true);
+    const cui_rect fixed_child = cui_bounds(ui, 63);
+    assert(cui_focused(ui) == 63 && fixed_child.h == 32);
+    assert_scoped_menu_label(ui, draw, "Publish", fixed_child, 16, 32);
+    click(ui, 63);
+    scoped_menu_scene(ui, &state, &action, options, false);
+    assert(action == 63 && !state.overlay.open && cui_focused(ui) == 2);
+    action = 0;
+    scoped_menu_scene(ui, &state, &action, options, false);
+    assert(!action);
+    cui_destroy(ui);
+}
+
 static cui_draw_list dropdown_draw;
 static unsigned dropdown_custom_calls;
 static void dropdown_custom_body(cui_context *ui, void *user) {
@@ -5564,6 +5656,7 @@ int main(void) {
     test_combo_editor_paint_and_hit();
     test_closable_tab_composition();
     test_menu_configuration();
+    test_menu_tree_typography();
     test_dropdown_button();
     test_dropdown_inheritance_and_ghost_pair();
     test_dropdown_optional_halves();

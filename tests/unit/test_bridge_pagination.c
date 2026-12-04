@@ -83,6 +83,48 @@ static cui_bridge_rect node_box(cui_bridge_app *app, cui_bridge_node node) {
     return box;
 }
 
+static void pager_fits_scoped_jump_labels(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 1000,
+                                        .height = 700};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "results");
+    const cui_bridge_node pager = create(app, root, CUI_BRIDGE_PAGINATION, "pages");
+    assert(cui_bridge_set_total(app, pager, 12000) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, pager, 11000) == CUI_BRIDGE_OK);
+    cui_bridge_pagination_config_v1 config = empty_config();
+    config.flags = CUI_BRIDGE_PAGINATION_JUMP_MENU;
+    config.visible_pages = 5;
+    assert(cui_bridge_pagination_configure_v1(app, pager, &config) == CUI_BRIDGE_OK);
+    step(app);
+    press_semantic(app, CUI_ROLE_BUTTON, "Later pages");
+    step(app);
+    const cui_semantic *menu = semantic(app, CUI_ROLE_MENU, "Later pages");
+    assert(menu);
+    const cui_id menu_id = menu->id;
+    const float plain_width = cui_bounds(app->ui, menu_id).w;
+    assert(cui_bridge_set_text_defaults_v1(app, root, 40, 0, 0) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_rect panel = cui_bounds(app->ui, menu_id);
+    const cui_semantic *first = semantic(app, CUI_ROLE_MENUITEM, "11002");
+    assert(first && cui_focused(app->ui) == first->id);
+    const cui_id first_id = first->id;
+    const cui_rect row = cui_bounds(app->ui, first_id);
+    assert(panel.w > plain_width && panel.x + panel.w <= options.width && row.h > 40);
+    const cui_size label = cui_measure_text(app->ui, first->name, 40);
+    assert(row.w >= label.width + 16);
+    page_is(app, pager, 11000, false);
+    press_semantic(app, CUI_ROLE_MENUITEM, "11002");
+    step(app);
+    page_is(app, pager, 11002, true);
+    assert(!semantic(app, CUI_ROLE_MENU, "Later pages"));
+    cui_bridge_destroy(app);
+}
+
 static void pager_fills_column(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -345,6 +387,7 @@ int main(void) {
            custom == 0);
     assert(cui_bridge_pagination_configure_v1(app, replacement, &out) == CUI_BRIDGE_OK);
     cui_bridge_destroy(app);
+    pager_fits_scoped_jump_labels();
     pager_fills_column();
     pager_shares_row();
     return 0;

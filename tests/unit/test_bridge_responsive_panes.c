@@ -3169,7 +3169,7 @@ static void responsive_inbox(void) {
     assert(cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_configure_row_headers_v1(app, table, 1, 40) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, table, -1, 144) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, table, -1, -2) == CUI_BRIDGE_INVALID_ARGUMENT);
 
     step_width(app, 720);
     const cui_bridge_node_record *node = &app->nodes[table.slot];
@@ -4635,6 +4635,194 @@ static void scroll_viewports_fill_height(bool side_by_side) {
     cui_bridge_destroy(app);
 }
 
+static void data_table_fills_the_workspace(bool side_by_side) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 542};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node toolbar = add(app, root, CUI_BRIDGE_ROW, "Toolbar");
+    const cui_bridge_node pane =
+        add(app, root, side_by_side ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Panes");
+    const cui_bridge_node notes = add(app, pane, CUI_BRIDGE_SCROLLABLE, "Notes");
+    const cui_bridge_node table = add(app, pane, CUI_BRIDGE_DATA_TABLE, "Inbox");
+    const cui_bridge_node statusbar = add(app, root, CUI_BRIDGE_ROW, "Status");
+    const cui_bridge_container_layout_v1 insets = {
+        .struct_size = sizeof insets,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_top = 5,
+        .padding_bottom = 7,
+        .padding_left = 9,
+        .padding_right = 11,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, pane, &insets) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, pane, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, toolbar, -1, 34) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pane, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, notes, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, statusbar, -1, 26) == CUI_BRIDGE_OK);
+
+    /* No bound model yet. The placeholder still takes its parent's allocation. */
+    step_width(app, options.width);
+    assert(bounds(app, statusbar).y == options.height - 16 - 26);
+    const char *const headers[] = {"Message"};
+    const char *cells[20];
+    uint32_t keys[20];
+    for (uint32_t i = 0; i < 20; ++i) {
+        cells[i] = "Weekly update";
+        keys[i] = 101 + i;
+    }
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 1, cells, keys, 20) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_data_table_column_layout_v1 column = {
+        .width = 160,
+        .minimum = 80,
+        .maximum = 280,
+        .flags = CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1,
+    };
+    assert(cui_bridge_data_table_configure_columns_v1(app, table, &column, 1, sizeof column) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_data_table_group_v1 group = {0, 1, "Inbox messages"};
+    assert(cui_bridge_data_table_configure_groups_v1(app, table, &group, 1, sizeof group) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node summary;
+    assert(cui_bridge_data_table_footer_live_content_create_v1(app, table, 40, "Summary",
+                                                               &summary) == CUI_BRIDGE_OK);
+    const cui_bridge_node action = add(app, summary, CUI_BRIDGE_BUTTON, "Archive");
+    assert(cui_bridge_set_text(app, action, "Archive") == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *record = &app->nodes[table.slot];
+    step_width(app, options.width);
+    const float occupied = 32 + 34 + 26 + 16 + 12;
+    const float available = options.height - occupied;
+    const float initial = side_by_side ? available : (available - 10) / 2;
+    const cui_bridge_rect grid = bounds(app, table);
+    assert(grid.height == initial && bounds(app, notes).height == initial);
+    assert(bounds(app, statusbar).y == options.height - 16 - 26);
+    assert(cui_bounds(app->ui, cui_table_body_id(record->id)).h == initial - 104);
+    assert(bounds(app, action).y > grid.y + initial - 40);
+    const float x = grid.x + 30, y = grid.y + 72;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(record->data_table->state.row == keys[0]);
+    cui_bridge_notification_v1 notice;
+    char text[128];
+    uint32_t needed;
+    assert(cui_bridge_poll_notification_v1(app, sizeof notice, &notice, text, sizeof text,
+                                           &needed) == CUI_BRIDGE_OK);
+    assert(notice.legacy.node.slot == table.slot &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE &&
+           notice.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           notice.payload.table.row == keys[0]);
+    empty(app);
+    assert(cui_bridge_queue_scroll(app, x, y, 0, -2) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float offset = record->data_table->state.scroll_y;
+    assert(offset > 0);
+
+    app->height = 443;
+    step_width(app, 580);
+    const float smaller = side_by_side ? app->height - occupied : (app->height - occupied - 10) / 2;
+    assert(bounds(app, table).height == smaller && bounds(app, table).width < grid.width);
+    assert(record->data_table->viewport_height == smaller - 104);
+    assert(bridge_data_table_options(record).height == smaller - 104);
+    assert(record->data_table->state.scroll_y == offset &&
+           record->data_table->state.row == keys[0]);
+    assert(bounds(app, statusbar).y == app->height - 16 - 26);
+    cui_bridge_rect header;
+    assert(cui_bridge_data_table_header_bounds(app, table, 0, &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, header.x + header.width - 5,
+                                    header.y + 8) == CUI_BRIDGE_OK);
+    step_width(app, 580);
+    assert(record->data_table->state.resizing == 1);
+
+    /* Preserve the flow slot even when there is no room for a grid body. */
+    app->height = 188;
+    step_width(app, 580);
+    assert(cui_bridge_node_bounds(app, table, &header) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, action, &header) == CUI_BRIDGE_INVALID_STATE);
+    assert(record->data_table->state.resizing == 0);
+    assert(record->data_table->state.scroll_y == offset &&
+           record->data_table->state.row == keys[0]);
+    assert(bounds(app, statusbar).y == app->height - 16 - 26);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x + 20, y) == CUI_BRIDGE_OK);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, table).height == initial);
+    assert(cui_bridge_data_table_header_bounds(app, table, 0, &header) == CUI_BRIDGE_OK);
+    assert(header.width == column.width && record->data_table->state.scroll_y == offset);
+    empty(app);
+
+    /* A fixed body height keeps its original meaning, including on a table
+     * that reserves space beside a growing sibling in a Column. */
+    assert(cui_bridge_set_visual_size(app, table, -1, 92) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 40,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, pane, &typography) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float fixed = 92 + 2 * record->data_table->row_height + 40;
+    assert(record->data_table->row_height > 32 && bounds(app, table).height == fixed);
+    assert(bounds(app, notes).height == (side_by_side ? available : available - fixed - 10));
+    assert(bounds(app, statusbar).y == options.height - 16 - 26);
+    cui_bridge_destroy(app);
+}
+
+static void data_table_window_demand_follows_height(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 400,
+                                        .height = 320};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Inbox");
+    const cui_bridge_node table = add(app, root, CUI_BRIDGE_DATA_TABLE, "Messages");
+    const char *const headers[] = {"Message"};
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_window_source_v1(app, table, headers, 1, 1000, 32) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_data_table_window_request_v1 initial, reduced, restored;
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof initial, &initial) ==
+           CUI_BRIDGE_OK);
+
+    app->height = 176;
+    step_width(app, options.width);
+    assert(cui_bridge_data_table_reveal_index_v1(app, table, 999) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof reduced, &reduced) ==
+           CUI_BRIDGE_OK);
+    assert(reduced.id != initial.id && reduced.visible_end == 1000);
+    assert(reduced.visible_end - reduced.visible_begin < initial.visible_end);
+
+    app->height = 64;
+    step_width(app, options.width);
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof restored, &restored) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_cancel_window_v1(app, table, reduced.id, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof restored, &restored) ==
+           CUI_BRIDGE_OK);
+    assert(restored.id != reduced.id && restored.visible_end == 1000 &&
+           restored.visible_begin < reduced.visible_begin);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4739,6 +4927,9 @@ int main(void) {
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);
+    data_table_fills_the_workspace(false);
+    data_table_fills_the_workspace(true);
+    data_table_window_demand_follows_height();
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
     disclosure_panel_reflows(false, false);

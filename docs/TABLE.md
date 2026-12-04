@@ -560,27 +560,44 @@ stable row ID, while composition stays within the virtual viewport. See the
 
 ### Fit a retained DataTable to a responsive pane
 
-Set the viewport width to `-1` and choose the viewport height in logical
-pixels. A definite-width retained Column supplies its inner width. A definite
-Row can allocate the remaining room beside a sibling such as a summary
-Column. The DataTable uses its share in the same frame, including when
+Set the viewport width to `-1`. A definite-width retained Column supplies its
+inner width. A definite Row can allocate the room beside a sibling such as a
+summary Column. The DataTable uses its share in the same frame, including when
 navigation stacks above it. Column widths stay fixed to their current values.
 Excess columns scroll horizontally and any pinned prefix stays at the start
 of the viewport.
 
+To fill the space between a toolbar and a status bar, create both as Rows
+in the same definite Column as the table. Use `-1` on both axes for the
+table. The height allocation includes the headings and any summary footer.
+
 ```c
-cui_bridge_status status = cui_bridge_set_visual_size(app, table, -1, 192);
+cui_bridge_set_visual_size(app, toolbar, -1, 40);
+cui_bridge_set_visual_size(app, table, -1, -1);
+cui_bridge_set_visual_size(app, statusbar, -1, 30);
 ```
+
+In a definite Row, the growing table takes its parent's inner height. In a
+definite Column, it shares the space left after insets, gaps and measurable
+fixed siblings. A positive height such as `192` sizes the scrolling body.
+The headings and summary add to that height. Zero or an unresolved fill
+uses a 240-pixel body.
 
 Keyed selection stays applied. Existing offsets are clamped to the new
 scroll limits. A keyed refresh reuses the most recently laid-out viewport
-when it restores the visible row. A definite zero width omits the table for
-that frame and ends any active drag. A parent that has yet to resolve its
-width uses the 480-pixel default.
+when it restores the visible row. A definite zero width or an allocation
+with less than one logical pixel for the scrolling body omits the grid and
+ends active drags. The next visible frame restores the grid with its held
+selection and offsets, within the current scroll limits. A parent that has
+yet to resolve its width uses the 480-pixel default.
 
-The [C inbox](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
-uses this width with `--pin`. Open the native example and resize the window
-to see which columns fit alongside the pinned Subject.
+The [Indexed inbox](../bindings/bridge/examples/data_table_window.c) fills
+both axes and fetches the visible rows as the window changes height. The
+[C inbox](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c) uses
+width fill with `--pin` to keep Subject visible on horizontal resize.
+This layout is currently documented for retained C. Immediate C sets its
+viewport explicitly, and higher-level language builders have separate size
+validation.
 
 ### Share typography with a DataTable
 
@@ -612,10 +629,10 @@ Pass a family registered for that weight on your native app, or pass `0`
 for the default family. Attach the DataTable under `inbox_pane`. With an
 active typography scope, retained body rows, headers and the automatic
 summary grow to fit the line and cell insets. The default minimum is 32
-logical pixels. The body viewport, column widths and explicit summary height
-follow their own settings. While type changes, the top visible logical row
-remains anchored within the new scroll limits. A later keyed refresh uses
-the updated row height.
+logical pixels. An explicitly sized body and summary keep their heights.
+A growing table uses the remaining allocation for its body. While type
+changes, the top visible logical row remains anchored within the new scroll
+limits. A later keyed refresh uses the updated row height.
 
 For immediate Styled C, set `cui_set_text_defaults_v2` on a containing box.
 Keep choosing the dimensions in `cui_table_options` and
@@ -638,7 +655,7 @@ The token sets the minimum height of body rows and headings, including
 numbered and grouped headings, and the default size of built-in text. An
 explicit scoped font size takes precedence. Large line heights or authored
 column insets can increase the row height. An automatic summary row uses
-the resolved height. An explicitly sized summary and the body viewport
+the resolved height. An explicitly sized summary and a fixed body viewport
 keep their dimensions. Controls mounted in cells use their own sizes,
 subject to the available cell space.
 

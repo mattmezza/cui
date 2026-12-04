@@ -5683,6 +5683,10 @@ static cui_str bridge_data_table_pack(char **cursor, const char *source) {
     *cursor += length + 1;
     return (cui_str){destination, length};
 }
+static float bridge_data_table_body_height(const cui_bridge_node_record *node) {
+    return node->visual_height > 0 ? node->visual_height : 240;
+}
+
 static cui_table_options bridge_data_table_options(const cui_bridge_node_record *node) {
     cui_table_options options = cui_table_options_default();
     options.scrollbar_style =
@@ -5690,7 +5694,9 @@ static cui_table_options bridge_data_table_options(const cui_bridge_node_record 
     options.width = node->visual_width > 0 ? node->visual_width : 480;
     if (node->visual_width == -1 && node->data_table->viewport_width > 0)
         options.width = node->data_table->viewport_width;
-    options.height = node->visual_height > 0 ? node->visual_height : 240;
+    options.height = bridge_data_table_body_height(node);
+    if (node->visual_height == -1 && node->data_table->viewport_height > 0)
+        options.height = node->data_table->viewport_height;
     options.row_height = options.header_height =
         node->data_table->row_height > 0 ? node->data_table->row_height : 32;
     options.disabled = node->disabled;
@@ -8410,6 +8416,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_GROUP_BOX || virtual_list || number || pagination || node->dock ||
          layout);
     bool fill_height = height == -1 && (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
+                                        node->kind == CUI_BRIDGE_DATA_TABLE ||
                                         bridge_scroll_viewport_kind(node->kind));
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -19279,17 +19286,21 @@ static void bridge_data_table_observe_window(cui_bridge_app *app, cui_id id,
         table->window_claim.id = 0;
 }
 
-static float bridge_data_table_row_height(cui_context *ui, const bridge_data_table_owned *table,
-                                          cui_control_label_type type, float minimum) {
+static float bridge_data_table_row_height(cui_context *ui, const cui_bridge_node_record *node,
+                                          cui_control_label_type type, cui_design_metrics metrics) {
+    if (node->size != CUI_BRIDGE_SIZE_INHERIT && type.size <= 0)
+        type.size = metrics.font_size;
     if (type.size <= 0)
-        return minimum;
+        return metrics.control_height;
+    const bridge_data_table_owned *table = node->data_table;
     float padding = 2 * CUI_TABLE_BODY_CELL_PADDING;
     for (size_t i = 0; i < table->column_count; ++i) {
         cui_border_edges edges;
         if (cui_table_get_column_padding(table->model, i, &edges))
             padding = fmaxf(padding, edges.top + edges.bottom);
     }
-    return fminf(4096, fmaxf(minimum, cui_control_label_line_extent(ui, type) + padding));
+    return fminf(4096,
+                 fmaxf(metrics.control_height, cui_control_label_line_extent(ui, type) + padding));
 }
 
 static bool bridge_data_table_metrics(const cui_bridge_node_record *node, const cui_theme *theme,
@@ -19300,23 +19311,75 @@ static bool bridge_data_table_metrics(const cui_bridge_node_record *node, const 
     return true;
 }
 
+static float bridge_data_table_footer_height(const cui_bridge_node_record *footer, float row) {
+    if (!footer)
+        return 0;
+    return footer->visual_height > 0 ? footer->visual_height : row;
+}
+
+static bool bridge_measure_fixed_data_table_height(const cui_bridge_app *app,
+                                                   const cui_bridge_node_record *node,
+                                                   cui_text_defaults_v2 defaults, float *height) {
+    const bridge_data_table_owned *table = node->data_table;
+    cui_design_metrics metrics;
+    if (!table || !bridge_data_table_metrics(node, &app->theme, &metrics))
+        return false;
+    const cui_control_label_type type =
+        cui_data_table_typography_internal(app->ui, defaults, metrics.font_size);
+    const float row = bridge_data_table_row_height(app->ui, node, type, metrics);
+    *height = bridge_data_table_body_height(node) +
+              row * (1 + (table->groups ? table->groups->level_count : 0));
+    for (uint32_t i = node->first_child; i; i = app->nodes[i].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[i];
+        if (child->data_table_region == BRIDGE_DATA_TABLE_SUMMARY_FOOTER) {
+            *height += bridge_data_table_footer_height(child, row);
+            break;
+        }
+    }
+    return true;
+}
+
+static void bridge_data_table_end_drag(cui_table_state *state) {
+    state->resizing = state->dragging = 0;
+    state->drag_active = false;
+    state->scrollbar.dragging_x = state->scrollbar.dragging_y = false;
+}
+
+static void bridge_omit_data_table(cui_bridge_app *app, cui_bridge_node_record *node, float width,
+                                   float assigned_height) {
+    if (node->data_table) {
+        bridge_data_table_end_drag(&node->data_table->state);
+        if (assigned_height >= 0)
+            bridge_data_table_clear_load_more(node->data_table);
+        bridge_data_table_clear_window_demand(node->data_table);
+        bridge_retire_surface_descendants(app, node);
+    }
+    if (assigned_height >= 0) {
+        cui_begin_box(app->ui, 0,
+                      (cui_box){.width = width,
+                                .height = assigned_height,
+                                .fixed_width = true,
+                                .fixed_height = true});
+        cui_end_box(app->ui);
+    }
+}
+
 static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
-                                     cui_bridge_node_record *node) {
+                                     cui_bridge_node_record *node, float assigned_height) {
     bridge_data_table_owned *table = node->data_table;
     const float width = fminf(bridge_fit_column_width(app, node, BRIDGE_TABLE_DEFAULT_WIDTH),
                               CUI_TABLE_GRID_MAX_WIDTH_V1);
-    if (table && node->visual_width == -1) {
+    if (table && (node->visual_width == -1 || node->visual_height == -1)) {
         cui_table_state *state = &table->state;
         const bool dragging = state->resizing || state->dragging || state->scrollbar.dragging_x ||
                               state->scrollbar.dragging_y;
-        if (width == 0 || (dragging && !cui_core_previous_pointer_region(app->ui, node->id))) {
-            state->resizing = state->dragging = 0;
-            state->drag_active = false;
-            state->scrollbar.dragging_x = state->scrollbar.dragging_y = false;
-        }
+        if (dragging && !cui_core_previous_pointer_region(app->ui, node->id))
+            bridge_data_table_end_drag(state);
     }
-    if (width == 0)
+    if (width == 0 || assigned_height == 0) {
+        bridge_omit_data_table(app, node, width, assigned_height);
         return;
+    }
     /* The grid's built-in labels use this theme. Live controls keep the app theme. */
     const cui_theme *theme = &app->theme;
     cui_theme sized;
@@ -19330,34 +19393,24 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         sized.font_size = metrics.font_size;
         theme = &sized;
     }
-    const cui_control_label_type type =
-        cui_data_table_typography_internal(app->ui, theme->font_size);
+    const cui_control_label_type type = cui_data_table_typography_internal(
+        app->ui, cui_get_text_defaults_v2(app->ui), theme->font_size);
     if (!table) {
+        if (assigned_height >= 0)
+            cui_begin_box(
+                app->ui, 0,
+                (cui_box){
+                    .width = width, .height = assigned_height, .fixed_height = true, .clip = true});
         cui_data_table_text_internal(app->ui, cui_string("No data"), theme->font_size, theme->muted,
                                      type);
+        if (assigned_height >= 0)
+            cui_end_box(app->ui);
         return;
     }
     cui_table_options options = bridge_data_table_options(node);
-    cui_control_label_type measured = type;
-    if (node->size != CUI_BRIDGE_SIZE_INHERIT && measured.size <= 0)
-        measured.size = theme->font_size;
-    const float row_height =
-        bridge_data_table_row_height(app->ui, table, measured, metrics.control_height);
-    if (row_height != options.row_height) {
-        /* The logical top row can be unloaded in a sparse table. */
-        const float top = floorf(table->state.scroll_y / options.row_height);
-        const float within = table->state.scroll_y - top * options.row_height;
-        table->state.scroll_y = top * row_height + (within < row_height ? within : 0);
-        table->state.scrollbar.dragging_y = false;
-    }
-    options.row_height = options.header_height = row_height;
+    const float row_height = bridge_data_table_row_height(app->ui, node, type, metrics);
     options.width = width;
-    uint64_t frame = table->load_more_enabled ? cui_frame_sequence(app->ui) : 0;
-    if (options.disabled)
-        bridge_data_table_clear_load_more(table);
-    options.load_more = frame && !table->page_id && !options.disabled && !options.loading &&
-                        table->row_count < table->row_capacity;
-    options.load_more_threshold = table->load_more_threshold;
+    options.height = bridge_data_table_body_height(node);
     bridge_data_table_content contents[CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1];
     bridge_data_table_presentation presentation = {
         .app = app, .table = table, .options = options, .text_type = type, .contents = contents};
@@ -19366,12 +19419,34 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     cui_data_table_parts_v1 parts = {0};
     const cui_bridge_node_record *footer = presentation.footer;
     if (footer) {
-        parts.footer_height =
-            footer->visual_height > 0 ? footer->visual_height : options.row_height;
+        parts.footer_height = bridge_data_table_footer_height(footer, row_height);
         parts.footer_label =
             cui_string(footer->text && footer->text[0] ? footer->text : "Table summary");
         parts.render_footer = footer->first_child ? bridge_data_table_paint_footer : NULL;
     }
+    if (assigned_height >= 0) {
+        options.height =
+            assigned_height - row_height * (1 + options.group_header_count) - parts.footer_height;
+        if (options.height < 1) {
+            bridge_omit_data_table(app, node, width, assigned_height);
+            return;
+        }
+    }
+    if (row_height != options.row_height) {
+        /* The logical top row can be unloaded in a sparse table. */
+        const float top = floorf(table->state.scroll_y / options.row_height);
+        const float within = table->state.scroll_y - top * options.row_height;
+        table->state.scroll_y = top * row_height + (within < row_height ? within : 0);
+        table->state.scrollbar.dragging_y = false;
+    }
+    options.row_height = options.header_height = row_height;
+    uint64_t frame = table->load_more_enabled ? cui_frame_sequence(app->ui) : 0;
+    if (options.disabled)
+        bridge_data_table_clear_load_more(table);
+    options.load_more = frame && !table->page_id && !options.disabled && !options.loading &&
+                        table->row_count < table->row_capacity;
+    options.load_more_threshold = table->load_more_threshold;
+    presentation.options = options;
     const cui_data_table_parts_v1 *view = footer ? &parts : NULL;
     options.render_userdata = &presentation;
     if (presentation.custom_headers)
@@ -24530,7 +24605,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TABLE) {
         bridge_render_table(app, node);
     } else if (node->kind == CUI_BRIDGE_DATA_TABLE) {
-        bridge_render_data_table(app, slot, node);
+        bridge_render_data_table(app, slot, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_PLOT) {
         bridge_render_plot(app, node);
     } else if (node->kind == CUI_BRIDGE_COMMAND) {
@@ -25313,13 +25388,15 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
 
 static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
     return node->visual_height == -1 &&
-           (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || bridge_responsive_container(node) ||
-            bridge_scroll_viewport_kind(node->kind));
+           (node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_DATA_TABLE || node->dock ||
+            bridge_responsive_container(node) || bridge_scroll_viewport_kind(node->kind));
 }
 
 static float bridge_column_share_height(const cui_bridge_app *app,
                                         const cui_bridge_node_record *column, float remaining) {
     uint32_t growers = 0, children = 0;
+    const cui_text_defaults_v2 defaults =
+        cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), column->text_defaults);
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
         if (bridge_layout_floating(pane->kind))
@@ -25331,7 +25408,12 @@ static float bridge_column_share_height(const cui_bridge_app *app,
             remaining -= bridge_sidebar_extent(pane).height;
         else if (bridge_scroll_viewport_kind(pane->kind))
             remaining -= bridge_scroll_viewport_height(pane, -1);
-        else if (pane->visual_height > 0 && (pane->dock || bridge_responsive_container(pane)))
+        else if (pane->kind == CUI_BRIDGE_DATA_TABLE) {
+            float height;
+            if (!bridge_measure_fixed_data_table_height(app, pane, defaults, &height))
+                return -1;
+            remaining -= height;
+        } else if (pane->visual_height > 0 && (pane->dock || bridge_responsive_container(pane)))
             remaining -= pane->visual_height;
         else
             return -1;

@@ -129,11 +129,12 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     inbox view = {.app = cui_bridge_create(&options, &status)};
     CHECK(view.app && status == CUI_BRIDGE_OK);
-    cui_bridge_node root, toolbar;
+    cui_bridge_node root, toolbar, statusbar;
     CHECK(cui_bridge_node_create(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "inbox",
                                  &root) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_ROW, "toolbar", &toolbar) ==
           CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_visual_size(view.app, toolbar, -1, 40) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, toolbar, CUI_BRIDGE_BUTTON, "jump", &view.jump) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.jump, "Jump to row 75,001") == CUI_BRIDGE_OK);
@@ -143,11 +144,14 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_node_create(view.app, toolbar, CUI_BRIDGE_BUTTON, "fail", &view.fail) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.fail, "Simulate failure") == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "status", &view.status) ==
-          CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_DATA_TABLE, "messages", &view.table) ==
           CUI_BRIDGE_OK);
-    CHECK(cui_bridge_set_visual_size(view.app, view.table, 560, 310) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_visual_size(view.app, view.table, -1, -1) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_ROW, "statusbar", &statusbar) ==
+          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_visual_size(view.app, statusbar, -1, 30) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_node_create(view.app, statusbar, CUI_BRIDGE_LABEL, "status", &view.status) ==
+          CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_design_size(view.app, view.table, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_data_table_set_window_source_v1(view.app, view.table, columns, 2, messages,
                                                      capacity) == CUI_BRIDGE_OK);

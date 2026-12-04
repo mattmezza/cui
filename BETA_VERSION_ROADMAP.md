@@ -393,6 +393,11 @@ toolbars and status bars. Headless C checks both Row and Column allocation,
 same-frame nested text width, scrollbar geometry, a wheel Change during
 resize, and preserved offsets when a collapsed pane returns.
 [Scrolling workspace](docs/SCROLL.md#fill-the-height-of-a-retained-workspace)
+Retained DataTable can fill the same workspace height. The body uses the space
+left below grouped headings and above a summary footer. Headless checks cover
+Row and Column allocation, fixed-body compatibility, preserved selection
+and scroll, and revised indexed row requests after resize or collapse.
+[Responsive inbox](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

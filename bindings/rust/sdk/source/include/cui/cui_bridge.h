@@ -1227,9 +1227,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui
  * Cell access and bounds still use zero-based indices in the supplied data.
  * The legacy setter keeps assigning keys 1..row_count and resetting state.
  * Scoped typography sizes built-in labels, rows, headings and automatic
- * summary height. The configured body viewport height stays in logical
- * pixels. When row height changes, the visible logical row stays anchored
- * within the new scroll limits. */
+ * summary height. A fixed body viewport height stays in logical pixels.
+ * When row height changes, the visible logical row stays anchored within
+ * the new scroll limits. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_keyed(
     cui_bridge_app *, cui_bridge_node, const char *const *headers, uint32_t column_count,
     const char *const *cells, const uint32_t *row_keys, uint32_t row_count);
@@ -4039,6 +4039,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * default. A definite zero inner width omits the component from that frame.
  * The selected grid policy can still expand a static Table to fit column
  * minima. DataTable keeps its authored column widths and scrolls its viewport.
+ * DataTable height -1 fills the inner height of a definite Row or shares
+ * the remaining height of a definite Column with measurable siblings.
+ * The allocation includes headings and the optional summary. A grid with
+ * less than one logical pixel left for its scrolling body keeps its flow
+ * allocation and omits interactive content for that frame. Selection and
+ * scroll offsets survive the omission. Positive height sizes the body
+ * alone. Zero or unresolved height uses the 240-pixel body default.
  * DescriptionList accepts a fixed width or 0/-1 to fill. Its height is
  * intrinsic, so pass zero for height. Default labels narrow with the cells
  * at a definite width. A definite zero width omits the list for the frame.

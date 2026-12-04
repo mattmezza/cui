@@ -2893,9 +2893,8 @@ static inline cui_control_label_type cui_control_label_typography(cui_context *u
                                     .style = defaults.style};
 }
 
-static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
-                                                                        float size) {
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+static inline cui_control_label_type
+cui_data_table_typography_internal(cui_context *ui, cui_text_defaults_v2 defaults, float size) {
     if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
         return (cui_control_label_type){0};
     return cui_control_label_typography(ui, defaults, size, 0, true);
@@ -3552,7 +3551,8 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
         result = cui_table_reduce(ui, id, m, s, o);
     if (result.error != CUI_TABLE_OK && result.error != CUI_TABLE_CAPACITY)
         return result;
-    const cui_control_label_type type = cui_data_table_typography_internal(ui, t->font_size);
+    const cui_control_label_type type =
+        cui_data_table_typography_internal(ui, cui_get_text_defaults_v2(ui), t->font_size);
     cui_table_options original = o;
     cui_scroll_geometry geometry = cui_table_scroll_layout(m, o);
     if (o.scrollbars) {

@@ -5705,9 +5705,8 @@ static inline cui_control_label_type cui_control_label_typography(cui_context *u
                                     .style = defaults.style};
 }
 
-static inline cui_control_label_type cui_data_table_typography_internal(cui_context *ui,
-                                                                        float size) {
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+static inline cui_control_label_type
+cui_data_table_typography_internal(cui_context *ui, cui_text_defaults_v2 defaults, float size) {
     if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
         return (cui_control_label_type){0};
     return cui_control_label_typography(ui, defaults, size, 0, true);

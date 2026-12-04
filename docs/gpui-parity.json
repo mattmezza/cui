@@ -14333,6 +14333,16 @@
           "scope": "A growing viewport updates when the neighboring summary changes width. Pinned columns, horizontal scroll and keyed selection survive resize. Zero allocated width ends a captured resize without a late column change."
         },
         {
+          "name": "retained C viewport height during resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/data_table_window.c",
+            "docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane"
+          ],
+          "scope": "A definite Row or Column allocates the full grid height including grouped headings and a summary. Headless C covers fixed-body compatibility, preserved selection and scroll, drag cancellation and sparse row requests after resize or omission. Indexed inbox fills both axes."
+        },
+        {
           "name": "retained keyed Select shadow targets",
           "status": "tested",
           "evidence": [

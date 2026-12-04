@@ -1674,8 +1674,11 @@ to render the resulting invalidation. See
 
 For a responsive retained C DataTable, pass width `-1` with
 `cui_bridge_set_visual_size` to fit a definite Column or share a definite Row.
-Authored column widths and pins stay applied,
-and a keyed refresh restores the visible row using the last viewport. See
+Height `-1` fills a definite Row or shares a definite Column's remaining
+height, including headings and the summary. A positive height sizes the body
+alone. A collapsed grid keeps selection and offsets and stops active drags.
+Authored column widths and pins stay applied. A keyed refresh restores the
+visible row using the last viewport. See
 `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 
 A DataTable inherits scoped size, face, tracking and line height for built-in

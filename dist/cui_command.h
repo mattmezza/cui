@@ -2562,6 +2562,7 @@ static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float co
 typedef struct {
     cui_id palette;
     float width, fallback_width;
+    bool initial_slots;
 } cui_command_width_watch;
 
 static float cui_command_allocated_width(cui_rect bounds, float fallback) {
@@ -2578,7 +2579,8 @@ static bool cui_command_remeasure_grow_width(const cui_prepaint_info *info, cons
     /* Mandatory list insets can overflow a narrow clip. Compare the palette
      * allocation used to derive the row width, not that of a list descendant. */
     if (cui_core_prepaint_layout_bounds(writer, watch->palette, &bounds) &&
-        fabsf(cui_command_allocated_width(bounds, watch->fallback_width) - watch->width) >= .01f)
+        (watch->initial_slots ||
+         fabsf(cui_command_allocated_width(bounds, watch->fallback_width) - watch->width) >= .01f))
         cui_prepaint_request_frame(writer);
     return true;
 }
@@ -2728,12 +2730,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     /* A definite column can have zero content width when its padding fills it. */
     bool definite_width = grow_width && cui_core_query_column_inner_width(ui, &parent_width);
     float fallback_width = 380 * density;
-    float width = definite_width ? parent_width
-                  : grow_width   ? cui_command_allocated_width(cui_bounds(ui, id), fallback_width)
-                                 : o.width;
     const bool unresolved_width = grow_width && !definite_width;
+    const cui_rect previous = unresolved_width ? cui_bounds(ui, id) : (cui_rect){0};
+    const bool slot_width_known = !unresolved_width || previous.w > 0 || previous.h > 0;
+    float width = definite_width ? parent_width
+                  : grow_width   ? cui_command_allocated_width(previous, fallback_width)
+                                 : o.width;
     const float frame_inner_width = fmaxf(0, width - frame_border);
-    const float frame_slot_width = unresolved_width ? -1 : frame_inner_width;
+    const float frame_slot_width = slot_width_known ? frame_inner_width : -1;
     cui_scroll_options scroll = {.width = fmaxf(1, frame_inner_width),
                                  .height = o.max_height,
                                  .vertical = true,
@@ -2903,7 +2907,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 const float viewport_width =
                     cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
                 const float slot_width =
-                    unresolved_width ? -1 : fmaxf(0, viewport_width - 2 * inset);
+                    slot_width_known ? fmaxf(0, viewport_width - 2 * inset) : -1;
                 policy.render_slot(ui, slot_width, policy.empty_slot);
             } else if (o.empty)
                 o.empty(ui, t, s, o.empty_user);
@@ -2925,21 +2929,12 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
              * the viewport is known, including when no content width remains. */
             if (!unresolved_width)
                 row_width = fmaxf(0, viewport_width - 2 * inset - gutter_remainder);
-            cui_id allocation = unresolved_width && custom_measure ? cui_command_part_id(id, 3) : 0;
-            cui_begin_box(ui, allocation,
+            cui_begin_box(ui, 0,
                           (cui_box){.width = -1,
                                     .height = -1,
                                     .row = gutter_remainder > 0,
                                     .custom_padding = true,
                                     .padding_edges = {.left = inset, .right = inset}});
-            if (allocation) {
-                const cui_command_width_watch watch = {id, width, fallback_width};
-                (void)cui_set_prepaint(
-                    ui, (cui_prepaint_options){.callback = cui_command_remeasure_grow_width,
-                                               .payload = &watch,
-                                               .payload_bytes = sizeof watch,
-                                               .command_budget = 1});
-            }
             cui_begin_box(ui, 0, (cui_box){.width = -1, .height = -1});
         }
         size_t position = 0;
@@ -3094,6 +3089,24 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         policy.render_slot(ui, frame_slot_width, policy.footer_slot);
     else if (o.footer)
         o.footer(ui, t, s, o.footer_user);
+    const bool mounted_slots =
+        policy.render_slot && (policy.header_slot || policy.footer_slot ||
+                               (list_open && !s->row_count && !s->loading && policy.empty_slot));
+    if (unresolved_width && (custom_measure || mounted_slots)) {
+        const cui_command_width_watch watch = {.palette = id,
+                                               .width = width,
+                                               .fallback_width = fallback_width,
+                                               .initial_slots = mounted_slots && !slot_width_known};
+        /* Keep the width observation private to the palette and out of flow. */
+        cui_begin_absolute_box(ui, cui_command_part_id(id, 3), (cui_box){0},
+                               (cui_rect){0, 0, 1, 1});
+        (void)cui_set_prepaint(ui,
+                               (cui_prepaint_options){.callback = cui_command_remeasure_grow_width,
+                                                      .payload = &watch,
+                                                      .payload_bytes = sizeof watch,
+                                                      .command_budget = 1});
+        cui_end_box(ui);
+    }
     if (!o.disabled && cui_focus_within(ui, id))
         for (size_t i = 0; i < event_count; ++i) {
             const cui_event *e = &events[i];

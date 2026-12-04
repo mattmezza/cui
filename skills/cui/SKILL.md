@@ -1382,8 +1382,9 @@ In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.
 A definite palette gives its current content width to a growing direct child
-in a slot, including a TextView using width `-1`. Empty uses the list viewport
-and its insets. See `docs/COMMAND.md#fit-a-document-inside-a-slot`.
+in a slot, including a TextView using width `-1`. With an intrinsic Row sibling,
+the slots receive the completed width on a follow-up redraw. Empty uses the
+list viewport and its insets. See `docs/COMMAND.md#fit-a-document-inside-a-slot`.
 Use `cui_bridge_command_item_content_create_v1` to compose a passive retained
 result in C. The Item title and keywords still determine filtering and
 accessibility. See `docs/COMMAND.md#compose-a-retained-command-result`.

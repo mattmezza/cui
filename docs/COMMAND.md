@@ -822,14 +822,17 @@ set the Command width to `-1` with `cui_bridge_set_visual_size`. Its slots
 receive the current width on the same step. Fitting siblings such as a
 Toolbar with passive labels and ordinary actions can also reserve their
 width before a Command wraps its slots. If a sibling's intrinsic width is
-unavailable before submission, the ordinary width-settling rules apply.
+unavailable before submission, the palette reads its completed width on a
+follow-up frame and applies it to Header, Footer and Empty. Each later width
+change can request another follow-up. Slot focus and input ownership stay with
+the existing controls. A definite pane width keeps the resize in one frame.
 [Retained Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
 ### Stack palette controls at narrow widths
 
 In retained C, give Header, Footer or Empty a responsive pane policy.
 Put one Column or Row under the slot for each pane. You can also apply the
-policy to a Row or Column directly inside the slot. The palette's current
+policy to a Row or Column directly inside the slot. The palette's resolved
 inner width drives the breakpoint, including the scrollbar gutter in Empty.
 
 ```c

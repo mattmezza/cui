@@ -20,7 +20,7 @@ typedef struct {
 static bool same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
-static palette create_with_root(uint32_t events, cui_bridge_kind layout) {
+static palette unpainted_palette(uint32_t events, cui_bridge_kind layout) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -40,6 +40,10 @@ static palette create_with_root(uint32_t events, cui_bridge_kind layout) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(p.app, p.first, "Open") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(p.app, p.second, "Résumé") == CUI_BRIDGE_OK);
+    return p;
+}
+static palette create_with_root(uint32_t events, cui_bridge_kind layout) {
+    palette p = unpainted_palette(events, layout);
     assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
     return p;
 }
@@ -774,9 +778,18 @@ static const cui_semantic *command_semantic(const palette *p, cui_id id) {
     return NULL;
 }
 
-static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
-    palette p = create_with_root(16, nested ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN);
+static void slot_panes_follow_palette_resize(uint32_t role, bool nested, bool intrinsic) {
+    const cui_bridge_kind root_kind = nested ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN;
+    palette p = intrinsic ? unpainted_palette(16, root_kind) : create_with_root(16, root_kind);
     cui_bridge_app *app = p.app;
+    if (intrinsic) {
+        /* This intrinsic sibling has no special width measurer in the retained Row. */
+        cui_bridge_node context;
+        assert(cui_bridge_node_create(app, p.root, CUI_BRIDGE_MARKER, "Context", &context) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, context, "Workspace status") == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, p.root, 12) == CUI_BRIDGE_OK);
+    }
     const cui_bridge_node slot = command_slot(&p, role, "Preview slot");
     cui_bridge_node layout = slot;
     if (nested)
@@ -813,9 +826,26 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
         assert(cui_bridge_set_text(app, p.command, "no matching results") == CUI_BRIDGE_OK);
     }
 
-    app->width = 532;
     assert(cui_bridge_set_visual_size(app, p.command, nested ? -1 : 500, 240) == CUI_BRIDGE_OK);
+    if (intrinsic) {
+        /* A slot still needs a second submission when the first allocation
+         * happens to equal the provisional width used for row metrics. */
+        const float provisional = 380 * app->theme.font_size / 16;
+        app->width = 32 + 12 + cui_marker_options_default().width + provisional;
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        assert(cui_bounds(app->ui, bridge_node(app, p.command)->id).w == provisional);
+        assert(cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const cui_rect a = cui_bounds(app->ui, bridge_node(app, reading)->id);
+        const cui_rect b = cui_bounds(app->ui, bridge_node(app, tools)->id);
+        assert(a.y == b.y && b.w == 116);
+    }
+    app->width = intrinsic ? 1040 : 532;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    if (intrinsic) {
+        assert(cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    }
     if (role == CUI_BRIDGE_COMMAND_EMPTY_V1) {
         cui_bridge_notification_v1 next_event;
         uint32_t needed;
@@ -831,6 +861,13 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
     const cui_id layout_id = bridge_node(app, layout)->id;
     const cui_rect left = cui_bounds(app->ui, reading_id), right = cui_bounds(app->ui, tools_id);
     const cui_rect wide = cui_bounds(app->ui, layout_id);
+    if (!(wide.w > 450 && right.w == 116 && left.y == right.y)) {
+        const cui_rect frame = cui_bounds(app->ui, bridge_node(app, p.command)->id);
+        fprintf(
+            stderr,
+            "Command %u at %.2f: frame %.2f, slot %.2f, left (%.2f, %.2f), right (%.2f, %.2f)\n",
+            role, app->width, frame.w, wide.w, left.w, left.y, right.w, right.y);
+    }
     assert(wide.w > 450 && right.w == 116 && left.y == right.y);
     assert(left.x == wide.x + 6 && right.x == left.x + left.w + 12);
     assert(left.w + right.w + 12 + 6 + 8 == wide.w);
@@ -838,13 +875,17 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
     assert(view->viewport.w == left.w);
     const float initial_height = view->height;
 
-    app->width = 292;
+    app->width = intrinsic ? 800 : 292;
     if (!nested)
         assert(cui_bridge_set_visual_size(app, p.command, 260, 240) == CUI_BRIDGE_OK);
     const cui_id button_id = bridge_node(app, button)->id;
     cui_focus(app->ui, button_id);
     key(&p, CUI_BRIDGE_KEY_ENTER);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    if (intrinsic) {
+        assert(cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    }
     const cui_rect top = cui_bounds(app->ui, reading_id), bottom = cui_bounds(app->ui, tools_id);
     const cui_rect narrow = cui_bounds(app->ui, layout_id);
     assert(narrow.w < wide.w && top.x == narrow.x + 6 && bottom.x == top.x);
@@ -872,10 +913,14 @@ static void slot_panes_follow_palette_resize(uint32_t role, bool nested) {
         assert(poll(&p, 0, &other, payload, sizeof payload, &needed) == CUI_BRIDGE_EMPTY);
     }
 
-    app->width = 532;
+    app->width = intrinsic ? 1040 : 532;
     if (!nested)
         assert(cui_bridge_set_visual_size(app, p.command, 500, 240) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    if (intrinsic) {
+        assert(cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    }
     assert(cui_bounds(app->ui, reading_id).w == left.w);
     assert(cui_bounds(app->ui, tools_id).x == right.x);
     assert(view->height == initial_height && cui_focused(app->ui) == button_id);
@@ -2270,9 +2315,12 @@ int main(void) {
     grouped_capacity();
     slots_loading_and_input();
     slots_follow_current_palette_width();
-    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_HEADER_V1, false);
-    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_FOOTER_V1, true);
-    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_EMPTY_V1, false);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_HEADER_V1, false, false);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_FOOTER_V1, true, false);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_EMPTY_V1, false, false);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_HEADER_V1, true, true);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_FOOTER_V1, true, true);
+    slot_panes_follow_palette_resize(CUI_BRIDGE_COMMAND_EMPTY_V1, true, true);
     cancel_order_and_compatibility();
     cancel_capacity_and_stale_origin();
     cancel_dialog_policy_and_focus();

@@ -111,6 +111,8 @@ After creating the TextView, call
 units. The scrollable view wraps to the current width of a definite column,
 including a column allocated by the retained responsive pane API. Keep the
 document handle across a breakpoint to preserve its selection and focus.
+A direct child of the root Column uses the window’s current inner width on
+the first resize step.
 An ordinary child column can pass this width through to the document. Set
 that column to `cui_bridge_set_visual_size(app, reading, -1, 0)` to scope
 typography without losing the pane's width.
@@ -159,11 +161,12 @@ shows selectable Markdown beside the account rail.
 
 ### Keep the current line visible as text reflows
 
-Scrollable TextView in the component gallery, and retained C TextView with
-height `-1`, preserve the reading position during width changes. The presenter
-keeps a rendered byte from the line at the top of the viewport. It repositions
-that byte's line after wrapping, within the new scroll limits. Consecutive
-width changes use the same byte until scrolling establishes a new position.
+The gallery's scrollable TextView preserves the reading position when its
+width or typography changes. Try toggling **Reading typography** after
+scrolling partway down. Retained C uses the same default with height `-1`.
+The presenter keeps a rendered byte from the line at the top of the viewport.
+It repositions that byte's line after reflow, within the new scroll limits.
+Consecutive changes use the same byte until scrolling establishes a new position.
 
 In immediate C, keep one zero-initialized `cui_text_view_scroll_anchor_v1`
 with the document and pass it to the presenter each frame.
@@ -181,12 +184,31 @@ cui_text_view_with_scroll_anchor_v1(ui, document_id, theme, &document,
                                      (cui_text_view_link_handler){0});
 ```
 
+In retained C, select the same policy for a fixed-height document when you
+set up its viewport. The workspace example uses it for the reading guide.
+
+```c
+cui_bridge_set_visual_size(app, guide, -1, 160);
+cui_bridge_status status = cui_bridge_text_view_set_reflow_policy_v1(
+    app, guide, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1);
+```
+
+Use `CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1` to preserve the pixel offset
+subject to scroll limits at any height. `CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1`
+anchors on height `-1` and preserves the offset at fixed or default height.
+Changing the policy keeps the current document, selection, focus and scroll
+position, and schedules redraw without an event. The setter is available
+for scrollable TextViews in retained C. The high-level language builders
+currently use the default policy.
+[Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
+
 Wheel input applies to the new position. An explicit reveal or active drag
-takes precedence. A line must be visible in the previous viewport to form an
-anchor. Replacing the source or collapsing a fill pane to zero drops that
-geometry. The next visible layout clamps the previous pixel offset. Legacy
-immediate C entry points and retained fixed-height views keep pixel-offset
-scrolling.
+takes precedence. A retained pane with line anchoring can collapse to zero
+and reopen at a different width with the same reading line in view. While
+collapsed, it publishes no bounds and accepts no pointer input. Replacing
+the source or collapsing during a drag falls back to the previous pixel
+offset, clamped to the reopened viewport. Legacy immediate C entry points
+keep pixel-offset scrolling.
 
 ### Compare a draft with a fixed reference
 
@@ -676,6 +698,10 @@ Ordinary and shared pointer selection follow visual rows. A standalone drag keep
 its starting glyph when the reading pane moves or wraps after a width or font
 change. Dragging back to a visible row also includes text between that row and a
 starting glyph that has moved outside the vertical scroll viewport.
+Mouse selection starts on press. A finger changes selection on tap release.
+Touch panning and cancelled touches preserve the current selection, including
+when the pan starts in another member of the same shared selection. Tap a link
+to activate it with the usual pointer evidence.
 Dragging within an image selects no text and copies no Source syntax; a tap on a
 linked image still activates its link, while a drag cancels that release activation.
 Reverse text-image-text drags retain their direction and include image syntax in
@@ -697,6 +723,23 @@ The website's Markdown example starts with a visible fenced C code block, then s
 Mount TextView in the Body or Actions slot. Its viewport fits the available
 card width and keeps its selection and scroll offset when the card is dismissed.
 See [the Markdown checklist](NOTIFICATION_COMPOSITION.md#show-a-markdown-checklist-in-retained-c).
+
+## Scroll a document with the keyboard
+
+In Scrollable mode, press Tab to focus an overflowing document. The focus ring
+uses the theme's focus color. Up and Down scroll by the normal line height.
+Page Up and Page Down scroll by one viewport. The keys work with hidden bars
+and preserve any existing selection.
+
+In a selectable TextView, Control or Command with Home or End jumps to the
+start or end of the viewport's scroll range. Unmodified Home and End keep
+moving the selection cursor, and Shift still extends the selection. In a
+nonselectable TextView, plain Home and End scroll to the edges. A scroll key
+only consumes the event if the offset changes.
+
+Links remain separate tab stops with their own activation. The document
+itself leaves the Tab order when it fits its viewport, is disabled or is
+omitted. Immediate C and retained C use the same behavior.
 
 ## Escape inside a surface
 

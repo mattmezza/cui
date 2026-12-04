@@ -235,6 +235,8 @@ int main(int argc, char **argv) {
     cui_bridge_node guide =
         create(app, guide_card, CUI_BRIDGE_TEXT_VIEW, "workspace-guide", workspace_guide);
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
+    check(cui_bridge_text_view_set_reflow_policy_v1(app, guide,
+                                                    CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1));
     work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
     cui_bridge_node tools = create(app, tips, CUI_BRIDGE_TOOLBAR, "guide-tools", "Guide tools");

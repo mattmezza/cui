@@ -555,18 +555,33 @@ static void notification_text_view(uint32_t role) {
     const float wheel_offset = state->scroll.y;
     assert(wheel_offset > 0 && open(app, card));
     expect_empty(app);
+    const size_t anchor = state->anchor, cursor = state->cursor;
     const cui_event_type pan[] = {CUI_EVENT_POINTER_DOWN, CUI_EVENT_POINTER_MOVE,
                                   CUI_EVENT_POINTER_UP};
-    for (size_t i = 0; i < sizeof pan / sizeof *pan; ++i)
+    for (size_t i = 0; i < sizeof pan / sizeof *pan; ++i) {
         assert(cui_queue_event(app->ui, (cui_event){.type = pan[i],
                                                     .x = x + 12,
                                                     .y = viewport.y + (i ? 12 : 40),
                                                     .pointer_type = CUI_POINTER_TOUCH,
                                                     .pointer_id = 18}));
-    step(app);
+        step(app);
+        assert(state->anchor == anchor && state->cursor == cursor && open(app, card));
+        expect_empty(app);
+    }
     const float offset = state->scroll.y;
-    assert(offset > wheel_offset && open(app, card));
-    /* TextView's touch down collapses the selection before the scroll takes over. */
+    assert(offset > wheel_offset);
+    cui_event tap_event = {.type = CUI_EVENT_POINTER_DOWN,
+                           .x = x + 12,
+                           .y = viewport.y + 12,
+                           .pointer_type = CUI_POINTER_TOUCH,
+                           .pointer_id = 19};
+    assert(cui_queue_event(app->ui, tap_event));
+    step(app);
+    assert(state->anchor == anchor && state->cursor == cursor);
+    expect_empty(app);
+    tap_event.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, tap_event));
+    step(app);
     assert(state->anchor == state->cursor);
     expect_event(app, view, CUI_BRIDGE_EVENT_CHANGE);
     expect_empty(app);

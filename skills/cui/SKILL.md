@@ -1920,7 +1920,12 @@ the image alt text in the accessible name.
 List markers follow the first text row if an inline image enlarges that row.
 For shared pointer selection, call `cui_text_view_selection_update` before
 submitting any member. The drag's starting glyph follows reflow in its source
-view. See `docs/TEXT_VIEW.md#document-format-and-interaction`.
+view. A finger tap changes selection on release. Touch panning preserves the
+selection in ordinary and shared TextViews. See
+`docs/TEXT_VIEW.md#document-format-and-interaction`.
+An overflowing TextView is a Tab stop even with hidden bars. Up, Down and
+Page Up/Down preserve selection. Control or Command with Home/End scrolls
+selectable views to either end. See `docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard`.
 TextView honors Unicode line and paragraph separators in rendered text.
 Triple-click selects the logical line. Copying across lines preserves the
 separator bytes.
@@ -1945,6 +1950,15 @@ A definite containing column gives same-frame wrapping during resize. For
 immediate C, a definite zero inner width omits a growing view and keeps its
 document and local selected range for reopening. For
 retained C, pass width -1 and a viewport height to `cui_bridge_set_visual_size`.
+Use `cui_bridge_text_view_set_reflow_policy_v1` for a scrollable retained C
+TextView. Choose `CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1` to preserve
+the reading position at a fixed height or `CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1`
+to keep the pixel offset. The default anchors only with a height of `-1`.
+An anchored retained view can reopen at another width after a zero-sized
+pane and keep its reading line. Replacing the source or collapsing during
+a drag falls back to the pixel offset within the new scroll limits.
+Both the immediate `cui_text_view_with_scroll_anchor_v1` and the retained
+line policy keep the reading line through font and line-height changes.
 Use `cui_text_view_with_code_family_v1` or
 `cui_bridge_text_view_set_code_family_v1` for inline and block code in a
 registered monospace family. Zero uses the provider's default monospace

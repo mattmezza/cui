@@ -78,7 +78,10 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   Both slots can also mount a selectable Markdown TextView. It fits the
   card and preserves selection and scroll on dismissal. The runnable
   Reports workspace opens a review checklist inside the card.
-  Touch pans that start on the text still clear the current selection.
+  Touch pans over text preserve selection. Headless Linux covers both card
+  slots and shared selection across TextViews. Headless Chromium verifies
+  finger pan and tap in the WASM TextView. A completed tap can clear the
+  selection without closing the card.
   [Checklist](docs/NOTIFICATION_COMPOSITION.md#show-a-markdown-checklist-in-retained-c)
   Broader child-slot coverage and cross-family focus cases remain open.
   [Root guide](docs/ROOT.md#replace-a-mounted-sheet) ·
@@ -409,9 +412,12 @@ below a fixed heading. The Harbor example uses it beside a Sidebar. Headless
 C checks wrapped text, scrollbars and selection through resize and omission.
 [Responsive reading pane](docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
 An opt-in Styled TextView keeps a visible line through consecutive width
-changes. Height-fill retained C and the scrollable gallery use it. Tests
-cover the restored reading position, same-frame wheel input and explicit
-reveal precedence. [Reading position](docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows)
+and typography changes. The scrollable gallery uses it. Retained C offers the same policy
+at a fixed height and can also preserve the pixel offset at any height.
+The default anchors filling viewports. Tests cover the restored reading
+position as root and allocated Columns collapse and reopen at a different
+width, same-frame wheel input and explicit reveal precedence.
+[Reading position](docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows)
 Retained Tree and MessageScroller also fill workspace height. A collapsed
 Tree keeps its pending reveal and selection. The conversation keeps its
 history and follows the latest message only when it was already following.
@@ -1553,6 +1559,9 @@ subsets keep their compatibility checks and documented limitations.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
+   An overflowing TextView can receive Tab focus and scroll with hidden bars.
+   Headless C and Chromium verify line and page navigation, unchanged selection
+   and return to the start of the document. [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)
    Immediate and retained C can opt a Scrollable into Tab focus and keyboard
    navigation with hidden bars. Arrow keys move their own axes. Page and edge
    keys prefer the overflowing vertical axis. Child controls keep their keys.

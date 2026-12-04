@@ -518,6 +518,13 @@ cui_text_view_shared_drag_owner(cui_context *ui, const cui_text_view_selection *
     }
     return NULL;
 }
+static cui_id cui_text_view_touch_tap(cui_context *ui, size_t index, const cui_event *event) {
+    /* Touch down may turn into scrolling. Core only activates a completed tap. */
+    if (event->pointer_type != CUI_POINTER_TOUCH || event->type != CUI_EVENT_POINTER_UP ||
+        event->pointer_button != CUI_POINTER_PRIMARY)
+        return 0;
+    return cui_event_activation(ui, index);
+}
 bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                                     cui_text_view_options o) {
     if (!ui || !m)
@@ -536,17 +543,21 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                 m->dragging = false;
             continue;
         }
-        if (e->type == CUI_EVENT_POINTER_DOWN && e->pointer_button == CUI_POINTER_PRIMARY) {
+        const bool touch = e->pointer_type == CUI_POINTER_TOUCH;
+        const cui_id tap = cui_text_view_touch_tap(ui, i, e);
+        if (tap || (!touch && e->type == CUI_EVENT_POINTER_DOWN &&
+                    e->pointer_button == CUI_POINTER_PRIMARY)) {
+            const cui_id target = tap ? tap : cui_event_target(ui, i);
             for (size_t j = 0; j < m->count; ++j) {
                 cui_text_view_selection_member *p = &m->members[j];
                 if (!p->enabled || !p->state->glyph_count || p->state->viewport.w <= 0 ||
                     p->state->viewport.h <= 0 || !cui_event_hit_within_scope(ui, i, p->scope) ||
-                    !cui_text_view_selection_target(p->state, p->id, cui_event_target(ui, i)))
+                    !cui_text_view_selection_target(p->state, p->id, target))
                     continue;
                 cui_text_view_selection_clear(m);
                 changed = true;
                 m->owner = p->id;
-                if (e->click_count >= 2) {
+                if (!touch && e->click_count >= 2) {
                     m->scope = p->scope;
                     m->active = cui_text_view_multi_click(p->state, p->table_mode, e);
                     m->dragging = false;
@@ -555,14 +566,16 @@ bool cui_text_view_selection_update(cui_context *ui, cui_text_view_selection *m,
                     break;
                 }
                 changed |= cui_text_view_selection_project(m, p->scope, e->x, e->y, e->x, e->y);
-                cui_text_view_record_anchor(p->state, p->table_mode, e->x, e->y);
-                m->dragging = true;
+                if (!touch)
+                    cui_text_view_record_anchor(p->state, p->table_mode, e->x, e->y);
+                m->dragging = !touch;
                 cui_focus(ui, p->id);
                 break;
             }
-        } else if (m->dragging && (e->type == CUI_EVENT_POINTER_MOVE ||
-                                   (e->type == CUI_EVENT_POINTER_UP &&
-                                    e->pointer_button == CUI_POINTER_PRIMARY))) {
+        } else if (!touch && m->dragging &&
+                   (e->type == CUI_EVENT_POINTER_MOVE ||
+                    (e->type == CUI_EVENT_POINTER_UP &&
+                     e->pointer_button == CUI_POINTER_PRIMARY))) {
             const cui_text_view_selection_member *owner = cui_text_view_shared_drag_owner(ui, m);
             if (!owner || !cui_pointer_scope_allowed(ui, m->scope)) {
                 m->dragging = false;
@@ -691,13 +704,14 @@ cui_text_view_capture_scroll_anchor(const cui_text_view_state *s) {
 }
 
 static float cui_text_view_scroll_anchor_position(const cui_text_view_state *s,
-                                                  const cui_text_view_scroll_anchor_v1 *anchor,
-                                                  float viewport) {
+                                                  const cui_text_view_scroll_anchor_v1 *anchor) {
+    if (!anchor->valid)
+        return -1;
     const cui_text_view_glyph *line = cui_text_view_glyph_for_byte(s, anchor->rendered_byte);
     if (!line || !isfinite(anchor->line_offset))
         return -1;
     const float offset = fminf(anchor->line_offset, fmaxf(0, line->line_height - 1));
-    return fminf(fmaxf(0, line->line_top + offset), fmaxf(0, s->height - viewport));
+    return fmaxf(0, line->line_top + offset);
 }
 static cui_text_view_table_mode cui_text_view_previous_table_mode(const cui_text_view_state *s) {
     for (size_t i = 0; i < s->block_count; ++i) {
@@ -739,25 +753,33 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                 s->selecting = false;
             continue;
         }
-        if (e->type == CUI_EVENT_POINTER_UP && e->pointer_button == CUI_POINTER_PRIMARY &&
+        const bool touch = e->pointer_type == CUI_POINTER_TOUCH;
+        if (!touch && e->type == CUI_EVENT_POINTER_UP && e->pointer_button == CUI_POINTER_PRIMARY &&
             s->multi_click_release && cui_pointer_scope_allowed(ui, id)) {
             s->multi_click_release = false;
             (void)cui_cancel_event_activation(ui, i);
             (void)cui_consume_event(ui, i);
             continue;
         }
-        bool pointer = e->type == CUI_EVENT_POINTER_DOWN || e->type == CUI_EVENT_POINTER_MOVE ||
-                       e->type == CUI_EVENT_POINTER_UP;
-        bool owned = previous_layout && pointer && cui_event_within_scope(ui, i, id) &&
-                     cui_text_view_selection_target(s, id, cui_event_target(ui, i));
-        if (!o.shared_selection && pointer &&
-            ((e->type == CUI_EVENT_POINTER_DOWN && owned) ||
-             (s->selecting && cui_pointer_scope_allowed(ui, id)))) {
+        const bool pointer =
+            !touch && (e->type == CUI_EVENT_POINTER_DOWN || e->type == CUI_EVENT_POINTER_MOVE ||
+                       e->type == CUI_EVENT_POINTER_UP);
+        const cui_id tap = cui_text_view_touch_tap(ui, i, e);
+        const bool owned =
+            previous_layout && (pointer || tap) && cui_event_within_scope(ui, i, id) &&
+            cui_text_view_selection_target(s, id, tap ? tap : cui_event_target(ui, i));
+        if (!o.shared_selection &&
+            (((tap || e->type == CUI_EVENT_POINTER_DOWN) && owned) ||
+             (pointer && s->selecting && cui_pointer_scope_allowed(ui, id)))) {
             size_t at = cui_text_view_pointer_hit(s, e->x - s->viewport.x,
                                                   e->y - s->viewport.y + s->scroll.y, mode);
             if (at == SIZE_MAX)
                 continue;
-            if (e->type == CUI_EVENT_POINTER_DOWN && e->pointer_button == CUI_POINTER_PRIMARY) {
+            if (tap) {
+                (void)cui_text_view_select(s, at, at);
+                s->selecting = s->dragged = false;
+            } else if (e->type == CUI_EVENT_POINTER_DOWN &&
+                       e->pointer_button == CUI_POINTER_PRIMARY) {
                 if (e->click_count >= 2) {
                     (void)cui_text_view_select(s, at, at);
                     if (cui_text_view_multi_click(s, mode, e))
@@ -852,6 +874,50 @@ static void cui_text_view_reduce(cui_context *ui, cui_id id, cui_text_view_state
                 (void)cui_consume_event(ui, i);
                 cui_invalidate(ui);
             }
+        }
+    }
+}
+static void cui_text_view_scroll_keys(cui_context *ui, cui_id id, cui_text_view_state *s,
+                                      float viewport, float line_height, bool selectable) {
+    const float maximum = s->height - viewport;
+    if (!cui_pointer_scope_allowed(ui, id))
+        return;
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_event *event = &events[i];
+        if (event->type != CUI_EVENT_KEY_DOWN || cui_event_target(ui, i) != id ||
+            cui_event_consumed(ui, i) || (event->modifiers & (CUI_MOD_SHIFT | CUI_MOD_ALT)))
+            continue;
+        const bool command = (event->modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
+        float next;
+        switch (event->key) {
+        case CUI_KEY_UP:
+        case CUI_KEY_DOWN:
+            if (command)
+                continue;
+            next = s->scroll.y + (event->key == CUI_KEY_UP ? -line_height : line_height);
+            break;
+        case CUI_KEY_PAGEUP:
+        case CUI_KEY_PAGEDOWN:
+            if (command)
+                continue;
+            next = s->scroll.y + (event->key == CUI_KEY_PAGEUP ? -viewport : viewport);
+            break;
+        case CUI_KEY_HOME:
+        case CUI_KEY_END:
+            if (selectable && !command)
+                continue;
+            next = event->key == CUI_KEY_HOME ? 0 : maximum;
+            break;
+        default:
+            continue;
+        }
+        next = fminf(maximum, fmaxf(0, next));
+        if (next != s->scroll.y) {
+            s->scroll.y = next;
+            (void)cui_consume_event(ui, i);
+            cui_invalidate(ui);
         }
     }
 }
@@ -1575,7 +1641,7 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
     float allocated;
     const bool definite = o.width < 0 && cui_core_query_column_inner_width(ui, &allocated);
     if (definite && allocated == 0) {
-        cui_text_view_omit_geometry_internal(s);
+        cui_text_view_omit_geometry_internal(s, false);
         if (scroll_anchor)
             scroll_anchor->valid = false;
         if (owns_drag)
@@ -1665,27 +1731,27 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
         return false;
     (void)cui_interact(ui, id, CUI_ROLE_GROUP, cui_text_view_rendered_text(s), o.disabled, false,
                        0);
-    cui_set_semantic_details(
-        ui, id,
-        (cui_semantic_details){.focusable = o.selectable,
-                               .pointer_activatable = o.selectable,
-                               .readonly = true,
-                               .cursor = o.selectable ? CUI_CURSOR_TEXT : CUI_CURSOR_DEFAULT});
-    cui_set_tab_stop(ui, id, false);
+    cui_semantic_details details = {.focusable = o.selectable,
+                                    .pointer_activatable = o.selectable,
+                                    .readonly = true,
+                                    .cursor = o.selectable ? CUI_CURSOR_TEXT : CUI_CURSOR_DEFAULT};
+    cui_set_semantic_details(ui, id, details);
     cui_text_view_reduce(ui, id, s, o, previous_layout);
-    const bool can_anchor = o.scrollable && s->glyph_count && s->viewport.h > 0 &&
+    const bool can_anchor = scroll_anchor && o.scrollable && s->glyph_count && s->viewport.h > 0 &&
                             !s->reveal_pending && !s->selecting && !owns_drag &&
                             !s->scroll.dragging_y;
-    const bool reflow = scroll_anchor && can_anchor && s->width != content_width;
+    const bool width_changed = can_anchor && s->width != content_width;
+    float prior_position = -1;
     if (scroll_anchor) {
         if (!can_anchor || s->scroll.y != scroll_anchor->applied_scroll)
             scroll_anchor->valid = false;
-        if (reflow) {
-            if (scroll_anchor->valid && cui_text_view_scroll_anchor_position(
-                                            s, scroll_anchor, s->viewport.h) != s->scroll.y)
-                scroll_anchor->valid = false;
-            if (!scroll_anchor->valid)
+        if (can_anchor) {
+            prior_position = cui_text_view_scroll_anchor_position(s, scroll_anchor);
+            const float previous_limit = fmaxf(0, s->height - s->viewport.h);
+            if (prior_position < 0 || fminf(prior_position, previous_limit) != s->scroll.y) {
                 *scroll_anchor = cui_text_view_capture_scroll_anchor(s);
+                prior_position = cui_text_view_scroll_anchor_position(s, scroll_anchor);
+            }
         }
     }
     const size_t drag_glyph = ((!shared && s->selecting) || (owns_drag && previous_layout))
@@ -1724,16 +1790,28 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
         return false;
     }
     cui_text_view_rebase_drag(s, previous_drag_glyph);
-    if (reflow && scroll_anchor->valid) {
-        const float next = cui_text_view_scroll_anchor_position(s, scroll_anchor, viewport);
+    if (scroll_anchor && scroll_anchor->valid) {
+        /* Compare the line before scroll-range clamping so a height-only resize
+         * keeps the ordinary offset. Font changes can move it at a fixed width. */
+        const float next = cui_text_view_scroll_anchor_position(s, scroll_anchor);
         if (next < 0)
             scroll_anchor->valid = false;
-        else
-            s->scroll.y = scroll_anchor->applied_scroll = next;
+        else if (width_changed || next != prior_position)
+            s->scroll.y = scroll_anchor->applied_scroll =
+                fminf(next, fmaxf(0, s->height - viewport));
     }
     if (!o.scrollable) {
         viewport = s->height;
         s->scroll.y = 0;
+    }
+    const bool keyboard_scroll = o.scrollable && !o.disabled && s->height > viewport;
+    cui_set_tab_stop(ui, id, keyboard_scroll);
+    if (keyboard_scroll) {
+        if (!details.focusable) {
+            details.focusable = true;
+            cui_set_semantic_details(ui, id, details);
+        }
+        cui_text_view_scroll_keys(ui, id, s, viewport, style.line_height, o.selectable);
     }
     if (s->reveal_pending) {
         cui_rect r = {0};
@@ -1807,12 +1885,15 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
             cui_invalidate(ui);
         }
     }
+    const bool focus_ring = keyboard_scroll && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
                   (cui_box){.width = o.width,
                             .height = o.scrollable ? o.height : s->height,
                             .fixed_height = !o.scrollable,
                             .clip = true,
-                            .inert = o.disabled});
+                            .inert = o.disabled,
+                            .border = theme->focus,
+                            .border_width = focus_ring ? 2 : 0});
     (void)cui_track_bounds(ui, id, &s->viewport);
     cui_text_view_link_dispatch links = {.handler = handler};
     bool admit_links = !o.disabled && cui_frame_sequence(ui) && cui_pointer_scope_allowed(ui, id);

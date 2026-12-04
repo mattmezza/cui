@@ -5016,6 +5016,22 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_view_format(cui_bridge_app 
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_set_code_family_v1(cui_bridge_app *,
                                                                          cui_bridge_node,
                                                                          uint32_t family);
+enum {
+    CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1,
+    CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1,
+    CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1
+};
+/* Choose how a scrollable TextView adjusts its vertical offset as width or
+ * text metrics reflow it. DEFAULT keeps a line when visual height is -1 and keeps
+ * the pixel offset otherwise. KEEP_LINE anchors a visible line at either
+ * height; KEEP_OFFSET clamps the existing pixel offset to the new range.
+ * Line anchoring also applies when a zero-sized pane reopens at a new width.
+ * Live gestures and explicit reveal requests take precedence. Set between
+ * steps on the owner thread. A policy change requests redraw without an event.
+ * Passive Settings descriptions return INVALID_STATE. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_set_reflow_policy_v1(cui_bridge_app *,
+                                                                           cui_bridge_node,
+                                                                           uint32_t policy);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_select(cui_bridge_app *, cui_bridge_node,
                                                              uint32_t anchor, uint32_t cursor);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_text_view_copy_selection(cui_bridge_app *,

@@ -215,6 +215,7 @@ struct bridge_text_view_owned {
     cui_text_view_state state;
     cui_text_view_scroll_anchor_v1 scroll_anchor;
     uint32_t code_family;
+    uint32_t reflow_policy;
     char *source, *rendered;
     cui_text_view_mapping *mapping;
     cui_text_view_span *spans;
@@ -8335,6 +8336,31 @@ cui_bridge_status cui_bridge_text_view_set_code_family_v1(cui_bridge_app *app,
     }
     if (node->text_view->code_family != family) {
         node->text_view->code_family = family;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_text_view_set_reflow_policy_v1(cui_bridge_app *app,
+                                                            cui_bridge_node handle,
+                                                            uint32_t policy) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TEXT_VIEW || node->settings_description_content)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (policy > CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->text_view) {
+        if (policy == CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1)
+            return CUI_BRIDGE_OK;
+        node->text_view = bridge_text_view_create();
+        if (!node->text_view)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    if (node->text_view->reflow_policy != policy) {
+        node->text_view->reflow_policy = policy;
+        node->text_view->scroll_anchor.valid = false;
         cui_invalidate(app->ui);
     }
     return CUI_BRIDGE_OK;
@@ -24415,11 +24441,18 @@ static float bridge_settings_editor_width(cui_bridge_app *app, float requested, 
 static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool in_card = app->notification_slot_width > 0;
-    const float width = in_card ? bridge_notification_content_width(app, node->visual_width)
-                                : bridge_text_view_width(node);
-    if (assigned_height == 0 || (in_card && width <= 2)) {
+    const uint32_t reflow_policy =
+        node->text_view ? node->text_view->reflow_policy : CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1;
+    const bool keep_line =
+        reflow_policy == CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1 ||
+        (reflow_policy == CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1 && node->visual_height == -1);
+    float width = in_card ? bridge_notification_content_width(app, node->visual_width)
+                          : bridge_text_view_width(node);
+    if (width < 0 && node->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN)
+        width = bridge_layout_parent_width(app, node);
+    if (assigned_height == 0 || width == 0 || (in_card && width <= 2)) {
         if (node->text_view)
-            cui_text_view_omit_geometry_internal(&node->text_view->state);
+            cui_text_view_omit_geometry_internal(&node->text_view->state, keep_line);
         if (assigned_height == 0) {
             cui_begin_box(app->ui, 0, (cui_box){.width = width, .fixed_height = true});
             cui_end_box(app->ui);
@@ -24449,11 +24482,11 @@ static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float as
         }
     }
     cui_text_view_scroll_anchor_v1 *scroll_anchor = &node->text_view->scroll_anchor;
-    if (node->visual_height != -1)
+    if (!keep_line)
         scroll_anchor->valid = false;
     if (!cui_text_view_with_scroll_anchor_v1(
             app->ui, node->id, &app->theme, state, options, node->text_view->code_family,
-            node->visual_height == -1 ? scroll_anchor : NULL, (cui_text_view_link_handler){0}))
+            keep_line ? scroll_anchor : NULL, (cui_text_view_link_handler){0}))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else if (state->anchor != anchor || state->cursor != cursor)
         bridge_change(app, slot);

@@ -205,6 +205,88 @@ def text_view_link_events(page):
         state='attached')
 
 
+def text_view_keyboard_scroll(page):
+    page.reload()
+    page.wait_for_function('window.cuiGallery?.renderedComponent==="TextView"')
+    page.locator('#text-view-scroll').check()
+    page.locator('#scrollbar-policy').select_option('2')
+    group = page.locator('#accessible [role="group"][aria-label^="Project notes"]')
+    semantic_id = group.get_attribute('id').removeprefix('cui-semantic-')
+    semantic_flag = '''([id, field, expected]) => {
+        const e = cuiGallery.exports;
+        for (let i = 0; i < e.gallery_semantic_count(); ++i)
+            if (String(e.gallery_semantic_id(i)) === id) return e.gallery_semantic(i, field) === expected;
+        return false;
+    }'''
+    page.wait_for_function(semantic_flag, arg=[semantic_id, 37, 0])
+    canvas = page.locator('#preview')
+    append_id = page.locator('#accessible button[aria-label="Append update"]').get_attribute('id')
+    canvas.focus()
+    page.keyboard.press('Tab')
+    page.wait_for_function(semantic_flag, arg=[append_id.removeprefix('cui-semantic-'), 7, 1])
+    page.keyboard.press('Tab')
+    page.wait_for_function(semantic_flag, arg=[semantic_id, 7, 1])
+    stats = '() => [2, 3, 6].map(i => cuiGallery.exports.gallery_text_view_stats(i))'
+    initial = page.evaluate(stats)
+    assert initial[2] == 0
+    page.keyboard.press('PageDown')
+    page.wait_for_function(f'() => ({stats})()[2] > 0')
+    assert page.evaluate(stats)[:2] == initial[:2]
+    assert page.evaluate(semantic_flag, [semantic_id, 7, 1])
+    page.keyboard.press('Control+Home')
+    page.wait_for_function(f'() => ({stats})()[2] === 0')
+    assert page.evaluate(stats) == initial
+    page.locator('#scrollbar-policy').select_option('0')
+    page.locator('#text-view-scroll').uncheck()
+
+
+def text_view_touch_selection(page):
+    page.reload()
+    page.wait_for_function('window.cuiGallery?.renderedComponent==="TextView"')
+    page.locator('#text-view-scroll').check()
+    canvas = page.locator('#preview')
+    canvas.scroll_into_view_if_needed()
+    rect = canvas.bounding_box()
+    point = page.evaluate('''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        for (let i = 0; i < e.gallery_count(); ++i) {
+            if (!e.gallery_command_length(i)) continue;
+            const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_command_text(i), e.gallery_command_length(i)));
+            if (text === 'Project notes')
+                return [e.gallery_command(i, 1) + 8,
+                        e.gallery_command(i, 2) + e.gallery_command(i, 4) * .8];
+        }
+        throw Error('TextView heading was not drawn');
+    }''')
+    x, y = rect['x'] + point[0], rect['y'] + point[1]
+    stats = '() => [2, 3, 6].map(i => cuiGallery.exports.gallery_text_view_stats(i))'
+    page.mouse.dblclick(x, y)
+    page.wait_for_function(f'() => {{ const [a, b] = ({stats})(); return a !== b; }}')
+    initial = page.evaluate(stats)
+    session = page.context.new_cdp_session(page)
+
+    def touch(kind, at_y=None):
+        points = [{'x': x, 'y': at_y, 'id': 5}] if at_y is not None else []
+        session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+
+    try:
+        touch('touchStart', y)
+        assert page.evaluate(stats) == initial
+        touch('touchMove', y - 24)
+        page.wait_for_function(f'(offset) => ({stats})()[2] > offset', arg=initial[2])
+        touch('touchEnd')
+        assert page.evaluate(stats)[:2] == initial[:2]
+
+        touch('touchStart', y)
+        assert page.evaluate(stats)[:2] == initial[:2]
+        touch('touchEnd')
+        page.wait_for_function(f'() => {{ const [a, b] = ({stats})(); return a === b; }}')
+    finally:
+        session.detach()
+
+
 def text_view_scroll_anchor(page):
     page.locator('#text-view-scroll').check()
     canvas = page.locator('canvas')
@@ -216,10 +298,22 @@ def text_view_scroll_anchor(page):
     page.wait_for_function(f'() => ({stats})(6) > 0')
     initial = page.evaluate(stats, 6)
     wide = page.viewport_size
+    wide_canvas = canvas.evaluate('el => el.width')
     page.set_viewport_size({'width': 410, 'height': wide['height']})
-    page.wait_for_function(f'() => ({stats})(8) >= 0')
+    page.wait_for_function(
+        f'width => document.querySelector("#preview").width < width && ({stats})(8) >= 0',
+        arg=wide_canvas)
     byte = page.evaluate(stats, 8)
     page.set_viewport_size(wide)
+    page.wait_for_function(f'([offset, byte]) => ({stats})(6) === offset && ({stats})(8) === byte',
+                           arg=[initial, byte])
+    assert canvas.evaluate('el => el.width') == wide_canvas
+    typography = page.locator('#text-view-reading-type')
+    typography.check()
+    page.wait_for_function(f'([offset, byte]) => ({stats})(6) > offset && ({stats})(8) === byte',
+                           arg=[initial, byte])
+    assert canvas.evaluate('el => el.width') == wide_canvas
+    typography.uncheck()
     page.wait_for_function(f'([offset, byte]) => ({stats})(6) === offset && ({stats})(8) === byte',
                            arg=[initial, byte])
     page.locator('#text-view-scroll').uncheck()
@@ -529,8 +623,10 @@ def main():
                 text_view_unicode_lines(page)
                 text_view_link_events(page)
                 text_view_scroll_anchor(page)
+                text_view_touch_selection(page)
+                text_view_keyboard_scroll(page)
                 assert not errors, errors
-                print('PASS: TextView typography, line breaks, link activation and scroll anchoring')
+                print('PASS: TextView typography, line breaks, link activation, scroll anchoring, touch selection and keyboard scrolling')
                 return
             page.locator('#home-page a[href="#docs/native-app-starter"]').first.click()
             page.wait_for_function('document.querySelector("#docs-title").textContent==="Build your first native CUI app"')
@@ -574,6 +670,7 @@ def main():
             text_view_typography(page)
             text_view_unicode_lines(page)
             text_view_link_events(page)
+            text_view_keyboard_scroll(page)
             change('motion-duration',.7)
             change('motion-stagger',.08)
             change('motion-easing',1)

@@ -1883,6 +1883,30 @@ static void test_link_events(void) {
         link_frame(&f, o, &seen, active);
         assert(seen.count == 6 && !f.state.secondary_link);
     }
+    assert(cui_text_view_select(&f.state, 0, 5));
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = first.x + 2,
+                       .y = first.y + 2,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 21};
+    assert(cui_queue_event(ui, touch));
+    link_frame(&f, o, &seen, active);
+    assert(f.state.anchor == 0 && f.state.cursor == 5 && seen.count == 6);
+    touch.type = CUI_EVENT_POINTER_UP;
+    touch.x += 12; /* A release outside the tap radius, even without an intervening move. */
+    assert(cui_queue_event(ui, touch));
+    link_frame(&f, o, &seen, active);
+    assert(f.state.anchor == 0 && f.state.cursor == 5 && seen.count == 6);
+    touch.type = CUI_EVENT_POINTER_DOWN;
+    touch.x = first.x + 2;
+    assert(cui_queue_event(ui, touch));
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, touch));
+    link_frame(&f, o, &seen, active);
+    assert(f.state.anchor == f.state.cursor && seen.count == 7);
+    assert(seen.events[6].link == links[0] && seen.events[6].metadata.activation.has_press &&
+           seen.events[6].metadata.activation.release.type == CUI_POINTER_TOUCH);
+
     assert(cui_text_view_set_text(&f.state, text("Removed")) == CUI_TEXT_VIEW_OK);
     cui_destroy(ui);
     assert(!strcmp(primary.uri.data, "https://x.test?a=1&b=2"));
@@ -2537,6 +2561,73 @@ static void test_theme_scroll_and_reveal(void) {
     assert(!f.state.selecting);
     cui_destroy(ui);
 }
+static void test_keyboard_scroll_with_hidden_bar(void) {
+    fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&f.state, text("first\n\nsecond\n\nthird\n\nfourth\n\nlast")) ==
+           CUI_TEXT_VIEW_OK);
+    cui_context *ui = cui_create((cui_config){.max_elements = 512});
+    assert(ui);
+    const cui_scrollbar_style bars = {.visibility = CUI_SCROLLBAR_HIDDEN};
+    cui_text_view_options o = cui_text_view_default();
+    o.width = 144;
+    o.height = 46;
+    o.scrollable = true;
+    o.selectable = false;
+    o.scrollbar_style = &bars;
+    frame(ui, &f, o);
+    const float limit = f.state.height - o.height;
+    assert(limit > 2 * o.height);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+    cui_draw_list focused = frame(ui, &f, o);
+    assert(cui_focused(ui) == 77 && cui_interaction_state(ui, 77).focus_visible);
+    bool outline = false;
+    const cui_color ring = cui_theme_light().focus;
+    for (size_t i = 0; i < focused.count; ++i) {
+        const cui_draw_command *command = &focused.commands[i];
+        if (command->type == CUI_DRAW_BORDER && command->bounds.w == o.width &&
+            command->bounds.h == o.height && !memcmp(&command->color, &ring, sizeof ring))
+            outline = true;
+    }
+    assert(outline);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEDOWN}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == 20 + o.height && cui_focused(ui) == 77);
+    assert(cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && !cui_event_consumed(ui, 0));
+
+    o.selectable = true;
+    assert(cui_text_view_select(&f.state, 2, 4));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEUP}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit - o.height && f.state.anchor == 2 && f.state.cursor == 4);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_HOME}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit - o.height && f.state.anchor == 0 && f.state.cursor == 0);
+    assert(cui_queue_event(
+        ui,
+        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_HOME, .modifiers = CUI_MOD_CTRL}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == 0 && cui_event_consumed(ui, 0));
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEDOWN}));
+    o.disabled = true;
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == 0 && cui_focused(ui) != 77 && !cui_event_consumed(ui, 0));
+    o.disabled = false;
+    o.selectable = false;
+    o.height = 250;
+    frame(ui, &f, o);
+    assert(!cui_accessibility_action_supported(ui, 77, CUI_ACCESSIBILITY_FOCUS));
+    cui_destroy(ui);
+}
 static char clipboard_text[512];
 static bool clipboard_write(void *user, cui_str value) {
     assert(user == clipboard_text && value.length < sizeof clipboard_text);
@@ -2697,6 +2788,70 @@ static void test_shared_selection_events(void) {
         ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_C, .modifiers = CUI_MOD_CTRL}));
     shared_selection_frame(ui, &a, &b, &manager, options);
     assert(!strcmp(clipboard_text, "first\n"));
+    cui_destroy(ui);
+}
+static void test_shared_touch_selection(void) {
+    static fixture a, b;
+    setup(&a, CUI_TEXT_VIEW_PLAIN);
+    setup(&b, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&a.state, text("First row\nSecond row\nThird row\nLast row")) ==
+           CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_set_text(&b.state, text("Selected")) == CUI_TEXT_VIEW_OK);
+    cui_text_view_selection_member storage[2];
+    cui_text_view_selection manager;
+    assert(cui_text_view_selection_init(&manager, storage, 2));
+    assert(cui_text_view_selection_register(
+        &manager,
+        (cui_text_view_selection_member){&a.state, 77, 900, 10, CUI_TEXT_VIEW_TABLE_WRAP, true}));
+    assert(cui_text_view_selection_register(
+        &manager,
+        (cui_text_view_selection_member){&b.state, 78, 900, 20, CUI_TEXT_VIEW_TABLE_WRAP, true}));
+    cui_context *ui = cui_create((cui_config){.max_elements = 512});
+    assert(ui);
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 200;
+    options.height = 48;
+    options.scrollable = true;
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    const cui_event pick = {.type = CUI_EVENT_POINTER_DOWN,
+                            .x = b.state.viewport.x + 4,
+                            .y = b.state.viewport.y + 5,
+                            .click_count = 2,
+                            .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, pick));
+    cui_event release = pick;
+    release.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, release));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(manager.active && manager.owner == 78 && b.state.anchor != b.state.cursor);
+    const size_t anchor = b.state.anchor, cursor = b.state.cursor;
+
+    cui_event finger = {.type = CUI_EVENT_POINTER_DOWN,
+                        .x = a.state.viewport.x + 4,
+                        .y = a.state.viewport.y + 26,
+                        .pointer_type = CUI_POINTER_TOUCH,
+                        .pointer_id = 5};
+    const cui_event_type pan[] = {CUI_EVENT_POINTER_DOWN, CUI_EVENT_POINTER_MOVE,
+                                  CUI_EVENT_POINTER_UP};
+    for (size_t i = 0; i < sizeof pan / sizeof *pan; ++i) {
+        finger.type = pan[i];
+        if (i == 1)
+            finger.y -= 18;
+        assert(cui_queue_event(ui, finger));
+        shared_selection_frame(ui, &a, &b, &manager, options);
+        assert(manager.active && manager.owner == 78 && !manager.dragging);
+        assert(b.state.anchor == anchor && b.state.cursor == cursor);
+    }
+    assert(a.state.scroll.y > 0);
+    finger.type = CUI_EVENT_POINTER_DOWN;
+    assert(cui_queue_event(ui, finger));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(manager.owner == 78 && b.state.cursor == cursor);
+    finger.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, finger));
+    shared_selection_frame(ui, &a, &b, &manager, options);
+    assert(manager.active && manager.owner == 77 && !manager.dragging);
+    assert(a.state.anchor == a.state.cursor && b.state.anchor == b.state.cursor);
     cui_destroy(ui);
 }
 static void test_document_plain_clipboard(void) {
@@ -4059,11 +4214,27 @@ static void test_scroll_anchor_across_width_changes(void) {
     const float initial = f.blocks[1].bounds.y + 4;
     f.state.scroll.y = initial;
     assert(cui_text_view_select(&f.state, 0, 3));
+
+    /* The first reflow at a fixed width must establish its own anchor. */
+    const size_t byte = f.blocks[1].text.begin;
+    const cui_theme theme = cui_theme_light();
+    options.custom_style = true;
+    options.style = cui_text_view_style_from_theme(&theme);
+    options.style.line_height += 10;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == byte && f.state.scroll.y > initial);
+    assert(anchor.line_offset == 4 && f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4);
+    options.style.font_size += 6;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == byte);
+    assert(f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4);
+    options.custom_style = false;
+    scroll_anchor_frame(ui, &f, options, &anchor);
+    assert(anchor.valid && anchor.rendered_byte == byte && f.state.scroll.y == initial);
+
     options.width = 100;
     scroll_anchor_frame(ui, &f, options, &anchor);
-    assert(anchor.valid && anchor.rendered_byte == f.blocks[1].text.begin &&
-           anchor.line_offset == 4);
-    const size_t byte = anchor.rendered_byte;
+    assert(anchor.valid && anchor.rendered_byte == byte && anchor.line_offset == 4);
     assert(f.state.scroll.y == laid_out_byte(&f, byte)->line_top + 4 && f.state.scroll.y > initial);
     assert(f.state.anchor == 0 && f.state.cursor == 3);
     options.width = 169;
@@ -4740,6 +4911,7 @@ int main(void) {
     test_shared_disjoint_cells_paint();
     test_shared_selection_events();
     test_shared_multi_click();
+    test_shared_touch_selection();
     test_image_plain_clipboard();
     test_standalone_markdown_object();
     test_linked_image_paint();
@@ -4756,6 +4928,7 @@ int main(void) {
     test_link_events();
     test_links_and_images();
     test_theme_scroll_and_reveal();
+    test_keyboard_scroll_with_hidden_bar();
     test_action_composition();
     test_table_edges_and_clip();
     test_horizontal_table_interaction();

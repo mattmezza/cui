@@ -136,7 +136,8 @@ pointer and use Ctrl+A or Command+A to select the text. The ordinary Change
 event carries a copied selection, or call `cui_bridge_text_view_copy_selection`
 after stepping. Programmatic selection stays silent. Dismissal preserves the
 document, selection and scroll offset and ends an in-progress selection drag.
-A touch pan that starts on the text can clear the active selection.
+A touch pan starting on the text scrolls while preserving the selection and
+emits no selection Change. A completed tap can clear a selected range.
 
 This composition is verified in retained C. See the [TextView guide](TEXT_VIEW.md)
 for its editing and link contracts and the

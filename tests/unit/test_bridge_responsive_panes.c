@@ -426,6 +426,115 @@ static void reading_text_view_code_family(void) {
     cui_bridge_destroy(app);
 }
 
+static void reading_text_view_reflow_policy(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 560,
+                                        .height = 360};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reading");
+    const cui_bridge_node pane = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Reading pane") : root;
+    const cui_bridge_node view = add(app, pane, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node_record *record = bridge_node(app, view);
+    if (nested)
+        assert(cui_bridge_set_visual_size(app, pane, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, root, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, view, CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1) == CUI_BRIDGE_OK);
+    assert(!record->text_view);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(app, view, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(!record->text_view);
+    char markdown[2600] = "Release report\n\n";
+    for (unsigned section = 0; section < 12; ++section)
+        strcat(markdown, "The project changed access settings this week. The report explains "
+                         "the impact on owners and lists the remaining review tasks.\n\n");
+    assert(cui_bridge_set_text(app, view, markdown) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, 144) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect wide = bounds(app, view);
+    const cui_text_view_state *state = &record->text_view->state;
+    const cui_text_view_scroll_anchor_v1 *anchor = &record->text_view->scroll_anchor;
+    assert(cui_bridge_text_view_select(app, view, 0, 7) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, record->id);
+    assert(cui_bridge_queue_scroll(app, wide.x + 24, wide.y + 24, 0, -7) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float before = state->scroll.y;
+    assert(before > 0 && before < state->height - state->viewport.h);
+    empty(app);
+
+    const struct {
+        uint32_t policy;
+        float height;
+        bool keep_line;
+    } cases[] = {
+        {CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1, 144, false},
+        {CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1, 144, true},
+        {CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1, -1, false},
+        {CUI_BRIDGE_TEXT_VIEW_REFLOW_DEFAULT_V1, -1, true},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        cui_focus(app->ui, record->id);
+        assert(cui_bridge_set_visual_size(app, view, -1, cases[i].height) == CUI_BRIDGE_OK);
+        for (unsigned settle = 0; settle < 3 && cui_get_redraw_schedule(app->ui).immediate;
+             ++settle)
+            step_width(app, options.width);
+        assert(!cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_text_view_set_reflow_policy_v1(app, view, cases[i].policy) ==
+               CUI_BRIDGE_OK);
+        assert(cui_get_redraw_schedule(app->ui).immediate == (i > 0));
+        assert(cui_bridge_text_view_set_reflow_policy_v1(app, view, UINT32_MAX) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
+        step_width(app, options.width);
+        assert(!cui_get_redraw_schedule(app->ui).immediate);
+        assert(cui_bridge_text_view_set_reflow_policy_v1(app, view, cases[i].policy) ==
+               CUI_BRIDGE_OK);
+        assert(!cui_get_redraw_schedule(app->ui).immediate && state->scroll.y == before);
+
+        const float prior_height = state->height;
+        step_width(app, 260);
+        assert(bounds(app, view).width == 228 && state->height > prior_height);
+        assert(state->viewport.h == (cases[i].height > 0 ? cases[i].height : options.height - 32));
+        assert(cui_focused(app->ui) == record->id && state->anchor == 0 && state->cursor == 7);
+        assert(anchor->valid == cases[i].keep_line);
+        if (cases[i].keep_line) {
+            assert(state->scroll.y > before);
+            const cui_text_view_glyph *line = NULL;
+            for (size_t j = 0; j < state->glyph_count; ++j) {
+                const cui_text_view_glyph *glyph = &state->workspace.glyphs[j];
+                if (glyph->text.begin <= anchor->rendered_byte &&
+                    glyph->text.end > anchor->rendered_byte) {
+                    line = glyph;
+                    break;
+                }
+            }
+            assert(line && line->line_top - state->scroll.y == -anchor->line_offset);
+        } else
+            assert(state->scroll.y == before);
+        const float narrow_offset = state->scroll.y;
+        const size_t reading_byte = anchor->rendered_byte;
+        step_width(app, 28);
+        cui_bridge_rect omitted;
+        assert(cui_bridge_node_bounds(app, view, &omitted) == CUI_BRIDGE_INVALID_STATE);
+        assert(!cui_core_previous_pointer_region(app->ui, record->id));
+        assert(state->scroll.y == narrow_offset && state->anchor == 0 && state->cursor == 7);
+        step_width(app, options.width);
+        assert(bounds(app, view).width == wide.width && state->scroll.y == before &&
+               state->height == prior_height && state->anchor == 0 && state->cursor == 7);
+        if (cases[i].keep_line)
+            assert(anchor->valid && anchor->rendered_byte == reading_byte);
+        empty(app);
+    }
+    assert(cui_bridge_node_remove(app, view) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, view, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_LINE_V1) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void reading_workspace(void) {
     cui_bridge_status status;
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -6786,6 +6895,8 @@ int main(void) {
     reading_workspace();
     reading_text_view_changes_format();
     reading_text_view_code_family();
+    reading_text_view_reflow_policy(false);
+    reading_text_view_reflow_policy(true);
     reading_reflows_beside_fixed_pane(false, false);
     reading_reflows_beside_fixed_pane(true, false);
     reading_reflows_beside_fixed_pane(false, true);

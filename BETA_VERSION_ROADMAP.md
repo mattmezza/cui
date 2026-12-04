@@ -424,6 +424,10 @@ the scrolling pane. Immediate and retained Settings also fit their page viewport
 and scrollbar below the current wrapped heading. Virtual pages keep their end
 position as measurements arrive.
 [Settings guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
+Styled C Form can fill a definite Column using its current width. Headless C
+checks label and validation reflow in a padded nested Column and preserves the
+edited draft when the Column collapses.
+[Responsive Form guide](docs/FORMS.md#reflow-a-form-and-share-its-typography)
 Sidebar fits its body scrollbar between the current pinned header and footer.
 Headless C checks overflow appearing and disappearing during a pinned height
 change, with one submission per section and current scroll clamping.

@@ -378,6 +378,7 @@ def form_typography(page):
     mode.select_option('1')
     page.locator('#form-large-type').check()
     page.locator('#snippet').filter(has_text='cui_responsive_fits').wait_for(state='attached')
+    assert '.width = -1' in page.locator('#snippet').inner_text()
     measure = '''width => {
         document.querySelector('canvas').style.width = width;
         cuiGallery.render();

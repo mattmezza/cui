@@ -49,7 +49,12 @@ cui_form_error cui_form_plan(const cui_form_field *, size_t count, cui_form_opti
 cui_form_error cui_base_form(cui_context *, cui_id, const cui_form_field *, size_t,
                              cui_form_options);
 void cui_form_associate_control(cui_context *, const cui_form_field *);
-/* With box typography, built-in labels, markers and messages use the scoped
+/* For styled Form, width -1 uses the current inner width of a definite,
+ * unclipped Column. A zero-width Column omits the form and its callbacks.
+ * A width that cannot be resolved returns CUI_FORM_INVALID. The base planner
+ * and passive semantics require an explicit width or zero for the default.
+ *
+ * With box typography, built-in labels, markers and messages use the scoped
  * face and line height and wrap at the supplied width. Explicit label_text_size
  * wins; theme text, muted and danger colors remain role-specific. */
 cui_form_error cui_form(cui_context *, cui_id, const cui_theme *, const cui_form_field *, size_t,

@@ -54,9 +54,17 @@ only core and form-base, with no styled or theme implementation.
 
 ## Reflow a form and share its typography
 
-Pass the current container's inner width in logical pixels to both
-`cui_responsive_query` and `cui_form`. Include `cui/cui_responsive.h` for the
-width helpers. Use `cui_responsive_fits` to place labels beside the controls
+Use `.width = -1` to fit a Styled C Form to a definite, unclipped Column.
+It plans its cells from the Column's current inner width, after padding. The
+form and its callbacks are omitted when that width is zero. A 100% Column
+inside a fixed Column can pass that width down. If the parent's width is
+unresolved at submission, pass a positive width explicitly.
+The standalone planner and passive Base form accept explicit widths and
+retain the 480-pixel default for zero.
+
+Pass the current container's inner width in logical pixels to
+`cui_responsive_query` to choose a label layout. Include `cui/cui_responsive.h`
+for the width helpers. Use `cui_responsive_fits` to place labels beside the controls
 when both fit. The same IDs, editors, callbacks and validation state work in
 both layouts.
 
@@ -64,7 +72,7 @@ both layouts.
 /* width is the current inner width. Keep fields and their editors across frames. */
 const float label_width = 184;
 cui_responsive layout = cui_responsive_query(width, NULL);
-cui_begin_box(ui, form_scope, (cui_box){.width = width});
+cui_begin_box(ui, form_scope, (cui_box){.width = width, .fixed_width = true});
 cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
               CUI_TEXT_DEFAULT_LINE_HEIGHT,
@@ -73,7 +81,7 @@ cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .line_height = 29,
 });
 cui_form(ui, form_id, &theme, fields, field_count,
-    (cui_form_options){.width = width, .label_width = label_width,
+    (cui_form_options){.width = -1, .label_width = label_width,
         .horizontal_labels = cui_responsive_fits(layout, label_width, 232, 12),
         .name = cui_string("Profile"), .render_footer = draw_save_button});
 cui_end_box(ui);

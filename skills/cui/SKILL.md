@@ -74,6 +74,10 @@ function declarations produce matching paths only. `api SYMBOL --full` restores
 complete matching headers. `--declaration` explicitly selects the concise API view.
 No output is clipped or filtered by safety keywords.
 
+Styled C Form accepts width `-1` in a definite, unclipped Column. To choose
+inline or stacked labels, query the current width with `cui_responsive_fits`.
+See `docs/FORMS.md#reflow-a-form-and-share-its-typography`.
+
 Use `cui_stepper_present` for fill connectors. Choose direction from container
 width with `cui_responsive_query`. Choose `CUI_STEPPER_LAYOUT_WRAPPED_FILL` to
 wrap UTF-8 labels and descriptions in equal horizontal lanes or beside each

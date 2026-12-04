@@ -38,6 +38,8 @@ static void planning(void) {
     assert(cui_form_plan(f, 5, o, c, 5, &rows) == CUI_FORM_OK && c[3].row > c[2].row);
     o.width = 1;
     assert(cui_form_plan(f, 5, o, c, 5, &rows) == CUI_FORM_INVALID);
+    o.width = -1;
+    assert(cui_form_plan(f, 5, o, c, 5, &rows) == CUI_FORM_INVALID);
     o.width = NAN;
     assert(cui_form_plan(f, 5, o, c, 5, &rows) == CUI_FORM_INVALID);
 }
@@ -608,8 +610,9 @@ static void responsive_form_type(void) {
             cui_focus(ui, 11);
             assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "b"}));
         }
-        assert(cui_begin_frame(ui, width, 500, .016f));
-        cui_begin_box(ui, 90, (cui_box){.width = width});
+        assert(cui_begin_frame(ui, 680, 500, .016f));
+        cui_begin_box(ui, 90, (cui_box){.width = width + 24, .padding = 12});
+        cui_begin_box(ui, 91, (cui_box){.width = 1, .width_percent = true});
         assert(cui_set_text_defaults_v2(
             ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
                                                  CUI_TEXT_DEFAULT_LINE_HEIGHT |
@@ -620,13 +623,15 @@ static void responsive_form_type(void) {
                                        .style = face,
                                        .color = {42, 63, 84, 255}}));
         assert(cui_form(ui, 1, &theme, fields, 2,
-                        (cui_form_options){.width = width,
+                        (cui_form_options){.width = -1,
                                            .horizontal_labels = horizontal,
                                            .label_width = 290,
                                            .label_text_size = horizontal ? 14 : 0}) == CUI_FORM_OK);
         cui_end_box(ui);
+        cui_end_box(ui);
         cui_draw_list draw = cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
+        assert(cui_bounds(ui, 1).w == width);
         cui_rect label = cui_bounds(ui, cui_form_label_id(10)), field = cui_bounds(ui, 11);
         cui_rect error = cui_bounds(ui, cui_form_description_id(10));
         cui_rect help = cui_bounds(ui, cui_form_description_id(20));
@@ -687,6 +692,20 @@ static void responsive_form_type(void) {
         if (frame)
             assert(cui_focused(ui) == 11 && cui_edit_get_text(e.edit).length == 2);
     }
+    assert(cui_begin_frame(ui, 680, 500, .016f));
+    cui_begin_box(ui, 90, (cui_box){.fixed_width = true});
+    assert(cui_form(ui, 1, &theme, fields, 2, (cui_form_options){.width = -1}) == CUI_FORM_OK);
+    cui_end_box(ui);
+    assert(cui_end_frame(ui).count == 0);
+    size_t collapsed_nodes;
+    (void)cui_semantics(ui, &collapsed_nodes);
+    assert(collapsed_nodes == 0 && cui_edit_get_text(e.edit).length == 2);
+    assert(cui_begin_frame(ui, 680, 500, .016f));
+    cui_begin_box(ui, 90, (cui_box){.width = 400, .row = true});
+    assert(cui_form(ui, 1, &theme, fields, 2, (cui_form_options){.width = -1}) == CUI_FORM_INVALID);
+    cui_end_box(ui);
+    assert(cui_end_frame(ui).count == 0);
+
     cui_edit_destroy(e.edit);
     cui_destroy(ui);
 }

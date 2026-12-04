@@ -1053,7 +1053,7 @@ ${typography?'    cui_end_box(ui);\n':''}}`;}
 const attachmentSlotsUsage = '__CUI_ATTACHMENT_SLOTS__';
 const responsiveFormUsage = `/* available_width is the container's inner width in logical pixels. */
 cui_responsive layout = cui_responsive_query(available_width, NULL);
-cui_begin_box(ui, scope_id, (cui_box){.width = available_width});
+cui_begin_box(ui, scope_id, (cui_box){.width = available_width, .fixed_width = true});
 cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE |
               CUI_TEXT_DEFAULT_LINE_HEIGHT,
@@ -1061,7 +1061,7 @@ cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .font_size = 24, .line_height = 29,
 });
 cui_form(ui, id, &theme, fields, count,
-    (cui_form_options){.width = available_width, .label_width = 184,
+    (cui_form_options){.width = -1, .label_width = 184,
         .horizontal_labels = cui_responsive_fits(layout, 184, 232, 12),
         .name = cui_string("Profile"), .render_footer = draw_save_button});
 cui_end_box(ui);`;

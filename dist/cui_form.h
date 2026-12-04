@@ -50,7 +50,12 @@ cui_form_error cui_form_plan(const cui_form_field *, size_t count, cui_form_opti
 cui_form_error cui_base_form(cui_context *, cui_id, const cui_form_field *, size_t,
                              cui_form_options);
 void cui_form_associate_control(cui_context *, const cui_form_field *);
-/* With box typography, built-in labels, markers and messages use the scoped
+/* For styled Form, width -1 uses the current inner width of a definite,
+ * unclipped Column. A zero-width Column omits the form and its callbacks.
+ * A width that cannot be resolved returns CUI_FORM_INVALID. The base planner
+ * and passive semantics require an explicit width or zero for the default.
+ *
+ * With box typography, built-in labels, markers and messages use the scoped
  * face and line height and wrap at the supplied width. Explicit label_text_size
  * wins; theme text, muted and danger colors remain role-specific. */
 cui_form_error cui_form(cui_context *, cui_id, const cui_theme *, const cui_form_field *, size_t,
@@ -511,6 +516,37 @@ cui_form_private_input_group(cui_context *, cui_id, cui_id, cui_edit *, cui_inpu
                              cui_text_style);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, unclipped column when its width can be resolved
+ * before all children are submitted. Zero when the allocation is unknown. */
+float cui_core_definite_column_inner_width(cui_context *);
+/* Returns true and writes the width for a definite allocation, including zero. */
+bool cui_core_query_column_inner_width(cui_context *, float *width);
+/* Cap the open in-flow percentage box's width during horizontal allocation. */
+void cui_core_cap_percent_width(cui_context *, float cap);
+/* Upper bound from the open layout, including padding on intrinsic ancestors.
+ * Sibling allocations in a Row are outside this bound. Zero means unknown. */
+float cui_core_inherited_width_limit(cui_context *);
+/* Internal measurement for the open named in-flow fixed-height box. Copies
+ * the payload into the frame arena. The callback runs during layout and may
+ * query text metrics but must not issue UI mutations. The submitted fixed
+ * height is a positive lower bound for the measured height. */
+typedef float (*cui_width_height_fn)(cui_context *, float width, const void *payload);
+/* Copy data for sharing between a private layout hook and a paint hook. */
+void *cui_core_copy_layout_payload(cui_context *, const void *, size_t, const void *, size_t);
+bool cui_core_measure_box_height(cui_context *, cui_width_height_fn, const void *, size_t);
+/* Resolve an already-submitted scrollbar overlay from a width/height measure.
+ * Track and thumb are floating children of the viewport and track respectively.
+ * Rectangles are relative to those parents. A zero-length track is omitted from
+ * the completed hit map and semantics. No input is processed during layout. */
+bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id, cui_rect track,
+                                cui_rect thumb, float scroll, float maximum, bool disabled,
+                                bool vertical);
+#endif
+
 
 
 /* SPDX-License-Identifier: MIT */
@@ -840,6 +876,12 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
                         size_t count, cui_form_options o) {
     if (!ui || !id || !t || o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL)
         return CUI_FORM_INVALID;
+    if (o.width == -1) {
+        if (!cui_core_query_column_inner_width(ui, &o.width))
+            return CUI_FORM_INVALID;
+        if (o.width == 0)
+            return CUI_FORM_OK;
+    }
     cui_theme scaled;
     if (o.design_size != CUI_DESIGN_INHERIT) {
         cui_design_metrics design;

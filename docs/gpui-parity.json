@@ -7308,6 +7308,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Current Column width for styled form layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_form.c",
+            "docs/FORMS.md#reflow-a-form-and-share-its-typography"
+          ],
+          "scope": "Styled C can use width -1 in a definite unclipped Column. Headless C checks a padded nested Column as its width shrinks and expands, scoped label and validation reflow, edit preservation, and omission at zero width."
+        },
+        {
           "name": "browser text focus handoff between fields",
           "status": "tested",
           "evidence": [

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_form_private.h"
+#include "../core/cui_column_width_internal.h"
 #include "cui/cui_form_events.h"
 #include "cui/cui_icon.h"
 #include "cui_button_paint_internal.h"
@@ -101,6 +102,12 @@ cui_form_error cui_form(cui_context *ui, cui_id id, const cui_theme *t, const cu
                         size_t count, cui_form_options o) {
     if (!ui || !id || !t || o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL)
         return CUI_FORM_INVALID;
+    if (o.width == -1) {
+        if (!cui_core_query_column_inner_width(ui, &o.width))
+            return CUI_FORM_INVALID;
+        if (o.width == 0)
+            return CUI_FORM_OK;
+    }
     cui_theme scaled;
     if (o.design_size != CUI_DESIGN_INHERIT) {
         cui_design_metrics design;

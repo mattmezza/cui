@@ -7542,8 +7542,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const bool side_by_side =
             form_large_type &&
             cui_responsive_fits(cui_responsive_query(available, NULL), label_width, 232, 12);
+        cui_begin_box(ui, 0, (cui_box){.width = available, .fixed_width = true});
         if (form_large_type) {
-            cui_begin_box(ui, 0, (cui_box){.width = available});
             (void)cui_set_text_defaults_v2(
                 ui, (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY |
                                                      CUI_TEXT_DEFAULT_FONT_SIZE |
@@ -7553,7 +7553,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                            .line_height = 29});
         }
         cui_form(ui, cui_id_from(ui, "profile-form"), &t, fields, 2,
-                 (cui_form_options){.width = available,
+                 (cui_form_options){.width = -1,
                                     .columns = !form_large_type && width > 580 ? 2 : 1,
                                     .horizontal_labels = side_by_side,
                                     .label_width = label_width,
@@ -7562,8 +7562,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                     .name = cui_string("Profile form"),
                                     .render_footer = form_footer,
                                     .footer_user = &save_disabled});
-        if (form_large_type)
-            cui_end_box(ui);
+        cui_end_box(ui);
         cui_id status_id = cui_id_from(ui, "form-status");
         cui_begin_box(ui, status_id, (cui_box){.width = -1});
         cui_interact(ui, status_id, CUI_ROLE_STATUS, cui_string(form_status), false, false, 0);

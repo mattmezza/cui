@@ -13,6 +13,11 @@ python -m http.server --directory build/web 8080
 
 Open `http://localhost:8080/`. Every asset uses a relative URL, so the same artifact works beneath GitHub Pages' `/cui/` project path. The output contains `.nojekyll` and needs no server or build-time Node dependencies. GitHub Actions owns publication.
 
+The homepage renders its overview and native source link from static HTML while
+the WebAssembly runtime loads. Component previews require that runtime. With
+JavaScript disabled, the homepage offers a static index and the document routes
+serve readable HTML.
+
 Each build puts the browser runtime under `gallery-assets/<content-hash>/`.
 The entrypoints, modules, fonts, WASM and five JSON files share that path.
 GitHub Pages can serve the same cached response across different query strings,

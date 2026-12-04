@@ -11711,7 +11711,7 @@
             "examples/settings_recipes/virtual_groups.c",
             "docs/SETTINGS.md#virtualize-a-long-settings-page"
           ],
-          "scope": "Opt-in immediate and retained C mount a bounded viewport of matching groups. Headless checks cover unmeasured jumps, reflow and scroll anchoring, dropdown omission, offscreen reset, accessible sidebar focus and keyboard reveal. The WASM 48-workspace sample covers wheel and touch sidebar scrolling, search, targeted activation and the copied C recipe.",
+          "scope": "Opt-in immediate and retained C mount a bounded viewport of matching groups. Headless checks cover unmeasured jumps, same-frame viewport and scrollbar sizing after a heading wraps, scroll anchoring and final-group visibility, dropdown omission, offscreen reset, accessible sidebar focus and keyboard reveal. The WASM 48-workspace sample covers wheel and touch sidebar scrolling, search, targeted activation and the copied C recipe.",
           "limitations": [
             "Language builders use complete page submission. Retained C supports up to 32 groups in total."
           ]

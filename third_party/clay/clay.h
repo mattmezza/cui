@@ -2094,6 +2094,9 @@ static bool CLAY_CUSTOM_TEXT_WRAP(Clay_Context *, Clay_LayoutElement *, float, v
 #ifdef CLAY_CUSTOM_LAYOUT_X
 static void CLAY_CUSTOM_LAYOUT_X(Clay_Context *, void *);
 #endif
+#ifdef CLAY_CUSTOM_LAYOUT_Y
+static void CLAY_CUSTOM_LAYOUT_Y(Clay_Context *, void *);
+#endif
 
 void Clay__OpenTextElement(Clay_String text, Clay_TextElementConfig textConfig) {
     Clay_Context* context = Clay_GetCurrentContext();
@@ -2734,6 +2737,10 @@ void Clay__CalculateFinalLayout(float deltaTime, bool useStoredBoundingBoxes, bo
         Clay_LayoutElement* aspectElement = Clay_LayoutElementArray_Get(&context->layoutElements, Clay__int32_tArray_GetValue(&aspectRatioElements, i));
         aspectElement->dimensions.width = aspectElement->config.aspectRatio.aspectRatio * aspectElement->dimensions.height;
     }
+
+#ifdef CLAY_CUSTOM_LAYOUT_Y
+    CLAY_CUSTOM_LAYOUT_Y(context, context->measureTextUserData);
+#endif
 
     // Sort tree roots by z-index
     int32_t sortMax = context->layoutElementTreeRoots.length - 1;

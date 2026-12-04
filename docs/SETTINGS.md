@@ -127,6 +127,11 @@ Settings design size still chooses the base size. Role colors come from the
 theme, and navigation, field controls and supplied content use their own
 presentation.
 
+After wrapping the page heading and description, Settings fits the page
+viewport and scrollbar to the space left in the same frame. This also follows
+changes to the height of a custom title suffix. The suffix callback runs once per
+submission. Pointer input uses the previous frame's hit targets.
+
 The preferences example sets this typography on the Column containing Settings. In immediate C,
 set the equivalent `cui_text_defaults_v2` with `cui_set_text_defaults_v2` on the
 open container before submitting Settings. [Example source](../bindings/bridge/examples/settings_choices.c)
@@ -189,7 +194,8 @@ group-array replacement and search changes trigger remeasurement automatically.
 When typography changes, Settings keeps the first visible group where scroll
 limits allow. If its previous offset exceeds the new estimate, the group starts
 at the top of the viewport. Mounted groups take their current layout height
-while the scroll range converges as their measurements arrive.
+while the scroll range converges as their measurements arrive. A page already
+at the end stays there as new measurements refine its total height.
 
 When groups leave the mounted window, Settings dismisses their built-in
 dropdowns without emitting field changes. The context retires omitted

@@ -420,7 +420,10 @@ history and follows the latest message only when it was already following.
 Retained Settings now sizes to the available workspace height in the same
 frame. Its controls and popups leave a collapsed pane while values, page and
 scroll survive. The runnable preferences example keeps its status row below
-the scrolling pane. [Settings guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
+the scrolling pane. Immediate and retained Settings also fit their page viewport
+and scrollbar below the current wrapped heading. Virtual pages keep their end
+position as measurements arrive.
+[Settings guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

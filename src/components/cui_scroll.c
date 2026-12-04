@@ -118,9 +118,9 @@ static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_the
         .radius = style && isfinite(style->thumb_radius) ? fmaxf(0, style->thumb_radius) : 0};
 }
 
-void cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cui_id thumb_id,
-                                          const cui_theme *theme, cui_scroll_options options,
-                                          bool vertical, float opacity) {
+cui_color cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cui_id thumb_id,
+                                               const cui_theme *theme, cui_scroll_options options,
+                                               bool vertical, float opacity) {
     cui_id bar = cui_scrollbar_id(owner, vertical);
     cui_box track, thumb;
     cui_scrollbar_paint_boxes(ui, bar, theme, options, !options.disabled, opacity, &track, &thumb);
@@ -128,6 +128,66 @@ void cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cui_id 
     cui_begin_absolute_box(ui, thumb_id, thumb, (cui_rect){0, 0, 1, 1});
     cui_end_box(ui);
     cui_end_box(ui);
+    return thumb.background;
+}
+
+void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                       cui_scroll_state *state, cui_scroll_options options) {
+    options = cui_scroll_resolve(theme, options);
+    cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
+    cui_base_scrollable(ui, id, state, options);
+    /* Keep the viewport out of intrinsic height calculation. The current
+     * header and column set its height after wrapping. */
+    cui_begin_box(ui, id,
+                  (cui_box){.width = options.width,
+                            .fixed_height = true,
+                            .row = true,
+                            .clip = true,
+                            .background = theme->surface});
+    cui_begin_box(
+        ui, cui_scroll_viewport_id(id),
+        (cui_box){.width = -1, .fixed_height = true, .clip = true, .offset_y = -state->y});
+    if (!options.disabled)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
+    cui_begin_box(ui, cui_scroll_content_id(id), (cui_box){.width = -1});
+}
+
+bool cui_scroll_private_end_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_scroll_state *state, cui_scroll_options options,
+                                     cui_id panel, cui_id header, bool virtualized, float *offset,
+                                     float *maximum) {
+    options = cui_scroll_resolve(theme, options);
+    if (virtualized)
+        cui_base_scrollable_finish(ui, id, state, options);
+    /* A measured final group can shift the end relative to the virtual model. */
+    const float estimated_range = options.content_height - options.height;
+    const bool align_end = virtualized && estimated_range > 0 && state->y >= estimated_range;
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_id bar = 0, thumb = 0;
+    bool show = false;
+    cui_color active_thumb = {0};
+    const float thickness = fminf(options.bar_thickness, options.width * .5f);
+    if (!options.hide_scrollbars) {
+        cui_begin_box(ui, 0, (cui_box){.width = thickness});
+        cui_end_box(ui);
+        bar = cui_scrollbar_id(id, true);
+        thumb = bar ^ UINT64_C(0xfa4a79484ce8ec8d);
+        const float opacity = cui_scrollbar_opacity(ui, id, bar, options.scrollbar_style, state->y,
+                                                    state->dragging_y);
+        show = opacity > 0;
+        active_thumb =
+            cui_scroll_private_projected_overlay(ui, id, thumb, theme, options, true, opacity);
+    }
+    cui_end_box(ui);
+    const cui_scrollbar_style *style = options.scrollbar_style;
+    const float minimum = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
+    const cui_color inactive_thumb =
+        style && style->custom_thumb_color ? style->thumb_color : theme->border;
+    return cui_core_project_fitted_scroll_y(ui, panel, header, id, cui_scroll_viewport_id(id),
+                                            cui_scroll_content_id(id), bar, thumb, thickness,
+                                            minimum, active_thumb, inactive_thumb, options.disabled,
+                                            show, align_end, state->y, offset, maximum);
 }
 
 void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scroll_state *s,

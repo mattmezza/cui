@@ -941,6 +941,11 @@ static bool settings_sync_viewport(settings_frame *f, size_t p, const uint64_t *
         }
         f->state->pending_group_scroll = false;
     } else if (changed && anchor.valid) {
+        const cui_settings_page_state *state = &f->state->pages[p];
+        if (state->maximum > 0 && *scroll == state->maximum) {
+            *scroll = (float)fmax(0, cui_virtual_total(list) - height);
+            return true;
+        }
         size_t position;
         /* An offset on the trailing edge would advance to the next group. */
         if (typography_changed && cui_virtual_index(list, anchor.key, &position) &&
@@ -1023,9 +1028,9 @@ static void content(cui_context *ui, void *user) {
         return;
     }
     float d = density(f);
-    cui_begin_box(ui, part(f, p, 0, 0, 30),
-                  (cui_box){.width = -1, .height = f->height, .clip = true});
-    cui_begin_box(ui, part(f, p, 0, 0, 31),
+    const cui_id panel_id = part(f, p, 0, 0, 30), header_id = part(f, p, 0, 0, 31);
+    cui_begin_box(ui, panel_id, (cui_box){.width = -1, .height = f->height, .clip = true});
+    cui_begin_box(ui, header_id,
                   (cui_box){.width = -1,
                             .padding = 16 * d,
                             .gap = 12 * d,
@@ -1071,7 +1076,7 @@ static void content(cui_context *ui, void *user) {
     cui_end_box(ui);
     label(f, page->description, f->label_type, f->theme->muted);
     cui_end_box(ui);
-    cui_rect header = cui_bounds(ui, part(f, p, 0, 0, 31));
+    cui_rect header = cui_bounds(ui, header_id);
     float available = fmaxf(1, f->height - (header.h > 0 ? header.h : 52 * d));
     cui_settings_page_state *state = &f->state->pages[p];
     uint64_t hash = UINT64_C(1469598103934665603);
@@ -1118,59 +1123,53 @@ static void content(cui_context *ui, void *user) {
         .bar_thickness = 8 * d};
     float previous = state->scroll;
     cui_id scroller = part(f, p, 0, 0, 35);
-    bool opened = virtualized
-                      ? cui_scroll_private_begin_virtual(ui, scroller, f->theme, &scroll, options)
-                      : cui_scrollable_begin(ui, scroller, f->theme, &scroll, options);
-    if (opened) {
-        cui_virtual_view mounted = {0};
-        if (f->internal_description) {
-            const cui_rect previous_viewport = state->viewport;
-            f->description_pane = (cui_settings_description_pane_internal){
-                .viewport = {previous_viewport.x, previous_viewport.y, f->content_width, available},
-                .scroll_delta = scroll.y - previous,
-                .moved = new_query || scroll.y != previous ||
-                         fabsf(previous_viewport.w - f->content_width) > .5f ||
-                         fabsf(previous_viewport.h - available) > .5f,
-            };
-        }
-        cui_track_bounds(ui, scroller, &state->viewport);
-        cui_begin_box(ui, part(f, p, 0, 0, 36), (cui_box){.width = -1, .row = true});
-        cui_track_bounds(ui, part(f, p, 0, 0, 36), &state->content);
-        cui_begin_box(ui, part(f, p, 0, 0, 46), (cui_box){.width = 16 * d});
-        cui_end_box(ui);
-        cui_begin_box(ui, part(f, p, 0, 0, 47), (cui_box){.width = -1});
-        bool stacked = f->content_width <= 480;
-        if (virtualized) {
-            mounted = settings_render_window(f, p, scroll.y, available, stacked);
-        } else {
-            for (size_t g = 0; g < page->count; g++)
-                if (cui_setting_group_matches(&page->groups[g], f->query)) {
-                    render_group(f, p, g, stacked);
-                    if (f->virtual_result)
-                        f->virtual_result->mounted_groups++;
-                }
-        }
-        cui_end_box(ui);
-        cui_begin_box(ui, part(f, p, 0, 0, 48), (cui_box){.width = 16 * d});
-        cui_end_box(ui);
-        cui_end_box(ui);
-        if (virtualized) {
-            float before_finish = scroll.y;
-            cui_scrollable_end_ex(ui, scroller, f->theme, &scroll, options);
-            if (before_finish != scroll.y) {
-                cui_virtual_view updated =
-                    cui_virtual_viewport(list, scroll.y, available, f->workspace->config.overscan);
-                if (updated.begin != mounted.begin || updated.end != mounted.end)
-                    cui_invalidate(ui);
+    cui_scroll_private_begin_fitted_y(ui, scroller, f->theme, &scroll, options);
+    cui_virtual_view mounted = {0};
+    if (f->internal_description) {
+        const cui_rect previous_viewport = state->viewport;
+        f->description_pane = (cui_settings_description_pane_internal){
+            .viewport = {previous_viewport.x, previous_viewport.y, f->content_width, available},
+            .scroll_delta = scroll.y - previous,
+            .moved = new_query || scroll.y != previous ||
+                     fabsf(previous_viewport.w - f->content_width) > .5f ||
+                     fabsf(previous_viewport.h - available) > .5f,
+        };
+    }
+    cui_track_bounds(ui, scroller, &state->viewport);
+    cui_begin_box(ui, part(f, p, 0, 0, 36), (cui_box){.width = -1, .row = true});
+    cui_track_bounds(ui, part(f, p, 0, 0, 36), &state->content);
+    cui_begin_box(ui, part(f, p, 0, 0, 46), (cui_box){.width = 16 * d});
+    cui_end_box(ui);
+    cui_begin_box(ui, part(f, p, 0, 0, 47), (cui_box){.width = -1});
+    bool stacked = f->content_width <= 480;
+    if (virtualized) {
+        /* The wrapped header can shrink on this frame. Mount enough for
+         * the largest possible viewport and its earlier bottom clamp. */
+        const float start = fminf(scroll.y, fmaxf(0, (float)cui_virtual_total(list) - f->height));
+        mounted = settings_render_window(f, p, start, scroll.y - start + f->height, stacked);
+    } else {
+        for (size_t g = 0; g < page->count; g++)
+            if (cui_setting_group_matches(&page->groups[g], f->query)) {
+                render_group(f, p, g, stacked);
+                if (f->virtual_result)
+                    f->virtual_result->mounted_groups++;
             }
-        } else {
-            cui_scrollable_end(ui, scroller, f->theme, &scroll, options);
-        }
+    }
+    cui_end_box(ui);
+    cui_begin_box(ui, part(f, p, 0, 0, 48), (cui_box){.width = 16 * d});
+    cui_end_box(ui);
+    cui_end_box(ui);
+    if (!cui_scroll_private_end_fitted_y(ui, scroller, f->theme, &scroll, options, panel_id,
+                                         header_id, virtualized, &state->scroll, &state->maximum))
+        f->result->invalid = true;
+    if (virtualized) {
+        cui_virtual_view updated =
+            cui_virtual_viewport(list, scroll.y, available, f->workspace->config.overscan);
+        if (updated.begin < mounted.begin || updated.end > mounted.end)
+            cui_invalidate(ui);
     }
     state->scroll_state = scroll;
-    state->scroll = scroll.y;
-    state->maximum = fmaxf(0, options.content_height - available);
-    f->result->scrolled |= previous != state->scroll;
+    f->result->scrolled |= previous != scroll.y;
     cui_end_box(ui);
 }
 static cui_settings_result

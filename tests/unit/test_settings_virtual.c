@@ -326,6 +326,73 @@ static void test_scoped_typography(void) {
     destroy(&test);
 }
 
+static float assert_current_viewport(settings_fixture *test) {
+    cui_id owner = cui_settings_part_id(ROOT, 0, 0, 0, 35);
+    cui_rect panel = bounds(test, 0, 30);
+    cui_rect header = bounds(test, 0, 31);
+    cui_rect viewport = test->page_state.viewport;
+    cui_rect track = cui_bounds(test->ui, cui_scrollbar_id(owner, true));
+    assert(fabsf(viewport.y - header.y - header.h) < .01f);
+    assert(fabsf(viewport.h - fmaxf(0, panel.y + panel.h - viewport.y)) < .01f);
+    assert(fabsf(track.h - viewport.h) < .01f);
+    float maximum = viewport.h > 0 ? fmaxf(0, test->page_state.content.h - viewport.h) : 0;
+    assert(fabsf(test->page_state.maximum - maximum) < .01f);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(test->ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id == owner) {
+            assert(fabsf(nodes[i].details.scroll_max_y - maximum) < .01f);
+            assert(nodes[i].details.scroll_y == (viewport.h > 0 ? test->page_state.scroll : 0));
+            return viewport.h;
+        }
+    }
+    assert(viewport.h == 0);
+    return 0;
+}
+
+static void test_header_reflow(bool virtualized) {
+    settings_fixture test;
+    setup(&test, virtualized ? GROUPS : 1);
+    group_footer suffix = {.height = 24};
+    test.options.default_group_selected = false;
+    test.page.no_reset = true;
+    test.page.title_suffix = footer;
+    test.page.suffix_user = &suffix;
+    test.page.description = cui_string("Review email and desktop notifications for every workspace "
+                                       "before sharing the weekly report with your colleagues.");
+    assert(frame(&test).virtualized == virtualized);
+    float wide = assert_current_viewport(&test);
+    assert(wide > 200 && suffix.calls == 1);
+
+    test.options.width = 480;
+    test.typography =
+        (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                               .font_size = 24,
+                               .line_height = 32};
+    frame(&test);
+    float narrow = assert_current_viewport(&test);
+    assert(narrow > 0 && wide - narrow >= 32 && suffix.calls == 2);
+
+    cui_rect viewport = test.page_state.viewport;
+    assert(cui_queue_event(test.ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                                .x = viewport.x + viewport.w * .5f,
+                                                .y = viewport.y + viewport.h * .5f,
+                                                .dy = -2}));
+    assert(frame(&test).events.result.scrolled && test.page_state.scroll > 0);
+    assert(assert_current_viewport(&test) == narrow && suffix.calls == 3);
+
+    suffix.height = 400;
+    frame(&test);
+    assert(assert_current_viewport(&test) == 0 && suffix.calls == 4);
+
+    suffix.height = 24;
+    test.options.width = 920;
+    test.typography = (cui_text_defaults_v2){0};
+    frame(&test);
+    assert(assert_current_viewport(&test) == wide && suffix.calls == 5);
+    destroy(&test);
+}
+
 int main(void) {
     assert(!cui_settings_virtual_create((cui_settings_virtual_config){0}));
     assert(!cui_settings_virtual_create(
@@ -335,5 +402,7 @@ int main(void) {
     test_accessibility_reveal_in_workspace();
     test_capacity_fallback();
     test_scoped_typography();
+    test_header_reflow(false);
+    test_header_reflow(true);
     return 0;
 }

@@ -1998,10 +1998,18 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 /* Keep the supplied scroll extent while fitting layout to the submitted children. */
 bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                       cui_scroll_options);
-/* Submit floating placeholders whose geometry is resolved with the viewport. */
-void cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
-                                          const cui_theme *, cui_scroll_options, bool vertical,
-                                          float opacity);
+/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+ * Input uses the supplied estimate and the previous target map. The scroll range,
+ * painted offset and track are resolved from the current layout. */
+void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                       cui_scroll_options);
+bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_id panel, cui_id header,
+                                     bool virtualized, float *offset, float *maximum);
+/* Submit projected placeholders and return the submitted thumb color. */
+cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                               const cui_theme *, cui_scroll_options, bool vertical,
+                                               float opacity);
 #endif
 
 /* SPDX-License-Identifier: MIT */

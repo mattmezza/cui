@@ -517,6 +517,46 @@ cui_base_sidebar_toggle_events(cui_context *ui, cui_id id, cui_sidebar_toggle_op
 /* SPDX-License-Identifier: MIT */
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route, bool reserve_tracks);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_COLUMN_WIDTH_INTERNAL_H
 #define CUI_COLUMN_WIDTH_INTERNAL_H
 
@@ -637,6 +677,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
@@ -671,7 +714,7 @@ typedef struct {
 } cui_scroll_key_route;
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  cui_scroll_key_route);
+                                  cui_scroll_key_route, bool reserve_tracks);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);
@@ -742,6 +785,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
@@ -796,6 +842,17 @@ bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_sc
 cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
                                                const cui_theme *, cui_scroll_options, bool vertical,
                                                float opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SIDEBAR_LAYOUT_INTERNAL_H
+#define CUI_SIDEBAR_LAYOUT_INTERNAL_H
+
+/* Let the enclosing Column assign the rail height after input. Mount enough
+ * rows for any height up to the bound, while reducing against the old body. */
+bool cui_sidebar_fit_height_internal(cui_context *, cui_id, const cui_theme *, cui_sidebar_state *,
+                                     const cui_sidebar_entry *, size_t, cui_sidebar_options,
+                                     float height_limit);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1381,11 +1438,13 @@ static void cui_sidebar_reveal_focus(cui_context *ui, cui_sidebar_state *s, cui_
     float top = target.y - last_content.y;
     s->scroll.y = fminf(top, fmaxf(s->scroll.y, top + target.h - height));
 }
-bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_state *s,
-                 const cui_sidebar_entry *entries, size_t count, cui_sidebar_options o) {
+bool cui_sidebar_fit_height_internal(cui_context *ui, cui_id id, const cui_theme *t,
+                                     cui_sidebar_state *s, const cui_sidebar_entry *entries,
+                                     size_t count, cui_sidebar_options o, float height_limit) {
     if (!ui || !id || !t || !s || count > s->capacity || count > CUI_SIDEBAR_ENTRY_LIMIT ||
         !cui_sidebar_string(o.label))
         return false;
+    const bool fitting = height_limit > 0;
     bool pixel = o.width >= 0 && !o.width_percent;
     float parent_height = o.height == 0 ? cui_core_fixed_row_inner_height(ui) : 0;
     float rail_height = parent_height > 0 ? parent_height : o.height;
@@ -1405,8 +1464,9 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
             return false;
     if (!cui_sidebar_prepare(s, entries, count, o, available))
         return false;
+    const size_t rail_start = fitting ? cui_core_scroll_window_cursor(ui) : 0;
     cui_box wrapper = {.width = pixel || s->icon_collapsed || !s->render_child ? s->width : o.width,
-                       .height = rail_height > 0 ? rail_height : -1,
+                       .height = !fitting && rail_height > 0 ? rail_height : -1,
                        .clip = true,
                        .row = true,
                        .fixed_width = pixel || s->icon_collapsed || !s->render_child,
@@ -1418,6 +1478,8 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
                                : CUI_ALIGN_START};
     cui_interact(ui, id, CUI_ROLE_GROUP, o.label, false, false, 0);
     cui_begin_box(ui, id, wrapper);
+    if (fitting)
+        cui_core_clip_semantic_descendants(ui, id, true);
     cui_track_bounds(ui, id, &s->bounds);
     if (s->animating)
         cui_invalidate(ui);
@@ -1441,7 +1503,7 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
        A relative surface can take its width directly from the wrapper. */
     bool fixed_width =
         pixel || s->icon_collapsed || (column_width > 0 && s->target_child_width > 0);
-    bool fixed_height = rail_height > 0;
+    bool fixed_height = !fitting && rail_height > 0;
     cui_id surface_id = cui_sidebar_part_id(id, 0);
     cui_begin_absolute_box(ui, surface_id, surface,
                            (cui_rect){.x = offset,
@@ -1454,6 +1516,8 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     if (column_width > 0 && s->target_child_width > 0)
         width = cui_core_inherited_width_limit(ui);
     float height = s->viewport.h > 0 ? s->viewport.h : fixed_height ? rail_height : 300;
+    if (fitting)
+        height = fmaxf(1, s->viewport.h);
     if (fixed_height) {
         float surface_height = surface.max_height > 0 && isfinite(surface.max_height)
                                    ? fminf(rail_height, surface.max_height)
@@ -1481,16 +1545,18 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     scroll = cui_scroll_resolve(t, scroll);
     cui_scroll_geometry geometry = cui_scroll_layout(scroll);
     float bar = geometry.maximum_y > 0 ? width - geometry.viewport.width : 0;
+    if (fitting && !scroll.hide_scrollbars && total > 0)
+        bar = fminf(width * .5f, scroll.bar_thickness);
     scroll.hide_scrollbars |= total <= 0;
     if (geometry.maximum_y > 0)
         cui_core_apply_scroll_reveal(ui, body, &s->scroll.x, &s->scroll.y);
     cui_sidebar_reveal_focus(ui, s, body, content, geometry.viewport.height);
-    cui_base_scrollable(ui, body, &s->scroll, scroll);
+    cui_base_scrollable_internal(ui, body, &s->scroll, scroll, (cui_scroll_key_route){0}, fitting);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
     if (total > 0)
         cui_core_mark_scroll_reveal_viewport(ui, body, false);
     cui_track_bounds(ui, body, &s->viewport);
-    if (total == 0)
+    if (total == 0 && !fitting)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});
     else
         cui_begin_absolute_box(ui, content, (cui_box){0},
@@ -1498,13 +1564,14 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     float pad = s->icon_collapsed ? 8 : 12, top = count               ? s->icon_collapsed ? 20 : 12
                                                   : s->icon_collapsed ? 8
                                                                       : 0;
-    float overdraw = .3f * (o.viewport_height > 0 ? o.viewport_height
-                            : fixed_height        ? rail_height
-                            : s->bounds.h > 0     ? s->bounds.h
-                                                  : 300);
+    float overdraw = .3f * (fitting                 ? height_limit
+                            : o.viewport_height > 0 ? o.viewport_height
+                            : fixed_height          ? rail_height
+                            : s->bounds.h > 0       ? s->bounds.h
+                                                    : 300);
     /* Pinned sections can shrink on this frame. Mount enough entries for
      * the full definite rail and its possible end clamp. */
-    const float mount_height = fixed_height ? rail_height : height;
+    const float mount_height = fitting ? height_limit : fixed_height ? rail_height : height;
     const float mount_start = fminf(s->scroll.y, fmaxf(0, total - mount_height));
     cui_sidebar_spacer(ui, 0, top);
     for (size_t i = 0; i < count; i++) {
@@ -1531,18 +1598,26 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     /* Keep a newly visible track within the padding already given to the
      * entry lane. The next submission can reserve the full themed width. */
     scroll.bar_thickness = fminf(scroll.bar_thickness, floorf(pad + bar));
-    const bool projected =
-        total <= 0 ||
-        cui_scroll_private_project_y(
-            ui, t, &s->scroll, scroll,
-            (cui_scroll_y_projection){
-                .owner = body, .viewport = body, .content = content, .offset = &s->scroll.y});
+    cui_scroll_y_projection projection = {
+        .owner = body, .viewport = body, .content = content, .offset = &s->scroll.y};
+    bool projected = fitting || total <= 0 ||
+                     cui_scroll_private_project_y(ui, t, &s->scroll, scroll, projection);
     cui_end_box(ui);
     if (o.footer)
         cui_sidebar_section_outer(ui, t, o.footer, o.footer_user, s->icon_collapsed, true);
     cui_end_box(ui);
     cui_end_box(ui);
+    if (fitting) {
+        projection.omit_container = id;
+        projection.omit_first_box = rail_start;
+        projection.omit_past_box = cui_core_scroll_window_cursor(ui);
+        projected = cui_scroll_private_project_y(ui, t, &s->scroll, scroll, projection);
+    }
     return projected;
+}
+bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_state *s,
+                 const cui_sidebar_entry *entries, size_t count, cui_sidebar_options o) {
+    return cui_sidebar_fit_height_internal(ui, id, t, s, entries, count, o, 0);
 }
 
 #endif

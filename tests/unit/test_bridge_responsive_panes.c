@@ -5810,6 +5810,155 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void sidebar_resizes_with_a_trailing_editor(bool compact) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 440,
+                                        .height = 405};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "Navigation");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Search notes");
+    const cui_bridge_node actions = add(app, root, CUI_BRIDGE_ROW, "Page actions");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 216, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, actions, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, sidebar, !compact) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+
+    cui_bridge_node header, footer;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar,
+                                             compact ? CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1
+                                                     : CUI_BRIDGE_SIDEBAR_HEADER_V1,
+                                             "Sidebar header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar,
+                                             compact ? CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1
+                                                     : CUI_BRIDGE_SIDEBAR_FOOTER_V1,
+                                             "Sidebar footer", &footer) == CUI_BRIDGE_OK);
+    const cui_bridge_node workspace = add(app, header, CUI_BRIDGE_BUTTON, "Workspace menu");
+    const cui_bridge_node account = add(app, footer, CUI_BRIDGE_BUTTON, "Account menu");
+    assert(cui_bridge_set_text(app, workspace, "W") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, account, "A") == CUI_BRIDGE_OK);
+    for (size_t i = 0; i < 22; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "Project %zu", i + 1);
+        const cui_bridge_node item = add(app, sidebar, CUI_BRIDGE_ITEM, label);
+        assert(cui_bridge_set_text(app, item, label) == CUI_BRIDGE_OK);
+    }
+    step_width(app, options.width);
+    step_width(app, options.width);
+    const cui_bridge_node_record *rail = bridge_node(app, sidebar),
+                                 *edit = bridge_node(app, editor);
+    const cui_sidebar_state *state = &rail->sidebar_state;
+    const cui_id body = cui_sidebar_part_id(rail->id, 1), bar = cui_scrollbar_id(body, true);
+    assert(state->viewport.h > 160);
+    assert(cui_bridge_queue_scroll(app, state->viewport.x + 16, state->viewport.y + 20, 0, -4) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float scroll = state->scroll.y;
+    assert(scroll > 0);
+
+    const cui_bridge_rect previous = bounds(app, sidebar), old_header = bounds(app, workspace),
+                          old_footer = bounds(app, account);
+    const cui_rect old_body = state->viewport;
+    const float old_height = bounds(app, editor).height;
+    const char notes[] = "Notes\nDesign\nChanges\nReview";
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float delta = bounds(app, editor).height - old_height;
+    const cui_bridge_rect resized = bounds(app, sidebar);
+    assert(delta > 0 && fabsf(resized.height - previous.height + delta) < .02f);
+    assert(bounds(app, workspace).y == old_header.y &&
+           fabsf(bounds(app, account).y - old_footer.y + delta) < .02f);
+    assert(fabsf(state->viewport.h - old_body.h + delta) < .02f &&
+           cui_bounds(app->ui, bar).h == state->viewport.h && state->scroll.y == scroll);
+    assert(bounds(app, actions).y == app->height - 48 && cui_focused(app->ui) == edit->id);
+
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+
+    const cui_bridge_rect account_button = bounds(app, account);
+    const float x = account_button.x + account_button.width / 2;
+    const float y = account_button.y + account_button.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_id account_id = bridge_node(app, account)->id;
+    assert(cui_pressed(app->ui, account_id));
+    empty(app);
+
+    app->height -= resized.height + 1;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect absent;
+    assert(cui_bridge_node_bounds(app, sidebar, &absent) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, account, &absent) == CUI_BRIDGE_INVALID_STATE);
+    assert(state->viewport.h == 0 && cui_bounds(app->ui, bar).h == 0);
+    assert(state->scroll.y == scroll && !cui_pressed(app->ui, account_id));
+    empty(app);
+
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, strlen(notes)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, sidebar).height - (delta - 1)) < .02f);
+    assert(bounds(app, workspace).y == old_header.y && state->viewport.h == 0);
+    assert(cui_bounds(app->ui, bar).h == 0 && state->scroll.y == scroll);
+    assert(cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Notes"));
+    empty(app);
+
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, account).y == old_footer.y && state->viewport.h == old_body.h);
+    assert(cui_bounds(app->ui, bar).h == old_body.h && state->scroll.y == scroll);
+    empty(app);
+
+    /* An edit can introduce the scroll range on this frame. A newly visible
+       bar must already accept accessibility requests for that range. */
+    const cui_id content = cui_sidebar_part_id(rail->id, 2);
+    app->height += cui_bounds(app->ui, content).h - state->viewport.h + 10;
+    step_width(app, options.width);
+    assert(state->scroll.y == 0 && cui_bounds(app->ui, bar).h == 0);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float maximum = cui_bounds(app->ui, content).h - state->viewport.h;
+    assert(maximum > 0 && cui_bounds(app->ui, bar).h == state->viewport.h);
+    assert(cui_accessibility_action_supported(app->ui, bar, CUI_ACCESSIBILITY_SET_VALUE));
+    const cui_accessibility_set_value_v1 to = {.version = CUI_ACCESSIBILITY_NUMERIC_INPUT_V1,
+                                               .value = maximum / 2};
+    assert(cui_queue_accessibility_set_value_v1(app->ui, bar, sizeof to, &to));
+    step_width(app, options.width);
+    assert(state->scroll.y == to.value);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void expect_conversation_scroll(cui_bridge_app *app, cui_bridge_node history,
                                        double previous, double current, bool was_following,
                                        bool following) {
@@ -10117,6 +10266,8 @@ int main(void) {
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();
+    sidebar_resizes_with_a_trailing_editor(false);
+    sidebar_resizes_with_a_trailing_editor(true);
     conversation_resizes_with_a_trailing_editor(true);
     conversation_resizes_with_a_trailing_editor(false);
     tree_resizes_with_a_trailing_editor(false);

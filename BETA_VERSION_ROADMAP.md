@@ -1653,15 +1653,17 @@ subsets keep their compatibility checks and documented limitations.
    Headless C verifies TextView and Scrollable layouts, scoped typography,
    the row cap, and focus and notification delivery. Typing in a trailing
    editor can update one vertical Scrollable, TextView, vertical VirtualList,
-   DataTable, Tree or MessageScroller in the same frame. Headless C checks rows, link targets,
+   DataTable, Tree, MessageScroller or Sidebar in the same frame. Headless C checks rows, link targets,
    overscan, scrollbar geometry, scroll range and collapse. DataTable checks
    also cover grouped headers, a fixed action footer, both scroll axes, paging
    and sparse row requests at the resolved size. Tree checks cover mixed row
    heights, a centered reveal during the edit, and pending reveals through
    collapse. MessageScroller checks tail following, reading position,
    scrollbar and jump placement, and scroll notice order through collapse
-   and reopening. Other viewport families still need this same-frame projection.
-   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](docs/TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
+   and reopening. Sidebar checks expanded and compact pinned regions, input
+   cancellation on collapse, offset restoration, and numeric actions on a newly
+   visible scrollbar. Other viewport families still need same-frame projection.
+   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](docs/TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Sidebar setup](docs/SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private

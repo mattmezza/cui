@@ -336,6 +336,17 @@ selected and the controls leave the frame. Positive heights fix the rail's
 height, and zero restores the 320-pixel default. The example uses the retained
 C API. [Harbor Workspace source](../bindings/bridge/examples/sidebar_workspace.c)
 
+### Fit a rail above a growing editor
+
+In an ordinary definite Column, give the Sidebar visual height `-1` and
+place an auto-growing Textarea after it. A single filling rail resizes when
+the editor changes height on that frame. The header stays at the top and the
+account footer moves with the bottom edge. The body and scrollbar use the
+space between them. The scroll position is preserved within the new range
+and is kept while the body is too short to scroll. This behavior applies in
+both expanded and compact modes.
+[Textarea layout](TEXTAREA.md#reflow-a-retained-textarea)
+
 ### Open account actions from the footer
 
 Create a retained Menu below the footer and add a direct Item per action.

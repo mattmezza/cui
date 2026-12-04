@@ -133,7 +133,7 @@ typedef struct {
 } cui_scroll_key_route;
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  cui_scroll_key_route);
+                                  cui_scroll_key_route, bool reserve_tracks);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);
@@ -534,7 +534,8 @@ bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *s,
-                                  cui_scroll_options o, cui_scroll_key_route keys) {
+                                  cui_scroll_options o, cui_scroll_key_route keys,
+                                  bool reserve_tracks) {
     if (!ui || !id || !s)
         return false;
     o = cui_scroll_resolve(NULL, o);
@@ -551,14 +552,14 @@ bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *
     cui_scroll_reduce_input(ui, id, s, o, g, keys);
     cui_interact(ui, id, CUI_ROLE_GROUP, cui_string("Scrollable content"), o.disabled, false, 0);
     if (o.horizontal && !o.hide_scrollbars)
-        cui_base_scrollbar(ui, id, s, g, o, false);
+        cui_base_scrollbar_internal(ui, id, s, g, o, false, reserve_tracks);
     if (o.vertical && !o.hide_scrollbars)
-        cui_base_scrollbar(ui, id, s, g, o, true);
+        cui_base_scrollbar_internal(ui, id, s, g, o, true, reserve_tracks);
     cui_scroll_publish(ui, id, s, o, g, focusable);
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable(cui_context *ui, cui_id id, cui_scroll_state *s, cui_scroll_options o) {
-    return cui_base_scrollable_internal(ui, id, s, o, (cui_scroll_key_route){0});
+    return cui_base_scrollable_internal(ui, id, s, o, (cui_scroll_key_route){0}, false);
 }
 
 bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, cui_rect viewport,
@@ -628,7 +629,7 @@ static bool cui_base_scrollable_begin_observed(cui_context *ui, cui_id id, cui_s
     scope->private_active = true;
     scope->private_styled = false;
     return cui_base_scrollable_internal(ui, id, state, options,
-                                        (cui_scroll_key_route){.target = keyboard ? id : 0});
+                                        (cui_scroll_key_route){.target = keyboard ? id : 0}, false);
 }
 bool cui_base_scrollable_events(cui_context *ui, cui_id id, cui_scroll_state *state,
                                 cui_scroll_options options, cui_scroll_event_scope *scope) {
@@ -638,7 +639,7 @@ bool cui_base_scrollable_keyboard_v1(cui_context *ui, cui_id id, cui_scroll_stat
                                      cui_scroll_options options, cui_scroll_event_scope *scope) {
     if (!scope)
         return cui_base_scrollable_internal(ui, id, state, options,
-                                            (cui_scroll_key_route){.target = id});
+                                            (cui_scroll_key_route){.target = id}, false);
     return cui_base_scrollable_begin_observed(ui, id, state, options, scope, true);
 }
 
@@ -762,6 +763,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
@@ -797,7 +801,7 @@ typedef struct {
 } cui_scroll_key_route;
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  cui_scroll_key_route);
+                                  cui_scroll_key_route, bool reserve_tracks);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);
@@ -868,6 +872,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
@@ -963,7 +970,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     bool reveal = !o.disabled && ((!vertical_only && g.maximum_x > 0) || g.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
-    cui_base_scrollable_internal(ui, id, s, measured, keys);
+    cui_base_scrollable_internal(ui, id, s, measured, keys, false);
     const bool focus_ring =
         keys.target == id && reveal && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
@@ -1075,7 +1082,7 @@ void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme
     const bool reveal = !options.disabled && estimate.maximum_y > 0;
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
-    cui_base_scrollable_internal(ui, id, state, options, keys);
+    cui_base_scrollable_internal(ui, id, state, options, keys, false);
     cui_scroll_private_begin_flow_shell_y(ui, id, theme, state, options, fill_parent);
 }
 

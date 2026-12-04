@@ -381,7 +381,8 @@ bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *s,
-                                  cui_scroll_options o, cui_scroll_key_route keys) {
+                                  cui_scroll_options o, cui_scroll_key_route keys,
+                                  bool reserve_tracks) {
     if (!ui || !id || !s)
         return false;
     o = cui_scroll_resolve(NULL, o);
@@ -398,14 +399,14 @@ bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *
     cui_scroll_reduce_input(ui, id, s, o, g, keys);
     cui_interact(ui, id, CUI_ROLE_GROUP, cui_string("Scrollable content"), o.disabled, false, 0);
     if (o.horizontal && !o.hide_scrollbars)
-        cui_base_scrollbar(ui, id, s, g, o, false);
+        cui_base_scrollbar_internal(ui, id, s, g, o, false, reserve_tracks);
     if (o.vertical && !o.hide_scrollbars)
-        cui_base_scrollbar(ui, id, s, g, o, true);
+        cui_base_scrollbar_internal(ui, id, s, g, o, true, reserve_tracks);
     cui_scroll_publish(ui, id, s, o, g, focusable);
     return s->x != old_x || s->y != old_y;
 }
 bool cui_base_scrollable(cui_context *ui, cui_id id, cui_scroll_state *s, cui_scroll_options o) {
-    return cui_base_scrollable_internal(ui, id, s, o, (cui_scroll_key_route){0});
+    return cui_base_scrollable_internal(ui, id, s, o, (cui_scroll_key_route){0}, false);
 }
 
 bool cui_base_scrollbar_overlay(cui_context *ui, cui_id id, float *x, float *y, cui_rect viewport,
@@ -475,7 +476,7 @@ static bool cui_base_scrollable_begin_observed(cui_context *ui, cui_id id, cui_s
     scope->private_active = true;
     scope->private_styled = false;
     return cui_base_scrollable_internal(ui, id, state, options,
-                                        (cui_scroll_key_route){.target = keyboard ? id : 0});
+                                        (cui_scroll_key_route){.target = keyboard ? id : 0}, false);
 }
 bool cui_base_scrollable_events(cui_context *ui, cui_id id, cui_scroll_state *state,
                                 cui_scroll_options options, cui_scroll_event_scope *scope) {
@@ -485,7 +486,7 @@ bool cui_base_scrollable_keyboard_v1(cui_context *ui, cui_id id, cui_scroll_stat
                                      cui_scroll_options options, cui_scroll_event_scope *scope) {
     if (!scope)
         return cui_base_scrollable_internal(ui, id, state, options,
-                                            (cui_scroll_key_route){.target = id});
+                                            (cui_scroll_key_route){.target = id}, false);
     return cui_base_scrollable_begin_observed(ui, id, state, options, scope, true);
 }
 

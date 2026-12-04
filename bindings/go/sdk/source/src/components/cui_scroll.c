@@ -42,7 +42,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     bool reveal = !o.disabled && ((!vertical_only && g.maximum_x > 0) || g.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
-    cui_base_scrollable_internal(ui, id, s, measured, keys);
+    cui_base_scrollable_internal(ui, id, s, measured, keys, false);
     const bool focus_ring =
         keys.target == id && reveal && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
@@ -154,7 +154,7 @@ void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme
     const bool reveal = !options.disabled && estimate.maximum_y > 0;
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
-    cui_base_scrollable_internal(ui, id, state, options, keys);
+    cui_base_scrollable_internal(ui, id, state, options, keys, false);
     cui_scroll_private_begin_flow_shell_y(ui, id, theme, state, options, fill_parent);
 }
 

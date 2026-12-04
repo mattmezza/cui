@@ -182,6 +182,17 @@ scroll position and emits no scroll notice. Changes in row height from
 wrapping feed back into the measured model on the next frame.
 [Conversation setup](../MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 
+The retained Sidebar grows inside the Column and allocates its body between
+the pinned regions after layout. It mounts a window of entries using the
+Column height as a bound, reduces input against the previous painted body,
+and projects the scroll range and scrollbar from the resolved height. A newly
+visible scrollbar publishes numeric accessibility actions on that frame.
+Zero body height preserves the offset and ends a scrollbar drag. Zero rail
+height omits the entire Sidebar and closes its descendant overlays. When the
+committed editor height already leaves zero space, input from the previous
+Sidebar scope is discarded before composing a potential reopen.
+[Sidebar setup](../SIDEBAR.md#fit-a-rail-above-a-growing-editor)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

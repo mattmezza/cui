@@ -47,6 +47,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;

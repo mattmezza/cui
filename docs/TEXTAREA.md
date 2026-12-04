@@ -392,11 +392,11 @@ the parent reserves the tallest pane side by side and both heights plus the
 gap when stacked. A trailing Textarea can size to its committed rows at the
 current width during resize, including inside those groups. When input
 changes that height, a single filling vertical Scrollable, TextView,
-vertical VirtualList, DataTable, Tree or MessageScroller in an ordinary
+vertical VirtualList, DataTable, Tree, MessageScroller or Sidebar in an ordinary
 definite Column can resize in the same frame. Other filling panes update on the
 next frame. Use an explicit
 `layout.height` for a constant reservation.
-[Scrollable setup](SCROLL.md#resize-a-reading-pane-when-an-editor-grows) · [TextView setup](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
+[Scrollable setup](SCROLL.md#resize-a-reading-pane-when-an-editor-grows) · [TextView setup](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Sidebar setup](SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 
 ```c
 const cui_bridge_textarea_layout_v1 notes_layout = {

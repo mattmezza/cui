@@ -16,7 +16,7 @@ typedef struct {
 } cui_scroll_key_route;
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
-                                  cui_scroll_key_route);
+                                  cui_scroll_key_route, bool reserve_tracks);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);

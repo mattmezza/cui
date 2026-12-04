@@ -4106,6 +4106,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * a definite Column. An intrinsic parent uses measured layout. A zero
  * allocation omits the controls and preserves selection. Height zero keeps
  * the 320-pixel default. Expanded and compact widths follow the usual policy.
+ * A single filling Sidebar before an auto-growing Textarea in an ordinary
+ * definite Column fits its body, scrollbar and pinned footer on the edit frame.
  * Combobox accepts an explicit query width and height in logical pixels. Its
  * suggestion panel can widen to match the query, within the viewport.
  * The ordinary Slider accepts a positive width, -1 to fill a definite

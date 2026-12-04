@@ -12423,6 +12423,15 @@
           "scope": "Expanded and collapsed Sidebar widths participate in ordinary retained Rows and fitting Columns. Headless C verifies same-frame TextView wrapping through default width, explicit width, collapse and reopen. A route activation during resize preserves focus, selection and the existing Change then Click order."
         },
         {
+          "name": "retained rail height with a trailing growing editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Headless C covers same-frame rail height, pinned header and footer, scrollbar bounds and numeric actions, preserved body offset, and collapse and reopening in expanded and compact rails."
+        },
+        {
           "name": "scoped typography for Sidebar navigation",
           "status": "tested",
           "evidence": [

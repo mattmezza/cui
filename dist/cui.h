@@ -2285,6 +2285,9 @@ typedef struct cui_scroll_y_projection {
     size_t row_count;
     cui_id semantic_owner, allocation;
     float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
@@ -15173,6 +15176,7 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
                               geometry.content_height < 0 || !isfinite(geometry.content_origin))) ||
         (geometry.allocation && (!geometry.in_flow || !isfinite(geometry.reserved_height) ||
                                  geometry.reserved_height < 0)) ||
+        (geometry.omit_container && !geometry.omit_past_box) ||
         geometry.omit_first_box > geometry.omit_past_box ||
         geometry.omit_past_box > ui->node_count ||
         (geometry.row_count &&
@@ -17292,7 +17296,10 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         Clay_LayoutElement *owner = cui_core_sl_element(ui, g->owner);
         Clay_LayoutElement *viewport = cui_core_sl_element(ui, g->viewport);
         Clay_LayoutElement *content = cui_core_sl_element(ui, g->content);
-        if (!owner || !viewport || !content || !viewport->config.clip.vertical) {
+        const Clay_LayoutElement *container =
+            g->omit_container ? cui_core_sl_element(ui, g->omit_container) : NULL;
+        if (!owner || !viewport || !content || !viewport->config.clip.vertical ||
+            (g->omit_container && !container)) {
             cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve vertical scroll viewport");
             ui->layout_failed = true;
             return;
@@ -17332,8 +17339,10 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             return;
         }
 
-        const float height =
-            g->omit_past_box && viewport->dimensions.height < 1 ? 0 : viewport->dimensions.height;
+        const bool collapsed = container && container->dimensions.height < 1;
+        const float height = collapsed || (g->omit_past_box && viewport->dimensions.height < 1)
+                                 ? 0
+                                 : viewport->dimensions.height;
         const float extent = g->in_flow ? g->content_height : content->dimensions.height;
         const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
         if (g->in_flow) {
@@ -17393,7 +17402,8 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
                 g->disabled || maximum <= 0 ? g->inactive_thumb : g->active_thumb;
             handle->config.backgroundColor = (Clay_Color){color.r, color.g, color.b, color.a};
         }
-        if (height <= 0 && g->omit_past_box)
+        const bool omitted = container ? collapsed : height <= 0;
+        if (omitted && g->omit_past_box)
             cui_core_scroll_omit_box_range(ui, g->omit_first_box, g->omit_past_box);
         plan->resolved = true;
         plan->visible = height > 0;

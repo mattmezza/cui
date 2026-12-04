@@ -37,6 +37,7 @@
 #include "../components/cui_rating_presentation_internal.h"
 #include "../components/cui_scroll_private.h"
 #include "../components/cui_settings_appearance_internal.h"
+#include "../components/cui_sidebar_layout_internal.h"
 #include "../components/cui_sidebar_text_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
@@ -22359,9 +22360,9 @@ static cui_size bridge_sidebar_extent(const cui_bridge_node_record *node) {
 }
 
 static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *node,
-                                  float assigned_height) {
+                                  float assigned_height, float height_limit) {
     const cui_size extent = bridge_sidebar_extent(node);
-    if (assigned_height == 0) {
+    if (assigned_height == 0 && height_limit <= 0) {
         bridge_retire_surface_descendants(app, node);
         node->sidebar_state.scroll.dragging_y = false;
         cui_begin_box(app->ui, node->id, (cui_box){.width = extent.width, .fixed_height = true});
@@ -22441,8 +22442,26 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
     options.now_seconds = app->now_seconds;
     options.duration_seconds = 0;
     options.label = cui_string(node->key);
-    if (!cui_sidebar(app->ui, node->id, &app->theme, &node->sidebar_state, entries, count, options))
+    const bool fitting = height_limit > 0;
+    const float before = node->sidebar_state.scroll.y;
+    if (fitting) {
+        if (!cui_begin_focus_scope_v1(app->ui, node->id,
+                                      (cui_focus_scope_options_v1){.pass_escape = true})) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            return;
+        }
+        if (assigned_height < 1) {
+            (void)cui_discard_previous_scope_input(app->ui, node->id);
+            bridge_retire_surface_descendants(app, node);
+        }
+    }
+    if (!cui_sidebar_fit_height_internal(app->ui, node->id, &app->theme, &node->sidebar_state,
+                                         entries, count, options, height_limit))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    if (fitting) {
+        cui_end_focus_scope(app->ui);
+        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node, .initial_y = before});
+    }
 }
 static size_t bridge_description_items(const cui_bridge_app *app,
                                        const cui_bridge_node_record *node,
@@ -24901,6 +24920,16 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                 bridge_finish_fitted_data_table(app, record);
             continue;
         }
+        if (node->kind == CUI_BRIDGE_SIDEBAR) {
+            cui_sidebar_state *state = &node->sidebar_state;
+            if (state->viewport.h < 1) {
+                state->scroll.y = record->initial_y;
+                state->scroll.dragging_y = false;
+            }
+            if (cui_bounds(app->ui, node->id).h < 1)
+                bridge_retire_surface_descendants(app, node);
+            continue;
+        }
         if (node->kind == CUI_BRIDGE_MESSAGE_SCROLLER)
             continue;
         if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
@@ -25329,7 +25358,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_VIRTUAL_LIST) {
         bridge_render_virtual_list(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_SIDEBAR) {
-        bridge_render_sidebar(app, node, assigned_height);
+        bridge_render_sidebar(app, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
         cui_number_options options = bridge_number_options(node);
         const bool in_card = app->notification_slot_width > 0;
@@ -27168,7 +27197,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const bool fitted_rows =
             column.has_trailing_growing_textarea &&
             (item->kind == CUI_BRIDGE_DATA_TABLE || item->kind == CUI_BRIDGE_TREE ||
-             item->kind == CUI_BRIDGE_MESSAGE_SCROLLER);
+             item->kind == CUI_BRIDGE_MESSAGE_SCROLLER || item->kind == CUI_BRIDGE_SIDEBAR);
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
         } else if (allocated) {
@@ -27200,6 +27229,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_tree(app, child, item, child_height, height);
             else if (item->kind == CUI_BRIDGE_MESSAGE_SCROLLER)
                 bridge_render_message_scroller(app, item, child_height, height);
+            else if (item->kind == CUI_BRIDGE_SIDEBAR)
+                bridge_render_sidebar(app, item, child_height, height);
             else
                 bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

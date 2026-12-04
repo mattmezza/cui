@@ -25567,6 +25567,51 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     return true;
 }
 
+static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_record *row,
+                                     cui_text_defaults_v2 type, float inner, float *width) {
+    uint32_t fitting = 0;
+    for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (child->kind != CUI_BRIDGE_LABEL || bridge_row_requested_width(app, child) != 0)
+            continue;
+        if (fitting || !child->label_layout ||
+            bridge_label_wrap_mode(child->label_layout) == CUI_TEXT_WRAP_NONE)
+            return 0;
+        fitting = slot;
+    }
+    if (!fitting)
+        return 0;
+
+    /* Reserve the controls' widths before wrapping the one fitting paragraph.
+     * Keep ordinary layout for rows that must share width among several items. */
+    const float gap = truncf(row->gap);
+    float remaining = inner;
+    for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        if (slot == fitting || bridge_layout_floating(child->kind))
+            continue;
+        switch (child->kind) {
+        case CUI_BRIDGE_BUTTON:
+        case CUI_BRIDGE_CLIPBOARD:
+        case CUI_BRIDGE_BUTTON_GROUP:
+        case CUI_BRIDGE_INPUT:
+            break;
+        default:
+            return 0;
+        }
+        float taken;
+        if (!bridge_measure_pane_width(app, child, type, &taken) || taken <= 0)
+            return 0;
+        remaining -= taken + gap;
+    }
+    float preferred;
+    if (remaining <= 0 || !bridge_measure_pane_width(app, &app->nodes[fitting], type, &preferred) ||
+        preferred <= remaining)
+        return 0;
+    *width = remaining;
+    return fitting;
+}
+
 static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
     return node->visual_height == -1 &&
            (node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_DATA_TABLE ||
@@ -25759,6 +25804,10 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
     const cui_text_defaults_v2 type = cui_core_merge_text_defaults(defaults, row->text_defaults);
     float shared_width = 0;
     const bool shared = definite && bridge_row_share_width(app, row, type, inner, &shared_width);
+    float fitting_width = 0;
+    const uint32_t fitting = definite && !shared
+                                 ? bridge_row_fit_label(app, row, type, inner, &fitting_width)
+                                 : 0;
     float tallest = 0, fixed_width = 0;
     unsigned count = 0;
     bool needs_intrinsic_width = false;
@@ -25780,7 +25829,9 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                 return false;
         } else if (child->kind == CUI_BRIDGE_LABEL) {
             float label_width = available;
-            if (requested == 0) {
+            if (slot == fitting) {
+                label_width = fitting_width;
+            } else if (requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &label_width))
                     return false;
                 needs_intrinsic_width = !shared;
@@ -26078,6 +26129,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     const bool allocated = node->responsive_panes && available >= 0;
     float share_width = 0;
     bool shared = false;
+    uint32_t fitting_label = 0;
+    float fitting_width = 0;
     const float row_width = root ? app->width : box.width;
     if (node->responsive_panes) {
         box.row = false;
@@ -26092,7 +26145,9 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const cui_text_defaults_v2 type =
             cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), node->text_defaults);
         shared = bridge_row_share_width(app, node, type, inner_width, &share_width);
-        if (shared && root) {
+        if (!shared)
+            fitting_label = bridge_row_fit_label(app, node, type, inner_width, &fitting_width);
+        if ((shared || fitting_label) && root) {
             box.width = row_width;
             box.fixed_width = true;
         }
@@ -26138,6 +26193,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             bridge_render_label(app, item, column_width);
         } else if (column.growers && item->kind == CUI_BRIDGE_STATUS_BAR) {
             bridge_render_chrome(app, item, column_width);
+        } else if (child == fitting_label) {
+            bridge_render_label(app, item, fitting_width);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node_at_height(app, child, child_height);
             if (column.has_intrinsic_textarea && item->kind == CUI_BRIDGE_TEXTAREA &&

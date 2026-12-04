@@ -587,10 +587,13 @@ viewport and footer in the same step. Child focus and events follow the
 ordinary control paths. For a one-line title, set
 `heading.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1` before configuring it.
 
-A fitting Label also participates when the row's preferred widths fit. A
-group configured to wrap its segments or a row with unresolved child
-geometry still uses ordinary layout. Set a fixed row height when the
-application owns that allocation.
+Use `.width = 0` to keep the title at its natural width when everything fits.
+With one fitting paragraph beside Buttons, Clipboard triggers, nonwrapping
+ButtonGroups or Inputs with known widths, the title wraps in the remaining
+space when the Row narrows. The height calculation uses the same width as
+the rendered Label. Rows with competing fitting Labels, controls that exhaust
+the available width or unresolved child geometry use ordinary layout. Set a
+fixed Row height when the application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
 
 ### Fit a stacked header or footer to its content

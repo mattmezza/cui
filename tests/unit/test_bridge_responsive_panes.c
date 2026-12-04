@@ -5734,7 +5734,7 @@ static void toolbar_reserves_workspace_height(bool after_viewport) {
     cui_bridge_destroy(app);
 }
 
-static void action_row_reserves_workspace_height(bool nested, bool stacked) {
+static void action_row_reserves_workspace_height(bool nested, bool stacked, bool fitting) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -5811,7 +5811,7 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked) {
         .struct_size = sizeof label_layout,
         .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
         .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
-        .width = -1,
+        .width = fitting ? 0 : -1,
     };
     const cui_id save_id = bridge_node(app, save)->id;
     const cui_id filter_id = bridge_node(app, filter)->id;
@@ -5822,6 +5822,7 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked) {
             assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
                    CUI_BRIDGE_OK);
         } else if (i == 2) {
+            label_layout.width = -1;
             label_layout.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1;
             assert(cui_bridge_button_group_configure_v1(
                        app, group, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1, 0) == CUI_BRIDGE_OK);
@@ -5849,8 +5850,13 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked) {
         assert(title.x + title.width <= actions.x && actions.x + actions.width <= search.x);
         if (i == 0)
             original_height = title.height;
-        if (i == 1)
+        if (i == 1) {
             assert(title.height > original_height);
+            if (fitting) {
+                assert(fabsf(title.x + title.width + 10 - actions.x) < .02f);
+                assert(fabsf(search.x + search.width + 7 - tools.x - tools.width) < .02f);
+            }
+        }
         if (i == 2) {
             assert(title.height == type.line_height);
             assert(actions.height == bounds(app, save).height + bounds(app, share).height + 6);
@@ -6456,9 +6462,12 @@ int main(void) {
     status_bar_reserves_workspace_height(true);
     toolbar_reserves_workspace_height(false);
     toolbar_reserves_workspace_height(true);
-    action_row_reserves_workspace_height(false, false);
-    action_row_reserves_workspace_height(true, false);
-    action_row_reserves_workspace_height(true, true);
+    action_row_reserves_workspace_height(false, false, false);
+    action_row_reserves_workspace_height(true, false, false);
+    action_row_reserves_workspace_height(true, true, false);
+    action_row_reserves_workspace_height(false, false, true);
+    action_row_reserves_workspace_height(true, false, true);
+    action_row_reserves_workspace_height(true, true, true);
     stacked_header_reserves_workspace_height(false, false);
     stacked_header_reserves_workspace_height(true, false);
     stacked_header_reserves_workspace_height(true, true);

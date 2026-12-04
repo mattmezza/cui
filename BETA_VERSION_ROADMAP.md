@@ -1529,8 +1529,9 @@ subsets keep their compatibility checks and documented limitations.
    a line limit at a definite width and put the marker on the last visible row.
    [Label guide](docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines)
    A retained action Row reserves its current height above or below a
-   filling viewport. Headless C checks a wrapped title, grouped actions,
-   scoped type, focus and events on the resize step.
+   filling viewport. It reserves the width of measurable controls before
+   wrapping a single fitting title. Headless C checks both fitting and growing
+   titles, grouped actions, scoped type, focus and events on the resize step.
    [Action row guide](docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
    A responsive header also reserves its stacked height above a filling
    document. Headless C verifies the available width beside a fixed sidebar,

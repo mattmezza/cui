@@ -509,6 +509,10 @@ A retained StatusBar can replace the fixed footer Row. With definite width,
 the Column uses the tallest wrapped status label and the bar spacing to size
 the footer and viewport on the same frame.
 [StatusBar and a growing viewport](CHROME.md#use-a-statusbar-below-a-growing-viewport)
+A retained Avatar, Icon or Image contributes its resolved outer height
+before or after a filling viewport. The same reservation applies in a
+content-sized Row with a definite width.
+[Media header example](#fit-a-media-header-beside-a-filling-viewport)
 A retained Alert also contributes its current wrapped height. Place it before
 or after the growing viewport, either directly or inside a content-sized
 Column. The Alert measures its severity, title and message with the inherited
@@ -618,6 +622,37 @@ the rendered Label. Rows with competing fitting Labels, controls that exhaust
 the available width or unresolved child geometry use ordinary layout. Set a
 fixed Row height when the application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
+
+### Fit a media header beside a filling viewport
+
+Place a content-sized Row and a filling TextView in a definite-height
+Column. In the Row, the profile Avatar reserves its diameter. The Label
+wraps in the remaining width, and the Row uses its tallest child on the
+same resize frame.
+
+```c
+/* avatar and title are children of header. header and preview share a Column. */
+cui_bridge_set_visual_size(app, header, -1, 0);
+cui_bridge_set_gap(app, header, 12);
+cui_bridge_set_design_size(app, avatar, CUI_BRIDGE_SIZE_BASE);
+cui_bridge_label_layout_v1 title_layout = {
+    .struct_size = sizeof title_layout,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .width = -1,
+};
+cui_bridge_label_configure_layout_v1(app, title, &title_layout);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+You can add an Icon or Image to the same Row. An Icon reserves its resolved
+layout box, including explicit constraints. An Image uses an explicit size
+first, then its decoded size or the default 64-pixel box. Give the Image an
+explicit height if loading should leave the header height steady. An
+explicitly configured wrapping Label with width zero can also fit beside
+the media. Keep the combined media widths and gaps within the available
+width, or stack the header at your narrow breakpoint.
+
+[Runnable notification preferences](../bindings/bridge/examples/form_sizes.c)
 
 ### Use standalone actions beside a filling viewport
 

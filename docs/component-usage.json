@@ -209,7 +209,7 @@
       ],
       "state_ownership": "Caller retains name, borrowed RGBA pixels, bounded circular cache and destination storage through rendering. Optional typed placeholder state and mask versions also survive draw completion; named SVG uses the context cache. Metrics and palettes are copied values.",
       "interaction": "Interactive avatars return activation; interactive stacks return the selected index or SIZE_MAX. Application opens the selected profile.",
-      "usage": "Initialize a circular image cache once; submit borrowed image pixels with a revision. Missing/invalid images fall back to initials; stacks use stable application keys. Opt into shared design sizes, deterministic identity palettes or anonymous SVG placeholders without changing legacy defaults.",
+      "usage": "Initialize a circular image cache once; submit borrowed image pixels with a revision. Missing/invalid images fall back to initials; stacks use stable application keys. Opt into shared design sizes, deterministic identity palettes or anonymous SVG placeholders without changing legacy defaults. In retained C the Avatar diameter contributes to a media header beside a filling viewport.",
       "docs": [
         "docs/CONTENT.md",
         "docs/AVATAR_MESSAGE_EXAMPLES.md",
@@ -703,7 +703,7 @@
       ],
       "state_ownership": "Caller retains cui_icon_state for custom SVG/resource preparation; named helper uses context resources.",
       "interaction": "cui_icon_loader_fn resolves SVG resources; no click callback.",
-      "usage": "Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size.",
+      "usage": "Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size. The resolved box contributes to a media header beside a filling viewport in retained C.",
       "docs": [
         "docs/ICON.md",
         "docs/BRIDGE_ICON_RESOURCES.md",
@@ -735,7 +735,7 @@
       ],
       "state_ownership": "Caller retains cui_image_state and owns loader/resource backing storage.",
       "interaction": "cui_image_loader_fn resolves resources; cui_image_result reports load status, not a click event.",
-      "usage": "Submit a source and loader each frame; retain loaded frame resources for their documented paint lifetime.",
+      "usage": "Submit a source and loader each frame; retain loaded frame resources for their documented paint lifetime. In retained C set a fixed Image height to keep a filling viewport steady when pixels arrive.",
       "docs": [
         "docs/MEDIA.md"
       ],

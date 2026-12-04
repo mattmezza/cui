@@ -169,7 +169,7 @@ The typed action observers are `cui_attachment_events` and
 
 **Interaction:** Interactive avatars return activation; interactive stacks return the selected index or SIZE_MAX. Application opens the selected profile.
 
-**Usage:** Initialize a circular image cache once; submit borrowed image pixels with a revision. Missing/invalid images fall back to initials; stacks use stable application keys. Opt into shared design sizes, deterministic identity palettes or anonymous SVG placeholders without changing legacy defaults.
+**Usage:** Initialize a circular image cache once; submit borrowed image pixels with a revision. Missing/invalid images fall back to initials; stacks use stable application keys. Opt into shared design sizes, deterministic identity palettes or anonymous SVG placeholders without changing legacy defaults. In retained C the Avatar diameter contributes to a media header beside a filling viewport.
 
 API: `cui_avatar`, `cui_avatar_ex`, `cui_avatar_stack`, `cui_avatar_image_init`, `cui_avatar_image_prepare`, `cui_avatar_measure`, `cui_avatar_identity`. [Public header](../include/cui/cui_content.h); [content guide](CONTENT.md); [profile images and conversations](AVATAR_MESSAGE_EXAMPLES.md); [Avatar styling from Python, JS/TS, Go and Rust](AVATAR_STYLE_BINDINGS.md). Direct C observers: `cui_avatar_events`, `cui_avatar_stack_events`; callbacks `cui_component_activation_fn`, `cui_avatar_stack_activation_fn`. See [activation guide](AVATAR_EVENTS.md).
 
@@ -364,7 +364,7 @@ Event API: `cui_hover_update_events`, `cui_begin_hover_card_events`.
 
 **Interaction:** cui_icon_loader_fn resolves SVG resources; no click callback.
 
-**Usage:** Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size.
+**Usage:** Initialize custom icon state, load data/name/path, submit each frame and destroy prepared resources after use. Share size and solid tint through immediate box defaults or a retained Row or Column. Retained C sizes plain and configured Icon nodes with cui_bridge_set_design_size. The resolved box contributes to a media header beside a filling viewport in retained C.
 
 API: `cui_icon`, `cui_icon_named`, `cui_icon_state_init`, `cui_icon_state_destroy`. [Public header](../include/cui/cui_icon.h), [guide](ICON.md).
 
@@ -380,7 +380,7 @@ independently. [Bridge public header](../include/cui/cui_bridge.h),
 
 **Interaction:** cui_image_loader_fn resolves resources; cui_image_result reports load status, not a click event.
 
-**Usage:** Submit a source and loader each frame; retain loaded frame resources for their documented paint lifetime.
+**Usage:** Submit a source and loader each frame; retain loaded frame resources for their documented paint lifetime. In retained C set a fixed Image height to keep a filling viewport steady when pixels arrive.
 
 API: `cui_image`. [Public header](../include/cui/cui_media.h); [guide](MEDIA.md).
 

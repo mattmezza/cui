@@ -118,6 +118,10 @@ rasterization for diagnostics.
 
 ### Size a retained Icon
 
+The resolved box also contributes its height in a definite Column beside a
+filling viewport, either directly or in a content-sized Row.
+[Media header example](RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
+
 Use `cui_bridge_set_design_size(app, icon, CUI_BRIDGE_SIZE_2XL)` for a
 catalog Icon or an Icon backed by a retained resource. Size 2xl uses
 a 24-pixel indicator at default density. Explicit axes, box overrides

@@ -4,7 +4,11 @@
 
 Alerts carry text naming their severity, an optional title, custom textual icon, banner style, width, and size multiplier. A dismiss button reports activation and updates optional application-owned visibility. Passing false visibility omits the entire subtree next frame. Success and warning currently use the theme primary color with distinct text because the theme has no separate success/warning tokens. Rich content can instead be composed with boxes; the convenience alert renders plain text.
 
-Avatar fallback takes the first scalar of the first and last ASCII-whitespace-separated words, uppercases ASCII letters, and preserves valid non-ASCII UTF-8. Empty/invalid input produces `?`. Its semantic name retains the person's name. The circular surface has an explicit pixel size. Image loading, generated hue palettes, exact typographic centering, custom icons, and overlapping groups remain pending.
+Avatar fallback takes the first scalar of the first and last ASCII-whitespace-separated words, uppercases ASCII letters, and preserves valid non-ASCII UTF-8. Empty or invalid input produces `?`. Its semantic name retains the person's name. Use `cui_avatar_ex` for a host-decoded image, shared design sizes, an identity palette or an anonymous icon. See [profile images and overlapping groups](AVATAR_MESSAGE_EXAMPLES.md).
+
+A retained Avatar reserves its diameter beside a filling viewport, including
+in a definite-width header with a wrapping Label.
+[Media header example](RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
 
 Bubble and GroupBox begin/end pairs accept arbitrary child controls or text. Bubble offers filled, secondary, muted, tinted, outline, ghost, and destructive surfaces. The caller supplies child text colors and owns horizontal placement, maximum width, wrapping, reactions, and footer content. Empty provides title and description; a custom actionable empty state can use a GroupBox instead. Empty custom-image/icon slots and GPUI's exact typography remain pending.
 

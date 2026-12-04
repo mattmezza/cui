@@ -33,6 +33,10 @@ change layout. Grayscale, opacity and independent corner radii are passed to the
 bitmap renderer. Informative descriptions create a passive semantic label;
 interactive image commands belong inside a real application Button or Link.
 
+In retained C, the Image reserves its current box height beside a filling
+viewport. Set an explicit height to keep the allocation steady while supplying
+decoded pixels. [Media header example](RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
+
 Animation advances decoded frames only when identified, active and not reduced
 motion. Inactive/reduced-motion periods do not accumulate catch-up time. A zero
 frame duration uses a 10ms minimum to prevent an unbounded advancement loop. Frame

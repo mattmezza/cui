@@ -180,7 +180,7 @@ static bool bridge_icon_options_decode(const cui_bridge_icon_options_v1 *c, cui_
     return cui_icon_layout_resolve(out->options, &w, &h);
 }
 
-static bridge_icon_presented *bridge_icon_node(cui_bridge_app *app, uint32_t slot) {
+static bridge_icon_presented *bridge_icon_node(const cui_bridge_app *app, uint32_t slot) {
     return app && app->icons && app->icons->presentations ? app->icons->presentations[slot] : NULL;
 }
 

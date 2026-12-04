@@ -889,7 +889,8 @@
       "public_header": "include/cui/cui_content.h",
       "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_content.c"
+        "tests/unit/test_content.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -2766,7 +2767,8 @@
         "bindings/node/test/icon-badge.test.cjs",
         "bindings/go/cui/icon_badge_test.go",
         "bindings/rust/tests/icon_resources.rs",
-        "bindings/rust/tests/icon_badge.rs"
+        "bindings/rust/tests/icon_badge.rs",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -2909,7 +2911,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_media.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {

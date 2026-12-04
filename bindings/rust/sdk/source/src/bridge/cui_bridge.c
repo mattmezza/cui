@@ -21911,6 +21911,39 @@ static cui_size bridge_image_extent(const cui_bridge_node_record *node) {
     };
 }
 
+static bool bridge_fixed_media_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_AVATAR || kind == CUI_BRIDGE_ICON || kind == CUI_BRIDGE_IMAGE;
+}
+
+static bool bridge_measure_media_extent(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node,
+                                        cui_text_defaults_v2 type, cui_size *extent) {
+    switch (node->kind) {
+    case CUI_BRIDGE_AVATAR: {
+        const cui_avatar_options options = bridge_avatar_options(node);
+        float diameter = options.size;
+        if (!bridge_avatar_is_legacy(node)) {
+            cui_avatar_metrics metrics;
+            (void)cui_avatar_resolve_metrics(options, &metrics);
+            diameter = metrics.diameter;
+        }
+        *extent = (cui_size){diameter, diameter};
+        return true;
+    }
+    case CUI_BRIDGE_ICON: {
+        const bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
+        const cui_icon_options options =
+            configured ? configured->decoded.options : bridge_named_icon_options(node, false);
+        return cui_icon_resolve_extent(&app->theme, options, type.font_size, extent);
+    }
+    case CUI_BRIDGE_IMAGE:
+        *extent = bridge_image_extent(node);
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void bridge_sidebar_render_item_icon(cui_context *ui, const cui_theme *theme, bool collapsed,
                                             void *user) {
     (void)ui;
@@ -25197,32 +25230,16 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
                                       cui_text_defaults_v2 type, float *width) {
     if (node->visual_width < 0)
         return false;
-    switch (node->kind) {
-    case CUI_BRIDGE_AVATAR: {
-        const cui_avatar_options options = bridge_avatar_options(node);
-        *width = options.size;
-        if (!bridge_avatar_is_legacy(node)) {
-            cui_avatar_metrics metrics;
-            (void)cui_avatar_resolve_metrics(options, &metrics);
-            *width = metrics.diameter;
-        }
-        return true;
-    }
-    case CUI_BRIDGE_ICON: {
-        const bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
-        const cui_icon_options options =
-            configured ? configured->decoded.options : bridge_named_icon_options(node, false);
+    if (bridge_fixed_media_kind(node->kind)) {
         cui_size extent;
-        if (!cui_icon_resolve_extent(&app->theme, options, type.font_size, &extent))
+        if (!bridge_measure_media_extent(app, node, type, &extent))
             return false;
         *width = extent.width;
         return true;
     }
+    switch (node->kind) {
     case CUI_BRIDGE_SPINNER:
         return bridge_measure_spinner_size(app, node, width);
-    case CUI_BRIDGE_IMAGE:
-        *width = bridge_image_extent(node).width;
-        return true;
     case CUI_BRIDGE_ACCORDION:
     case CUI_BRIDGE_COLLAPSIBLE:
         *width = node->disclosure_config ? node->disclosure_config->width : 0;
@@ -25727,6 +25744,9 @@ static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_
         case CUI_BRIDGE_INPUT:
         case CUI_BRIDGE_INPUT_GROUP:
         case CUI_BRIDGE_NUMBER_INPUT:
+        case CUI_BRIDGE_AVATAR:
+        case CUI_BRIDGE_ICON:
+        case CUI_BRIDGE_IMAGE:
             break;
         default:
             return 0;
@@ -25919,6 +25939,13 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_choice_label(app, child, defaults, width, NULL, height);
     if (bridge_fitting_status_label(child->kind))
         return bridge_measure_status_label(app, child, defaults, width, NULL, height);
+    if (bridge_fixed_media_kind(child->kind)) {
+        cui_size extent;
+        if (!bridge_measure_media_extent(app, child, defaults, &extent))
+            return false;
+        *height = extent.height;
+        return true;
+    }
     if (child->kind == CUI_BRIDGE_SPINNER)
         return bridge_measure_spinner_size(app, child, height);
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
@@ -26277,6 +26304,7 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
            bridge_stock_choice(pane->kind) || bridge_fitting_status_label(pane->kind) ||
+           bridge_fixed_media_kind(pane->kind) ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

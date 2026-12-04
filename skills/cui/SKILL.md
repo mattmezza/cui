@@ -549,6 +549,9 @@ Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 contribute. Proportional Overflow uses the Table's actual grid width.
 Rows reserve Avatar's diameter, Image's explicit, decoded or placeholder
 width, and Icon's resolved width, including inside a fitting Column.
+Their heights also contribute beside a filling viewport, directly in a
+definite Column or in a definite-width content-sized Row. See
+`docs/RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport`.
 An ordinary retained ColorPicker reserves its inline width and theme padding,
 or its palette trigger width. Its floating popup preserves that reservation.
 A retained Sidebar reserves its configured or default 255-pixel expanded

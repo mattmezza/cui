@@ -106,9 +106,25 @@ static void build_preferences(preferences *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     require(cui_bridge_set_gap(app, root, PAGE_GAP));
-    cui_bridge_node heading = child(app, root, CUI_BRIDGE_COLUMN, "heading", NULL);
+    cui_bridge_node heading = child(app, root, CUI_BRIDGE_ROW, "heading", NULL);
+    require(cui_bridge_set_visual_size(app, heading, -1, 0));
+    require(cui_bridge_set_gap(app, heading, 12));
+    const cui_bridge_container_layout_v1 header_layout = {
+        .struct_size = sizeof header_layout,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .align_y = CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1,
+    };
+    require(cui_bridge_set_container_layout_v1(app, heading, &header_layout));
     require(cui_bridge_set_text_defaults_v1(app, heading, 24, 0, 0));
-    (void)child(app, heading, CUI_BRIDGE_LABEL, "title", "Notification preferences");
+    cui_bridge_node avatar = child(app, heading, CUI_BRIDGE_AVATAR, "account", "Alex Morgan");
+    require(cui_bridge_set_design_size(app, avatar, CUI_BRIDGE_SIZE_BASE));
+    require(cui_bridge_set_avatar_identity(app, avatar, 1, 0, 0));
+    cui_bridge_node title =
+        child(app, heading, CUI_BRIDGE_LABEL, "title", "Notification preferences");
+    const cui_bridge_label_layout_v1 title_layout = {.struct_size = sizeof title_layout,
+                                                     .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                                     .width = -1};
+    require(cui_bridge_label_configure_layout_v1(app, title, &title_layout));
     view->toolbar = child(app, root, CUI_BRIDGE_TOOLBAR, "toolbar", "Display settings");
     (void)child(app, view->toolbar, CUI_BRIDGE_ITEM, "display", "Display");
     cui_bridge_node slot = child(app, view->toolbar, CUI_BRIDGE_ITEM, "size-command", NULL);

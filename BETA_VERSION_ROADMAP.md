@@ -940,6 +940,12 @@ to the same layout. The notification preferences sample sizes a live
 delivery preview above its save-status Tag and Progress row. Its wide
 and narrow checks exercise editing, size changes and footer placement.
 [Status items and a filling viewport](docs/RESPONSIVE_LAYOUT.md#keep-status-items-beside-a-filling-viewport)
+Retained Avatar, Icon and Image contribute their current heights beside a
+filling viewport. Headless C checks a wrapping media header and footer on
+the resize frame, a decoded image replacing its placeholder and custom SVG
+constraints. The notification preferences example uses the Avatar and
+wrapping Label in its header.
+[Media header](docs/RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
 Standalone retained Button, Clipboard and linear Progress reserve their
 current height in a definite Column with a filling viewport. Headless C
 checks both child orders, size changes, and activation during resize. The

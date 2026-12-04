@@ -6126,6 +6126,111 @@ static void form_reserves_workspace_height(bool trailing, bool scaled) {
     cui_bridge_destroy(app);
 }
 
+static void media_header_reserves_preview_height(bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 520};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Story");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Story preview");
+    const cui_bridge_node section = in_row ? add(app, page, CUI_BRIDGE_ROW, "Story header") : page;
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, section, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, section, 8) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node avatar = add(app, section, CUI_BRIDGE_AVATAR, "Author");
+    const cui_bridge_node label = add(app, section, CUI_BRIDGE_LABEL, "Story title");
+    const cui_bridge_node icon = add(app, section, CUI_BRIDGE_ICON, "Status");
+    const cui_bridge_node image = add(app, section, CUI_BRIDGE_IMAGE, "Cover");
+    if (!trailing)
+        preview = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Story preview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 28) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, avatar, "Dana Walsh") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, icon, "check") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "## Article contents") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, label,
+                               "The field notes, interviews and photography from our summer trip "
+                               "through the mountains") == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v1 layout = {.struct_size = sizeof layout,
+                                               .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+                                               .width = in_row && trailing ? 0 : -1};
+    assert(cui_bridge_label_configure_layout_v1(app, label, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v1(app, section, 22, 28, 0) == CUI_BRIDGE_OK);
+
+    float wide_header = 0;
+    const float widths[] = {760, 360, 760, 760};
+    for (size_t frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        if (frame == 2) {
+            uint8_t pixels[3 * 94 * 4];
+            memset(pixels, 255, sizeof pixels);
+            assert(cui_bridge_set_image_rgba(app, image, pixels, 3, 94, 12, sizeof pixels) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, avatar, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, icon, 28, 48) == CUI_BRIDGE_OK);
+        } else if (frame == 3) {
+            const char svg[] = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'>"
+                               "<path d='M0 0h12v12z'/></svg>";
+            const cui_bridge_icon_limits_v1 limits = {.struct_size = sizeof limits,
+                                                      .schema_version = 1};
+            cui_bridge_icon_handle_v1 handle;
+            assert(cui_bridge_icon_create_v1(app, &limits, &handle) == CUI_BRIDGE_OK);
+            assert(cui_bridge_icon_set_source_v1(app, handle, CUI_BRIDGE_ICON_DATA_V1, svg,
+                                                 sizeof svg - 1) == CUI_BRIDGE_OK);
+            const cui_bridge_icon_options_v1 presentation = {
+                .struct_size = sizeof presentation,
+                .schema_version = 1,
+                .flags = CUI_BRIDGE_ICON_CONSTRAINTS_V1,
+                .constraints = {.struct_size = sizeof presentation.constraints,
+                                .schema_version = 1,
+                                .flags = CUI_BRIDGE_ICON_MIN_HEIGHT_V1,
+                                .min_height = 116}};
+            assert(cui_bridge_icon_configure_node_v1(app, icon, handle, &presentation, "Status",
+                                                     6) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, image, 48, 52) == CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[frame]);
+        const cui_bridge_rect view = bounds(app, preview), bottom = bounds(app, footer);
+        const cui_bridge_rect portrait = bounds(app, avatar), title = bounds(app, label),
+                              symbol = bounds(app, icon), cover = bounds(app, image);
+        const float reserved = in_row
+                                   ? bounds(app, section).height
+                                   : portrait.height + title.height + symbol.height + cover.height;
+        assert(view.height > 0 && fabsf(view.height + reserved + (in_row ? 16 : 40) +
+                                        bottom.height - (options.height - 32)) < .01f);
+        assert(fabsf(bottom.y + bottom.height - (options.height - 16)) < .01f);
+        assert(portrait.height == (frame >= 2 ? 80 : 40));
+        assert(symbol.height == (frame == 3 ? 116 : frame == 2 ? 48 : 22));
+        assert(cover.height == (frame == 3 ? 52 : frame == 2 ? 94 : 64));
+        if (in_row && (frame == 1 || !trailing)) {
+            const float used_width = portrait.width + title.width + symbol.width + cover.width;
+            assert(fabsf(used_width + 24 - (widths[frame] - 32)) < .01f);
+            assert(fabsf(title.x - (portrait.x + portrait.width + 8)) < .01f);
+        }
+        if (!frame)
+            wide_header = reserved;
+        else if (frame == 1)
+            assert(reserved > wide_header);
+        if (frame == 3) {
+            cui_bridge_icon_result_v1 icon_result = {.struct_size = sizeof icon_result,
+                                                     .schema_version = 1};
+            assert(cui_bridge_icon_get_node_result_v1(app, icon, &icon_result) == CUI_BRIDGE_OK);
+            assert(icon_result.icon_error == CUI_ICON_OK &&
+                   icon_result.frame_sequence == app->last_core_frame);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void passive_status_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7891,6 +7996,10 @@ int main(void) {
     group_box_reserves_workspace_height(true, -1, true);
     form_reserves_workspace_height(false, false);
     form_reserves_workspace_height(true, true);
+    media_header_reserves_preview_height(false, false);
+    media_header_reserves_preview_height(false, true);
+    media_header_reserves_preview_height(true, false);
+    media_header_reserves_preview_height(true, true);
     passive_status_reserves_preview_height(false, false);
     passive_status_reserves_preview_height(false, true);
     passive_status_reserves_preview_height(true, true);

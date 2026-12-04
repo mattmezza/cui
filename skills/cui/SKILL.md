@@ -1907,6 +1907,10 @@ Plain Kbd follows the current text scope. Kbd Fill needs definite parent
 width. Spinner reserves its current indicator size. See
 `docs/RESPONSIVE_LAYOUT.md`.
 
+A retained GroupBox at width `-1` fills a definite Column or allocated Row
+share. A growing TextView sees the new width after theme padding during the
+same step. See `docs/CONTENT.md#give-a-groupbox-the-remaining-width`.
+
 For Badge, read `docs/BADGE.md`. The copyable Support inbox recipe puts
 counts on icon buttons and nested status markers on photos. Keep counts and
 child actions in app state. Each badge uses a stable ID and leaves interaction

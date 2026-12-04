@@ -35,6 +35,31 @@ depends on layout keep the ordinary measurement fallback. To stack the
 panes when they run out of room, use
 [responsive pane declarations](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).
 
+## Give a GroupBox the remaining width
+
+A retained GroupBox can take the same width policy as its content. For a
+report page, place a GroupBox around the reading pane and put the tools
+Column next to it. Set both the card and its TextView to width `-1`. The Row
+allocates the card before rendering it. The document wraps at the new inside
+width after the theme padding, including during a live resize.
+
+```c
+/* guide_card (GroupBox) and tips (Column) share guide_row.
+ * guide (TextView) is a child of guide_card. */
+cui_bridge_set_visual_size(app, guide_row, -1, 0);
+cui_bridge_set_gap(app, guide_row, 12);
+cui_bridge_set_visual_size(app, guide_card, -1, 0);
+cui_bridge_set_visual_size(app, guide, -1, 160);
+```
+
+A GroupBox also fills a definite Column. An unresolved Row uses ordinary
+grow layout and may need a follow-up layout when intrinsic siblings change.
+A zero allocation omits the card and its controls until space returns.
+Use width zero to restore content sizing. The immediate
+`cui_begin_group_box` API uses a positive width or its existing content
+sizing rule.
+[Responsive workspace source](../bindings/bridge/examples/responsive_workspace.c)
+
 ## Keyboard hints and loading
 
 Keyboard formatting takes modifier bits, the display key label, and an explicit platform convention. It supports Ctrl/Alt/Shift/Win labels and macOS symbols in stable order, reports required bytes, and bounds/NUL-terminates the output. The caller supplies special-key labels; action/keybinding lookup is application-owned. `cui_kbd` styles any resulting string.

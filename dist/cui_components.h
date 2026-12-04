@@ -1428,6 +1428,8 @@ bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cu
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);
+/* Width uses Core box sizing including the internal -1 grow fallback. */
+void cui_begin_group_box_layout(cui_context *, cui_id, const cui_theme *, cui_str, float width);
 /* Resolve the icon extent without sampling Spinner motion. */
 bool cui_spinner_resolve_size(cui_spinner_options, float *);
 #endif

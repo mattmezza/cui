@@ -4138,6 +4138,97 @@ static void reading_reflows_beside_group_box(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void group_box_reflows_its_padded_body(bool row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root =
+        add(app, (cui_bridge_node){0}, row ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node group = add(app, root, CUI_BRIDGE_GROUP_BOX, "Review this draft");
+    const cui_bridge_node body = add(app, group, CUI_BRIDGE_COLUMN, "Padded body");
+    const cui_bridge_node document = add(app, body, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node publish = add(app, body, CUI_BRIDGE_BUTTON, "Publish");
+    const float side_width = 142, gap = 12;
+    if (row) {
+        const cui_bridge_node side = add(app, root, CUI_BRIDGE_COLUMN, "Status");
+        assert(cui_bridge_set_visual_size(app, side, side_width, 0) == CUI_BRIDGE_OK);
+        (void)add(app, side, CUI_BRIDGE_LABEL, "Review pending");
+    }
+    assert(cui_bridge_set_gap(app, root, gap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, body, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, 145) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 insets = {
+        .struct_size = sizeof insets,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 5,
+        .padding_right = 9,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, body, &insets) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, document, &scrollbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document,
+                               "Review the publication notes and check all project settings. "
+                               "The current forecast and final estimates should be included "
+                               "before you share the draft with the rest of the team.") ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_shadow_target_v1 surface = {sizeof surface, 1, CUI_BRIDGE_SHADOW_ROOT, 0};
+    cui_bridge_box_shadows_v1 shadow;
+    assert(cui_bridge_shadow_preset_v1(CUI_SHADOW_SM, 4, 4, 4, 4, sizeof shadow, &shadow) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_target_box_shadows_v1(app, group, sizeof surface, &surface, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
+    const float gutter = 32 + (row ? side_width + gap : 0);
+    const float inset = truncf(app->theme.padding);
+    step_width(app, 720);
+    const cui_text_view_state *view = &bridge_node(app, document)->text_view->state;
+    const float initial_height = view->height;
+    assert(bounds(app, group).width == 720 - gutter);
+    assert(view->viewport.w == 720 - gutter - 2 * inset - 14);
+    empty(app);
+
+    const cui_bridge_rect trigger = bounds(app, publish);
+    const float x = trigger.x + trigger.width * .5f, y = trigger.y + trigger.height * .5f;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, gutter + 188);
+    const cui_bridge_rect card = bounds(app, group), draft = bounds(app, document);
+    assert(card.width == 188 && bounds(app, body).width == 188 - 2 * inset);
+    assert(draft.x == card.x + inset + 5 && draft.width == card.width - 2 * inset - 14);
+    assert(view->viewport.w == draft.width && view->height > initial_height);
+    const cui_id publish_id = bridge_node(app, publish)->id;
+    assert(cui_focused(app->ui) == publish_id);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == publish.slot);
+    empty(app);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, gutter);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, group, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, document, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, publish, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    empty(app);
+
+    step_width(app, 720);
+    assert(bounds(app, group).width == 720 - gutter);
+    assert(view->viewport.w == bounds(app, document).width && view->height == initial_height);
+    assert(cui_focused(app->ui) != publish_id);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void dock_shares_width_in_a_nested_row(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4387,6 +4478,8 @@ int main(void) {
     workspace_fills_the_changing_window_height();
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
+    group_box_reflows_its_padded_body(false);
+    group_box_reflows_its_padded_body(true);
     reading_reflows_beside_group_box(false);
     reading_reflows_beside_group_box(true);
     reading_reflows_beside_toolbar(false);

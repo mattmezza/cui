@@ -8392,7 +8392,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
          node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
          node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
-         virtual_list || number || pagination || node->dock || layout);
+         node->kind == CUI_BRIDGE_GROUP_BOX || virtual_list || number || pagination || node->dock ||
+         layout);
     bool fill_height = height == -1 && (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout);
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
@@ -8423,7 +8424,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_ICON || node->kind == CUI_BRIDGE_IMAGE ||
          node->kind == CUI_BRIDGE_ATTACHMENT || node->kind == CUI_BRIDGE_COLOR_PICKER ||
          node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
-         node->kind == CUI_BRIDGE_EMPTY_VIEW || number || pagination || layout) &&
+         node->kind == CUI_BRIDGE_EMPTY_VIEW || node->kind == CUI_BRIDGE_GROUP_BOX || number ||
+         pagination || layout) &&
         (node->visual_width != width || node->visual_height != height)) {
         if (node->dock)
             node->dock->allocation.w = -1;
@@ -24372,8 +24374,12 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
         cui_empty(app->ui, node->id, &app->theme, cui_string(node->text), cui_string(node->detail),
                   node->visual_width);
     } else if (node->kind == CUI_BRIDGE_GROUP_BOX) {
-        cui_begin_group_box(app->ui, node->id, &app->theme, cui_string(node->text),
-                            node->visual_width);
+        const float width = bridge_fit_column_width(app, node, node->visual_width);
+        if (width == 0 && node->visual_width < 0) {
+            node->disabled = previous_disabled;
+            return;
+        }
+        cui_begin_group_box_layout(app->ui, node->id, &app->theme, cui_string(node->text), width);
         for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
             bridge_render_node(app, child);
         cui_end_group_box(app->ui);
@@ -25199,6 +25205,7 @@ static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_DOCK:
     case CUI_BRIDGE_FORM:
+    case CUI_BRIDGE_GROUP_BOX:
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_MESSAGE:
     case CUI_BRIDGE_MESSAGE_SCROLLER:

@@ -2439,6 +2439,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained fill width and same-frame child layout",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/responsive_workspace.c",
+            "docs/CONTENT.md"
+          ],
+          "scope": "Retained C GroupBox fills a definite Column or an allocated Row share. Its TextView wraps after theme and nested padding during resize. Covers one button activation and omission at a zero allocation. Unresolved parents use ordinary grow layout."
+        },
+        {
           "name": "title/content slots",
           "status": "tested",
           "evidence": [

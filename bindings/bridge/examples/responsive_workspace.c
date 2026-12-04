@@ -229,8 +229,11 @@ int main(int argc, char **argv) {
     cui_bridge_node guide_row = create(app, reading, CUI_BRIDGE_ROW, "guide-row", NULL);
     check(cui_bridge_set_visual_size(app, guide_row, -1, 0));
     check(cui_bridge_set_gap(app, guide_row, guide_gap));
+    cui_bridge_node guide_card =
+        create(app, guide_row, CUI_BRIDGE_GROUP_BOX, "guide-card", "Workspace guide");
+    check(cui_bridge_set_visual_size(app, guide_card, -1, 0));
     cui_bridge_node guide =
-        create(app, guide_row, CUI_BRIDGE_TEXT_VIEW, "workspace-guide", workspace_guide);
+        create(app, guide_card, CUI_BRIDGE_TEXT_VIEW, "workspace-guide", workspace_guide);
     check(cui_bridge_set_visual_size(app, guide, -1, 160));
     work.guide = guide;
     cui_bridge_node tips = create(app, guide_row, CUI_BRIDGE_COLUMN, "quick-tips", NULL);
@@ -293,10 +296,11 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .016f));
     cui_bridge_rect nav_bounds, main_bounds, action, guide_bounds, heading_bounds, table_bounds;
     cui_bridge_rect details_bounds, tips_bounds, phase_bounds, progress_bounds, draft_bounds;
-    cui_bridge_rect notes_bounds;
+    cui_bridge_rect notes_bounds, guide_card_bounds;
     check(cui_bridge_node_bounds(app, nav, &nav_bounds));
     check(cui_bridge_node_bounds(app, main, &main_bounds));
     check(cui_bridge_node_bounds(app, work.account, &action));
+    check(cui_bridge_node_bounds(app, guide_card, &guide_card_bounds));
     check(cui_bridge_node_bounds(app, guide, &guide_bounds));
     check(cui_bridge_node_bounds(app, tips, &tips_bounds));
     check(cui_bridge_node_bounds(app, work.heading, &heading_bounds));
@@ -309,6 +313,7 @@ int main(int argc, char **argv) {
     const float reading_width =
         main_bounds.width - reading_inset.padding_left - reading_inset.padding_right;
     const float report_width = (reading_width - report_gap) / 2;
+    const float guide_inset = guide_bounds.x - guide_card_bounds.x;
     if (nav_bounds.x != gutter.padding_left || nav_bounds.y != gutter.padding_top ||
         (width == 380 ? main_bounds.y <= nav_bounds.y : main_bounds.x <= nav_bounds.x) ||
         heading_bounds.x != main_bounds.x || heading_bounds.width != main_bounds.width ||
@@ -318,10 +323,11 @@ int main(int argc, char **argv) {
         notes_bounds.x != draft_bounds.x + draft_bounds.width + editor_gap ||
         progress_bounds.x != phase_bounds.x + phase_bounds.width + 12 ||
         progress_bounds.width != main_bounds.width - phase_bounds.width - 12 ||
-        guide_bounds.x != main_bounds.x + reading_inset.padding_left ||
-        tips_bounds.x != guide_bounds.x + guide_bounds.width + guide_gap ||
-        table_bounds.x != guide_bounds.x || table_bounds.width != report_width ||
-        guide_bounds.width != reading_width - guide_gap - tips_bounds.width ||
+        guide_card_bounds.x != main_bounds.x + reading_inset.padding_left ||
+        tips_bounds.x != guide_card_bounds.x + guide_card_bounds.width + guide_gap ||
+        table_bounds.x != guide_card_bounds.x || table_bounds.width != report_width ||
+        guide_card_bounds.width != reading_width - guide_gap - tips_bounds.width ||
+        guide_inset <= 0 || guide_bounds.width != guide_card_bounds.width - 2 * guide_inset ||
         details_bounds.x != table_bounds.x + report_width + report_gap ||
         details_bounds.width != report_width)
         return EXIT_FAILURE;
@@ -331,11 +337,13 @@ int main(int argc, char **argv) {
     check(cui_bridge_step(app, .016f));
     check(update(&work));
     check(cui_bridge_step(app, .016f));
-    cui_bridge_rect updated_guide, updated_tips;
+    cui_bridge_rect updated_card, updated_guide, updated_tips;
+    check(cui_bridge_node_bounds(app, guide_card, &updated_card));
     check(cui_bridge_node_bounds(app, guide, &updated_guide));
     check(cui_bridge_node_bounds(app, tips, &updated_tips));
     if (updated_tips.width <= tips_bounds.width ||
-        updated_guide.width != reading_width - guide_gap - updated_tips.width)
+        updated_card.width != reading_width - guide_gap - updated_tips.width ||
+        updated_guide.width != updated_card.width - 2 * guide_inset)
         return EXIT_FAILURE;
 
     char heading[32];

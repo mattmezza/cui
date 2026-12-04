@@ -394,9 +394,11 @@ including inside a fitting Column. A document beside it wraps at the current
 width during the same step.
 [Clipboard in retained C](CLIPBOARD.md#copy-a-workspace-link-in-retained-c)
 A GroupBox contributes a fixed width or the current width of its heading
-and measurable children, including padding. The title inherits the
-enclosing Row or Column typography.
-[GroupBox example](CONTENT.md#fit-a-groupbox-beside-a-growing-pane)
+and measurable children, including padding. At width `-1`, it fills a
+definite Column or its share of a definite Row. A growing TextView in the
+card sees the width after theme padding on the same frame. The title
+inherits the enclosing Row or Column typography.
+[GroupBox example](CONTENT.md#give-a-groupbox-the-remaining-width)
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.

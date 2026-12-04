@@ -719,6 +719,8 @@ bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cu
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);
+/* Width uses Core box sizing including the internal -1 grow fallback. */
+void cui_begin_group_box_layout(cui_context *, cui_id, const cui_theme *, cui_str, float width);
 /* Resolve the icon extent without sampling Spinner motion. */
 bool cui_spinner_resolve_size(cui_spinner_options, float *);
 #endif
@@ -1763,12 +1765,12 @@ void cui_empty(cui_context *ui, cui_id id, const cui_theme *t, cui_str title, cu
     }
     cui_end_box(ui);
 }
-void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
-                         float width) {
+void cui_begin_group_box_layout(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
+                                float width) {
     if (!ui || !t)
         return;
     cui_begin_box(ui, id,
-                  (cui_box){.width = width > 0 ? width : 0,
+                  (cui_box){.width = width,
                             .padding = t->padding,
                             .gap = t->gap,
                             .border = t->border,
@@ -1783,6 +1785,10 @@ void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str
         const cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text;
         cui_text_ex(ui, title, type.size, ink, type.line_height, type.style);
     }
+}
+void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
+                         float width) {
+    cui_begin_group_box_layout(ui, id, t, title, width > 0 ? width : 0);
 }
 void cui_end_group_box(cui_context *ui) {
     cui_end_box(ui);

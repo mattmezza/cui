@@ -804,6 +804,11 @@ literal, styled and plain typed shortcuts, preset and named indicators,
 and a reading pane reflowing in the resize frame. The workspace uses a
 Tab hint in its Quick tips column. Growing keycaps still need a definite
 parent width. [Responsive layout](docs/RESPONSIVE_LAYOUT.md)
+Retained GroupBox fills a definite Column or Row share. Its growing
+document reflows within theme padding on the resize frame. Headless C covers
+nested insets, one activation during resize and omission at zero width. The
+workspace uses a growing GroupBox around its guide.
+[GroupBox layout](docs/CONTENT.md#give-a-groupbox-the-remaining-width)
 Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
 widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths

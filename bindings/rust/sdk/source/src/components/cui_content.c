@@ -940,12 +940,12 @@ void cui_empty(cui_context *ui, cui_id id, const cui_theme *t, cui_str title, cu
     }
     cui_end_box(ui);
 }
-void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
-                         float width) {
+void cui_begin_group_box_layout(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
+                                float width) {
     if (!ui || !t)
         return;
     cui_begin_box(ui, id,
-                  (cui_box){.width = width > 0 ? width : 0,
+                  (cui_box){.width = width,
                             .padding = t->padding,
                             .gap = t->gap,
                             .border = t->border,
@@ -960,6 +960,10 @@ void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str
         const cui_color ink = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) ? defaults.color : t->text;
         cui_text_ex(ui, title, type.size, ink, type.line_height, type.style);
     }
+}
+void cui_begin_group_box(cui_context *ui, cui_id id, const cui_theme *t, cui_str title,
+                         float width) {
+    cui_begin_group_box_layout(ui, id, t, title, width > 0 ? width : 0);
 }
 void cui_end_group_box(cui_context *ui) {
     cui_end_box(ui);

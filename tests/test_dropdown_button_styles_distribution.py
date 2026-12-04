@@ -13,21 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DropdownDistributionTests(unittest.TestCase):
-    def test_package_configures_without_optional_guide(self):
-        if not shutil.which('cmake'):
-            self.skipTest('CMake unavailable')
-        spec = importlib.util.spec_from_file_location('dropdown_package', ROOT / 'scripts/package_bindings.py')
-        package = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(package)
-        with tempfile.TemporaryDirectory(prefix='cui-dropdown-package-') as directory:
-            source = Path(directory) / 'source'
-            package.copy_source(source)
-            self.assertFalse((source / 'docs').exists())
-            result = subprocess.run(['cmake', '-S', str(source), '-B', str(Path(directory) / 'build'),
-                '-DCUI_BUILD_NATIVE=OFF', '-DCMAKE_BUILD_TYPE=Release'], capture_output=True,
-                text=True, timeout=90)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     def test_standalone_definitions_and_cpp(self):
         cc = shlex.split(os.environ.get('CC', 'cc'))
         if not cc or not shutil.which(cc[0]):

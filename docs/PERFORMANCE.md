@@ -283,6 +283,14 @@ probes have their own 180-second limits on Windows. Other platforms keep their
 existing limits. [Earlier job](https://github.com/mattmezza/cui/actions/runs/47389331296/job/145238139890)
 · [Timed-out job](https://github.com/mattmezza/cui/actions/runs/47400493685/job/145277304426)
 
+The next [Windows Debug run](https://github.com/mattmezza/cui/actions/runs/47418946422/job/145342062783)
+completed the isolated package check in 109.60 seconds and both requirement
+probes within 25 seconds. Its DropdownButton distribution check timed out. That test also configured
+a second docless package tree. The source-manifest check already
+configures the packaged bridge and root CMake projects without docs, then
+builds and tests two package consumers. The DropdownButton check tests the
+standalone C definitions, C++ header and generation under a Windows code page.
+
 Alpha.22 portable Release spent 131.48 seconds on `agent_skill_contract`
 on Windows and 67.96 seconds on macOS. It was the last test to finish on
 both, about 89 and 44 seconds after the last other test respectively.

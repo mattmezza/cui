@@ -8,12 +8,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NativeRequirements(unittest.TestCase):
-    def configure(self, *options):
-        with tempfile.TemporaryDirectory(prefix='cui-native-requirements-') as directory:
-            return subprocess.run(
-                ['cmake', '-S', str(ROOT), '-B', directory,
-                 '-DCUI_BUILD_NATIVE=OFF', '-DCUI_BUILD_CPP_EXAMPLE=OFF', *options],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory(prefix='cui-native-requirements-')
+        cls.addClassCleanup(directory.cleanup)
+        cls.build_root = Path(directory.name)
+
+    def configure(self, *options, darwin=False):
+        # Keep compiler discovery for each target, but reset the CUI options
+        # before every case so a preceding configuration cannot affect it.
+        directory = self.build_root / ('darwin' if darwin else 'host')
+        target = ('-DCMAKE_SYSTEM_NAME=Darwin',
+                  '-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY') if darwin else ()
+        return subprocess.run(
+            ['cmake', '-S', str(ROOT), '-B', str(directory), '-U', 'CUI_*', *target,
+             '-DCUI_BUILD_NATIVE=OFF', '-DCUI_BUILD_CPP_EXAMPLE=OFF', *options],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     def test_required_native_fails_without_adapters(self):
         result = self.configure('-DCUI_REQUIRE_NATIVE=ON')
@@ -26,23 +36,16 @@ class NativeRequirements(unittest.TestCase):
         self.assertIn('CUI_BUILD_NATIVE_STARTER requires', result.stdout)
 
     def test_headless_macos_forces_dummy_and_disables_cross_execution(self):
-        with tempfile.TemporaryDirectory(prefix='cui-macos-headless-') as directory:
-            result = subprocess.run(
-                ['cmake', '-S', str(ROOT), '-B', directory,
-                 '-DCUI_BUILD_NATIVE=OFF', '-DCUI_BUILD_CPP_EXAMPLE=OFF',
-                 '-DCMAKE_SYSTEM_NAME=Darwin', '-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
-                 '-DCUI_HEADLESS_NATIVE_TESTS=ON'],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            self.assertEqual(result.returncode, 0, result.stdout)
-            tests = (Path(directory) / 'CTestTestfile.cmake').read_text()
-            self.assertIn('SDL_VIDEODRIVER=dummy', tests)
-            self.assertIn('SDL_RENDER_DRIVER=software', tests)
-            self.assertIn('DISABLED "TRUE"', tests)
+        result = self.configure('-DCUI_HEADLESS_NATIVE_TESTS=ON', darwin=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        tests = (self.build_root / 'darwin' / 'CTestTestfile.cmake').read_text()
+        self.assertIn('SDL_VIDEODRIVER=dummy', tests)
+        self.assertIn('SDL_RENDER_DRIVER=software', tests)
+        self.assertIn('DISABLED "TRUE"', tests)
 
     def test_headless_macos_rejects_gpu_tests(self):
-        result = self.configure('-DCMAKE_SYSTEM_NAME=Darwin',
-                                '-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
-                                '-DCUI_HEADLESS_NATIVE_TESTS=ON', '-DCUI_GPU_TESTS=ON')
+        result = self.configure('-DCUI_HEADLESS_NATIVE_TESTS=ON', '-DCUI_GPU_TESTS=ON',
+                                darwin=True)
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn('Headless native checks cannot enable GPU', result.stdout)
 

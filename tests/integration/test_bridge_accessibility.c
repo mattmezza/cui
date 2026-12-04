@@ -605,6 +605,55 @@ static void check_native_virtual_reveal(cui_bridge_app *app, cui_bridge_node roo
     assert(cui_bridge_node_remove(app, list) == CUI_BRIDGE_OK);
 }
 
+static void check_native_message_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
+                                        int output) {
+    cui_bridge_node log;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "reveal-chat", &log) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, log, 290, 120) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 bar = {.struct_size = sizeof bar,
+                                               .schema_version = 1,
+                                               .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, log, &bar) == CUI_BRIDGE_OK);
+    const cui_bridge_message_style_v1 style = {.flags = CUI_BRIDGE_MESSAGE_LIST_ITEM_V1};
+    for (size_t i = 0; i < 12; ++i) {
+        char name[24];
+        snprintf(name, sizeof name, "Archive message %zu", i);
+        cui_bridge_node message;
+        assert(cui_bridge_node_create(app, log, CUI_BRIDGE_MESSAGE, name, &message) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, message, name) == CUI_BRIDGE_OK);
+        assert(cui_bridge_message_set_style_v1(app, message, sizeof style, &style) ==
+               CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, log, 0) == CUI_BRIDGE_OK);
+    for (int i = 0; i < 3; ++i)
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    uint32_t needed;
+    char text[16];
+    cui_bridge_notification_v1 event;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_notification_v1(app, sizeof event, &event, text, sizeof text,
+                                                     &needed)) == CUI_BRIDGE_OK) {
+    }
+    assert(status == CUI_BRIDGE_EMPTY);
+    send_byte(output, '[');
+    expect_byte(command, '[');
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+
+    send_byte(output, ']');
+    expect_byte(command, ']');
+    const cui_bridge_notification_v1 changed = await_notification(app, 0);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == log.slot &&
+           changed.node.generation == log.generation);
+    double offset;
+    assert(cui_bridge_get_value(app, log, &offset) == CUI_BRIDGE_OK && offset > 120);
+    send_byte(output, '!');
+    expect_byte(command, '!');
+    assert(cui_bridge_node_remove(app, log) == CUI_BRIDGE_OK);
+}
+
 static void check_native_tree_reveal(cui_bridge_app *app, cui_bridge_node root, int command,
                                      int output) {
     cui_bridge_node tree, selected = {0};
@@ -963,6 +1012,7 @@ static int provider(int command, int output) {
     check_native_virtual_reveal(app, root, command, output);
     check_native_table_reveal(app, root, command, output);
     check_native_tree_reveal(app, root, command, output);
+    check_native_message_reveal(app, root, command, output);
     check_native_combobox(app, root, command, output);
     check_native_command(app, root, command, output);
     check_native_sidebar(app, root, command, output);
@@ -1462,6 +1512,37 @@ static void check_table_reveal(AtspiAccessible *desktop, int command, int output
     g_object_unref(table);
 }
 
+static void check_message_reveal(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, '[');
+    AtspiAccessible *target =
+        find_named_role(desktop, "Archive message 4", 0, ATSPI_ROLE_LIST_ITEM);
+    assert(target);
+    AtspiAccessible *log = atspi_accessible_get_parent(target, NULL);
+    assert(log && !find_named_role(log, "Vertical scroll", 0, ATSPI_ROLE_SCROLL_BAR));
+    AtspiComponent *viewport = atspi_accessible_get_component_iface(log);
+    AtspiComponent *component = atspi_accessible_get_component_iface(target);
+    assert(viewport && component);
+    const AtspiRect panel = component_bounds(viewport);
+    assert(component_bounds(component).y >= panel.y + panel.height);
+    assert(atspi_component_grab_focus(viewport, NULL));
+    send_byte(command, '[');
+    expect_byte(output, ']');
+    atspi_accessible_clear_cache_single(log);
+    assert(has_state(log, ATSPI_STATE_FOCUSED));
+
+    assert(atspi_component_scroll_to(component, ATSPI_SCROLL_TOP_EDGE, NULL));
+    send_byte(command, ']');
+    expect_byte(output, '!');
+    assert(component_bounds(component).y == panel.y);
+    atspi_accessible_clear_cache_single(log);
+    assert(has_state(log, ATSPI_STATE_FOCUSED) && !has_state(target, ATSPI_STATE_FOCUSED));
+    send_byte(command, '!');
+    g_object_unref(component);
+    g_object_unref(viewport);
+    g_object_unref(log);
+    g_object_unref(target);
+}
+
 static void check_tree_reveal(AtspiAccessible *desktop, int command, int output) {
     expect_byte(output, '8');
     AtspiAccessible *target =
@@ -1720,11 +1801,6 @@ int main(int argc, char **argv) {
     close(output[1]);
     assert(atspi_init() == 0);
     atspi_set_timeout(2000, 2000);
-    size_t sort_announcements = 0;
-    AtspiEventListener *sort_listener =
-        atspi_event_listener_new(record_sort_announcement, &sort_announcements, NULL);
-    assert(sort_listener &&
-           atspi_event_listener_register(sort_listener, "object:announcement", NULL));
     AtspiAccessible *desktop = atspi_get_desktop(0);
     assert(desktop);
     expect_byte(output[0], 'h');
@@ -1793,6 +1869,11 @@ int main(int argc, char **argv) {
     expect_byte(output[0], 'd');
     AtspiAccessible *table = find_named(desktop, "Retained files", 0);
     assert(table && atspi_accessible_get_role(table, NULL) == ATSPI_ROLE_TABLE);
+    size_t sort_announcements = 0;
+    AtspiEventListener *sort_listener =
+        atspi_event_listener_new(record_sort_announcement, &sort_announcements, NULL);
+    assert(sort_listener &&
+           atspi_event_listener_register(sort_listener, "object:announcement", NULL));
     check_table_sort(table, &sort_announcements, command[1], output[0]);
     expect_byte(output[0], 'a');
     AtspiAccessible *cell = find_named(table, table_cell_label, 0);
@@ -1840,6 +1921,12 @@ int main(int argc, char **argv) {
     check_virtual_reveal(desktop, command[1], output[0]);
     check_table_reveal(desktop, command[1], output[0]);
     check_tree_reveal(desktop, command[1], output[0]);
+    while (g_main_context_iteration(NULL, FALSE)) {
+    }
+    assert(sort_announcements == sizeof table_sort_cases / sizeof table_sort_cases[0]);
+    assert(atspi_event_listener_deregister(sort_listener, "object:announcement", NULL));
+    g_object_unref(sort_listener);
+    check_message_reveal(desktop, command[1], output[0]);
     check_combobox_query_geometry(desktop, command[1], output[0]);
     edit_native_command_query(desktop, command[1], output[0]);
     check_sidebar_actions(desktop, command[1], output[0]);
@@ -2294,11 +2381,6 @@ int main(int argc, char **argv) {
     expect_description(reopened_header, "Sorted ascending");
     g_object_unref(reopened_header);
     g_object_unref(reopened_table);
-    while (g_main_context_iteration(NULL, FALSE)) {
-    }
-    assert(sort_announcements == sizeof table_sort_cases / sizeof table_sort_cases[0]);
-    assert(atspi_event_listener_deregister(sort_listener, "object:announcement", NULL));
-    g_object_unref(sort_listener);
     send_byte(command[1], 'q');
     int status;
     assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);

@@ -183,8 +183,52 @@ cui_message_scroller_with_jump_style(cui_context *, cui_id, const cui_theme *,
 #include "cui_message_events.h"
 /* src/base/cui_message.c */
 /* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+} cui_scroll_y_projection;
+
+/* Resolve current scroll geometry before paint. With a panel and header, size
+ * an in-flow viewport under the header. Otherwise use the laid-out owner clip
+ * and position its attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
 
 
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_MESSAGE_INTERNAL_H
+#define CUI_MESSAGE_INTERNAL_H
+
+/* Only the styled path has a viewport whose descendants can request reveal. */
+cui_message_scroller_result cui_message_private_scroller(cui_context *, cui_id,
+                                                         cui_message_scroller_state *,
+                                                         cui_message_scroller_options, bool);
+
+/* Retire viewport-local interaction while keeping the history model. */
+void cui_message_scroller_omit_viewport(cui_message_scroller_state *);
+
+#endif
 
 #include <float.h>
 #include <math.h>
@@ -600,9 +644,10 @@ bool cui_message_scroller_validate_options(cui_message_scroller_options o) {
            (!o.jump_label.length || o.jump_label.data) &&
            cui_message_private_slot_valid(o.jump_content);
 }
-cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id,
-                                                      cui_message_scroller_state *s,
-                                                      cui_message_scroller_options o) {
+cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id id,
+                                                         cui_message_scroller_state *s,
+                                                         cui_message_scroller_options o,
+                                                         bool reveal_viewport) {
     cui_message_scroller_result r = {0};
     if (!ui || !id || !s || !cui_message_scroller_validate_options(o))
         return r;
@@ -628,20 +673,36 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
                                  .wheel_step = o.wheel_step,
                                  .scrollbar_style = o.scrollbar_style,
                                  .vertical = o.scrollbar};
-    cui_scroll_geometry geometry = {
+    const double maximum = cui_message_private_max(s);
+    const cui_scroll_geometry geometry = {
         .viewport = {o.width - (o.scrollbar ? fminf(o.bar_thickness, o.width * .5f) : 0), o.height},
-        .maximum_y = (float)fmin(cui_message_private_max(s), FLT_MAX)};
+        .maximum_y = (float)fmin(maximum, FLT_MAX)};
+    if (reveal_viewport && geometry.maximum_y > 0) {
+        float x = 0, y = (float)fmin(old, FLT_MAX);
+        const float previous_y = y;
+        cui_core_apply_scroll_reveal(ui, id, &x, &y);
+        if (y != previous_y) {
+            if (y >= geometry.maximum_y)
+                cui_message_scroller_to_end(s);
+            else
+                cui_message_scroller_scroll(s, y);
+        }
+    }
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; i++)
         if (cui_event_target(ui, i) == id) {
             cui_event e = events[i];
-            if (e.type == CUI_EVENT_SCROLL && fabsf(e.dy) >= fabsf(e.dx) && isfinite(e.dy)) {
-                double before = s->scroll;
-                cui_message_scroller_scroll(s, s->scroll -
-                                                   e.dy * (e.scroll_precise ? 1 : o.wheel_step));
-                if (s->scroll != before)
+            if (e.type == CUI_EVENT_SCROLL && !cui_event_consumed(ui, i) &&
+                fabsf(e.dy) >= fabsf(e.dx) && isfinite(e.dy)) {
+                const double target = fmin(
+                    maximum, fmax(0, s->scroll - e.dy * (e.scroll_precise ? 1 : o.wheel_step)));
+                if (target != s->scroll) {
+                    cui_message_scroller_scroll(s, target);
                     cui_consume_event(ui, i);
+                } else {
+                    cui_defer_scroll_event(ui, i, id);
+                }
             } else if (e.type == CUI_EVENT_KEY_DOWN && cui_focused(ui) == id) {
                 double target = s->scroll;
                 switch (e.key) {
@@ -678,13 +739,6 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
     }
     cui_interact(ui, id, CUI_ROLE_LOG, o.name, false, false, 0);
     cui_set_tab_stop(ui, id, true);
-    cui_set_semantic_details(ui, id,
-                             (cui_semantic_details){.scrollable = true,
-                                                    .orientation = CUI_ORIENTATION_VERTICAL,
-                                                    .scroll_axis_lock = true,
-                                                    .focusable = true,
-                                                    .scroll_y = (float)fmin(s->scroll, FLT_MAX),
-                                                    .scroll_max_y = geometry.maximum_y});
     cui_message_scroller_layout(s, m, &r.view);
     r.changed |= old != s->scroll;
     float jump = o.jump_button && r.view.scrolled_up ? 1 : 0,
@@ -743,12 +797,25 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
                 s->jump_opacity > 0 || s->fade_opacity > 0 ? o.now_seconds + 1.0 / 60 : 0;
         }
     }
+    cui_set_semantic_details(ui, id,
+                             (cui_semantic_details){.scrollable = true,
+                                                    .orientation = CUI_ORIENTATION_VERTICAL,
+                                                    .scroll_axis_lock = true,
+                                                    .focusable = true,
+                                                    .scroll_y = (float)fmin(s->scroll, FLT_MAX),
+                                                    .scroll_max_y = geometry.maximum_y});
     r.jump_disabled = !r.view.scrolled_up;
     r.jump_opacity = s->jump_opacity;
     r.fade_opacity = s->fade_opacity;
     if (r.changed)
         cui_invalidate(ui);
     return r;
+}
+
+cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id,
+                                                      cui_message_scroller_state *state,
+                                                      cui_message_scroller_options options) {
+    return cui_message_private_scroller(ui, id, state, options, false);
 }
 
 /* Internal read-only snapshot; no layout, allocation or model mutation. */
@@ -798,6 +865,51 @@ cui_base_message_scroller_events(cui_context *ui, cui_id id, cui_message_scrolle
 
 /* src/components/cui_message.c */
 /* SPDX-License-Identifier: MIT */
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_MESSAGE_INTERNAL_H
+#define CUI_MESSAGE_INTERNAL_H
+
+/* Only the styled path has a viewport whose descendants can request reveal. */
+cui_message_scroller_result cui_message_private_scroller(cui_context *, cui_id,
+                                                         cui_message_scroller_state *,
+                                                         cui_message_scroller_options, bool);
+
+/* Retire viewport-local interaction while keeping the history model. */
+void cui_message_scroller_omit_viewport(cui_message_scroller_state *);
+
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+} cui_scroll_y_projection;
+
+/* Resolve current scroll geometry before paint. With a panel and header, size
+ * an in-flow viewport under the header. Otherwise use the laid-out owner clip
+ * and position its attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
 
 
 
@@ -1091,7 +1203,7 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
     /* Use the last measured heights to position this frame. Rows reflow at
      * the current width below, then their new measurements preserve the anchor
      * on the next frame. Resetting every height during resize jumps the view. */
-    r = cui_base_message_scroller(ui, id, s, o);
+    r = cui_message_private_scroller(ui, id, s, o, true);
     if (r.view.end > s->count || !isfinite(o.width) || o.width <= 0 || !isfinite(o.height) ||
         o.height <= 0)
         return r;
@@ -1108,6 +1220,8 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
                             .height = o.height,
                             .clip = true,
                             .offset_y = (float)(r.view.before - r.view.scroll)});
+    if (r.valid && r.view.total > o.height)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
     for (size_t i = r.view.begin; i < r.view.end; i++) {
         cui_id row = cui_message_private_paint_id(id, (size_t)s->rows[i].key + 200);
         cui_begin_box(ui, row, (cui_box){.width = width});

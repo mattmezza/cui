@@ -47,6 +47,10 @@ maintenance inside the observed call are included with UNKNOWN origin. Repeated
 submissions observe each call independently; result reads never replay callbacks.
 Choose results or observers for application side effects.
 
+Wheel and touch scroll deltas honor earlier event consumption. At an edge, a
+delta that leaves the offset unchanged can go to an eligible parent and leaves
+the conversation's following policy unchanged. [Nested scrolling](MESSAGE.md#pan-a-conversation-nested-in-a-scrollable-pane)
+
 Payloads are pointer-free values: copy by assignment into caller storage and use
 the copies after callback, frame or context destruction. This does not extend
 active model lifetime. Handler/user are borrowed only through return. New observers

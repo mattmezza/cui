@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_message.h"
+#include "../base/cui_message_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_message_events.h"
 #include "cui/cui_virtual.h"
@@ -292,7 +294,7 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
     /* Use the last measured heights to position this frame. Rows reflow at
      * the current width below, then their new measurements preserve the anchor
      * on the next frame. Resetting every height during resize jumps the view. */
-    r = cui_base_message_scroller(ui, id, s, o);
+    r = cui_message_private_scroller(ui, id, s, o, true);
     if (r.view.end > s->count || !isfinite(o.width) || o.width <= 0 || !isfinite(o.height) ||
         o.height <= 0)
         return r;
@@ -309,6 +311,8 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
                             .height = o.height,
                             .clip = true,
                             .offset_y = (float)(r.view.before - r.view.scroll)});
+    if (r.valid && r.view.total > o.height)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
     for (size_t i = r.view.begin; i < r.view.end; i++) {
         cui_id row = cui_message_private_paint_id(id, (size_t)s->rows[i].key + 200);
         cui_begin_box(ui, row, (cui_box){.width = width});

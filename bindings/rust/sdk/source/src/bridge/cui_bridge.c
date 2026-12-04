@@ -2554,7 +2554,9 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->tree_selection = NULL;
     node->tree_drag = NULL;
     node->otp_buffer = NULL;
+    node->message_style = NULL;
     node->message_scroller = NULL;
+    node->message_jump = NULL;
     node->carousel_geometry = NULL;
     node->carousel_state = NULL;
     node->carousel_fit = NULL;

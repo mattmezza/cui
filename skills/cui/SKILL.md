@@ -2103,6 +2103,13 @@ definite Row or Column. Set fixed sibling heights for same-step allocation.
 A zero allocation preserves Tree selection and the conversation's following
 policy. See `docs/TREE.md#fit-the-file-tree-to-its-pane`.
 MessageScroller accepts Message and legacy Item rows up to 64 combined.
+A vertical touch pan cancels a pending tap on a message action. At a conversation
+edge, a subsequent wheel or touch delta can scroll the enclosing pane in the
+same frame. Use `cui_scrollable_end_ex` for the immediate C parent.
+Styled immediate and retained C support ScrollTo for mounted semantic messages
+and their controls, including with hidden scrollbars. In retained C, give the
+row its own accessible name with `CUI_BRIDGE_MESSAGE_LIST_ITEM_V1`.
+See `docs/MESSAGE.md#reveal-a-mounted-message-with-assistive-technology`.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
 Style Jump to latest with `cui_message_scroller_with_jump_style` or

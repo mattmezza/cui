@@ -317,3 +317,36 @@ Language builders expose text rows and scalar scrolling.
 
 To show when the reader has stopped following the live end, opt into the
 retained offset and following-policy notice. [MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)
+
+## Pan a conversation nested in a scrollable pane
+
+A vertical touch pan cancels the pending tap on a message action. A completed
+tap still activates that action. In a nested pane, any wheel tick or touch
+delta that moves MessageScroller belongs to the conversation. Once it reaches
+an edge, a subsequent delta in the same direction can scroll an eligible
+parent, including when both deltas arrive in one frame. Retained Scrollable
+processes that handoff automatically. In immediate C, close the parent with
+`cui_scrollable_end_ex` to process deferred scrolls after submitting its children.
+[Scroll routing](SCROLL.md)
+
+## Reveal a mounted message with assistive technology
+
+The styled immediate C and retained C MessageScroller accept the Core
+ScrollTo action for a mounted semantic message or a control inside one.
+In immediate C, give the message a role and name. In retained C, apply
+`CUI_BRIDGE_MESSAGE_LIST_ITEM_V1` with `cui_bridge_message_set_style_v1`
+to give the row its own accessible name. Ordinary accessible controls in
+a message slot are also targets.
+
+The optional Linux accessibility provider exposes AT-SPI Component ScrollTo.
+A custom C host can check `cui_accessibility_action_supported` and queue
+`cui_queue_accessibility_scroll_into_view_v1` with nearest or edge placement.
+The request works with hidden scrollbars. Revealing history leaves focus in
+place and follows the normal scrolling policy. Moving away from the bottom
+pauses follow-latest and reports the change through the existing observer.
+Rows entering overscan may refine estimated heights over subsequent frames
+while the list preserves the reader's anchor.
+
+Rows outside the mounted window require application navigation, such as
+`cui_message_scroller_to_item` in immediate C or the [retained history API](#preserve-the-readers-position-when-editing-history).
+The Base reducer has no layout viewport. [Core action contract](ACCESSIBILITY_ACTIONS.md#scroll-into-view)

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_message_events.h"
 #include "cui/cui_virtual.h"
 #include "cui_message_internal.h"
@@ -416,9 +417,10 @@ bool cui_message_scroller_validate_options(cui_message_scroller_options o) {
            (!o.jump_label.length || o.jump_label.data) &&
            cui_message_private_slot_valid(o.jump_content);
 }
-cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id,
-                                                      cui_message_scroller_state *s,
-                                                      cui_message_scroller_options o) {
+cui_message_scroller_result cui_message_private_scroller(cui_context *ui, cui_id id,
+                                                         cui_message_scroller_state *s,
+                                                         cui_message_scroller_options o,
+                                                         bool reveal_viewport) {
     cui_message_scroller_result r = {0};
     if (!ui || !id || !s || !cui_message_scroller_validate_options(o))
         return r;
@@ -444,20 +446,36 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
                                  .wheel_step = o.wheel_step,
                                  .scrollbar_style = o.scrollbar_style,
                                  .vertical = o.scrollbar};
-    cui_scroll_geometry geometry = {
+    const double maximum = cui_message_private_max(s);
+    const cui_scroll_geometry geometry = {
         .viewport = {o.width - (o.scrollbar ? fminf(o.bar_thickness, o.width * .5f) : 0), o.height},
-        .maximum_y = (float)fmin(cui_message_private_max(s), FLT_MAX)};
+        .maximum_y = (float)fmin(maximum, FLT_MAX)};
+    if (reveal_viewport && geometry.maximum_y > 0) {
+        float x = 0, y = (float)fmin(old, FLT_MAX);
+        const float previous_y = y;
+        cui_core_apply_scroll_reveal(ui, id, &x, &y);
+        if (y != previous_y) {
+            if (y >= geometry.maximum_y)
+                cui_message_scroller_to_end(s);
+            else
+                cui_message_scroller_scroll(s, y);
+        }
+    }
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; i++)
         if (cui_event_target(ui, i) == id) {
             cui_event e = events[i];
-            if (e.type == CUI_EVENT_SCROLL && fabsf(e.dy) >= fabsf(e.dx) && isfinite(e.dy)) {
-                double before = s->scroll;
-                cui_message_scroller_scroll(s, s->scroll -
-                                                   e.dy * (e.scroll_precise ? 1 : o.wheel_step));
-                if (s->scroll != before)
+            if (e.type == CUI_EVENT_SCROLL && !cui_event_consumed(ui, i) &&
+                fabsf(e.dy) >= fabsf(e.dx) && isfinite(e.dy)) {
+                const double target = fmin(
+                    maximum, fmax(0, s->scroll - e.dy * (e.scroll_precise ? 1 : o.wheel_step)));
+                if (target != s->scroll) {
+                    cui_message_scroller_scroll(s, target);
                     cui_consume_event(ui, i);
+                } else {
+                    cui_defer_scroll_event(ui, i, id);
+                }
             } else if (e.type == CUI_EVENT_KEY_DOWN && cui_focused(ui) == id) {
                 double target = s->scroll;
                 switch (e.key) {
@@ -494,13 +512,6 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
     }
     cui_interact(ui, id, CUI_ROLE_LOG, o.name, false, false, 0);
     cui_set_tab_stop(ui, id, true);
-    cui_set_semantic_details(ui, id,
-                             (cui_semantic_details){.scrollable = true,
-                                                    .orientation = CUI_ORIENTATION_VERTICAL,
-                                                    .scroll_axis_lock = true,
-                                                    .focusable = true,
-                                                    .scroll_y = (float)fmin(s->scroll, FLT_MAX),
-                                                    .scroll_max_y = geometry.maximum_y});
     cui_message_scroller_layout(s, m, &r.view);
     r.changed |= old != s->scroll;
     float jump = o.jump_button && r.view.scrolled_up ? 1 : 0,
@@ -559,12 +570,25 @@ cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id
                 s->jump_opacity > 0 || s->fade_opacity > 0 ? o.now_seconds + 1.0 / 60 : 0;
         }
     }
+    cui_set_semantic_details(ui, id,
+                             (cui_semantic_details){.scrollable = true,
+                                                    .orientation = CUI_ORIENTATION_VERTICAL,
+                                                    .scroll_axis_lock = true,
+                                                    .focusable = true,
+                                                    .scroll_y = (float)fmin(s->scroll, FLT_MAX),
+                                                    .scroll_max_y = geometry.maximum_y});
     r.jump_disabled = !r.view.scrolled_up;
     r.jump_opacity = s->jump_opacity;
     r.fade_opacity = s->fade_opacity;
     if (r.changed)
         cui_invalidate(ui);
     return r;
+}
+
+cui_message_scroller_result cui_base_message_scroller(cui_context *ui, cui_id id,
+                                                      cui_message_scroller_state *state,
+                                                      cui_message_scroller_options options) {
+    return cui_message_private_scroller(ui, id, state, options, false);
 }
 
 /* Internal read-only snapshot; no layout, allocation or model mutation. */

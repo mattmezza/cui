@@ -208,7 +208,7 @@ def generate(name,sources):
                 code = code.replace(f'#include "{prefix}{private_name}"',
                                     (ROOT/'src/core'/private_name).read_text(encoding='utf-8'))
         for private_name in ['cui_input_list_query_internal.h', 'cui_list_semantics_internal.h',
-                             'cui_input_events_internal.h', 'cui_tabs_reorder_internal.h',
+                             'cui_input_events_internal.h', 'cui_message_internal.h', 'cui_tabs_reorder_internal.h',
                              'cui_dock_restore_internal.h', 'cui_text_view_layout_internal.h']:
             for prefix in ['', '../base/']:
                 code = code.replace(f'#include "{prefix}{private_name}"',

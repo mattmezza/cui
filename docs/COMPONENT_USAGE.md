@@ -438,7 +438,7 @@ API: `cui_message`, `cui_bridge_message_slot_create_v1`, `cui_bridge_message_set
 
 **State:** Caller retains allocated cui_message_scroller_state and message data; destroy model after use.
 
-**Interaction:** Row render callbacks compose visible messages. The immediate C handler observes final double offset and following policy after composition. Retained C can opt into a copied Change with independent offset and following flags on the shared queue.
+**Interaction:** Row render callbacks compose visible messages. The immediate C handler observes final double offset and following policy after composition. Retained C can opt into a copied Change with independent offset and following flags on the shared queue. Styled immediate and retained C support ScrollTo on mounted semantic descendants with hidden or visible scrollbars. Nested conversations pass blocked wheel and touch deltas to an eligible parent, including within one frame.
 
 **Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert, remove, move or replace ranges by handle while preserving the reader position during edits. Use cui_message_scroller_with_jump_style or cui_bridge_message_scroller_configure_jump_v1 to style the existing jump Button. Set its visible text and accessible name independently.
 

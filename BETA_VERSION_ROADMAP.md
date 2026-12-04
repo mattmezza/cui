@@ -1626,6 +1626,18 @@ subsets keep their compatibility checks and documented limitations.
    verifies the retained path with a hidden scrollbar and unchanged selection
    and focus. Styled C also covers overscan rows and branch buttons.
    [Tree ScrollTo](docs/TREE.md#reveal-a-mounted-item-with-assistive-technology)
+   MessageScroller reveals mounted semantic messages without moving focus.
+   Private X11 verifies top-edge placement with hidden scrollbars. Headless C
+   checks nearest and bottom placement, the follow-latest Change, and
+   application-driven scrolling between the request and its application.
+   [MessageScroller ScrollTo](docs/MESSAGE.md#reveal-a-mounted-message-with-assistive-technology)
+   A batched touch pan can continue from MessageScroller into its enclosing
+   Scrollable at an edge. Headless C verifies that the pan cancels a nested
+   Button tap, a subsequent tap activates it, and already-consumed wheel
+   input leaves the conversation's offset and following policy intact.
+   Removing a styled conversation now releases its styling once. Private
+   X11 and the retained C fixture verify shutdown after removing it.
+   [Nested conversation scrolling](docs/MESSAGE.md#pan-a-conversation-nested-in-a-scrollable-pane)
    Styled Sheet and composed Dialog and AlertDialog can reveal mounted Body
    controls without moving focus or the fixed header and footer. Private X11
    exercises AT-SPI ScrollTo on Sheet. Composed Dialog and AlertDialog are

@@ -480,7 +480,8 @@ Mounted descendants of styled Scrollable, VirtualList, the Sidebar body and
 bounded Tabs accept ScrollTo, including when the scrollbar is hidden. Styled
 DataTable accepts ScrollTo for mounted descendants of its viewports.
 Styled Sheet and composed Dialog and AlertDialog accept it inside their
-scrolling bodies. Command accepts it for mounted results. In Settings it
+scrolling bodies. Command accepts it for mounted results. MessageScroller
+accepts it for mounted semantic messages and their controls. In Settings it
 reveals mounted controls in the scrolling page and navigation rows in the
 virtual workspace. Document-wide ranges and scroll actions for other scrolling
 component families remain open.
@@ -526,6 +527,15 @@ Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 but an AT-SPI LabelledBy claim would be false. Installed libAT-SPI 2.62.1 also
 warns about AccessKit's cache signal signatures; direct query/actions pass after
 explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
+
+### Reveal a message in a conversation
+
+A private Linux AT-SPI client aligns a named, mounted MessageScroller row
+to the top of a conversation with a hidden scrollbar. The retained app
+reports a scroll Change while keyboard focus stays on the conversation.
+Headless C also verifies nearest and bottom placement and the pause in
+follow-latest when revealing earlier history.
+[MessageScroller usage](MESSAGE.md#reveal-a-mounted-message-with-assistive-technology)
 
 ### Reveal a control in Sheet or a composed Dialog
 

@@ -425,6 +425,39 @@ static void styled_jump(void) {
     cui_destroy(ui);
 }
 
+static void consumed_scroll(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_message_scroller_state *state =
+        cui_message_scroller_create((cui_message_scroller_config){20, 20, 50});
+    assert(ui && state);
+    cui_message_scroller_options o = cui_message_scroller_options_default();
+    o.jump_button = o.scrollbar = false;
+    event_probe probe = {0};
+    cui_message_scroller_handler handler = {offset_observed, tail_observed, &probe};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    const cui_message_scroller_result initial = cui_base_message_scroller(ui, 22, state, o);
+    cui_begin_box(ui, 22, (cui_box){.width = o.width, .height = o.height});
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(initial.view.following_tail && initial.view.scroll > 20);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL, .x = 20, .y = 20, .dy = 1}));
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    assert(cui_event_target(ui, 0) == 22);
+    cui_consume_event(ui, 0);
+    const cui_message_scroller_event_result result =
+        cui_base_message_scroller_events(ui, 22, state, o, handler);
+    cui_begin_box(ui, 22, (cui_box){.width = o.width, .height = o.height});
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(result.valid && !result.offset_changed && !result.tail_changed);
+    assert(result.control_result.view.scroll == initial.view.scroll &&
+           result.control_result.view.following_tail);
+    assert(!probe.offsets && !probe.tails);
+    cui_message_scroller_destroy(state);
+    cui_destroy(ui);
+}
+
 int main(void) {
     animation_only();
     styled_jump();
@@ -432,6 +465,7 @@ int main(void) {
     paired(false);
     paired(true);
     precision_and_passive();
+    consumed_scroll();
     puts("message events ok");
     return 0;
 }

@@ -4283,15 +4283,19 @@ void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vert
 bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
                                          cui_id target, cui_id semantic_owner);
 
-/* Fit a zero-height viewport and its scrollbar after a wrapped header in a
- * definite column. Offset and range destinations must remain writable through
- * end_frame. Results publish only after successful layout. */
-bool cui_core_project_fitted_scroll_y(cui_context *, cui_id panel, cui_id header, cui_id owner,
-                                      cui_id viewport, cui_id content, cui_id bar, cui_id thumb,
-                                      float thickness, float min_thumb, cui_color active_thumb,
-                                      cui_color inactive_thumb, bool disabled, bool show_bar,
-                                      bool align_end, float requested_offset, float *offset,
-                                      float *maximum);
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+} cui_scroll_y_projection;
+
+/* Resolve current scroll geometry before paint. With a panel and header, size
+ * an in-flow viewport under the header. Otherwise use the laid-out owner clip
+ * and position its attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
 #endif
 

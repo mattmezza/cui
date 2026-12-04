@@ -164,30 +164,45 @@ bool cui_scroll_private_end_fitted_y(cui_context *ui, cui_id id, const cui_theme
     const bool align_end = virtualized && estimated_range > 0 && state->y >= estimated_range;
     cui_end_box(ui);
     cui_end_box(ui);
-    cui_id bar = 0, thumb = 0;
-    bool show = false;
-    cui_color active_thumb = {0};
-    const float thickness = fminf(options.bar_thickness, options.width * .5f);
     if (!options.hide_scrollbars) {
+        const float thickness = fminf(options.bar_thickness, options.width * .5f);
         cui_begin_box(ui, 0, (cui_box){.width = thickness});
         cui_end_box(ui);
-        bar = cui_scrollbar_id(id, true);
-        thumb = bar ^ UINT64_C(0xfa4a79484ce8ec8d);
-        const float opacity = cui_scrollbar_opacity(ui, id, bar, options.scrollbar_style, state->y,
-                                                    state->dragging_y);
-        show = opacity > 0;
-        active_thumb =
-            cui_scroll_private_projected_overlay(ui, id, thumb, theme, options, true, opacity);
     }
+    const bool ok = cui_scroll_private_project_y(
+        ui, theme, state, options,
+        (cui_scroll_y_projection){.panel = panel,
+                                  .header = header,
+                                  .owner = id,
+                                  .viewport = cui_scroll_viewport_id(id),
+                                  .content = cui_scroll_content_id(id),
+                                  .align_end = align_end,
+                                  .offset = offset,
+                                  .maximum = maximum});
     cui_end_box(ui);
+    return ok;
+}
+
+bool cui_scroll_private_project_y(cui_context *ui, const cui_theme *theme,
+                                  const cui_scroll_state *state, cui_scroll_options options,
+                                  cui_scroll_y_projection geometry) {
     const cui_scrollbar_style *style = options.scrollbar_style;
-    const float minimum = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
-    const cui_color inactive_thumb =
+    geometry.thickness = options.bar_thickness;
+    geometry.min_thumb = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
+    geometry.requested_offset = state->y;
+    geometry.disabled = options.disabled;
+    geometry.inactive_thumb =
         style && style->custom_thumb_color ? style->thumb_color : theme->border;
-    return cui_core_project_fitted_scroll_y(ui, panel, header, id, cui_scroll_viewport_id(id),
-                                            cui_scroll_content_id(id), bar, thumb, thickness,
-                                            minimum, active_thumb, inactive_thumb, options.disabled,
-                                            show, align_end, state->y, offset, maximum);
+    if (!options.hide_scrollbars) {
+        geometry.bar = cui_scrollbar_id(geometry.owner, true);
+        geometry.thumb = geometry.bar ^ UINT64_C(0xfa4a79484ce8ec8d);
+        const float opacity = cui_scrollbar_opacity(ui, geometry.owner, geometry.bar, style,
+                                                    state->y, state->dragging_y);
+        geometry.show_bar = opacity > 0;
+        geometry.active_thumb = cui_scroll_private_projected_overlay(
+            ui, geometry.owner, geometry.thumb, theme, options, true, opacity);
+    }
+    return cui_core_project_scroll_y(ui, geometry);
 }
 
 void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scroll_state *s,

@@ -424,6 +424,10 @@ the scrolling pane. Immediate and retained Settings also fit their page viewport
 and scrollbar below the current wrapped heading. Virtual pages keep their end
 position as measurements arrive.
 [Settings guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout)
+Sidebar fits its body scrollbar between the current pinned header and footer.
+Headless C checks overflow appearing and disappearing during a pinned height
+change, with one submission per section and current scroll clamping.
+[Sidebar guide](docs/SIDEBAR.md)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

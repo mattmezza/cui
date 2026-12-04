@@ -12152,7 +12152,7 @@
             "tests/web/test_browser.py",
             "docs/SIDEBAR.md"
           ],
-          "scope": "Native tests cover custom and hidden scrollbar lanes, new keyboard and accessibility focus, and partial-row pointer focus. The retained bridge verifies Tab reveal and Enter selection. Chromium checks byte-identical pinned regions, wheel pixels, thumb dragging and Tab traversal at 1x and 2x. Platform assistive technology and foreign composition authoring remain open."
+          "scope": "Native tests cover current-frame scrollbar placement and offset clamping when pinned sections resize, custom and hidden scrollbar lanes, new keyboard and accessibility focus, and partial-row pointer focus. The retained bridge verifies Tab reveal and Enter selection. Chromium checks byte-identical pinned regions, wheel pixels, thumb dragging and Tab traversal at 1x and 2x. Platform assistive technology and foreign composition authoring remain open."
         },
         {
           "name": "retained C pinned header and account footer",

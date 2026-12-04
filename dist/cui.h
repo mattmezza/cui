@@ -2218,15 +2218,19 @@ void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vert
 bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
                                          cui_id target, cui_id semantic_owner);
 
-/* Fit a zero-height viewport and its scrollbar after a wrapped header in a
- * definite column. Offset and range destinations must remain writable through
- * end_frame. Results publish only after successful layout. */
-bool cui_core_project_fitted_scroll_y(cui_context *, cui_id panel, cui_id header, cui_id owner,
-                                      cui_id viewport, cui_id content, cui_id bar, cui_id thumb,
-                                      float thickness, float min_thumb, cui_color active_thumb,
-                                      cui_color inactive_thumb, bool disabled, bool show_bar,
-                                      bool align_end, float requested_offset, float *offset,
-                                      float *maximum);
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+} cui_scroll_y_projection;
+
+/* Resolve current scroll geometry before paint. With a panel and header, size
+ * an in-flow viewport under the header. Otherwise use the laid-out owner clip
+ * and position its attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
 #endif
 
@@ -9458,11 +9462,9 @@ typedef struct cui_core_scroll_x {
 } cui_core_scroll_x;
 typedef struct cui_core_fitted_scroll_y {
     struct cui_core_fitted_scroll_y *next;
-    cui_id panel, header, owner, viewport, content, bar, thumb;
-    float *offset, *maximum;
-    cui_color active_thumb, inactive_thumb;
-    float thickness, min_thumb, requested_offset, staged_offset, staged_maximum;
-    bool disabled, show_bar, align_end, resolved, visible;
+    cui_scroll_y_projection geometry;
+    float applied_offset, applied_maximum;
+    bool resolved, visible;
 } cui_core_fitted_scroll_y;
 
 typedef struct cui_core_width_height {
@@ -14529,35 +14531,14 @@ void *cui_core_copy_layout_payload(cui_context *ui, const void *data, size_t byt
         return NULL;
     return cui_core_frame_copy_parts(ui, data, bytes, tail, tail_bytes);
 }
-bool cui_core_project_fitted_scroll_y(cui_context *ui, cui_id panel, cui_id header, cui_id owner,
-                                      cui_id viewport, cui_id content, cui_id bar, cui_id thumb,
-                                      float thickness, float min_thumb, cui_color active_thumb,
-                                      cui_color inactive_thumb, bool disabled, bool show_bar,
-                                      bool align_end, float requested_offset, float *offset,
-                                      float *maximum) {
-    if (!cui_frame_is_submitting(ui) || !panel || !header || !owner || !viewport || !content ||
-        !offset || !maximum || offset == maximum || !isfinite(requested_offset) ||
-        !isfinite(thickness) || thickness <= 0 || !isfinite(min_thumb) || min_thumb <= 0 ||
-        (!!bar != !!thumb))
+bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry) {
+    if (!cui_frame_is_submitting(ui) || !geometry.owner || !geometry.viewport ||
+        !geometry.content || !geometry.offset || geometry.offset == geometry.maximum ||
+        !isfinite(geometry.requested_offset) || !isfinite(geometry.thickness) ||
+        geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
+        (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header))
         return false;
-    cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y,
-                                      .panel = panel,
-                                      .header = header,
-                                      .owner = owner,
-                                      .viewport = viewport,
-                                      .content = content,
-                                      .bar = bar,
-                                      .thumb = thumb,
-                                      .offset = offset,
-                                      .maximum = maximum,
-                                      .thickness = thickness,
-                                      .min_thumb = min_thumb,
-                                      .active_thumb = active_thumb,
-                                      .inactive_thumb = inactive_thumb,
-                                      .requested_offset = requested_offset,
-                                      .disabled = disabled,
-                                      .show_bar = show_bar,
-                                      .align_end = align_end};
+    cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
     cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
     if (!plan)
         return false;
@@ -16644,60 +16625,82 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
     if (!ui || ui->clay != clay || ui->error != CUI_OK || ui->ambiguous_box_ids)
         return;
     for (cui_core_fitted_scroll_y *plan = ui->fitted_scroll_y; plan; plan = plan->next) {
-        Clay_LayoutElement *panel = cui_core_sl_element(ui, plan->panel);
-        Clay_LayoutElement *header = cui_core_sl_element(ui, plan->header);
-        Clay_LayoutElement *owner = cui_core_sl_element(ui, plan->owner);
-        Clay_LayoutElement *viewport = cui_core_sl_element(ui, plan->viewport);
-        Clay_LayoutElement *content = cui_core_sl_element(ui, plan->content);
-        if (!panel || !header || !owner || !viewport || !content ||
-            !viewport->config.clip.vertical || panel->children.length != 2 ||
-            panel->config.layout.layoutDirection != CLAY_TOP_TO_BOTTOM ||
-            Clay_LayoutElementArray_Get(&clay->layoutElements, panel->children.elements[0]) !=
-                header ||
-            Clay_LayoutElementArray_Get(&clay->layoutElements, panel->children.elements[1]) !=
-                owner) {
-            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve fitted scroll viewport");
+        const cui_scroll_y_projection *g = &plan->geometry;
+        Clay_LayoutElement *owner = cui_core_sl_element(ui, g->owner);
+        Clay_LayoutElement *viewport = cui_core_sl_element(ui, g->viewport);
+        Clay_LayoutElement *content = cui_core_sl_element(ui, g->content);
+        if (!owner || !viewport || !content || !viewport->config.clip.vertical) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve vertical scroll viewport");
             ui->layout_failed = true;
             return;
         }
-        const Clay_LayoutConfig *layout = &panel->config.layout;
-        const float height =
-            fmaxf(0, panel->dimensions.height - header->dimensions.height - layout->padding.top -
-                         layout->padding.bottom - layout->childGap);
-        owner->dimensions.height = viewport->dimensions.height = height;
+        if (g->panel) {
+            Clay_LayoutElement *panel = cui_core_sl_element(ui, g->panel);
+            Clay_LayoutElement *header = cui_core_sl_element(ui, g->header);
+            if (!panel || !header || panel->children.length != 2 ||
+                panel->config.layout.layoutDirection != CLAY_TOP_TO_BOTTOM ||
+                Clay_LayoutElementArray_Get(&clay->layoutElements, panel->children.elements[0]) !=
+                    header ||
+                Clay_LayoutElementArray_Get(&clay->layoutElements, panel->children.elements[1]) !=
+                    owner) {
+                cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "fit vertical scroll column");
+                ui->layout_failed = true;
+                return;
+            }
+            const Clay_LayoutConfig *layout = &panel->config.layout;
+            const float remaining = panel->dimensions.height - header->dimensions.height -
+                                    layout->padding.top - layout->padding.bottom - layout->childGap;
+            owner->dimensions.height = viewport->dimensions.height = fmaxf(0, remaining);
+        } else if (owner != viewport ||
+                   content->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
+                   content->config.floating.parentId != owner->id) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve attached scroll content");
+            ui->layout_failed = true;
+            return;
+        }
+
+        const float height = viewport->dimensions.height;
         const float maximum = height > 0 ? fmaxf(0, content->dimensions.height - height) : 0;
-        float offset = plan->requested_offset;
+        float offset = g->requested_offset;
         if (height > 0)
-            offset = plan->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
-        viewport->config.clip.childOffset.y = height > 0 ? -offset : 0;
-        if (plan->bar) {
-            const float bar_width = fminf(plan->thickness, owner->dimensions.width);
-            const bool show = plan->show_bar && height > 0 && bar_width > 0;
+            offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
+        const float draw_offset = height > 0 ? -offset : 0;
+        if (g->panel)
+            viewport->config.clip.childOffset.y = draw_offset;
+        else
+            content->config.floating.offset.y = draw_offset;
+
+        if (g->bar) {
+            const float extent =
+                g->panel ? owner->dimensions.width : fminf(owner->dimensions.width, height);
+            const float bar_width = fminf(g->thickness, extent * .5f);
+            const bool show =
+                g->show_bar && height > 0 && bar_width > 0 && (g->panel || maximum > 0);
             const cui_rect track = {owner->dimensions.width - bar_width, 0, bar_width,
                                     show ? height : 0};
             const cui_rect thumb =
                 show ? cui_scrollbar_thumb_geometry((cui_rect){0, 0, bar_width, height}, offset,
-                                                    height, height + maximum, true, plan->min_thumb)
+                                                    height, height + maximum, true, g->min_thumb)
                      : (cui_rect){0};
             ++ui->measuring_depth;
-            const bool ok = cui_core_project_scrollbar(ui, plan->bar, plan->thumb, track, thumb,
+            const bool ok = cui_core_project_scrollbar(ui, g->bar, g->thumb, track, thumb,
                                                        height > 0 ? offset : 0, maximum,
-                                                       plan->disabled || maximum <= 0, true);
+                                                       g->disabled || maximum <= 0, true);
             --ui->measuring_depth;
             if (!ok) {
-                cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "project fitted scroll bar");
+                cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "project vertical scroll bar");
                 ui->layout_failed = true;
                 return;
             }
-            Clay_LayoutElement *handle = cui_core_sl_element(ui, plan->thumb);
+            Clay_LayoutElement *handle = cui_core_sl_element(ui, g->thumb);
             const cui_color color =
-                plan->disabled || maximum <= 0 ? plan->inactive_thumb : plan->active_thumb;
+                g->disabled || maximum <= 0 ? g->inactive_thumb : g->active_thumb;
             handle->config.backgroundColor = (Clay_Color){color.r, color.g, color.b, color.a};
         }
         plan->resolved = true;
         plan->visible = height > 0;
-        plan->staged_offset = offset;
-        plan->staged_maximum = maximum;
+        plan->applied_offset = offset;
+        plan->applied_maximum = maximum;
     }
 }
 static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
@@ -16706,12 +16709,13 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
     for (cui_core_fitted_scroll_y *p = ui->fitted_scroll_y; p; p = p->next) {
         if (!p->resolved)
             continue;
-        *p->offset = p->staged_offset;
-        *p->maximum = p->staged_maximum;
-        cui_semantic *owner = cui_core_sl_track_semantic(ui, p->owner);
+        *p->geometry.offset = p->applied_offset;
+        if (p->geometry.maximum)
+            *p->geometry.maximum = p->applied_maximum;
+        cui_semantic *owner = cui_core_sl_track_semantic(ui, p->geometry.owner);
         if (owner) {
-            owner->details.scroll_y = p->visible ? p->staged_offset : 0;
-            owner->details.scroll_max_y = p->staged_maximum;
+            owner->details.scroll_y = p->visible ? p->applied_offset : 0;
+            owner->details.scroll_max_y = p->applied_maximum;
         }
     }
 }

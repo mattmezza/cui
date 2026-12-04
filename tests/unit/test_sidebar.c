@@ -274,6 +274,62 @@ static void test_layout(void) {
         cui_destroy(ui);
     }
 }
+static void test_pinned_sections_fit_scrollbar(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    const cui_theme theme = cui_theme_light();
+    cui_sidebar_cache cache[1];
+    cui_sidebar_state state;
+    assert(ui && cui_sidebar_state_init(&state, cache, 1));
+    content_state header = {.height = 20, .control = 102};
+    content_state footer = {.height = 20, .control = 103};
+    content_state row = {.height = 160, .control = 111};
+    cui_sidebar_entry entry = {.id = 110, .render = content, .user = &row, .estimated_height = 160};
+    cui_sidebar_options options = cui_sidebar_default();
+    cui_scrollbar_style skin = {.thickness = 24};
+    options.height = 300;
+    options.scrollbar_style = &skin;
+    options.header = content;
+    options.footer = content;
+    options.header_user = &header;
+    options.footer_user = &footer;
+    cui_id body = cui_sidebar_part_id(100, 1);
+    cui_id bar = cui_scrollbar_id(body, true);
+
+    render_frame(ui, &theme, &state, &entry, 1, options);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(cui_bounds(ui, bar).h == 0);
+    assert(header.calls == 1 && footer.calls == 1);
+
+    header.height = 92;
+    footer.height = 34;
+    render_frame(ui, &theme, &state, &entry, 1, options);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(header.calls == 2 && footer.calls == 2);
+    closef(cui_bounds(ui, bar).y, state.viewport.y);
+    closef(cui_bounds(ui, bar).h, state.viewport.h);
+    closef(cui_bounds(ui, bar).w, 12);
+    const cui_rect row_bounds = cui_bounds(ui, row.control);
+    closef(row_bounds.x + row_bounds.w, cui_bounds(ui, bar).x);
+    closef(state.viewport.y + state.viewport.h, cui_bounds(ui, footer.control).y);
+    closef(state.viewport.y, cui_bounds(ui, header.control).y + header.height);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .x = state.viewport.x + 20,
+                                           .y = state.viewport.y + 20,
+                                           .dy = -10}));
+    render_frame(ui, &theme, &state, &entry, 1, options);
+    assert(state.scroll.y > 0);
+    closef(cui_bounds(ui, bar).w, 24);
+
+    header.height = 20;
+    footer.height = 20;
+    render_frame(ui, &theme, &state, &entry, 1, options);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(header.calls == 4 && footer.calls == 4);
+    assert(cui_bounds(ui, bar).h == 0 && state.scroll.y == 0);
+    closef(cui_bounds(ui, entry.id).y, state.viewport.y + 12);
+    cui_destroy(ui);
+}
+
 static void test_virtual_and_animation(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 512});
     assert(ui);
@@ -910,6 +966,7 @@ int main(void) {
     test_base();
 #ifndef CUI_SIDEBAR_BASE_ONLY
     test_layout();
+    test_pinned_sections_fit_scrollbar();
     test_menu();
     test_scoped_label_layout();
     test_icon_clipping();

@@ -4,6 +4,7 @@
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
 #include "../core/cui_scroll_reveal_internal.h"
+#include "cui_scroll_private.h"
 #include "cui_sidebar_text_internal.h"
 #include <math.h>
 #include <string.h>
@@ -587,16 +588,16 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     scroll = cui_scroll_resolve(t, scroll);
     cui_scroll_geometry geometry = cui_scroll_layout(scroll);
     float bar = geometry.maximum_y > 0 ? width - geometry.viewport.width : 0;
-    scroll.hide_scrollbars |= bar <= 0;
+    scroll.hide_scrollbars |= total <= 0;
     if (geometry.maximum_y > 0)
         cui_core_apply_scroll_reveal(ui, body, &s->scroll.x, &s->scroll.y);
     cui_sidebar_reveal_focus(ui, s, body, content, geometry.viewport.height);
     cui_base_scrollable(ui, body, &s->scroll, scroll);
     cui_begin_box(ui, body, (cui_box){.width = -1, .height = -1, .clip = true, .row = true});
-    if (geometry.maximum_y > 0)
+    if (total > 0)
         cui_core_mark_scroll_reveal_viewport(ui, body, false);
     cui_track_bounds(ui, body, &s->viewport);
-    if (fixed_height && total == 0)
+    if (total == 0)
         cui_begin_box(ui, content, (cui_box){.width = -1, .fixed_height = true});
     else
         cui_begin_absolute_box(ui, content, (cui_box){0},
@@ -608,11 +609,15 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
                             : fixed_height        ? rail_height
                             : s->bounds.h > 0     ? s->bounds.h
                                                   : 300);
+    /* Pinned sections can shrink on this frame. Mount enough entries for
+     * the full definite rail and its possible end clamp. */
+    const float mount_height = fixed_height ? rail_height : height;
+    const float mount_start = fminf(s->scroll.y, fmaxf(0, total - mount_height));
     cui_sidebar_spacer(ui, 0, top);
     for (size_t i = 0; i < count; i++) {
         cui_sidebar_cache *cache = &s->cache[i];
-        bool visible =
-            top + cache->height >= s->scroll.y - overdraw && top <= s->scroll.y + height + overdraw;
+        bool visible = top + cache->height >= mount_start - overdraw &&
+                       top <= s->scroll.y + mount_height + overdraw;
         if (visible) {
             cui_begin_box(ui, 0, (cui_box){.width = -1, .row = true});
             cui_sidebar_spacer(ui, pad, 0);
@@ -630,21 +635,19 @@ bool cui_sidebar(cui_context *ui, cui_id id, const cui_theme *t, cui_sidebar_sta
     }
     cui_sidebar_spacer(ui, 0, count ? s->icon_collapsed ? 20 : 12 : s->icon_collapsed ? 8 : 0);
     cui_end_box(ui);
-    if (bar > 0) {
-        cui_sidebar_spacer(ui, -1, 0);
-        cui_begin_box(ui, 0,
-                      (cui_box){.width = bar, .fixed_width = true, .height = -1, .clip = true});
-        cui_begin_absolute_box(ui, 0, (cui_box){0},
-                               (cui_rect){.w = fixed_height ? bar : -1,
-                                          .h = fixed_height ? geometry.viewport.height : -1});
-        cui_scrollbar(ui, body, t, &s->scroll, geometry, scroll, true);
-        cui_end_box(ui);
-        cui_end_box(ui);
-    }
+    /* Keep a newly visible track within the padding already given to the
+     * entry lane. The next submission can reserve the full themed width. */
+    scroll.bar_thickness = fminf(scroll.bar_thickness, floorf(pad + bar));
+    const bool projected =
+        total <= 0 ||
+        cui_scroll_private_project_y(
+            ui, t, &s->scroll, scroll,
+            (cui_scroll_y_projection){
+                .owner = body, .viewport = body, .content = content, .offset = &s->scroll.y});
     cui_end_box(ui);
     if (o.footer)
         cui_sidebar_section_outer(ui, t, o.footer, o.footer_user, s->icon_collapsed, true);
     cui_end_box(ui);
     cui_end_box(ui);
-    return true;
+    return projected;
 }

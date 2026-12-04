@@ -618,15 +618,19 @@ void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vert
 bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
                                          cui_id target, cui_id semantic_owner);
 
-/* Fit a zero-height viewport and its scrollbar after a wrapped header in a
- * definite column. Offset and range destinations must remain writable through
- * end_frame. Results publish only after successful layout. */
-bool cui_core_project_fitted_scroll_y(cui_context *, cui_id panel, cui_id header, cui_id owner,
-                                      cui_id viewport, cui_id content, cui_id bar, cui_id thumb,
-                                      float thickness, float min_thumb, cui_color active_thumb,
-                                      cui_color inactive_thumb, bool disabled, bool show_bar,
-                                      bool align_end, float requested_offset, float *offset,
-                                      float *maximum);
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+} cui_scroll_y_projection;
+
+/* Resolve current scroll geometry before paint. With a panel and header, size
+ * an in-flow viewport under the header. Otherwise use the laid-out owner clip
+ * and position its attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
 #endif
 
@@ -650,6 +654,10 @@ void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *,
 bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                      cui_scroll_options, cui_id panel, cui_id header,
                                      bool virtualized, float *offset, float *maximum);
+/* Submit and register current-frame vertical geometry while the owner is open. */
+struct cui_scroll_y_projection;
+bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
+                                  cui_scroll_options, struct cui_scroll_y_projection);
 /* Submit projected placeholders and return the submitted thumb color. */
 cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
                                                const cui_theme *, cui_scroll_options, bool vertical,
@@ -816,30 +824,45 @@ bool cui_scroll_private_end_fitted_y(cui_context *ui, cui_id id, const cui_theme
     const bool align_end = virtualized && estimated_range > 0 && state->y >= estimated_range;
     cui_end_box(ui);
     cui_end_box(ui);
-    cui_id bar = 0, thumb = 0;
-    bool show = false;
-    cui_color active_thumb = {0};
-    const float thickness = fminf(options.bar_thickness, options.width * .5f);
     if (!options.hide_scrollbars) {
+        const float thickness = fminf(options.bar_thickness, options.width * .5f);
         cui_begin_box(ui, 0, (cui_box){.width = thickness});
         cui_end_box(ui);
-        bar = cui_scrollbar_id(id, true);
-        thumb = bar ^ UINT64_C(0xfa4a79484ce8ec8d);
-        const float opacity = cui_scrollbar_opacity(ui, id, bar, options.scrollbar_style, state->y,
-                                                    state->dragging_y);
-        show = opacity > 0;
-        active_thumb =
-            cui_scroll_private_projected_overlay(ui, id, thumb, theme, options, true, opacity);
     }
+    const bool ok = cui_scroll_private_project_y(
+        ui, theme, state, options,
+        (cui_scroll_y_projection){.panel = panel,
+                                  .header = header,
+                                  .owner = id,
+                                  .viewport = cui_scroll_viewport_id(id),
+                                  .content = cui_scroll_content_id(id),
+                                  .align_end = align_end,
+                                  .offset = offset,
+                                  .maximum = maximum});
     cui_end_box(ui);
+    return ok;
+}
+
+bool cui_scroll_private_project_y(cui_context *ui, const cui_theme *theme,
+                                  const cui_scroll_state *state, cui_scroll_options options,
+                                  cui_scroll_y_projection geometry) {
     const cui_scrollbar_style *style = options.scrollbar_style;
-    const float minimum = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
-    const cui_color inactive_thumb =
+    geometry.thickness = options.bar_thickness;
+    geometry.min_thumb = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
+    geometry.requested_offset = state->y;
+    geometry.disabled = options.disabled;
+    geometry.inactive_thumb =
         style && style->custom_thumb_color ? style->thumb_color : theme->border;
-    return cui_core_project_fitted_scroll_y(ui, panel, header, id, cui_scroll_viewport_id(id),
-                                            cui_scroll_content_id(id), bar, thumb, thickness,
-                                            minimum, active_thumb, inactive_thumb, options.disabled,
-                                            show, align_end, state->y, offset, maximum);
+    if (!options.hide_scrollbars) {
+        geometry.bar = cui_scrollbar_id(geometry.owner, true);
+        geometry.thumb = geometry.bar ^ UINT64_C(0xfa4a79484ce8ec8d);
+        const float opacity = cui_scrollbar_opacity(ui, geometry.owner, geometry.bar, style,
+                                                    state->y, state->dragging_y);
+        geometry.show_bar = opacity > 0;
+        geometry.active_thumb = cui_scroll_private_projected_overlay(
+            ui, geometry.owner, geometry.thumb, theme, options, true, opacity);
+    }
+    return cui_core_project_scroll_y(ui, geometry);
 }
 
 void cui_scrollbar(cui_context *ui, cui_id id, const cui_theme *t, const cui_scroll_state *s,

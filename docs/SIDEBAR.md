@@ -22,12 +22,13 @@ estimates. Rendered entries receive actual measured heights after layout and
 schedule a follow-up frame only when retained bounds change. Tall custom entries
 can render their own inner virtual list. Header and footer stay outside the
 scrolling body; the body handles wheel, draggable scrollbar and scrollbar
-keyboard input through the existing Scroll primitives. When a definite height
-changes, the scroll range uses the new height and the last measured header
-and footer insets. Initial layout and changes to the pinned content can need
-a follow-up measurement frame. The scrollbar's right edge follows parent
-layout immediately, including percentage widths. The application drives frames
-until `cui_needs_redraw` is false.
+keyboard input through the existing Scroll primitives. The body clip and
+scrollbar fit between the current header and footer on the first layout and
+when either pinned section changes height. The range uses the current body
+height and estimated virtual entry heights. A follow-up frame incorporates
+new entry measurements and updates the entry gutter when overflow changes.
+The scrollbar's right edge follows parent layout, including percentage widths.
+The application drives frames until `cui_needs_redraw` is false.
 
 When Tab or an accessibility focus request moves focus to a mounted body control,
 Sidebar scrolls just far enough to reveal it. This also applies to host calls to
@@ -80,10 +81,9 @@ on first open, resize and changes to sibling sizes.
 Set `rail.height = 0` to fill the inner height of a direct fixed-height Row.
 Set the Row's height from your responsive layout and submit the Sidebar and
 its neighboring pane as siblings. Row padding is deducted before the rail
-is sized. When the Row height changes, the Sidebar reuses the last measured
-header and footer insets to update its scroll range. Initial layout and
-changes to pinned content can take one measurement frame to settle scrollbar
-metrics. Supply an explicit Sidebar height in an intrinsically sized Body
+is sized. When the Row height changes, the body clip and scrollbar use the
+space between the current pinned sections. Scroll events target the previous
+completed layout. Supply an explicit Sidebar height in an intrinsically sized Body
 or when the immediate parent allocates its height from its children.
 
 ```c

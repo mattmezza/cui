@@ -525,8 +525,9 @@ See `docs/SIDEBAR.md#set-typography-for-navigation-labels`.
 In a composed Dialog, use a positive Sidebar height or use zero to fill a
 direct fixed-height Row in immediate C. Percentage and grow widths also work
 beside sibling panes. Retained C uses a pixel width and supports height `-1`
-in layouts that assign a height to the Sidebar. Composed Dialog and
-AlertDialog reveal newly focused Body controls without moving the Footer. See
+in layouts that assign a height to the Sidebar. Its body scrollbar fits between
+the current header and footer. Composed Dialog and AlertDialog reveal newly
+focused Body controls without moving the Footer. See
 `docs/SIDEBAR.md#put-a-sidebar-inside-a-composed-dialog`.
 A named retained Dialog or AlertDialog Body accepts responsive panes.
 Give its direct Rows or Columns minima and grow weights with

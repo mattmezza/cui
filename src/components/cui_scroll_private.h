@@ -18,6 +18,10 @@ void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *,
 bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                      cui_scroll_options, cui_id panel, cui_id header,
                                      bool virtualized, float *offset, float *maximum);
+/* Submit and register current-frame vertical geometry while the owner is open. */
+struct cui_scroll_y_projection;
+bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
+                                  cui_scroll_options, struct cui_scroll_y_projection);
 /* Submit projected placeholders and return the submitted thumb color. */
 cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
                                                const cui_theme *, cui_scroll_options, bool vertical,

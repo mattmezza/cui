@@ -176,6 +176,21 @@ def run(a, directory):
         after=a.target(anchor['name'],37)
         assert abs(after['f'][2]-anchor['f'][2]-30)<.2, f'Measured visible row failed exact touch pan: {anchor["f"][2]} -> {after["f"][2]}, offset {offset} -> {a.target("Conversation",38)["f"][19]}'
         assert a.target('Conversation',38)['f'][19]<offset, 'Touch pan did not reduce virtual offset'
+        canvas = a.page.locator('canvas')
+        try:
+            before, resized, following, width, narrowed = canvas.evaluate('''canvas => {
+                const stats = cuiGallery.exports.gallery_conversation;
+                cuiGallery.render();
+                cuiGallery.render();
+                const before = stats(1), width = canvas.clientWidth;
+                canvas.style.width = Math.round(width * .65) + 'px';
+                cuiGallery.render();
+                return [before, stats(1), stats(3), width, canvas.clientWidth];
+            }''')
+            assert narrowed < width and before > 0
+            assert not following and abs(before - resized) < .2, (before, resized, following)
+        finally:
+            canvas.evaluate('canvas => { canvas.style.width = ""; cuiGallery.render(); }')
         before=a.page.evaluate('cuiGallery.exports.gallery_conversation(0)')
         a.tap(a.target('Add message',1))
         assert a.page.evaluate('cuiGallery.exports.gallery_conversation(0)')==before+1
@@ -186,7 +201,7 @@ def run(a, directory):
         a.page.wait_for_function('cuiGallery.exports.gallery_conversation(3)===1')
         a.page.wait_for_function('cuiGallery.exports.gallery_conversation(5)===0')
         assert not any(s['name']=='Jump to latest' for s in a.snapshot())
-    a.case('MessageScroller','portraits, touch scrolling and styled return to latest',scroller)
+    a.case('MessageScroller','portraits, touch scrolling, resize and styled return to latest',scroller)
 
     def mobile(family):
         a.page.set_viewport_size({'width':390,'height':844});a.route(family)

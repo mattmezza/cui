@@ -58,6 +58,20 @@ column with a definite inner width. A retained C Tree accepts width `-1` with
 Row. An unresolved width uses the default viewport. A definite zero width
 omits the Tree for that frame, ends any drag and keeps the selection.
 
+For a file browser with a fixed toolbar, give the Tree the rest of the
+Column's height. A definite Row gives the Tree its inner height, so the
+navigation and document panes can end at the same baseline.
+
+```c
+cui_bridge_set_visual_size(app, toolbar, -1, 38);
+cui_bridge_set_visual_size(app, files, -1, -1);
+```
+
+A positive height fixes the viewport. Zero or unresolved height uses 200
+logical pixels. A zero allocation omits the Tree, ends active drags and keeps
+selection, expansion and scroll state. A queued reveal uses the new viewport
+when the Tree returns.
+
 Built-in labels and loading text use the pane's font size, face, spacing and
 line height with their theme role colors. Long labels occupy one clipped line
 and keep the complete name for filtering, typeahead and accessibility. Row

@@ -1997,6 +1997,10 @@ pass the current pane width so body wrapping moves the footer in the same
 frame. In retained C, pass width `-1` to `cui_bridge_set_visual_size` on a
 standalone Message or MessageScroller to fill a definite Column or Row share.
 See `docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane`.
+Retained C Tree and MessageScroller also accept visual height `-1` under a
+definite Row or Column. Set fixed sibling heights for same-step allocation.
+A zero allocation preserves Tree selection and the conversation's following
+policy. See `docs/TREE.md#fit-the-file-tree-to-its-pane`.
 MessageScroller accepts Message and legacy Item rows up to 64 combined.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.

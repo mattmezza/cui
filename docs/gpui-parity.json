@@ -3490,14 +3490,17 @@
           "scope": "Headless C covers mixed row capacity, rendering and activation of child actions. Language wrappers for rich rows remain open."
         },
         {
-          "name": "current-width retained conversation viewport",
+          "name": "responsive retained conversation viewport",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_message.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/unit/test_message.c",
+            "tests/web/test_avatar_message.py",
             "bindings/bridge/examples/message_conversation.c",
             "docs/MESSAGE.md"
           ],
-          "scope": "Retained C fills a definite Column or Row share. Headless tests verify narrow row widths, current-frame reflow, cancelling a held scrollbar on collapse and preserving the scroll and following policy."
+          "scope": "Retained C fills available width and height in definite Rows and Columns. Headless C checks same-frame reflow, scroll input and omission. Styled C and the WASM gallery preserve measured rows when width changes, then update the reading anchor after remeasurement."
         },
         {
           "name": "opt-in retained C history insertion, row removal and navigation with stable anchors",
@@ -13083,8 +13086,12 @@
         {
           "name": "retained Tree sharing a definite Row",
           "status": "tested",
-          "evidence": ["tests/unit/test_bridge_input_layout.c", "docs/TREE.md#fit-the-file-tree-to-its-pane"],
-          "scope": "A retained Tree uses its allocated width beside a fixed spacer and a growing Form. Headless checks cover current Tree and row bounds when the window narrows and grows again."
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/TREE.md#fit-the-file-tree-to-its-pane"
+          ],
+          "scope": "A retained Tree uses its allocated width and height in a definite Row and can share the remaining height in a definite Column. Headless checks cover first-frame bounds, scrollbar geometry, resize, and selection and queued reveals through a zero allocation."
         },
         {
           "name": "Dynamic and lazy branch loading",

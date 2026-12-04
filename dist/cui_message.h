@@ -290,7 +290,6 @@ struct cui_message_scroller_state {
     double jump_epoch, fade_epoch;
     bool transition_initialized;
     size_t previous_begin, previous_end;
-    float previous_width;
 };
 #endif
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *s) {
@@ -831,7 +830,6 @@ struct cui_message_scroller_state {
     double jump_epoch, fade_epoch;
     bool transition_initialized;
     size_t previous_begin, previous_end;
-    float previous_width;
 };
 #endif
 /* Shared private Base derivation; no state copy or independent hash recipe. */
@@ -1090,9 +1088,9 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
     else if (o.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
              o.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE)
         o.scrollbar = true;
-    if (s->previous_width > 0 && s->previous_width != o.width)
-        cui_message_scroller_remeasure(s);
-    s->previous_width = o.width;
+    /* Use the last measured heights to position this frame. Rows reflow at
+     * the current width below, then their new measurements preserve the anchor
+     * on the next frame. Resetting every height during resize jumps the view. */
     r = cui_base_message_scroller(ui, id, s, o);
     if (r.view.end > s->count || !isfinite(o.width) || o.width <= 0 || !isfinite(o.height) ||
         o.height <= 0)

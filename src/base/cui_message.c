@@ -106,7 +106,6 @@ struct cui_message_scroller_state {
     double jump_epoch, fade_epoch;
     bool transition_initialized;
     size_t previous_begin, previous_end;
-    float previous_width;
 };
 #endif
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *s) {

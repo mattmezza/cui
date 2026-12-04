@@ -492,6 +492,40 @@ static void test_move_rows(void) {
 }
 
 #ifndef CUI_MESSAGE_BASE_ONLY
+static void test_width_reflow_keeps_measured_rows(void) {
+    cui_message_scroller_state *s =
+        cui_message_scroller_create((cui_message_scroller_config){8, 8, 40});
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(ui && s);
+    cui_message_scroller_options o = cui_message_scroller_options_default();
+    o.reduced_motion = true;
+    rows r = {.height = 70};
+    scene(ui, s, o, &r);
+    const double total = 8 * 70 + 7 * o.row_gap + o.padding_top + o.padding_bottom;
+    assert(scene(ui, s, o, &r).view.total == total);
+    assert(cui_message_scroller_scroll(s, 150));
+    assert(scene(ui, s, o, &r).view.scroll == 150);
+
+    o.width = 300;
+    o.height = 260;
+    r.height = 78;
+    assert(
+        cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL, .x = 100, .y = 100, .dy = -1}));
+    const cui_message_scroller_result during = scene(ui, s, o, &r);
+    assert(!during.view.following_tail && during.view.total == total);
+    assert(during.view.scroll == 198 && cui_event_consumed(ui, 0));
+    const cui_message_scroller_result measured = scene(ui, s, o, &r);
+    /* The second row is still the anchor, shifted by the first row's growth. */
+    assert(measured.view.scroll == 206 && measured.view.total == total + 8 * 8);
+
+    cui_message_scroller_to_end(s);
+    o.height = 230;
+    const cui_message_scroller_result following = scene(ui, s, o, &r);
+    assert(following.view.following_tail && following.view.scroll == following.view.total - 230);
+    cui_message_scroller_destroy(s);
+    cui_destroy(ui);
+}
+
 static void test_move_uses_completed_measurement(void) {
     cui_message_scroller_state *s = cui_message_scroller_create(
         (cui_message_scroller_config){.capacity = 6, .item_count = 6, .estimated_height = 40});
@@ -534,6 +568,7 @@ int main(void) {
     test_move_rows();
     models();
 #ifndef CUI_MESSAGE_BASE_ONLY
+    test_width_reflow_keeps_measured_rows();
     test_move_uses_completed_measurement();
     compact_messages();
     scoped_message_typography();

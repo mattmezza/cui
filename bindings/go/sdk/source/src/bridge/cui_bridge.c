@@ -1554,7 +1554,8 @@ enum {
 };
 
 static bool bridge_scroll_viewport_kind(cui_bridge_kind kind) {
-    return kind == CUI_BRIDGE_SCROLLABLE || kind == CUI_BRIDGE_VIRTUAL_LIST;
+    return kind == CUI_BRIDGE_SCROLLABLE || kind == CUI_BRIDGE_VIRTUAL_LIST ||
+           kind == CUI_BRIDGE_TREE || kind == CUI_BRIDGE_MESSAGE_SCROLLER;
 }
 
 static float bridge_text_view_width(const cui_bridge_node_record *node) {
@@ -7119,8 +7120,22 @@ static float bridge_scroll_viewport_height(const cui_bridge_node_record *node,
         return assigned_height;
     if (node->visual_height > 0)
         return node->visual_height;
-    return node->kind == CUI_BRIDGE_SCROLLABLE ? BRIDGE_SCROLLABLE_DEFAULT_HEIGHT
-                                               : BRIDGE_VIRTUAL_DEFAULT_HEIGHT;
+    if (node->kind == CUI_BRIDGE_SCROLLABLE)
+        return BRIDGE_SCROLLABLE_DEFAULT_HEIGHT;
+    if (node->kind == CUI_BRIDGE_VIRTUAL_LIST)
+        return BRIDGE_VIRTUAL_DEFAULT_HEIGHT;
+    return 200; /* Tree and MessageScroller. */
+}
+
+static bool bridge_scroll_viewport_has_space(cui_context *ui, float width, float height) {
+    if (width > 0 && height > 0)
+        return true;
+    if (width > 0) {
+        /* Keep the in-flow footprint without publishing an interactive viewport. */
+        cui_begin_box(ui, 0, (cui_box){.width = width, .fixed_height = true});
+        cui_end_box(ui);
+    }
+    return false;
 }
 
 static float *bridge_virtual_offset(cui_bridge_node_record *node) {
@@ -16339,9 +16354,11 @@ static void bridge_tree_render_row_content(cui_context *ui, const cui_theme *the
     bridge_render_passive_item_content(&nodes[slot], -1, row->text_color);
 }
 
-static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
-    float width = bridge_fit_column_width(app, node, BRIDGE_TREE_DEFAULT_WIDTH);
-    if (width == 0) {
+static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
+                               float assigned_height) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_TREE_DEFAULT_WIDTH);
+    const float height = bridge_scroll_viewport_height(node, assigned_height);
+    if (!bridge_scroll_viewport_has_space(app->ui, width, height)) {
         if (node->tree_drag)
             node->tree_drag->state = (cui_tree_drop_state){0};
         return;
@@ -16411,7 +16428,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         previous = (cui_bridge_node){selected_slot, app->nodes[selected_slot].generation};
     }
     cui_tree_options options = {.width = width,
-                                .height = node->visual_height > 0 ? node->visual_height : 200,
+                                .height = height,
                                 .row_height = 28,
                                 .dt = .016f,
                                 .disabled = node->disabled,
@@ -16657,11 +16674,14 @@ static void bridge_button_paint_layer(void *, const cui_button_style_info *,
                                       const cui_button_surface_paint *, cui_button_surface_patch *);
 static cui_button_surface_styles bridge_button_styles(uint32_t, cui_button_surface_fn, void *);
 
-static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node) {
+static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node,
+                                           float assigned_height) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH);
-    if (width == 0 || (node->message_scroller && cui_bounds(app->ui, node->id).w <= 0))
+    const float height = bridge_scroll_viewport_height(node, assigned_height);
+    const bool visible = bridge_scroll_viewport_has_space(app->ui, width, height);
+    if (!visible || (node->message_scroller && cui_bounds(app->ui, node->id).w <= 0))
         cui_message_scroller_omit_viewport(node->message_scroller);
-    if (width == 0)
+    if (!visible)
         return;
     bridge_message_binding binding = {.app = app};
     uint32_t count = 0;
@@ -16692,7 +16712,7 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
     /* Even when a scrollbar consumes half the width, leave space for the row. */
     options.inset_left = fminf(options.inset_left, width / 8);
     options.inset_right = fminf(options.inset_right, width / 8);
-    options.height = node->visual_height > 0 ? node->visual_height : 200;
+    options.height = height;
     options.now_seconds = app->now_seconds;
     options.reduced_motion = cui_reduced_motion(app->ui);
     cui_message_scroller_jump_style style = {0};
@@ -21624,17 +21644,12 @@ static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record 
 
 static bool bridge_scroll_viewport_omitted(cui_context *ui, cui_id id, cui_scroll_state *scroll,
                                            float width, float height) {
-    if (width > 0 && height > 0) {
+    if (bridge_scroll_viewport_has_space(ui, width, height)) {
         if ((scroll->dragging_x || scroll->dragging_y) && cui_bounds(ui, id).w <= 0)
             scroll->dragging_x = scroll->dragging_y = false;
         return false;
     }
     scroll->dragging_x = scroll->dragging_y = false;
-    if (width > 0) {
-        /* Keep the in-flow footprint without publishing an interactive viewport. */
-        cui_begin_box(ui, 0, (cui_box){.width = width, .fixed_height = true});
-        cui_end_box(ui);
-    }
     return true;
 }
 
@@ -24367,7 +24382,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             cui_end_focus_scope(app->ui);
         cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_MESSAGE_SCROLLER) {
-        bridge_render_message_scroller(app, node);
+        bridge_render_message_scroller(app, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_CAROUSEL) {
         bridge_render_carousel(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_RESIZABLE) {
@@ -24375,7 +24390,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
         bridge_render_text_view(app, slot, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TREE) {
-        bridge_render_tree(app, slot, node);
+        bridge_render_tree(app, slot, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {
         if (app->time_fields && app->time_fields->nodes[slot])
             bridge_time_render(app, slot);

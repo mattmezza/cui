@@ -37,9 +37,9 @@ remeasurement of the previous last row's missing trailing gap. Scrolling to an
 item disables following even when the content fits. Scrolling to the end resumes
 following. Global remeasurement restores proportional position; selective
 remeasurement keeps the item anchor and cached height until its replacement is
-measured. Styled width changes request global remeasurement. Retained row bounds
-supply measurements on the next frame; explicitly invalidate selective ranges
-when application content changes.
+measured. Styled width changes keep measured heights while visible rows reflow.
+The next frame uses their new heights and adjusts the scroll position around the
+same row. Explicitly invalidate selective ranges when application content changes.
 
 Scroller defaults are 480×320, horizontal insets 12, top/bottom padding 8, row gap
 32 except after the final row, and 400 pixels of overdraw on each side. Rendering
@@ -122,26 +122,31 @@ and padding. You can also set the visual width of a standalone Message to
 `-1`. Adding either to a definite Column fills the inner width.
 
 ```c
-check(cui_bridge_set_visual_size(app, reading_pane, -1, 420));
-check(cui_bridge_set_visual_size(app, history, -1, 420));
+check(cui_bridge_set_visual_size(app, reading_pane, -1, -1));
+check(cui_bridge_set_visual_size(app, history, -1, -1));
 ```
 
 A fixed-width sibling reserves its declared width. Width zero selects the
 usual defaults of 300 logical pixels for a standalone Message and 320 for
 MessageScroller. These defaults also apply when the parent width is unresolved.
-Message height follows its content. MessageScroller height zero uses 200.
-Every Message inside a scroller uses the current inner row width.
+Message height follows its content. Set MessageScroller height to `-1` to
+fill the Row's inner height or share the space left by fixed siblings in a
+definite Column. A positive height fixes the viewport. Zero or unresolved
+height uses 200 logical pixels. Every Message inside a scroller uses the
+current inner row width.
 
 Built-in message text wraps at the current width before drawing. A narrow
 scroller reduces its side insets so it still has room for rows. A zero
-allocation omits the pane and ends an active scrollbar drag while preserving
-history and the following policy. Visible row heights feed the scroller's
-existing measurement on the following frame. Custom slot children choose
-their own width policy inside the row.
+allocation on either axis omits the pane and ends an active scrollbar drag
+while preserving history and the following policy. On resize, the scroller
+follows the latest message if it was already following. When reading history,
+it keeps the current row within the new scroll limits as visible row
+measurements arrive on the following frame. Custom slot
+children choose their width policy inside the row.
 
-The runnable [C conversation](#compose-a-conversation-in-retained-c) fills its
-root Column with this setter. The foreign-language builder guides cover their
-existing text-based conversation APIs.
+The runnable [C conversation](#compose-a-conversation-in-retained-c) fills
+its root Column below a fixed toolbar. The foreign-language builder guides
+cover their existing text-based conversation APIs.
 
 ## Style the built-in jump button
 

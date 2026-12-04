@@ -406,6 +406,11 @@ An opt-in Styled TextView keeps a visible line through consecutive width
 changes. Height-fill retained C and the scrollable gallery use it. Tests
 cover the restored reading position, same-frame wheel input and explicit
 reveal precedence. [Reading position](docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows)
+Retained Tree and MessageScroller also fill workspace height. A collapsed
+Tree keeps its pending reveal and selection. The conversation keeps its
+history and follows the latest message only when it was already following.
+[Tree guide](docs/TREE.md#fit-the-file-tree-to-its-pane) ·
+[Conversation guide](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

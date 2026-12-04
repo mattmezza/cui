@@ -1652,13 +1652,14 @@ subsets keep their compatibility checks and documented limitations.
    A trailing Textarea reserves its committed rows at the new width on resize.
    Headless C verifies TextView and Scrollable layouts, scoped typography,
    the row cap, and focus and notification delivery. Typing in a trailing
-   editor can update one vertical Scrollable, TextView, vertical VirtualList
-   or DataTable in the same frame. Headless C checks rows, link targets,
+   editor can update one vertical Scrollable, TextView, vertical VirtualList,
+   DataTable or Tree in the same frame. Headless C checks rows, link targets,
    overscan, scrollbar geometry, scroll range and collapse. DataTable checks
    also cover grouped headers, a fixed action footer, both scroll axes, paging
-   and sparse row requests at the resolved size. Other viewport families
-   still need this same-frame projection.
-   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+   and sparse row requests at the resolved size. Tree checks cover mixed row
+   heights, a centered reveal during the edit, and pending reveals through
+   collapse. Other viewport families still need this same-frame projection.
+   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](docs/TREE.md#fit-the-file-tree-to-its-pane)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private

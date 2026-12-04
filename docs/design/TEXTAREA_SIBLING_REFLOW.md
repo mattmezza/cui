@@ -164,6 +164,14 @@ smaller than one logical pixel retires table targets and pending demand and
 keeps its offset for the next visible frame.
 [DataTable setup](../TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
 
+Retained Tree bounds its submitted rows using the Column's maximum viewport.
+The final height clamps that window, updates the scrollbar and the tree's
+scroll range, and applies a resolved Item reveal to the mounted row span.
+Programmatic reveals keep their usual priority before input reduction. A
+collapse preserves the offset and leaves queued reveals for the next visible
+layout.
+[Tree setup](../TREE.md#fit-the-file-tree-to-its-pane)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

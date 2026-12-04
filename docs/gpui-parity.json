@@ -13443,7 +13443,7 @@
             "tests/unit/test_bridge_responsive_panes.c",
             "docs/TREE.md#fit-the-file-tree-to-its-pane"
           ],
-          "scope": "A retained Tree uses its allocated width and height in a definite Row and can share the remaining height in a definite Column. Headless checks cover first-frame bounds, scrollbar geometry, resize, and selection and queued reveals through a zero allocation."
+          "scope": "A retained Tree uses its allocated width and height in a definite Row and can share the remaining height in a definite Column. Headless checks cover first-frame bounds, scrollbar geometry, resize, and selection and queued reveals through a zero allocation. As the only filling child before an auto-growing Textarea in a definite Column, Tree updates mixed-height rows and scrollbar geometry on the edit frame. Tests verify centered reveals using the new height, preserved selection and resumed reveals after collapse."
         },
         {
           "name": "Dynamic and lazy branch loading",

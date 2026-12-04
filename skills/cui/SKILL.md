@@ -1260,10 +1260,10 @@ definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
 For same-frame resize from typing in a trailing editor, use a single filling
-TextView, vertical Scrollable, vertical VirtualList or DataTable with visual
-size `-1, -1` in an ordinary definite Column. DataTable resolves its rows and
-data requests from the new height. Put the editor first for same-frame resize
-with other panes. See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`
+TextView, vertical Scrollable, vertical VirtualList, DataTable or Tree with
+visual size `-1, -1` in an ordinary definite Column. DataTable resolves current
+data requests and Tree aligns visible Item reveals using the new height. Put
+the editor first for same-frame resize with other panes. See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`
 and `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
@@ -2170,7 +2170,8 @@ See `docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane`.
 Retained C Tree and MessageScroller also accept visual height `-1` under a
 definite Row or Column. Set fixed sibling heights for same-step allocation.
 A zero allocation preserves Tree selection and the conversation's following
-policy. See `docs/TREE.md#fit-the-file-tree-to-its-pane`.
+policy. A single filling Tree above an auto-growing Textarea also updates as
+the editor changes height. See `docs/TREE.md#fit-the-file-tree-to-its-pane`.
 MessageScroller accepts Message and legacy Item rows up to 64 combined.
 A vertical touch pan cancels a pending tap on a message action. At a conversation
 edge, a subsequent wheel or touch delta can scroll the enclosing pane in the

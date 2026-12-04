@@ -5810,6 +5810,124 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void tree_resizes_with_a_trailing_editor(bool mixed_heights) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 440,
+                                        .height = 356};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node tree = add(app, root, CUI_BRIDGE_TREE, "Files");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tree, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 4,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    const char notes[] = "Notes\nReview the build\nUpdate the release notes";
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {.struct_size = sizeof scrollbar,
+                                                     .schema_version = 1,
+                                                     .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, tree, &scrollbar) == CUI_BRIDGE_OK);
+    cui_bridge_node items[24];
+    const float row_height = mixed_heights ? 43 : 28;
+    float extent = 0;
+    for (size_t i = 0; i < 24; ++i) {
+        char label[32];
+        snprintf(label, sizeof label, "Review %zu", i + 1);
+        items[i] = add(app, tree, CUI_BRIDGE_ITEM, label);
+        assert(cui_bridge_set_text(app, items[i], label) == CUI_BRIDGE_OK);
+        if (mixed_heights && !(i % 3))
+            assert(cui_bridge_tree_item_set_row_height_v1(app, items[i], row_height) ==
+                   CUI_BRIDGE_OK);
+        extent += i % 3 ? 28 : row_height;
+    }
+    assert(cui_bridge_tree_set_selection_v1(app, tree, CUI_BRIDGE_TREE_SINGLE_SELECTION_V1,
+                                            &items[12], 1) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_node_record *files = bridge_node(app, tree), *edit = bridge_node(app, editor);
+    const cui_id bar = cui_scrollbar_id(files->id, true);
+    const cui_id center = cui_tree_row_id(files->id, bridge_node(app, items[12])->id);
+    const cui_bridge_rect initial = bounds(app, tree);
+    const float notes_height = bounds(app, editor).height;
+    assert(cui_bridge_tree_reveal_item_v1(app, tree, items[12], CUI_BRIDGE_TREE_REVEAL_CENTER_V1,
+                                          0) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect narrowed = bounds(app, tree);
+    const float increase = bounds(app, editor).height - notes_height;
+    assert(increase > 0 && fabsf(narrowed.height - initial.height + increase) < .02f);
+    assert(cui_bounds(app->ui, bar).h == narrowed.height);
+    const cui_rect row = cui_bounds(app->ui, center);
+    assert(row.h == row_height &&
+           fabsf(row.y + row.h / 2 - narrowed.y - narrowed.height / 2) < .02f);
+    assert(bounds(app, footer).y == app->height - 48);
+    const float offset = files->tree_state.scroll;
+    size_t count;
+    const cui_semantic *semantic = cui_semantics(app->ui, &count);
+    bool found = false;
+    for (size_t i = 0; i < count; ++i)
+        if (semantic[i].id == files->id) {
+            assert(fabsf(semantic[i].details.scroll_y - offset) < .02f);
+            assert(fabsf(semantic[i].details.scroll_max_y - (extent - narrowed.height)) < .02f);
+            found = true;
+        }
+    assert(found && cui_focused(app->ui) == edit->id);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+
+    app->height -= narrowed.height + 1;
+    step_width(app, options.width);
+    cui_bridge_rect collapsed;
+    assert(cui_bridge_node_bounds(app, tree, &collapsed) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, bar).h == 0 && files->tree_state.scroll == offset);
+    assert(cui_bridge_tree_reveal_item_v1(app, tree, items[7], CUI_BRIDGE_TREE_REVEAL_TOP_V1, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(files->tree_reveal_item.slot == items[7].slot && files->tree_state.scroll == offset);
+    assert(cui_edit_select(edit->edit, 5, strlen(notes)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, tree).height - (increase - 1)) < .02f);
+    assert(files->tree_state.scroll == offset && cui_focused(app->ui) == edit->id);
+    assert(cui_bounds(app->ui, bar).h == bounds(app, tree).height);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Notes"));
+    empty(app);
+    step_width(app, options.width);
+    const cui_id requested = cui_tree_row_id(files->id, bridge_node(app, items[7])->id);
+    assert(cui_bounds(app->ui, requested).y == bounds(app, tree).y &&
+           !files->tree_reveal_item.slot);
+    cui_bridge_node selected;
+    uint32_t mode, selected_count;
+    assert(cui_bridge_tree_get_selection_v1(app, tree, &mode, &selected, 1, &selected_count) ==
+           CUI_BRIDGE_OK);
+    assert(selected_count == 1 && selected.slot == items[12].slot);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void data_table_resizes_with_a_trailing_editor(bool wide_columns, bool windowed) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5941,7 +6059,8 @@ static void data_table_resizes_with_a_trailing_editor(bool wide_columns, bool wi
         assert(first < (size_t)floorf((extent - before.h) / owned->row_height));
         const cui_id first_row = cui_table_row_id(grid->id, keys[first]);
         const cui_rect row = cui_bounds(app->ui, first_row);
-        const cui_rect cell = cui_bounds(app->ui, cui_table_cell_id(grid->id, keys[first], pinned.key));
+        const cui_rect cell =
+            cui_bounds(app->ui, cui_table_cell_id(grid->id, keys[first], pinned.key));
         assert(row.h == owned->row_height &&
                fabsf(row.y - (after.y + first * row.h - offset)) < .02f);
         assert(cell.x == heading.x && cell.y == row.y);
@@ -9825,6 +9944,8 @@ int main(void) {
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();
+    tree_resizes_with_a_trailing_editor(false);
+    tree_resizes_with_a_trailing_editor(true);
     data_table_resizes_with_a_trailing_editor(false, false);
     data_table_resizes_with_a_trailing_editor(true, false);
     data_table_resizes_with_a_trailing_editor(true, true);

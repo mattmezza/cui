@@ -72,6 +72,14 @@ logical pixels. A zero allocation omits the Tree, ends active drags and keeps
 selection, expansion and scroll state. A queued reveal uses the new viewport
 when the Tree returns.
 
+For an editable notes pane, mount the Tree before an
+[auto-growing Textarea](TEXTAREA.md#reflow-a-retained-textarea) in the same
+definite Column. Give the Tree height `-1` and make it the only height-filling
+child. Typing updates the visible rows and scrollbar on the edit frame.
+While the Tree is visible, a queued Item reveal also uses that frame's final
+height. If the notes editor takes all the available room, the Tree preserves
+its offset and waits for space before revealing the queued Item.
+
 Built-in labels and loading text use the pane's font size, face, spacing and
 line height with their theme role colors. Long labels occupy one clipped line
 and keep the complete name for filtering, typeahead and accessibility. Row

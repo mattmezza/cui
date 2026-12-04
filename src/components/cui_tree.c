@@ -4,6 +4,7 @@
 #include "cui/cui_icon.h"
 #include "cui/cui_scroll.h"
 #include "cui/cui_tree_events.h"
+#include "cui_scroll_private.h"
 #include "cui_text_defaults_internal.h"
 #include "cui_tree_paint_internal.h"
 #include <math.h>
@@ -20,12 +21,12 @@ static bool cui_tree_fit_viewport(cui_context *ui, cui_tree_options *options,
         *drop = (cui_tree_drop_state){0};
     return false;
 }
-void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+bool cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
                              cui_tree_state *state, cui_id selected,
                              const cui_tree_selection *multiple, cui_tree_options options,
                              cui_tree_presentation presentation,
                              cui_tree_row_content_predicate has_content, cui_tree_drop_options drop,
-                             const cui_tree_drop_target *incoming) {
+                             const cui_tree_drop_target *incoming, cui_tree_fit_y fit) {
     float fallback = isfinite(options.row_height) && options.row_height > 0
                          ? fminf(options.row_height, 4096)
                          : 32;
@@ -33,7 +34,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
     cui_tree_view view =
         cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
-    const bool scrollable = !options.disabled && view.total > height;
+    const bool fitting = fit.height_limit > 0;
+    const bool scrollable = !options.disabled && view.total > (fitting ? 0 : height);
     const bool tracking_drop = (drop.state && drop.state->source) || (incoming && incoming->anchor);
     float x = 0;
     if (scrollable && !tracking_drop) {
@@ -42,6 +44,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         if (y != state->scroll) {
             view = cui_tree_viewport(model, y, height, fallback, options.overscan);
             state->scroll = view.scroll;
+            fit.anchor = (cui_scroll_y_anchor){0};
         }
     }
     cui_scroll_options bars =
@@ -51,34 +54,72 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                                                    .disabled = options.disabled,
                                                    .wheel_step = fallback,
                                                    .scrollbar_style = options.scrollbar_style});
-    bool bar_changed =
-        cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
-                                   (cui_size){width, view.total}, bars);
+    bool bar_changed = false;
+    if (fitting) {
+        bars.hide_scrollbars = !cui_scroll_overlay_enabled(bars);
+        if (!bars.hide_scrollbars) {
+            const cui_rect previous = cui_bounds(ui, id);
+            float opacity;
+            bar_changed = cui_base_scrollbar_prepare_projection(
+                ui, id, &state->scroll, (cui_size){previous.w, previous.h},
+                fmaxf(0, view.total - previous.h), bars, true, &opacity);
+        }
+    } else
+        bar_changed =
+            cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
+                                       (cui_size){width, view.total}, bars);
     if (bar_changed)
         view = cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
+    if (bar_changed || tracking_drop)
+        fit.anchor = (cui_scroll_y_anchor){0};
+    float requested_offset = state->scroll;
+    cui_tree_state paint_state = *state;
+    cui_tree_options paint_options = options;
+    cui_scroll_y_window_row *window = NULL;
+    const size_t pane_start = fitting ? cui_core_scroll_window_cursor(ui) : 0;
+    const cui_id viewport = cui_tree_style_id(id, 1), content = cui_tree_style_id(id, 2);
+    if (fitting) {
+        if (fit.anchor.bottom > fit.anchor.top)
+            requested_offset = fit.reveal_offset;
+        const float paint_offset =
+            cui_core_scroll_y_anchor_offset(fit.anchor, requested_offset, fit.height_limit);
+        view = cui_tree_viewport(model, paint_offset, fit.height_limit, fallback, options.overscan);
+        paint_state.scroll = view.scroll;
+        paint_options.height = fit.height_limit;
+        window = cui_core_scroll_window_reserve(ui, view.end - view.begin);
+        if (view.end > view.begin && !window)
+            return false;
+    }
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     const cui_control_label_type label =
         cui_control_label_typography(ui, defaults, t->font_size, 0, true);
     const cui_control_label_type status =
         cui_control_label_typography(ui, defaults, label.size * .8f, 0, false);
     const float scrollbar_space =
-        view.total > height ? width - cui_scroll_layout(bars).viewport.width : 0;
+        fitting && !bars.hide_scrollbars && view.total > 0 ? fminf(bars.bar_thickness, width * .5f)
+        : view.total > height ? width - cui_scroll_layout(bars).viewport.width
+                              : 0;
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
-                            .height = height,
+                            .height = fitting ? -1 : height,
                             .clip = true,
-                            .offset_y = view.before - view.scroll,
+                            .offset_y = fitting ? 0 : view.before - view.scroll,
                             .background = t->surface,
                             .border = incoming && incoming->anchor == id ? t->focus : t->border,
                             .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
+    if (fitting)
+        cui_begin_box(ui, viewport,
+                      (cui_box){.width = width, .height = 1, .height_percent = true, .clip = true});
     if (scrollable && !tracking_drop)
         cui_core_mark_scroll_reveal_viewport(ui, id, true);
+    if (fitting)
+        cui_begin_box(ui, content, (cui_box){.width = width});
     if (multiple)
-        cui_tree_submit_multi(ui, id, model, state, multiple, options);
+        cui_tree_submit_multi(ui, id, model, &paint_state, multiple, paint_options);
     else
-        cui_tree_submit(ui, id, model, state, selected, options);
-    cui_tree_submit_drop_targets(ui, id, model, state, options, drop);
+        cui_tree_submit(ui, id, model, &paint_state, selected, paint_options);
+    cui_tree_submit_drop_targets(ui, id, model, &paint_state, paint_options, drop);
     cui_tree_drop_target preview = {0};
     if (!bar_changed) {
         if (incoming && incoming->anchor)
@@ -86,6 +127,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         else if (drop.state)
             preview = drop.state->preview;
     }
+    size_t mounted = 0;
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -94,6 +136,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
             !cui_tree_row_metrics(model, p, fallback, NULL, &row))
             continue;
         cui_id row_id = cui_tree_row_id(id, node.key);
+        const size_t first_box = fitting ? cui_core_scroll_window_cursor(ui) : 0;
         bool disabled = options.disabled || node.disabled;
         bool active =
             multiple ? cui_tree_selection_contains(multiple, node.key) : selected == node.key;
@@ -223,10 +266,48 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
             }
         }
         cui_end_box(ui);
+        if (fitting) {
+            const size_t count = cui_tree_visible_count(model), over = options.overscan;
+            const size_t first = p > over ? p - over : 0;
+            const size_t last = over > count - p - 1 ? count - 1 : p + over;
+            float top = 0, bottom = 0, extent = 0;
+            cui_tree_row_metrics(model, first, fallback, &top, NULL);
+            cui_tree_row_metrics(model, last, fallback, &bottom, &extent);
+            window[mounted++] =
+                (cui_scroll_y_window_row){.begin = top,
+                                          .end = (double)bottom + extent,
+                                          .first_box = first_box,
+                                          .past_box = cui_core_scroll_window_cursor(ui)};
+        }
     }
-    cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
-                                (cui_size){width, view.total}, bars);
+    bool projected = true;
+    if (fitting) {
+        cui_end_box(ui);
+        cui_end_box(ui);
+        const cui_scroll_state *input = cui_resource_find(ui, id, CUI_SCROLL_OVERLAY_STATE);
+        const cui_scroll_state scroll = {.y = requested_offset,
+                                         .dragging_y = input && input->dragging_y};
+        projected = cui_scroll_private_project_y(
+            ui, t, &scroll, bars,
+            (cui_scroll_y_projection){.owner = id,
+                                      .viewport = viewport,
+                                      .content = content,
+                                      .offset = &state->scroll,
+                                      .in_flow = true,
+                                      .semantic_owner = id,
+                                      .content_height = view.total,
+                                      .content_origin = view.before,
+                                      .rows = window,
+                                      .row_count = mounted,
+                                      .omit_first_box = pane_start,
+                                      .omit_past_box = cui_core_scroll_window_cursor(ui),
+                                      .overlay_bar = true,
+                                      .anchor = fit.anchor});
+    } else
+        cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
+                                    (cui_size){width, view.total}, bars);
     cui_end_box(ui);
+    return projected;
 }
 
 static cui_tree_result
@@ -253,7 +334,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
     cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL,
-                            (cui_tree_drop_options){0}, NULL);
+                            (cui_tree_drop_options){0}, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -314,7 +395,7 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, (cui_tree_drop_options){0}, NULL);
+                                NULL, (cui_tree_drop_options){0}, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -332,7 +413,7 @@ cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, cons
         cui_tree_reduce_with_drop(ui, id, model, state, selected, options, handler, drop);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, *selected, NULL, options, presentation,
-                                NULL, drop, NULL);
+                                NULL, drop, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -351,6 +432,6 @@ cui_tree_present_multi_with_drop(cui_context *ui, cui_id id, const cui_theme *th
         cui_tree_reduce_multi_with_drop(ui, id, model, state, selection, options, handler, drop);
     if (result.multi.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, drop, NULL);
+                                NULL, drop, NULL, (cui_tree_fit_y){0});
     return result;
 }

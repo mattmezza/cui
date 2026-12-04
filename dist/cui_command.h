@@ -2097,6 +2097,13 @@ size_t cui_core_scroll_window_cursor(const cui_context *);
 /* Reserve frame-owned descriptors before submitting a block of virtual rows. */
 cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2113,7 +2120,8 @@ typedef struct cui_scroll_y_projection {
     cui_id semantic_owner, allocation;
     float reserved_height;
     size_t omit_first_box, omit_past_box;
-    bool bar_requires_range;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel

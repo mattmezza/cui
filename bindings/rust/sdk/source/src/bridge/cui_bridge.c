@@ -16515,10 +16515,55 @@ static void bridge_tree_render_row_content(cui_context *ui, const cui_theme *the
     bridge_render_passive_item_content(&nodes[slot], -1, row->text_color);
 }
 
+struct bridge_flow_scroll {
+    bridge_flow_scroll *next;
+    cui_bridge_node_record *node;
+    cui_bridge_event_payload *change;
+    float initial_y;
+    cui_bridge_node tree_reveal;
+    cui_rect previous_document_viewport;
+    bool keep_document_line;
+    bool table_can_load, table_load_pending, table_disabled;
+    size_t table_previous_rows;
+};
+
+static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
+    snapshot.next = app->flow_scroll;
+    bridge_flow_scroll *record =
+        cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
+    if (record)
+        app->flow_scroll = record;
+    else
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+}
+
+static cui_scroll_y_anchor bridge_tree_reveal_anchor(const cui_tree_model *model, cui_id key,
+                                                     float fallback,
+                                                     cui_tree_reveal_alignment alignment) {
+    size_t target;
+    if (!cui_tree_node_index(model, key, &target))
+        return (cui_scroll_y_anchor){0};
+    for (size_t i = 0; i < cui_tree_visible_count(model); ++i) {
+        size_t index;
+        float top, height;
+        if (cui_tree_visible_node(model, i, &index) && index == target &&
+            cui_tree_row_metrics(model, i, fallback, &top, &height))
+            return (cui_scroll_y_anchor){.top = top,
+                                         .bottom = top + height,
+                                         .fraction = alignment == CUI_TREE_REVEAL_BOTTOM   ? 1
+                                                     : alignment == CUI_TREE_REVEAL_CENTER ? .5f
+                                                                                           : 0,
+                                         .nearest = alignment == CUI_TREE_REVEAL_NEAREST};
+    }
+    return (cui_scroll_y_anchor){0};
+}
+
 static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
-                               float assigned_height) {
+                               float assigned_height, float height_limit) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_TREE_DEFAULT_WIDTH);
-    const float height = bridge_scroll_viewport_height(node, assigned_height);
+    const float estimate = bridge_scroll_viewport_height(node, assigned_height);
+    const bool flowing = height_limit > 0;
+    const float height = flowing ? fmaxf(1, estimate) : estimate;
     if (!bridge_scroll_viewport_has_space(app->ui, width, height)) {
         if (node->tree_drag)
             node->tree_drag->state = (cui_tree_drop_state){0};
@@ -16592,20 +16637,26 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                 .height = height,
                                 .row_height = 28,
                                 .dt = .016f,
-                                .disabled = node->disabled,
+                                .disabled = node->disabled || app->render_disabled,
                                 .scrollbar_style = node->scrollbar_style};
-    if (node->tree_reveal_item.slot) {
-        const cui_bridge_node_record *target = bridge_node(app, node->tree_reveal_item);
+    const float initial_y = node->tree_state.scroll;
+    cui_bridge_node requested_reveal = {0};
+    cui_id reveal_key = 0;
+    if (node->tree_reveal_item.slot && estimate > 0) {
+        requested_reveal = node->tree_reveal_item;
+        const cui_bridge_node_record *target = bridge_node(app, requested_reveal);
         node->tree_reveal_item = (cui_bridge_node){0};
         if (target && target->parent == slot &&
             cui_tree_reveal_item(node->tree_model, &node->tree_state, target->id, options,
-                                 node->tree_reveal_alignment, node->tree_reveal_expand) &&
-            node->tree_reveal_expand) {
+                                 node->tree_reveal_alignment, node->tree_reveal_expand)) {
+            reveal_key = target->id;
             /* Use the programmatic expansion as the baseline for input notices. */
-            for (size_t i = 0; i < count; ++i)
-                app->nodes[slots[i]].checked = node->tree_expanded[i];
+            if (node->tree_reveal_expand)
+                for (size_t i = 0; i < count; ++i)
+                    app->nodes[slots[i]].checked = node->tree_expanded[i];
         }
     }
+    const float reveal_y = node->tree_state.scroll;
     bridge_tree_observations observations = {.frame = cui_frame_sequence(app->ui),
                                              .slots = slots,
                                              .invocations = app->tree_invocations,
@@ -16676,12 +16727,27 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     }
     cui_tree_drop_target incoming = bridge_tree_transfer_preview(app, slot, options);
     bridge_tree_presentation presentation = {app, slots};
-    cui_tree_paint_internal(
-        app->ui, node->id, &app->theme, node->tree_model, &node->tree_state, selected,
-        node->tree_selection ? &node->tree_selection->set : NULL, options,
-        (cui_tree_presentation){.content = has_row_content ? bridge_tree_render_row_content : NULL,
-                                .user = &presentation},
-        bridge_tree_has_row_content, allow_drop ? drop : (cui_tree_drop_options){0}, &incoming);
+    cui_tree_fit_y fit = {.height_limit = height_limit};
+    if (flowing && reveal_key && node->tree_state.scroll == reveal_y) {
+        fit.anchor = bridge_tree_reveal_anchor(node->tree_model, reveal_key, options.row_height,
+                                               node->tree_reveal_alignment);
+        fit.reveal_offset = initial_y;
+    }
+    if (!cui_tree_paint_internal(
+            app->ui, node->id, &app->theme, node->tree_model, &node->tree_state, selected,
+            node->tree_selection ? &node->tree_selection->set : NULL, options,
+            (cui_tree_presentation){.content =
+                                        has_row_content ? bridge_tree_render_row_content : NULL,
+                                    .user = &presentation},
+            bridge_tree_has_row_content, allow_drop ? drop : (cui_tree_drop_options){0}, &incoming,
+            fit)) {
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+        return;
+    }
+    if (flowing)
+        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node,
+                                                           .initial_y = initial_y,
+                                                           .tree_reveal = requested_reveal});
     if (result.selection_changed) {
         for (size_t i = 0; i < count; ++i)
             if (node->tree_nodes[i].key == selected)
@@ -19561,27 +19627,6 @@ static void bridge_omit_data_table(cui_bridge_app *app, cui_bridge_node_record *
                                 .fixed_height = true});
         cui_end_box(app->ui);
     }
-}
-
-struct bridge_flow_scroll {
-    bridge_flow_scroll *next;
-    cui_bridge_node_record *node;
-    cui_bridge_event_payload *change;
-    float initial_y;
-    cui_rect previous_document_viewport;
-    bool keep_document_line;
-    bool table_can_load, table_load_pending, table_disabled;
-    size_t table_previous_rows;
-};
-
-static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
-    snapshot.next = app->flow_scroll;
-    bridge_flow_scroll *record =
-        cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
-    if (record)
-        app->flow_scroll = record;
-    else
-        app->frame_error = CUI_BRIDGE_CAPACITY;
 }
 
 static void bridge_data_table_stage_load_more(cui_bridge_app *app, bridge_data_table_owned *table,
@@ -24808,6 +24853,20 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
     }
     for (bridge_flow_scroll *record = ordered; record; record = record->next) {
         cui_bridge_node_record *node = record->node;
+        if (node->kind == CUI_BRIDGE_TREE) {
+            if (app->frame_error != CUI_BRIDGE_OK)
+                continue;
+            if (cui_bounds(app->ui, node->id).h <= 0) {
+                node->tree_state.scroll = record->initial_y;
+                if (node->tree_drag)
+                    node->tree_drag->state = (cui_tree_drop_state){0};
+                if (record->tree_reveal.slot)
+                    node->tree_reveal_item = record->tree_reveal;
+            } else if (node->tree_reveal_item.slot) {
+                cui_invalidate(app->ui);
+            }
+            continue;
+        }
         if (node->kind == CUI_BRIDGE_DATA_TABLE) {
             if (app->frame_error == CUI_BRIDGE_OK)
                 bridge_finish_fitted_data_table(app, record);
@@ -24967,7 +25026,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
         bridge_render_text_view(app, slot, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_TREE) {
-        bridge_render_tree(app, slot, node, assigned_height);
+        bridge_render_tree(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {
         if (app->time_fields && app->time_fields->nodes[slot])
             bridge_time_render(app, slot);
@@ -27054,6 +27113,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                                                     : row_height;
         const bool fitted_grid =
             item->kind == CUI_BRIDGE_DATA_TABLE && column.has_trailing_growing_textarea;
+        const bool fitted_tree =
+            item->kind == CUI_BRIDGE_TREE && column.has_trailing_growing_textarea;
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
         } else if (allocated) {
@@ -27066,12 +27127,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (fills_height && column.growers == 1 && column.has_trailing_intrinsics &&
-                   (child_height > 0 || fitted_grid) &&
+                   (child_height > 0 || fitted_grid || fitted_tree) &&
                    ((item->kind == CUI_BRIDGE_TEXT_VIEW && column.has_trailing_growing_textarea &&
                      app->notification_slot_width <= 0) ||
                     (item->kind == CUI_BRIDGE_VIRTUAL_LIST && !item->virtual_horizontal &&
                      column.has_trailing_growing_textarea) ||
-                    fitted_grid ||
+                    fitted_grid || fitted_tree ||
                     (item->kind == CUI_BRIDGE_SCROLLABLE && item->visual_width == -1 &&
                      !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)))) {
             projecting_viewport = true;
@@ -27081,6 +27142,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_virtual_list(app, child, item, child_height, height);
             else if (item->kind == CUI_BRIDGE_DATA_TABLE)
                 bridge_render_data_table(app, child, item, child_height, height);
+            else if (item->kind == CUI_BRIDGE_TREE)
+                bridge_render_tree(app, child, item, child_height, height);
             else
                 bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

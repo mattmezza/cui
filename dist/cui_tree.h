@@ -2816,6 +2816,13 @@ size_t cui_core_scroll_window_cursor(const cui_context *);
 /* Reserve frame-owned descriptors before submitting a block of virtual rows. */
 cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2832,7 +2839,8 @@ typedef struct cui_scroll_y_projection {
     cui_id semantic_owner, allocation;
     float reserved_height;
     size_t omit_first_box, omit_past_box;
-    bool bar_requires_range;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -2846,6 +2854,153 @@ bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
 
 
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_PRIVATE_H
+#define CUI_SCROLL_PRIVATE_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
+
+/* Compose a viewport whose focused key target is its owning component. */
+bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,
+                                        cui_scroll_state *, cui_scroll_options,
+                                        cui_scroll_key_route);
+/* Vertical-only layout. The supplied width estimates the scrollbar geometry;
+ * the viewport and content fill the current horizontal allocation. */
+bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
+                                            cui_scroll_state *, cui_scroll_options);
+/* Keep the supplied scroll extent while fitting layout to the submitted children. */
+bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                      cui_scroll_options);
+/* Vertical flow variant for a definite layout. Input uses the height estimate.
+ * The clip and scroll geometry follow the allocated height in this frame. */
+float cui_scroll_private_flow_viewport_width(cui_scroll_options resolved);
+void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_scroll_key_route, bool fill_parent);
+/* A composite with its own reduction can submit only the flow boxes. */
+void cui_scroll_private_begin_flow_shell_y(cui_context *, cui_id, const cui_theme *,
+                                           const cui_scroll_state *, cui_scroll_options,
+                                           bool fill_parent);
+/* The optional key target is the scroll owner or its enclosing component.
+ * A selectable owner can keep pointer focus when it has nothing to scroll. */
+bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                   cui_scroll_options, cui_scroll_y_projection);
+/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+ * Input uses the supplied estimate and the previous target map. The scroll range,
+ * painted offset and track are resolved from the current layout. */
+void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                       cui_scroll_options);
+bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_id panel, cui_id header,
+                                     bool virtualized, float *offset, float *maximum);
+/* Submit and register current-frame vertical geometry while the owner is open. */
+bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
+                                  cui_scroll_options, cui_scroll_y_projection);
+/* Submit projected placeholders and return the submitted thumb color. */
+cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                               const cui_theme *, cui_scroll_options, bool vertical,
+                                               float opacity);
+#endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
@@ -2931,16 +3086,82 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TREE_PAINT_INTERNAL_H
 #define CUI_TREE_PAINT_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
 
 /* Submit semantics and paint after input reduction. A predicate lets the
  * retained bridge substitute content on individual rows. NULL applies
  * presentation to every row, as the public Styled entry points do. */
 typedef bool (*cui_tree_row_content_predicate)(size_t node_index, void *user);
-void cui_tree_paint_internal(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
+typedef struct {
+    float height_limit, reveal_offset;
+    cui_scroll_y_anchor anchor;
+} cui_tree_fit_y;
+bool cui_tree_paint_internal(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                              cui_tree_state *, cui_id selected, const cui_tree_selection *,
                              cui_tree_options, cui_tree_presentation,
                              cui_tree_row_content_predicate, cui_tree_drop_options,
-                             const cui_tree_drop_target *incoming);
+                             const cui_tree_drop_target *incoming, cui_tree_fit_y);
 #endif
 
 #include <math.h>
@@ -2957,12 +3178,12 @@ static bool cui_tree_fit_viewport(cui_context *ui, cui_tree_options *options,
         *drop = (cui_tree_drop_state){0};
     return false;
 }
-void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+bool cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
                              cui_tree_state *state, cui_id selected,
                              const cui_tree_selection *multiple, cui_tree_options options,
                              cui_tree_presentation presentation,
                              cui_tree_row_content_predicate has_content, cui_tree_drop_options drop,
-                             const cui_tree_drop_target *incoming) {
+                             const cui_tree_drop_target *incoming, cui_tree_fit_y fit) {
     float fallback = isfinite(options.row_height) && options.row_height > 0
                          ? fminf(options.row_height, 4096)
                          : 32;
@@ -2970,7 +3191,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
     cui_tree_view view =
         cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
-    const bool scrollable = !options.disabled && view.total > height;
+    const bool fitting = fit.height_limit > 0;
+    const bool scrollable = !options.disabled && view.total > (fitting ? 0 : height);
     const bool tracking_drop = (drop.state && drop.state->source) || (incoming && incoming->anchor);
     float x = 0;
     if (scrollable && !tracking_drop) {
@@ -2979,6 +3201,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         if (y != state->scroll) {
             view = cui_tree_viewport(model, y, height, fallback, options.overscan);
             state->scroll = view.scroll;
+            fit.anchor = (cui_scroll_y_anchor){0};
         }
     }
     cui_scroll_options bars =
@@ -2988,34 +3211,72 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                                                    .disabled = options.disabled,
                                                    .wheel_step = fallback,
                                                    .scrollbar_style = options.scrollbar_style});
-    bool bar_changed =
-        cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
-                                   (cui_size){width, view.total}, bars);
+    bool bar_changed = false;
+    if (fitting) {
+        bars.hide_scrollbars = !cui_scroll_overlay_enabled(bars);
+        if (!bars.hide_scrollbars) {
+            const cui_rect previous = cui_bounds(ui, id);
+            float opacity;
+            bar_changed = cui_base_scrollbar_prepare_projection(
+                ui, id, &state->scroll, (cui_size){previous.w, previous.h},
+                fmaxf(0, view.total - previous.h), bars, true, &opacity);
+        }
+    } else
+        bar_changed =
+            cui_base_scrollbar_overlay(ui, id, &x, &state->scroll, (cui_rect){0, 0, width, height},
+                                       (cui_size){width, view.total}, bars);
     if (bar_changed)
         view = cui_tree_viewport(model, state->scroll, height, fallback, options.overscan);
+    if (bar_changed || tracking_drop)
+        fit.anchor = (cui_scroll_y_anchor){0};
+    float requested_offset = state->scroll;
+    cui_tree_state paint_state = *state;
+    cui_tree_options paint_options = options;
+    cui_scroll_y_window_row *window = NULL;
+    const size_t pane_start = fitting ? cui_core_scroll_window_cursor(ui) : 0;
+    const cui_id viewport = cui_tree_style_id(id, 1), content = cui_tree_style_id(id, 2);
+    if (fitting) {
+        if (fit.anchor.bottom > fit.anchor.top)
+            requested_offset = fit.reveal_offset;
+        const float paint_offset =
+            cui_core_scroll_y_anchor_offset(fit.anchor, requested_offset, fit.height_limit);
+        view = cui_tree_viewport(model, paint_offset, fit.height_limit, fallback, options.overscan);
+        paint_state.scroll = view.scroll;
+        paint_options.height = fit.height_limit;
+        window = cui_core_scroll_window_reserve(ui, view.end - view.begin);
+        if (view.end > view.begin && !window)
+            return false;
+    }
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     const cui_control_label_type label =
         cui_control_label_typography(ui, defaults, t->font_size, 0, true);
     const cui_control_label_type status =
         cui_control_label_typography(ui, defaults, label.size * .8f, 0, false);
     const float scrollbar_space =
-        view.total > height ? width - cui_scroll_layout(bars).viewport.width : 0;
+        fitting && !bars.hide_scrollbars && view.total > 0 ? fminf(bars.bar_thickness, width * .5f)
+        : view.total > height ? width - cui_scroll_layout(bars).viewport.width
+                              : 0;
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
-                            .height = height,
+                            .height = fitting ? -1 : height,
                             .clip = true,
-                            .offset_y = view.before - view.scroll,
+                            .offset_y = fitting ? 0 : view.before - view.scroll,
                             .background = t->surface,
                             .border = incoming && incoming->anchor == id ? t->focus : t->border,
                             .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
+    if (fitting)
+        cui_begin_box(ui, viewport,
+                      (cui_box){.width = width, .height = 1, .height_percent = true, .clip = true});
     if (scrollable && !tracking_drop)
         cui_core_mark_scroll_reveal_viewport(ui, id, true);
+    if (fitting)
+        cui_begin_box(ui, content, (cui_box){.width = width});
     if (multiple)
-        cui_tree_submit_multi(ui, id, model, state, multiple, options);
+        cui_tree_submit_multi(ui, id, model, &paint_state, multiple, paint_options);
     else
-        cui_tree_submit(ui, id, model, state, selected, options);
-    cui_tree_submit_drop_targets(ui, id, model, state, options, drop);
+        cui_tree_submit(ui, id, model, &paint_state, selected, paint_options);
+    cui_tree_submit_drop_targets(ui, id, model, &paint_state, paint_options, drop);
     cui_tree_drop_target preview = {0};
     if (!bar_changed) {
         if (incoming && incoming->anchor)
@@ -3023,6 +3284,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         else if (drop.state)
             preview = drop.state->preview;
     }
+    size_t mounted = 0;
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -3031,6 +3293,7 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
             !cui_tree_row_metrics(model, p, fallback, NULL, &row))
             continue;
         cui_id row_id = cui_tree_row_id(id, node.key);
+        const size_t first_box = fitting ? cui_core_scroll_window_cursor(ui) : 0;
         bool disabled = options.disabled || node.disabled;
         bool active =
             multiple ? cui_tree_selection_contains(multiple, node.key) : selected == node.key;
@@ -3160,10 +3423,48 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
             }
         }
         cui_end_box(ui);
+        if (fitting) {
+            const size_t count = cui_tree_visible_count(model), over = options.overscan;
+            const size_t first = p > over ? p - over : 0;
+            const size_t last = over > count - p - 1 ? count - 1 : p + over;
+            float top = 0, bottom = 0, extent = 0;
+            cui_tree_row_metrics(model, first, fallback, &top, NULL);
+            cui_tree_row_metrics(model, last, fallback, &bottom, &extent);
+            window[mounted++] =
+                (cui_scroll_y_window_row){.begin = top,
+                                          .end = (double)bottom + extent,
+                                          .first_box = first_box,
+                                          .past_box = cui_core_scroll_window_cursor(ui)};
+        }
     }
-    cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
-                                (cui_size){width, view.total}, bars);
+    bool projected = true;
+    if (fitting) {
+        cui_end_box(ui);
+        cui_end_box(ui);
+        const cui_scroll_state *input = cui_resource_find(ui, id, CUI_SCROLL_OVERLAY_STATE);
+        const cui_scroll_state scroll = {.y = requested_offset,
+                                         .dragging_y = input && input->dragging_y};
+        projected = cui_scroll_private_project_y(
+            ui, t, &scroll, bars,
+            (cui_scroll_y_projection){.owner = id,
+                                      .viewport = viewport,
+                                      .content = content,
+                                      .offset = &state->scroll,
+                                      .in_flow = true,
+                                      .semantic_owner = id,
+                                      .content_height = view.total,
+                                      .content_origin = view.before,
+                                      .rows = window,
+                                      .row_count = mounted,
+                                      .omit_first_box = pane_start,
+                                      .omit_past_box = cui_core_scroll_window_cursor(ui),
+                                      .overlay_bar = true,
+                                      .anchor = fit.anchor});
+    } else
+        cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
+                                    (cui_size){width, view.total}, bars);
     cui_end_box(ui);
+    return projected;
 }
 
 static cui_tree_result
@@ -3190,7 +3491,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
     cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL,
-                            (cui_tree_drop_options){0}, NULL);
+                            (cui_tree_drop_options){0}, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -3251,7 +3552,7 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, (cui_tree_drop_options){0}, NULL);
+                                NULL, (cui_tree_drop_options){0}, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -3269,7 +3570,7 @@ cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, cons
         cui_tree_reduce_with_drop(ui, id, model, state, selected, options, handler, drop);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, *selected, NULL, options, presentation,
-                                NULL, drop, NULL);
+                                NULL, drop, NULL, (cui_tree_fit_y){0});
     return result;
 }
 
@@ -3288,7 +3589,7 @@ cui_tree_present_multi_with_drop(cui_context *ui, cui_id id, const cui_theme *th
         cui_tree_reduce_multi_with_drop(ui, id, model, state, selection, options, handler, drop);
     if (result.multi.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, drop, NULL);
+                                NULL, drop, NULL, (cui_tree_fit_y){0});
     return result;
 }
 

@@ -2261,6 +2261,13 @@ size_t cui_core_scroll_window_cursor(const cui_context *);
 /* Reserve frame-owned descriptors before submitting a block of virtual rows. */
 cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2277,7 +2284,8 @@ typedef struct cui_scroll_y_projection {
     cui_id semantic_owner, allocation;
     float reserved_height;
     size_t omit_first_box, omit_past_box;
-    bool bar_requires_range;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -15131,12 +15139,24 @@ cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *ui, size_t 
         return NULL;
     return cui_core_frame_reserve(ui, count * sizeof(cui_scroll_y_window_row));
 }
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor anchor, float offset, float height) {
+    if (anchor.bottom <= anchor.top)
+        return offset;
+    const float bottom = anchor.bottom - height;
+    return anchor.nearest
+               ? fminf(fmaxf(offset, fminf(anchor.top, bottom)), fmaxf(anchor.top, bottom))
+               : anchor.top + (bottom - anchor.top) * anchor.fraction;
+}
 bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry) {
     if (!cui_frame_is_submitting(ui) || !geometry.owner || !geometry.viewport ||
         !geometry.content || !geometry.offset || geometry.offset == geometry.maximum ||
         !isfinite(geometry.requested_offset) || !isfinite(geometry.thickness) ||
         geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
         (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
+        !isfinite(geometry.anchor.top) || !isfinite(geometry.anchor.bottom) ||
+        !isfinite(geometry.anchor.fraction) || geometry.anchor.top < 0 ||
+        geometry.anchor.bottom < geometry.anchor.top || geometry.anchor.fraction < 0 ||
+        geometry.anchor.fraction > 1 ||
         (geometry.in_flow && (geometry.panel || !isfinite(geometry.content_height) ||
                               geometry.content_height < 0 || !isfinite(geometry.content_origin))) ||
         (geometry.allocation && (!geometry.in_flow || !isfinite(geometry.reserved_height) ||
@@ -17316,8 +17336,10 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
                 cui_core_scroll_omit_branch(ui, focus_root);
         }
         float offset = g->requested_offset;
-        if (height > 0)
+        if (height > 0) {
+            offset = cui_core_scroll_y_anchor_offset(g->anchor, offset, height);
             offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
+        }
         for (size_t i = 0; i < g->row_count; ++i) {
             const cui_scroll_y_window_row *row = &g->rows[i];
             if (height > 0 && row->end > offset && row->begin < (double)offset + height)
@@ -17331,7 +17353,7 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             content->config.floating.offset.y = draw_offset;
 
         if (g->bar) {
-            const bool gutter = g->panel || g->in_flow;
+            const bool gutter = (g->panel || g->in_flow) && !g->overlay_bar;
             const float bar_extent =
                 gutter ? owner->dimensions.width : fminf(owner->dimensions.width, height);
             const float bar_width = fminf(g->thickness, bar_extent * .5f);
@@ -17388,6 +17410,10 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
         if (owner) {
             owner->details.scroll_y = p->visible ? p->applied_offset : 0;
             owner->details.scroll_max_y = p->applied_maximum;
+            if (p->geometry.semantic_owner)
+                owner->details.scrollable =
+                    !p->geometry.disabled &&
+                    (p->applied_maximum > 0 || owner->details.scroll_max_x > 0);
         }
         if (p->geometry.in_flow && !p->geometry.semantic_owner) {
             const cui_id target = p->geometry.focus_target;

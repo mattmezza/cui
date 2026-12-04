@@ -4072,6 +4072,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * active drags. Tree preserves selection and pending reveals. MessageScroller
  * preserves history and the following policy. Scroll offsets are clamped
  * against the viewport when it returns.
+ * A single filling Tree before an auto-growing Textarea in an ordinary
+ * definite Column updates its rows, scroll range and visible Item reveals
+ * on the edit frame.
  * VirtualList and Scrollable width -1 fill a definite Column or allocated
  * Row share. Height -1 fills a definite Row or shares the remaining height
  * of a definite Column with measurable fixed siblings. A definite zero

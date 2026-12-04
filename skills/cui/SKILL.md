@@ -949,6 +949,12 @@ immediate C or `cui_bridge_register_font_face_with_axes_v1` in retained SDL C.
 Each registered instance fixes its axes for measurement and paint. Use the
 existing family/weight style key and the font's supported ranges.
 See `docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style`.
+For TTC or OTC files and named variable instances, use
+`cui_font_open_face`, `cui_font_open_memory_face` or
+`cui_font_register_style_face` in native C, or
+`cui_bridge_register_font_face_with_axes_v2` in retained SDL C.
+Collection indices start at zero and named instances at one. See
+`docs/TYPOGRAPHY.md#select-a-face-from-a-font-collection`.
 The language builders expose size and foreground. See
 `docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c` and
 `bindings/bridge/examples/typography.c`.

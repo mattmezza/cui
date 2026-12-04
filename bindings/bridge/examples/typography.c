@@ -206,13 +206,17 @@ static void check_native(workspace *view, const char *regular, const char *alter
            "Native tracking did not expand the heading.");
 }
 
-static void check_variable(workspace *view, const char *path, const char *fallback) {
+static void set_test_heading(workspace *view, const char *fallback) {
     const char *fallbacks[] = {fallback};
     require(cui_bridge_set_font_fallbacks(view->app, fallbacks, 1));
     require(cui_bridge_set_text(view->app, view->title, "WW WW"));
     const cui_bridge_label_layout_v1 layout = {
         .struct_size = sizeof layout, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = 68};
     require(cui_bridge_label_configure_layout_v1(view->app, view->title, &layout));
+}
+
+static void check_variable(workspace *view, const char *path, const char *fallback) {
+    set_test_heading(view, fallback);
     const cui_bridge_font_axis_v1 narrow = {0x77647468u, 60}; /* wdth */
     const cui_bridge_font_axis_v1 wide = {narrow.tag, 140};
     require(cui_bridge_register_font_face_with_axes_v1(
@@ -240,9 +244,33 @@ static void check_variable(workspace *view, const char *path, const char *fallba
     verify(bounds(view, view->title).height == 32, "Restoring the compact face did not reflow.");
 }
 
+static void check_collection(workspace *view, const char *path, const char *fallback) {
+    set_test_heading(view, fallback);
+    require(cui_bridge_register_font_face_v1(view->app, HEADLINE_FACE,
+                                             CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 64, "Legacy registration did not use face zero.");
+    require(cui_bridge_register_font_face_with_axes_v2(
+        view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, 1, 1, NULL, 0));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 32, "Named compact instance did not fit.");
+    verify(cui_bridge_register_font_face_with_axes_v2(view->app, HEADLINE_FACE,
+                                                      CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, 2,
+                                                      0, NULL, 0) == CUI_BRIDGE_CORE_ERROR,
+           "An out-of-range face was accepted.");
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 32, "An invalid face changed the active layout.");
+    const cui_bridge_font_axis_v1 wide = {0x77647468u, 140}; /* wdth */
+    require(cui_bridge_register_font_face_with_axes_v2(
+        view->app, HEADLINE_FACE, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 0, path, 1, 1, &wide, 1));
+    require(cui_bridge_step(view->app, .016f));
+    verify(bounds(view, view->title).height == 64, "An axis override did not reflow the heading.");
+}
+
 int main(int argc, char **argv) {
     const bool variable = argc == 4 && !strcmp(argv[1], "--check-axes");
-    const bool hidden = variable || (argc == 4 && !strcmp(argv[1], "--check-native"));
+    const bool collection = argc == 4 && !strcmp(argv[1], "--check-collection");
+    const bool hidden = variable || collection || (argc == 4 && !strcmp(argv[1], "--check-native"));
     const bool native = hidden || (argc == 4 && !strcmp(argv[1], "--native"));
     if (argc != 1 && !native) {
         fprintf(stderr, "Usage: %s [--native BODY_FONT HEADLINE_FONT]\n", argv[0]);
@@ -264,6 +292,8 @@ int main(int argc, char **argv) {
     build(&view);
     if (variable)
         check_variable(&view, argv[3], argv[2]);
+    else if (collection)
+        check_collection(&view, argv[3], argv[2]);
     else if (hidden)
         check_native(&view, argv[2], argv[3]);
     else if (native) {

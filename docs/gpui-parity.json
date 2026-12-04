@@ -12740,6 +12740,16 @@
           "scope": "Headless C and Chromium Canvas with bundled Geist exercise narrow-wide-narrow reflow. The bounded prefix rechecks preserve byte ranges, centering and span metadata. Break positions remain approximate on measurement-only hosts."
         },
         {
+          "name": "native font collections and named instances",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_text.c",
+            "bindings/bridge/examples/typography.c",
+            "docs/TYPOGRAPHY.md"
+          ],
+          "scope": "Native C opens explicit collection faces and named instances from files or borrowed data. Headless native raster and metrics match manual coordinates, and hidden SDL verifies retained heading reflow and failure atomicity. OS discovery and high-level language helpers are open."
+        },
+        {
           "name": "Selectable bundled variable font families in the Theme gallery",
           "status": "tested",
           "evidence": [

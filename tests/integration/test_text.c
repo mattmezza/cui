@@ -233,7 +233,74 @@ static void variable_font(const char *path, const char *static_path) {
     free(bytes);
 }
 
+static void font_collection(const char *path, const char *variable_path) {
+    const cui_font_face_index variable = {.collection_index = 1};
+    const cui_font_face_index compact = {.collection_index = 1, .named_instance = 1};
+    const cui_font_axis narrow = {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), 60};
+    const cui_font_axis weight = {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), 812.5f};
+    const cui_font_axis coordinates[] = {narrow, weight};
+    const cui_text_style regular = {0};
+    const cui_text_style code = {.family = 57, .monospace = true};
+    const cui_str sample = cui_string("WW WW");
+    cui_font *first = cui_font_open(path);
+    cui_font *second = cui_font_open_face(path, variable, NULL, 0);
+    cui_font *named = cui_font_open_face(path, compact, NULL, 0);
+    cui_font *reference = cui_font_open_with_axes(variable_path, &narrow, 1);
+    cui_font *overridden = cui_font_open_with_axes(variable_path, coordinates, 2);
+    assert(first && second && named && reference && overridden);
+    const float first_width = cui_font_measure(first, sample, 24).width;
+    const float second_width = cui_font_measure(second, sample, 24).width;
+    const float compact_width = cui_font_measure(named, sample, 24).width;
+    assert(first_width > second_width && second_width > compact_width && compact_width > 0);
+    matches(named, regular, reference);
+    assert(draw(named, regular).hash != draw(overridden, regular).hash);
+
+    size_t size;
+    unsigned char *bytes = font_bytes(path, &size);
+    cui_font *memory = cui_font_open_memory_face(bytes, size, compact, &weight, 1);
+    assert(memory);
+    matches(memory, regular, overridden);
+    assert(cui_font_register_style_face(first, code, path, compact, &weight, 1));
+    matches(first, code, overridden);
+    const cui_font_face_index invalid[] = {
+        {.collection_index = 2},
+        {.named_instance = 1},
+        {.collection_index = 1, .named_instance = 42},
+        {.collection_index = 1, .named_instance = UINT16_MAX},
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        assert(!cui_font_open_face(path, invalid[i], NULL, 0));
+        assert(!cui_font_open_memory_face(bytes, size, invalid[i], NULL, 0));
+        assert(!cui_font_register_style_face(first, code, path, invalid[i], NULL, 0));
+        matches(first, code, overridden);
+    }
+
+    cui_text_layout *saved = NULL;
+    const cui_text_layout_status status = cui_font_layout_line(
+        first, cui_string("WiiW"), 24, code, CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL, &saved);
+    assert(status == CUI_TEXT_LAYOUT_OK || status == CUI_TEXT_LAYOUT_UNAVAILABLE);
+    assert(cui_font_register_style(first, code, path));
+    matches(first, code, first);
+    cui_font_close(first);
+    if (saved) {
+        glyph_probe raster = {UINT64_C(1469598103934665603), 0};
+        assert(cui_text_layout_draw(saved, 0, 0, glyph, &raster));
+        assert(raster.hash == draw(overridden, regular).hash);
+        cui_text_layout_destroy(saved);
+    }
+    cui_font_close(second);
+    cui_font_close(named);
+    cui_font_close(reference);
+    cui_font_close(overridden);
+    cui_font_close(memory);
+    free(bytes);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[1], "--collection")) {
+        font_collection(argv[2], argv[3]);
+        return 0;
+    }
     if (argc == 3) {
         variable_font(argv[1], argv[2]);
         return 0;

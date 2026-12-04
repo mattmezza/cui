@@ -13840,17 +13840,17 @@ cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *app, const char 
         cui_text_metrics_changed(app->ui);
     return status;
 }
-cui_bridge_status cui_bridge_register_font_face_with_axes_v1(cui_bridge_app *app, uint32_t family,
-                                                             uint32_t weight, uint32_t italic,
-                                                             uint32_t monospace, const char *path,
-                                                             const cui_bridge_font_axis_v1 *axes,
-                                                             uint32_t axis_count) {
+cui_bridge_status cui_bridge_register_font_face_with_axes_v2(
+    cui_bridge_app *app, uint32_t family, uint32_t weight, uint32_t italic, uint32_t monospace,
+    const char *path, uint16_t collection_index, uint16_t named_instance,
+    const cui_bridge_font_axis_v1 *axes, uint32_t axis_count) {
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
     if (weight >= CUI_BRIDGE_FONT_WEIGHT_COUNT || italic > 1 || monospace > 1 ||
         (!family && !weight && !italic && !monospace) || !path || !path[0] ||
-        axis_count > CUI_BRIDGE_FONT_AXIS_MAX_V1 || (axis_count && !axes))
+        named_instance > INT16_MAX || axis_count > CUI_BRIDGE_FONT_AXIS_MAX_V1 ||
+        (axis_count && !axes))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     for (uint32_t i = 0; i < axis_count; ++i)
         if (!axes[i].tag || !isfinite(axes[i].value))
@@ -13865,10 +13865,18 @@ cui_bridge_status cui_bridge_register_font_face_with_axes_v1(cui_bridge_app *app
                                                       .weight = (cui_text_weight)weight,
                                                       .italic = italic != 0,
                                                       .monospace = monospace != 0},
-                                     path, axes, axis_count);
+                                     path, collection_index, named_instance, axes, axis_count);
     if (status == CUI_BRIDGE_OK)
         cui_text_metrics_changed(app->ui);
     return status;
+}
+cui_bridge_status cui_bridge_register_font_face_with_axes_v1(cui_bridge_app *app, uint32_t family,
+                                                             uint32_t weight, uint32_t italic,
+                                                             uint32_t monospace, const char *path,
+                                                             const cui_bridge_font_axis_v1 *axes,
+                                                             uint32_t axis_count) {
+    return cui_bridge_register_font_face_with_axes_v2(app, family, weight, italic, monospace, path,
+                                                      0, 0, axes, axis_count);
 }
 cui_bridge_status cui_bridge_register_font_face_v1(cui_bridge_app *app, uint32_t family,
                                                    uint32_t weight, uint32_t italic,

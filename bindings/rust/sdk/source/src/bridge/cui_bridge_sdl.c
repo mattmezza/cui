@@ -99,7 +99,8 @@ static cui_bridge_status bridge_sdl_draw_v2_render(cui_bridge_app *app,
 }
 
 static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_style style,
-                                                       const char *path,
+                                                       const char *path, uint16_t collection_index,
+                                                       uint16_t named_instance,
                                                        const cui_bridge_font_axis_v1 *axes,
                                                        uint32_t count) {
     bridge_native *native = user;
@@ -115,8 +116,9 @@ static cui_bridge_status bridge_sdl_register_font_face(void *user, cui_text_styl
     cui_font_axis coordinates[CUI_FONT_AXIS_MAX];
     for (uint32_t i = 0; i < count; ++i)
         coordinates[i] = (cui_font_axis){.tag = axes[i].tag, .value = axes[i].value};
-    if (!cui_font_register_style_with_axes(native->font, style, path, count ? coordinates : NULL,
-                                           count))
+    const cui_font_face_index face = {collection_index, named_instance};
+    if (!cui_font_register_style_face(native->font, style, path, face, count ? coordinates : NULL,
+                                      count))
         return CUI_BRIDGE_CORE_ERROR;
     if (slot == native->font_face_count)
         native->font_face_keys[native->font_face_count++] = key;

@@ -168,7 +168,8 @@ static cui_font *selected(cui_font *font, cui_text_style style) {
     cui_font *variant = font->default_family.variants[style.weight][style.italic][style.monospace];
     return variant ? variant : font;
 }
-static bool font_apply_axes(cui_font *font, const cui_font_axis *axes, size_t count) {
+static bool font_apply_axes(cui_font *font, const cui_font_axis *axes, size_t count,
+                            bool use_named_coordinates) {
     if (!count)
         return true;
     FT_MM_Var *variation = NULL;
@@ -179,8 +180,13 @@ static bool font_apply_axes(cui_font *font, const cui_font_axis *axes, size_t co
         goto done;
     FT_Fixed coordinates[CUI_FONT_AXIS_MAX];
     bool used[CUI_FONT_AXIS_MAX] = {false};
-    for (FT_UInt i = 0; i < variation->num_axis; ++i)
-        coordinates[i] = variation->axis[i].def;
+    if (use_named_coordinates) {
+        if (FT_Get_Var_Design_Coordinates(font->face, variation->num_axis, coordinates))
+            goto done;
+    } else {
+        for (FT_UInt i = 0; i < variation->num_axis; ++i)
+            coordinates[i] = variation->axis[i].def;
+    }
     for (size_t i = 0; i < count; ++i) {
         FT_UInt slot = 0;
         while (slot < variation->num_axis && variation->axis[slot].tag != axes[i].tag)
@@ -198,9 +204,13 @@ done:
     return ok;
 }
 static cui_font *font_open(const char *path, const void *data, size_t size,
-                           const cui_font_axis *axes, size_t count) {
-    if ((!path && !data) || count > CUI_FONT_AXIS_MAX || (count && !axes))
+                           cui_font_face_index face, const cui_font_axis *axes, size_t count) {
+    if ((!path && !data) || face.named_instance > CUI_FONT_NAMED_INSTANCE_MAX ||
+        count > CUI_FONT_AXIS_MAX || (count && !axes))
         return NULL;
+    /* FreeType's file selector packs collection bits below the instance bits. */
+    const FT_Long selection =
+        (FT_Long)(((uint32_t)face.named_instance << 16) | face.collection_index);
     cui_font *f = calloc(1, sizeof(*f));
     if (!f)
         return NULL;
@@ -209,9 +219,11 @@ static cui_font *font_open(const char *path, const void *data, size_t size,
         cui_font_close(f);
         return NULL;
     }
-    const FT_Error error = data ? FT_New_Memory_Face(f->library, data, (FT_Long)size, 0, &f->face)
-                                : FT_New_Face(f->library, path, 0, &f->face);
-    if (error || !font_apply_axes(f, axes, count)) {
+    const FT_Error error =
+        data ? FT_New_Memory_Face(f->library, data, (FT_Long)size, selection, &f->face)
+             : FT_New_Face(f->library, path, selection, &f->face);
+    if (error || (selection && f->face->face_index != selection) ||
+        !font_apply_axes(f, axes, count, face.named_instance != 0)) {
         cui_font_close(f);
         return NULL;
     }
@@ -222,14 +234,22 @@ static cui_font *font_open(const char *path, const void *data, size_t size,
     }
     return f;
 }
+cui_font *cui_font_open_face(const char *path, cui_font_face_index face, const cui_font_axis *axes,
+                             size_t count) {
+    return font_open(path, NULL, 0, face, axes, count);
+}
 cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *axes, size_t count) {
-    return font_open(path, NULL, 0, axes, count);
+    return cui_font_open_face(path, (cui_font_face_index){0}, axes, count);
+}
+cui_font *cui_font_open_memory_face(const void *data, size_t size, cui_font_face_index face,
+                                    const cui_font_axis *axes, size_t count) {
+    if (!data || !size || size > (uintmax_t)LONG_MAX)
+        return NULL;
+    return font_open(NULL, data, size, face, axes, count);
 }
 cui_font *cui_font_open_memory_with_axes(const void *data, size_t size, const cui_font_axis *axes,
                                          size_t count) {
-    if (!data || !size || size > (uintmax_t)LONG_MAX)
-        return NULL;
-    return font_open(NULL, data, size, axes, count);
+    return cui_font_open_memory_face(data, size, (cui_font_face_index){0}, axes, count);
 }
 cui_font *cui_font_open(const char *path) {
     return cui_font_open_with_axes(path, NULL, 0);
@@ -289,14 +309,15 @@ bool cui_font_set_style(cui_font *font, cui_text_style style, cui_font *variant)
     *owned = false;
     return true;
 }
-bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, const char *path,
-                                       const cui_font_axis *axes, size_t count) {
+bool cui_font_register_style_face(cui_font *font, cui_text_style style, const char *path,
+                                  cui_font_face_index face, const cui_font_axis *axes,
+                                  size_t count) {
     if (!font || !valid_style(style) ||
         (!style.family && style.weight == CUI_TEXT_WEIGHT_NORMAL && !style.italic &&
          !style.monospace) ||
         !path)
         return false;
-    cui_font *variant = cui_font_open_with_axes(path, axes, count);
+    cui_font *variant = cui_font_open_face(path, face, axes, count);
     if (!variant)
         return false;
     cui_font_family *family = family_find(font, style.family, true);
@@ -311,6 +332,10 @@ bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, con
     *slot = variant;
     *owned = true;
     return true;
+}
+bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, const char *path,
+                                       const cui_font_axis *axes, size_t count) {
+    return cui_font_register_style_face(font, style, path, (cui_font_face_index){0}, axes, count);
 }
 bool cui_font_register_style(cui_font *font, cui_text_style style, const char *path) {
     return cui_font_register_style_with_axes(font, style, path, NULL, 0);

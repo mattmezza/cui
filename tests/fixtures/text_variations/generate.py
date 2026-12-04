@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Reproduce the tiny original test face with FontTools 4.63.0."""
+"""Reproduce the original variable face and collection with FontTools 4.63.0."""
 from io import BytesIO
 from pathlib import Path
 
-from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
+from fontTools.designspaceLib import (
+    AxisDescriptor, DesignSpaceDocument, InstanceDescriptor, SourceDescriptor,
+)
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTCollection, TTFont
 from fontTools.varLib import build
 
 
-def font(width, stem):
+def font(width, stem, family="CUI Test Variable"):
     builder = FontBuilder(1000, isTTF=True)
     builder.setupGlyphOrder([".notdef", "space", "W", "i"])
     builder.setupCharacterMap({32: "space", 87: "W", 105: "i"})
@@ -31,7 +33,7 @@ def font(width, stem):
     builder.setupGlyf(glyphs)
     builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=800, descent=-200)
-    builder.setupNameTable({"familyName": "CUI Test Variable", "styleName": "Regular"})
+    builder.setupNameTable({"familyName": family, "styleName": "Regular"})
     builder.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
     builder.setupPost()
     builder.setupMaxp()
@@ -58,3 +60,13 @@ for name, weight, percent, width, stem in [
 variable, _, _ = build(document)
 variable.recalcTimestamp = False
 variable.save(Path(__file__).with_name("CuiTestVariable.ttf"))
+
+document.addInstance(InstanceDescriptor(
+    name="Compact", familyName="CUI Test Variable", styleName="Compact",
+    location={"Weight": 400, "Width": 60},
+))
+named, _, _ = build(document)
+named.recalcTimestamp = False
+collection = TTCollection()
+collection.fonts = [font(910, 45, "CUI Test Collection Static"), named]
+collection.save(Path(__file__).with_name("CuiTestCollection.ttc"))

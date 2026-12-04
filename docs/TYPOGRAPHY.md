@@ -149,6 +149,49 @@ The native text adapter uses FreeType to select the design instance before
 constructing its HarfBuzz shaper. It then uses that instance for shaping and
 rasterization. [FreeType variation API](https://freetype.org/freetype2/docs/reference/ft2-multiple_masters.html) · [HarfBuzz FreeType integration](https://harfbuzz.github.io/integration-freetype.html)
 
+## Select a face from a font collection
+
+Use `cui_font_open_face` to open an explicit face in a TTC or OTC file.
+Collection indices start at zero. The named instance index starts at one.
+Pass zero for the selected face's default coordinates. Indices come from
+the font package or a host font resolver. The existing open and registration
+APIs still select face zero and default coordinates.
+[FreeType face selection](https://freetype.org/freetype2/docs/reference/ft2-face_creation.html)
+
+To use the second face as a monospace style with the same native measurement
+and paint provider, register it under your application's code family.
+
+```c
+#include "cui/cui_text.h"
+
+const cui_text_style code = {.family = 7, .monospace = true};
+const cui_font_face_index source = {.collection_index = 1};
+if (cui_font_register_style_face(font, code, "fonts/Workspace.ttc", source, NULL, 0))
+    cui_text_metrics_changed(ui);
+```
+
+Use `cui_font_open_memory_face` for embedded collections. Keep the bytes
+alive until the face and any layouts retaining it are released. Supplying
+explicit axis coordinates overrides those axes in the selected instance.
+Other axes retain that instance's coordinates.
+
+In retained SDL C, call `cui_bridge_register_font_face_with_axes_v2` with
+the same collection index and named instance. For the second face with
+default coordinates, the equivalent setup is:
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status loaded = cui_bridge_register_font_face_with_axes_v2(
+    app, 7, CUI_BRIDGE_FONT_WEIGHT_NORMAL, 0, 1,
+    "fonts/Workspace.ttc", 1, 0, NULL, 0);
+```
+
+A failed registration leaves the current face in its style slot. The SDL
+bridge owns the newly opened face, refreshes metrics on success and keeps its
+existing 64-slot limit. Use collection and named-instance selection from
+native C. OS family discovery and high-level language helpers remain open.
+
 ## Share size and color with a box
 
 In immediate C, set text defaults on an open box to share a font size and solid

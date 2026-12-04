@@ -236,6 +236,9 @@ if(TARGET cui_text)
  add_test(NAME text_variations COMMAND test_text_families
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/text_variations/CuiTestVariable.ttf
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Regular.otf)
+ add_test(NAME text_collection COMMAND test_text_families --collection
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/text_variations/CuiTestCollection.ttc
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/text_variations/CuiTestVariable.ttf)
  add_executable(test_text_shaping tests/unit/test_text.c)
  target_link_libraries(test_text_shaping PRIVATE cui_text)
  if(TARGET cui_bidi)

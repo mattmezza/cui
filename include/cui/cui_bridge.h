@@ -4960,6 +4960,14 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_register_font_face_with_axes_v1(
     cui_bridge_app *, uint32_t family, uint32_t weight, uint32_t italic, uint32_t monospace,
     const char *path_utf8, const cui_bridge_font_axis_v1 *, uint32_t axis_count);
+/* As with the V1 registration, the bridge owns the resulting face and
+ * refreshes metrics on success. Collection faces are zero-based. Named
+ * variable-font instances are one-based (1..32767) or zero for defaults.
+ * Explicit axes override the selected instance's coordinates. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_register_font_face_with_axes_v2(
+    cui_bridge_app *, uint32_t family, uint32_t weight, uint32_t italic, uint32_t monospace,
+    const char *path_utf8, uint16_t collection_index, uint16_t named_instance,
+    const cui_bridge_font_axis_v1 *, uint32_t axis_count);
 /* Query support on this app. SDL with bidi text supports placeholders. Headless
  * apps report 0. Errors preserve out_supported. Call on the owning UI thread. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *,

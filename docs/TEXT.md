@@ -46,6 +46,8 @@ are opaque keys, not operating-system font names or automatic font discovery.
 The native registry allocates sparse entries for registered IDs and supports the
 full nonzero `uint32_t` range. Removing a family's regular registration leaves
 its separately registered variants intact. Removing an absent style succeeds.
+Native C can [select a collection face or named instance](TYPOGRAPHY.md#select-a-face-from-a-font-collection)
+when the host supplies a font file or embedded data.
 
 One caller-opened face can be borrowed by several registrations. Replacing or
 removing a borrowed registration does not close that face, and closing the

@@ -9,8 +9,7 @@ extern "C" {
 typedef struct cui_font cui_font;
 typedef void (*cui_glyph_fn)(void *user, int x, int y, int width, int height, int pitch,
                              const unsigned char *coverage);
-/* The font file remains caller-owned. Face operations are UI-thread confined.
- */
+/* Open face zero of a caller-owned file. Face operations are UI-thread confined. */
 cui_font *cui_font_open(const char *path);
 /* Open face zero from borrowed, immutable font bytes without copying or file I/O.
  * data must remain valid until the face is actually released, including layouts
@@ -34,6 +33,19 @@ typedef struct {
 cui_font *cui_font_open_with_axes(const char *path, const cui_font_axis *, size_t count);
 cui_font *cui_font_open_memory_with_axes(const void *data, size_t size, const cui_font_axis *,
                                          size_t count);
+/* Collection faces are zero-based. Named instances are one-based, with zero
+ * selecting the face's default coordinates. An explicit axis overrides that
+ * coordinate of the selected face or named instance. Invalid selections fail.
+ * File and borrowed memory follow the lifetimes of the existing open APIs. */
+typedef struct {
+    uint16_t collection_index;
+    uint16_t named_instance;
+} cui_font_face_index;
+enum { CUI_FONT_NAMED_INSTANCE_MAX = 32767 };
+cui_font *cui_font_open_face(const char *path, cui_font_face_index, const cui_font_axis *,
+                             size_t count);
+cui_font *cui_font_open_memory_face(const void *data, size_t size, cui_font_face_index,
+                                    const cui_font_axis *, size_t count);
 /* Release the caller/owner reference; live layouts may retain the actual face.
  * A closed caller handle must not be used again. NULL is accepted. */
 void cui_font_close(cui_font *font);
@@ -52,6 +64,10 @@ bool cui_font_register_style(cui_font *font, cui_text_style style, const char *p
  * face, including when a live layout retains it after replacement. */
 bool cui_font_register_style_with_axes(cui_font *, cui_text_style, const char *path,
                                        const cui_font_axis *, size_t count);
+/* Open the selected collection face or named instance and own it in this
+ * style slot. An invalid selection leaves the previous registration intact. */
+bool cui_font_register_style_face(cui_font *, cui_text_style, const char *path, cui_font_face_index,
+                                  const cui_font_axis *, size_t count);
 enum { CUI_FONT_FALLBACK_MAX = 32 };
 /* Explicit, ordered, nonrecursive fallback chain; at most 32 entries.
  * Borrowed fonts must remain alive until chain replacement/clear or owner close.

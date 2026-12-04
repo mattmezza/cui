@@ -401,6 +401,7 @@ struct cui_bridge_app {
     bool (*set_font_placeholders)(void *native, bool enabled);
     cui_text_line_baseline_fn text_line_baseline;
     cui_bridge_status (*register_font_face)(void *native, cui_text_style, const char *path,
+                                            uint16_t collection_index, uint16_t named_instance,
                                             const cui_bridge_font_axis_v1 *, uint32_t count);
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */

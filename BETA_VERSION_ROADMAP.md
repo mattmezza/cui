@@ -11,8 +11,31 @@ change. Defer the full end-to-end comparison with the frozen baseline until
 later under the overall parity goal. Broader language binding coverage follows
 Linux reliability. Full macOS and Windows acceptance and registry publication
 can follow the first beta. Keep shipped subsets compatible.
-No completion percentage or beta date is asserted. Start with **Next milestones**;
-use the checklists below to track acceptance and delivery.
+Start with the next milestones and use the acceptance checklists to
+track release readiness.
+
+## Next milestones, in order
+
+1. **Close known C component API gaps.** Resolve reported API regressions
+   and document consistent component events, state and composition in runnable
+   C examples. Verify the changed paths, then move to layout and typography.
+   Keep the full 78-family end-to-end comparison as a separate follow-up.
+2. **Finish layout and typography.** Start with same-frame multiline reflow
+   when siblings determine the available width. Verify responsive layout and
+   text styling in composed C applications and the WASM gallery.
+3. **Verify accessibility and input.** Finish semantic and input acceptance
+   before taking on Linux platform reliability. Cover keyboard, IME, touch and
+   assistive technology on the supported Linux and browser paths.
+4. **Finish Linux native reliability.** Verify window lifecycle, live resize,
+   rendering and media on Linux.
+5. **Qualify and deliver the first beta.** Publish matching C library, Linux
+   native starter and WASM gallery artifacts with human and agent references.
+
+**Follow-up work.** After accessibility, input and Linux reliability pass,
+resume Python, JavaScript, TypeScript, Go and Rust authoring against the
+verified C APIs. Continue compatibility checks for shipped bindings and
+platforms. Full macOS and Windows acceptance and registry publication remain
+separate follow-ups.
 
 ## At a glance
 
@@ -20,7 +43,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.25**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.25) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live from `fe57f68dc`. Headless Chromium verified navigation, themes, fonts, media and all gallery routes against the deployed site. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live. Headless Chromium verified navigation, themes, fonts, media and all gallery routes at `fe57f68dc`. The live build receipt identifies the revision visitors receive today. [Live build receipt](https://matteo.merola.co/cui/build-info.json) |
 | Control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Released C component work | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.25 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -360,30 +383,7 @@ live-resize Input geometry, Textarea word navigation, Chart and Plot refinements
 and Carousel and Calendar fixes. The responsive native starter and language
 packages match the validated source. [Release evidence](docs/validation/alpha6-release.json)
 
-## Next milestones, in order
-
-1. **Close known C component API gaps.** Resolve reported API regressions
-   and document consistent component events, state and composition in runnable
-   C examples. Verify the changed paths, then move to layout and typography.
-   Keep the full 78-family end-to-end comparison as a separate follow-up.
-2. **Finish layout and typography.** Start with same-frame multiline reflow
-   when siblings determine the available width. Verify responsive layout and
-   text styling in composed C applications and the WASM gallery.
-3. **Verify accessibility and input.** Finish semantic and input acceptance
-   before taking on Linux platform reliability. Cover keyboard, IME, touch and
-   assistive technology on the supported Linux and browser paths.
-4. **Finish Linux native reliability.** Verify window lifecycle, live resize,
-   rendering and media on Linux.
-5. **Qualify and deliver the first beta.** Publish matching C library, Linux
-   native starter and WASM gallery artifacts with human and agent references.
-
-**Follow-up work.** After accessibility, input and Linux reliability pass,
-resume Python, JavaScript, TypeScript, Go and Rust authoring against the
-verified C APIs. Continue compatibility checks for shipped bindings and
-platforms. Full macOS and Windows acceptance and registry publication remain
-separate follow-ups.
-
-### Active work and acceptance gaps
+## Active work and acceptance gaps
 
 Current implementation focuses on C layout and typography alongside remaining
 component API gaps. Resizable respects consumed pointer input. A consumed
@@ -1719,30 +1719,12 @@ Each unchecked row is an **unfinished scope**, potentially containing landed
 subsets. The table also tracks follow-up platform and binding coverage. The
 [first-beta criteria](#beta-exit-criteria) define the initial release scope.
 
-The repository-wide style gate passes locally with clang-format 23.1.2.
-The amalgamation, Go and Rust SDK, and agent skill freshness checks pass
-on the same working tree. Release qualification still requires the complete
-regression and delivery gates on the frozen candidate.
-
-The alpha.19 integration preflight passed the full default WASM gallery check
-in headless Chromium, compiled 126 C excerpts across 80 stories, and verified
-the reproducible native starter archive and all 133 public header hashes.
-It also tested the installed C picker and starter outside the checkout.
-The hosted Pages run still needs to qualify the optional regex profile.
-
-The initial Linux run recorded 802 passes, one stale skill index and two
-missing fixtures. The regenerated skill index passes freshness. The two
-fixture reruns passed with an explicit Noto font and pinned theme files.
-Typography with the five real font faces, the starter bundle, private X11
-resize and AT-SPI paths passed in the full run.
-[Integration preflight](docs/validation/alpha19-integration-preflight.json)
-
-The local `release/alpha19-candidate` ref pins the staged source and all 11
-release assets. The static C archive passes after relocation, and the native
-starter matches the verified gallery download. Installed tests passed for C,
-Python, JavaScript, TypeScript, Go and Rust. Hosted qualification and
-publication remain open.
-[Staging receipt](docs/validation/alpha19-staging.json)
+Current release results appear in [Release wrap-up](#release-wrap-up).
+The alpha.19 Linux and WASM preflight and its staged artifact checks are part
+of the historical release record.
+[Preflight](docs/validation/alpha19-integration-preflight.json) ·
+[Staging receipt](docs/validation/alpha19-staging.json) ·
+[Published alpha.19](docs/validation/alpha19-release.json)
 
 The frozen bridge Icon regression passes its draw, pixel, event and
 allocation checks. Attachment presentation state is allocated per live
@@ -1879,7 +1861,7 @@ Historical source evidence and remaining acceptance:
 
 | Slice | Evidence | Still required |
 | --- | --- | --- |
-| December 4 local integration | Source tree `1128d7731` builds with warnings as errors. Private Xvfb passes all 867 configured Linux checks across two runs, with installed fonts for the three fixture-dependent cases. Separate checks cover retained Textarea reflow, keyboard scrolling, ordered TimeField taps, TextView reading position, workspace layout and touch editing. Headless Chromium passes the focused Scrollable, TimeField and TextView suites and all 49 touch cases. The working tree passes the formatting check that failed on `main`. | Signed integration and hosted checks for this batch. Physical input, assistive technology and GPU acceptance remain open. |
+| December 4 local integration | Source tree `1128d7731` builds with warnings as errors. Private Xvfb passes all 867 configured Linux checks across two runs, with installed fonts for the three fixture-dependent cases. Separate checks cover retained Textarea reflow, keyboard scrolling, ordered TimeField taps, TextView reading position, workspace layout and touch editing. Headless Chromium passes the focused Scrollable, TimeField and TextView suites and all 49 touch cases. The working tree passes the formatting check that failed on `main`. | Integrated in the signed batch through `de6e742fc`. Physical input, assistive technology and GPU acceptance remain open. [Hosted qualification](https://github.com/mattmezza/cui/actions/runs/47389331296) |
 | Working C API branch | `0528116ac` passed all 816 configured Linux checks in private Xvfb, including the native starter and its independent consumer. The default WASM gallery passed headless Chromium. All 128 displayed C excerpts compile. [Integration evidence](docs/validation/c-api-integration-0528116ac.json) | Hosted workflow, optional Regex gallery profile, physical acceptance and release checks remain open. |
 | Combined C API worktree | All 816 private-Xvfb tests pass after a strict 935-step build. The default and Regex-enabled WASM galleries pass the full headless suite and compile all 128 displayed C excerpts. The linked Regex fixture and gallery IME checks also pass. [Local qualification](docs/validation/c-api-combined-4eca8f53e.json) | Integrated locally in `4dd7674e5`. Hosted delivery and physical acceptance remain open. |
 | Signed C API gallery | `40ceb7983` passes the default gallery's headless Chromium suite, including 80 stories and all 133 displayed C excerpts. The downloadable native starter verifies against 508 payload hashes and has the source manifest's exact 78 entries. [Gallery evidence](docs/validation/c-api-gallery-40ceb7983.json) | Verify the revised site's exact release build and deployment. |

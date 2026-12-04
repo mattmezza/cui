@@ -774,6 +774,12 @@ Read matching typed modules `bindings/go/cui/part_shadows.go` and
 outside these bounded mappings. Python deferred CSS/preset requests
 normalize through the owning App's selected library at mount/update.
 
+Retained DatePicker, DateTimePicker and popup ColorPicker also support
+independent ROOT (MAIN alias) and POPUP shadows. Both ColorPicker roles
+are conditional and keep their copied styles in inline HSV mode. See
+`docs/BRIDGE_PART_SHADOWS.md#calendar-and-color-picker-shadows` and
+`bindings/bridge/examples/date_time_appointment.c`.
+
 Use `docs/BUTTON_GROUP.md` for retained Action, Single and Multiple groups.
 The C shell's positive `segment_width` also wraps groups in named Notification
 slots, including under a GroupBox. Run the schedule example with

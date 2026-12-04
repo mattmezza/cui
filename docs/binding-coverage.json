@@ -731,7 +731,8 @@
       },
       "limitations": [
         "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value. Python, JavaScript, TypeScript and Rust also dispatch typed colors through on_color_change. Go uses OnColorChange.",
-        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. It also mounts compact palettes in Dock toolbars. Immediate and retained C share keyboard navigation, confirmation and dialog trigger semantics in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
+        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. It also mounts compact palettes in Dock toolbars. Immediate and retained C share keyboard navigation, confirmation and dialog trigger semantics in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding.",
+        "Retained C accepts independent ROOT and POPUP shadows for the palette. Python, JavaScript, TypeScript and Go fluent setters omit those roles. Rust forwards ROOT to the bridge, omits POPUP, and uses the inline ColorPicker presenter."
       ]
     },
     {
@@ -796,7 +797,8 @@
       "limitations": [
         "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python, JavaScript, TypeScript and Rust also dispatch typed dates through on_date_change. Go uses OnDateChange. Immediate C provides localized numeric fields for single dates and complete ordered ranges. Retained C supports inclusive ranges with an optional end, copied range CHANGE notifications and opt-in popup edges in either mode. Python, JS/TS, Go and Rust omit the range APIs, range and lifecycle payloads, popup capture setter, and locale or trigger presentation setters. Retained C has copied presets and optional Clear and Delete. Retained C also supports optional localized numeric entry for single dates and ordered ranges. Foreign builders omit both action and entry configuration. Immediate and retained C support the civil DateTime variant. Foreign builders omit this variant and its typed event.",
         "Retained C can copy inclusive date limits and unavailable spans and query date eligibility. Python, JavaScript, TypeScript, Go and Rust builders omit the configuration and query.",
-        "Retained C applies the shared pointer cursor override to both the trigger and Clear action, including in DateTimePicker. Language builders omit this cursor setter."
+        "Retained C applies the shared pointer cursor override to both the trigger and Clear action, including in DateTimePicker. Language builders omit this cursor setter.",
+        "Retained C accepts independent ROOT and POPUP shadows for DatePicker and DateTimePicker. Python, JavaScript, TypeScript and Go fluent setters omit those roles. Rust forwards ROOT and MAIN for DatePicker. Its typed roles omit POPUP."
       ]
     },
     {

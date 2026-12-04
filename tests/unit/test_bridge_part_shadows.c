@@ -697,7 +697,7 @@ static void part_input_errors(void) {
     app->stepping = false;
     cui_bridge_destroy(app);
 }
-static void choice_click(cui_bridge_app *app, cui_id id) {
+static void click_control(cui_bridge_app *app, cui_id id) {
     cui_rect bounds = cui_bounds(app->ui, id);
     assert(bounds.w > 0 && bounds.h > 0);
     float x = bounds.x + bounds.w * .5f, y = bounds.y + bounds.h * .5f;
@@ -705,7 +705,7 @@ static void choice_click(cui_bridge_app *app, cui_id id) {
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
 }
 
-static void choice_shadow_bounds(cui_draw_list list, cui_context *ui, cui_id root, cui_id popup) {
+static void popup_shadow_bounds(cui_draw_list list, cui_context *ui, cui_id root, cui_id popup) {
     size_t root_count = 0, popup_count = 0;
     for (size_t i = 0; i < list.count; ++i) {
         const cui_draw_command *draw = &list.commands[i];
@@ -724,6 +724,92 @@ static void choice_shadow_bounds(cui_draw_list list, cui_context *ui, cui_id roo
     }
     assert(root_count == (root != 0));
     assert(popup_count == (popup != 0));
+}
+
+static void picker_parts(cui_bridge_kind kind, bool keyed) {
+    cui_bridge_node picker, table = {0};
+    cui_bridge_app *app = create(keyed ? CUI_BRIDGE_DATA_TABLE : kind, &picker);
+    if (keyed) {
+        table = picker;
+        const char *const columns[] = {"Schedule"};
+        const char *const cells[] = {"Appointment"};
+        const uint32_t rows[] = {7};
+        cui_bridge_node cell;
+        assert(cui_bridge_data_table_set_keyed(app, table, columns, 1, cells, rows, 1) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_data_table_cell_live_content_create_v1(app, table, 7, 0, "Cell", &cell) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_node_create(app, cell, kind, "Appointment", &picker) == CUI_BRIDGE_OK);
+    }
+
+    cui_bridge_node_record *node = bridge_node(app, picker);
+    const bool color = kind == CUI_BRIDGE_COLOR_PICKER;
+    const cui_id trigger = node->id;
+    const cui_bridge_shadow_target_v1 main = target(CUI_BRIDGE_SHADOW_MAIN);
+    const cui_bridge_shadow_target_v1 panel = target(CUI_BRIDGE_SHADOW_POPUP);
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, picker, sizeof main, &main, sizeof info, &info) ==
+           CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_ROOT);
+    assert(info.flags ==
+           (CUI_BRIDGE_SHADOW_SUPPORTED | (color ? CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION : 0)));
+    assert(cui_bridge_shadow_target_query_v1(app, picker, sizeof panel, &panel, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_POPUP);
+    assert(info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    assert(!cui_bridge_box_shadows_supported_v1(kind));
+    cui_bridge_box_shadows_v1 style = mixed();
+    style.count = 1;
+    style.layers[0].rgba = 0x2a13ffff;
+    assert(set_part(app, picker, CUI_BRIDGE_SHADOW_MAIN, &style) == CUI_BRIDGE_OK);
+    style.layers[0].rgba = 0x2a27ffff;
+    assert(set_part(app, picker, CUI_BRIDGE_SHADOW_POPUP, &style) == CUI_BRIDGE_OK);
+    assert(set_part(app, picker, CUI_BRIDGE_SHADOW_TRACK, &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+    memset(&style, 0, sizeof style);
+    const cui_bridge_color_picker_popup_config_v1 config = {.struct_size = sizeof config};
+    if (color) {
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        assert(cui_bridge_color_picker_set_popup_v1(app, picker, &config) == CUI_BRIDGE_OK);
+    }
+    popup_shadow_bounds(render(app, 0), app->ui, trigger, 0);
+    const cui_id popup = bridge_popup_overlay(node)->id;
+    assert(popup);
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, trigger, popup);
+    assert(bridge_popup_overlay(node)->open && !app->event_count);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    popup_shadow_bounds(render(app, 0), app->ui, trigger, 0);
+    assert(!bridge_popup_overlay(node)->open && cui_focused(app->ui) == trigger);
+    assert(!app->event_count);
+
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, trigger, popup);
+    if (keyed) {
+        assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        bridge_finish_bounded_choices(app);
+        assert(!bridge_popup_overlay(node)->open);
+        assert(cui_bridge_data_table_set_loading_v1(app, table, 0) == CUI_BRIDGE_OK);
+        popup_shadow_bounds(render(app, 0), app->ui, trigger, 0);
+        click_control(app, trigger);
+        popup_shadow_bounds(render(app, 0), app->ui, trigger, popup);
+    }
+    if (color) {
+        assert(cui_bridge_color_picker_set_popup_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    }
+    reset_part(app, picker, CUI_BRIDGE_SHADOW_ROOT);
+    if (color) {
+        assert(cui_bridge_color_picker_set_popup_v1(app, picker, &config) == CUI_BRIDGE_OK);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        click_control(app, trigger);
+    }
+    popup_shadow_bounds(render(app, 0), app->ui, 0, popup);
+    reset_part(app, picker, CUI_BRIDGE_SHADOW_POPUP);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    assert(bridge_popup_overlay(node)->open && !app->event_count);
+    cui_bridge_destroy(app);
 }
 
 static void assert_choice_popup_semantics(cui_context *ui, cui_bridge_kind kind, cui_id trigger,
@@ -801,43 +887,43 @@ static void choice_parts(cui_bridge_kind kind, bool keyed) {
     assert(!node->part_shadows);
     assert(set_part(app, choice, CUI_BRIDGE_SHADOW_POPUP, &style) == CUI_BRIDGE_OK);
     style.layers[0].rgba = 0;
-    choice_shadow_bounds(render(app, 0), app->ui, root, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, root, 0);
     assert_choice_popup_semantics(app->ui, kind, trigger, popup, false);
-    choice_click(app, trigger);
-    choice_shadow_bounds(render(app, 0), app->ui, root, popup);
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, root, popup);
     assert_choice_popup_semantics(app->ui, kind, trigger, popup, true);
     if (kind == CUI_BRIDGE_SELECT && !keyed) {
         /* Model remains open while an invalid viewport skips both boxes. */
         float height = app->height;
         app->height = 4;
-        choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
         assert(node->choice_popup.overlay.open);
         app->height = height;
-        choice_shadow_bounds(render(app, 0), app->ui, root, popup);
+        popup_shadow_bounds(render(app, 0), app->ui, root, popup);
     }
     assert(!app->event_count);
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
            CUI_BRIDGE_OK);
-    choice_shadow_bounds(render(app, 0), app->ui, root, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, root, 0);
     assert_choice_popup_semantics(app->ui, kind, trigger, popup, false);
     assert(cui_focused(app->ui) == trigger && !app->event_count);
 
-    choice_click(app, trigger);
-    choice_shadow_bounds(render(app, 0), app->ui, root, popup);
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, root, popup);
     reset_part(app, choice, CUI_BRIDGE_SHADOW_ROOT);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, popup);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, popup);
     if (table.slot) {
         assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
-        choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
         bridge_finish_bounded_choices(app);
         assert(!node->choice_popup.overlay.open && node->part_shadows && !app->event_count);
         assert(cui_bridge_data_table_set_loading_v1(app, table, 0) == CUI_BRIDGE_OK);
-        choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
-        choice_click(app, trigger);
+        popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+        click_control(app, trigger);
     }
-    choice_shadow_bounds(render(app, 0), app->ui, 0, popup);
-    choice_click(app, bridge_node(app, option)->id);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, popup);
+    click_control(app, bridge_node(app, option)->id);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
     assert(app->event_count == 1);
     cui_bridge_event_ex event;
     char text[512];
@@ -845,28 +931,32 @@ static void choice_parts(cui_bridge_kind kind, bool keyed) {
     assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == choice.slot &&
            event.selected.slot == option.slot);
-    choice_click(app, trigger);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, popup);
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, popup);
     assert(cui_bridge_set_disabled(app, choice, 1) == CUI_BRIDGE_OK);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
     assert(!app->event_count);
     assert(cui_bridge_set_disabled(app, choice, 0) == CUI_BRIDGE_OK);
     /* Publish the enabled hit region before sending the next click. */
-    choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
-    choice_click(app, trigger);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, popup);
-    choice_shadow_bounds(render(app, 2), app->ui, 0, 0);
-    choice_shadow_bounds(render(app, 3), app->ui, 0, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    click_control(app, trigger);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, popup);
+    popup_shadow_bounds(render(app, 2), app->ui, 0, 0);
+    popup_shadow_bounds(render(app, 3), app->ui, 0, 0);
     assert(node->part_shadows);
     reset_part(app, choice, CUI_BRIDGE_SHADOW_POPUP);
     assert(!node->part_shadows);
-    choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
+    popup_shadow_bounds(render(app, 0), app->ui, 0, 0);
     assert(!app->event_count);
     cui_bridge_destroy(app);
 }
 
 int main(void) {
     text_style_comparison();
+    picker_parts(CUI_BRIDGE_DATE_PICKER, false);
+    picker_parts(CUI_BRIDGE_DATE_TIME_PICKER, false);
+    picker_parts(CUI_BRIDGE_DATE_TIME_PICKER, true);
+    picker_parts(CUI_BRIDGE_COLOR_PICKER, false);
     choice_parts(CUI_BRIDGE_SELECT, false);
     choice_parts(CUI_BRIDGE_COMBOBOX, false);
     choice_parts(CUI_BRIDGE_MENU, false);

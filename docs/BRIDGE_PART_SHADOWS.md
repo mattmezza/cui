@@ -27,6 +27,8 @@ The legacy `box_shadows` API keeps its existing allowlist. See the
 | Keyed DataTable Select | Fitted or composed trigger | ROOT | POPUP, conditional |
 | Keyed DataTable Combobox | Composed query field | ROOT | POPUP, conditional |
 | Settings Select | Field trigger | ROOT | Checked menu POPUP, conditional |
+| DatePicker and DateTimePicker | Calendar trigger | ROOT | POPUP, conditional |
+| ColorPicker | Palette trigger, conditional | ROOT | POPUP, conditional |
 | Command | Palette frame | ROOT | SEARCH, conditional |
 | Command action Item | Submitted result row, conditional | ROOT | None |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
@@ -183,6 +185,26 @@ to see the options panel styling. Headless checks cover the dialog and its
 scrolling body, Tabs, Settings navigation and virtualization, and the keyed
 Select. Language-builder authoring and renderer-specific visual acceptance
 remain open for these targets.
+
+## Calendar and color picker shadows
+
+Use ROOT or MAIN for the trigger and POPUP for the panel on a retained
+DatePicker, DateTimePicker or ColorPicker. The same calls work in Table and
+keyed DataTable cells that mount live pickers. The DatePicker trigger can
+share a row with Clear or a numeric DateEntry. Those controls have their
+own paint boxes. POPUP follows the outer panel and keeps the same caster
+when its contents need to scroll.
+
+The ColorPicker reports both targets as conditional. You can assign or reset
+them before enabling the palette. Switching an ordinary node to inline HSV
+hides both shadows and keeps the copied lists. Enabling the palette again
+reuses the styles on the same retained handle.
+
+Use the [popup style function above](#choice-controls-and-their-popup-panels) with a picker
+handle, or run the [appointment example](DATE_TIME_PICKER.md#schedule-an-appointment-in-retained-c).
+Python, JS/TS and Go keep their existing fluent component lists. The Rust
+generic target setter forwards ROOT and MAIN for DatePicker. Its typed role
+list omits POPUP. Palette configuration and DateTime authoring remain C-only.
 
 ## Editing frames and inline actions
 

@@ -6251,6 +6251,15 @@
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
           "scope": "Retained C fits inline HSV and a nonmodal palette in card slots. Headless checks cover narrow placement and scrolling, touch outside with preserved focus and input, trigger toggle, accessible swatch confirmation and stale hex during omission or exit. The Appearance example confirms hex from Actions. Language slot acceptance and popup authoring remain open."
+        },
+        {
+          "name": "retained palette trigger and popup shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C sets independent ROOT and POPUP shadows. Both are conditional on the palette presenter and stay authored in inline HSV. The headless C test switches modes, resets a role while inline and inspects the actual painted bounds."
         }
       ],
       "upstream_doc": {
@@ -6955,6 +6964,16 @@
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
           "scope": "The inline Calendar leaves Close and Clear reachable and preserves outside focus. Headless checks cover touch, counted time text, typed value before popup Clear, stale edits during omission and exit, and applied civil time after reopening. The Appointment example exercises the Actions slot. Language builder coverage remains open."
+        },
+        {
+          "name": "retained date trigger and popup shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_part_shadows.c",
+            "bindings/bridge/examples/date_time_appointment.c",
+            "docs/BRIDGE_PART_SHADOWS.md"
+          ],
+          "scope": "Retained C styles the DatePicker and DateTimePicker trigger and panel independently. Headless checks cover caster bounds, focus and silent style changes. The keyed DataTable test covers omission and reopening. The Appointment example runs in ordinary, Notification, Table and keyed DataTable layouts."
         }
       ],
       "upstream_doc": {

@@ -75,6 +75,10 @@ cmake --build build --target bridge_date_time_appointment_example
 
 [Runnable C source](../bindings/bridge/examples/date_time_appointment.c)
 
+The sample applies a medium shadow to the calendar panel. The same target
+API can add a separate shadow to the trigger.
+[Picker shadows](BRIDGE_PART_SHADOWS.md#calendar-and-color-picker-shadows)
+
 Pass `--notification` to run the same example with the DateTimePicker in a
 Notification Actions slot. Its calendar is nonmodal and leaves the card's
 Close target available. [Retained Notification guide](NOTIFICATION_COMPOSITION.md#schedule-a-review-in-retained-c)

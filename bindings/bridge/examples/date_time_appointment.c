@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui.h"
 #include "cui/cui_bridge.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -171,6 +172,12 @@ int main(int argc, char **argv) {
     CHECK(cui_bridge_date_time_picker_set_value_v1(view.app, view.picker, &initial) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_box_shadows_v1 shadow;
+    CHECK(cui_bridge_shadow_preset_v1(CUI_SHADOW_MD, 6, 6, 6, 6, sizeof shadow, &shadow) ==
+          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_set_target_box_shadows_v1(view.app, view.picker, sizeof panel, &panel,
+                                               sizeof shadow, &shadow) == CUI_BRIDGE_OK);
     if (mode == DATA_TABLE || mode == TABLE) {
         CHECK(cui_bridge_set_design_size(view.app, view.picker, CUI_BRIDGE_SIZE_XS) ==
               CUI_BRIDGE_OK);

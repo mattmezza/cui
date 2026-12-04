@@ -3154,8 +3154,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * expose ROOT (also MAIN) and POPUP in supported layouts, surface bodies and
  * Item panels. Settings Select and keyed DataTable Select and Combobox
  * controls use the same roles.
- * DropdownButton ROOT is the split box and POPUP is the main menu. CARD and
- * POPUP may be authored while closed. Command and its action Items expose
+ * DropdownButton ROOT is the split box and POPUP is the main menu.
+ * DatePicker, DateTimePicker and popup ColorPicker use ROOT (also MAIN) on
+ * their trigger and POPUP on their panel. Inline ColorPicker keeps both
+ * overrides dormant until popup mode is configured again. CARD and POPUP
+ * may be authored while closed. Command and its action Items expose
  * ROOT (also MAIN). Row shadows are painted only for submitted result rows.
  * Textarea, InputGroup, its Item actions and ordinary NumberInput use
  * conditional ROOT (also MAIN). NumberInput targets the full outer frame.

@@ -214,6 +214,9 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   buttons. DatePicker and DateTimePicker apply it to the trigger and Clear.
   The WASM previews expose the same options for both families.
   [Cursor guide](docs/INTERACTION.md#customize-a-control-cursor-in-c)
+  DatePicker, DateTimePicker and popup ColorPicker share independent retained
+  trigger and panel shadows. The ColorPicker preserves both styles across
+  inline and popup modes. [Picker shadows](docs/BRIDGE_PART_SHADOWS.md#calendar-and-color-picker-shadows)
   Textarea, ordinary NumberInput, InputGroup and its Item actions share
   conditional ROOT shadows. Headless checks cover the full NumberInput
   frame, independent resetting and live omission inside Notifications.

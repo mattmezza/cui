@@ -1984,6 +1984,12 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
         return role == CUI_BRIDGE_SHADOW_TRACK || role == CUI_BRIDGE_SHADOW_FILL ? role
                                                                                  : UINT32_MAX;
     }
+    if (bridge_bounded_picker_kind(node->kind)) {
+        if (role == CUI_BRIDGE_SHADOW_MAIN)
+            role = CUI_BRIDGE_SHADOW_ROOT;
+        return role == CUI_BRIDGE_SHADOW_ROOT || role == CUI_BRIDGE_SHADOW_POPUP ? role
+                                                                                 : UINT32_MAX;
+    }
     if (bridge_bounded_popup_kind(node->kind)) {
         if (role == CUI_BRIDGE_SHADOW_MAIN)
             role = CUI_BRIDGE_SHADOW_ROOT;
@@ -2057,7 +2063,8 @@ cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bri
         role == CUI_BRIDGE_SHADOW_SEARCH ||
         (role == CUI_BRIDGE_SHADOW_FILL && node->kind == CUI_BRIDGE_PROGRESS) ||
         (role == CUI_BRIDGE_SHADOW_ROOT &&
-         (bridge_command_action_item(app, node) || bridge_edit_frame_shadow(app, node))) ||
+         (bridge_command_action_item(app, node) || bridge_edit_frame_shadow(app, node) ||
+          node->kind == CUI_BRIDGE_COLOR_PICKER)) ||
         (node->kind == CUI_BRIDGE_SLIDER_MODEL &&
          (role == CUI_BRIDGE_SHADOW_START_THUMB || role == CUI_BRIDGE_SHADOW_THUMB)))
         flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
@@ -2167,8 +2174,9 @@ static void bridge_apply_target(cui_bridge_app *app, cui_id id,
     if (!cui_element_set_box_shadows(app->ui, id, layers, style->count, bridge_shadow_radii(style)))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
-static void bridge_apply_choice_shadows(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                        cui_id control, cui_id panel) {
+static void bridge_apply_popup_control_shadows(cui_bridge_app *app,
+                                               const cui_bridge_node_record *node, cui_id control,
+                                               cui_id panel) {
     const cui_bridge_box_shadows_v1 *root = bridge_target_style(node, CUI_BRIDGE_SHADOW_ROOT);
     if (root && cui_core_has_paint_box(app->ui, control))
         bridge_apply_target(app, control, root);
@@ -15523,10 +15531,10 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     }
     if (bridge_bounded_popup_kind(node->kind)) {
         bridge_apply_choice_cursors(app, node);
-        bridge_apply_choice_shadows(app, node, node->id,
-                                    node->kind == CUI_BRIDGE_DROPDOWN_BUTTON
-                                        ? node->menu_state.overlay.id
-                                        : node->choice_popup.overlay.id);
+        bridge_apply_popup_control_shadows(app, node, node->id,
+                                           node->kind == CUI_BRIDGE_DROPDOWN_BUTTON
+                                               ? node->menu_state.overlay.id
+                                               : node->choice_popup.overlay.id);
     }
     free(scratch);
 }
@@ -18502,7 +18510,7 @@ static void bridge_render_data_table_select(cui_bridge_app *app, cui_bridge_node
                                              cui_string(node->detail), items, count, &selected,
                                              &node->choice_popup, options, size);
     bridge_apply_choice_cursors(app, node);
-    bridge_apply_choice_shadows(app, node, node->id, node->choice_popup.overlay.id);
+    bridge_apply_popup_control_shadows(app, node, node->id, node->choice_popup.overlay.id);
     app->bounded_choice_open |= node->choice_popup.overlay.open;
     if (changed) {
         for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling)
@@ -22180,7 +22188,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
                               !cui_setting_item_matches(&owned->items[i], options.query)))
             cui_menu_tree_init(&select->dropdown.menu, overlay->id);
         if (select->field->shadows.schema_version || select->field->part_shadows)
-            bridge_apply_choice_shadows(
+            bridge_apply_popup_control_shadows(
                 app, select->field, bridge_settings_control_id(node->id, owned, i), overlay->id);
     }
     if (owned->state.selected_page < owned->page_count) {
@@ -23460,6 +23468,7 @@ static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
         app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
     else if (result.outcome != CUI_COLOR_HSLA_ENTRY_OK || result.edit_error != CUI_EDIT_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    bridge_apply_popup_control_shadows(app, node, node->id, popup->state.overlay.id);
 
     uint32_t previous = bridge_pack_color(node->color);
     if (result.commit.cause || result.channels.applied_count) {
@@ -23701,6 +23710,7 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
         cui_end_box(app->ui);
     bridge_apply_control_cursor(app->ui, node);
     bridge_apply_part_cursor(app->ui, node, clear);
+    bridge_apply_popup_control_shadows(app, node, node->id, node->date_picker_state.overlay.id);
     if (changed) {
         cui_date date = node->date_selection.start;
         node->value = (double)date.year * 10000 + date.month * 100 + date.day;
@@ -23788,6 +23798,7 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
         app->bounded_choice_open = true;
     if (!result.selection.control.valid && app->frame_error == CUI_BRIDGE_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    bridge_apply_popup_control_shadows(app, node, node->id, owned->state.actions.picker.overlay.id);
 }
 
 static bool bridge_hover_card_trigger_disabled(cui_context *ui,

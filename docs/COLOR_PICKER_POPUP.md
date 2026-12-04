@@ -129,6 +129,10 @@ Saturation/value, hue and alpha bounds are available via
 `cui_bridge_color_part_bounds` in inline mode.
 [Dock toolbar example](DOCK.md#pick-a-color-from-a-retained-panel-toolbar)
 
+Set independent shadows on the trigger and palette panel with the retained
+target API. The styles remain attached to the node when it switches to
+inline HSV. [Picker shadows](BRIDGE_PART_SHADOWS.md#calendar-and-color-picker-shadows)
+
 ### Place a ColorPicker beside a document
 
 Use `cui_bridge_set_visual_size` with a positive width to set the ColorPicker

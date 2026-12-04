@@ -469,7 +469,7 @@ static void reading_workspace(void) {
     assert(cui_bridge_set_visual_size(app, reading, -1, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, -1, 120) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, view, -2, 120) == CUI_BRIDGE_INVALID_ARGUMENT);
-    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, view, -1, -2) == CUI_BRIDGE_INVALID_ARGUMENT);
     step_width(app, 652);
     const cui_text_view_state *state = &app->nodes[view.slot].text_view->state;
     const float wide_height = state->height;
@@ -4823,6 +4823,123 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void text_views_fill_a_reading_workspace(bool side_by_side) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 476};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node toolbar = add(app, root, CUI_BRIDGE_ROW, "Toolbar");
+    const cui_bridge_node panes =
+        add(app, root, side_by_side ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Reading panes");
+    const cui_bridge_node draft = add(app, panes, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node reference = add(app, panes, CUI_BRIDGE_TEXT_VIEW, "Reference");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Status");
+    const cui_bridge_container_layout_v1 insets = {
+        .struct_size = sizeof insets,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_top = 7,
+        .padding_bottom = 9,
+        .padding_left = 8,
+        .padding_right = 12,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, panes, &insets) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, panes, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, toolbar, -1, 38) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, panes, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, draft, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, reference, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1,
+        .thickness = 8,
+        .min_thumb = 12,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, draft, &scrollbar) == CUI_BRIDGE_OK);
+    char markdown[2600] = "Workspace review\n\n";
+    for (unsigned section = 0; section < 12; ++section)
+        strcat(markdown, "The report contains notes for the project owners and a summary of the "
+                         "changes for the current workspace. Read it before publishing.\n\n");
+    assert(cui_bridge_set_text(app, draft, markdown) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, reference, "Published reference") == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *record = &app->nodes[draft.slot];
+    const cui_text_view_state *state = &record->text_view->state;
+    const cui_id scroll = record->id ^ UINT64_C(0x891dd9c052ad9f04);
+    const cui_id bar = cui_scrollbar_id(scroll, true);
+    step_width(app, options.width);
+    const float occupied = 32 + 38 + 30 + 16 + 16;
+    const float available = options.height - occupied;
+    const float initial = side_by_side ? available : (available - 10) / 2;
+    const cui_bridge_rect wide = bounds(app, draft);
+    assert(wide.height == initial && state->viewport.h == initial);
+    assert(bounds(app, reference).height == initial && cui_bounds(app->ui, bar).h == initial);
+    assert(bounds(app, footer).y == app->height - 46);
+    const float content_height = state->height;
+    assert(cui_bridge_text_view_select(app, draft, 0, 9) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, record->id);
+    assert(cui_bridge_queue_scroll(app, wide.x + 24, wide.y + 24, 0, -1) == CUI_BRIDGE_OK);
+
+    app->height = 383;
+    step_width(app, 416);
+    const cui_bridge_rect narrow = bounds(app, draft);
+    const float inner = app->height - occupied;
+    const float smaller = side_by_side ? inner : (inner - 10) / 2;
+    const cui_rect track = cui_bounds(app->ui, bar);
+    assert(narrow.width < wide.width && state->height > content_height);
+    assert(narrow.height == smaller && state->viewport.h == smaller && track.h == smaller);
+    assert(track.x + track.w == narrow.x + narrow.width && track.y == narrow.y);
+    assert(bounds(app, reference).height == smaller && bounds(app, footer).y == app->height - 46);
+    assert(state->scroll.y > 0 && cui_focused(app->ui) == record->id);
+    assert(state->anchor == 0 && state->cursor == 9);
+    empty(app);
+
+    /* Grab the painted thumb, then remove the viewport before releasing it. */
+    const cui_rect thumb =
+        cui_scrollbar_thumb_ex(track, state->scroll.y, track.h, state->height, true, 12);
+    const float x = thumb.x + thumb.w / 2, y = thumb.y + thumb.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, 416);
+    assert(state->scroll.dragging_y);
+    const float before = state->scroll.y;
+    app->height = occupied + (side_by_side ? 0 : 10);
+    step_width(app, 416);
+    cui_bridge_rect collapsed;
+    assert(cui_bridge_node_bounds(app, draft, &collapsed) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, bar).h == 0 && state->glyph_count == 0);
+    assert(!state->scroll.dragging_y && !state->selecting && cui_focused(app->ui) != record->id);
+    assert(state->scroll.y == before && bounds(app, footer).y == app->height - 46);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y + 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 24) == CUI_BRIDGE_OK);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, draft).height == initial && cui_bounds(app->ui, bar).h == initial);
+    assert(state->height == content_height && state->scroll.y == before);
+    char selection[16];
+    uint32_t required;
+    assert(cui_bridge_text_view_copy_selection(app, draft, selection, sizeof selection,
+                                               &required) == CUI_BRIDGE_OK);
+    assert(strcmp(selection, "Workspace") == 0);
+    empty(app);
+
+    assert(cui_bridge_set_visual_size(app, reference, -1, 92) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, reference).height == 92);
+    assert(bounds(app, draft).height == (side_by_side ? available : available - 92 - 10));
+    assert(cui_bridge_set_visual_size(app, reference, -1, 0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, reference).height == 200);
+    assert(bounds(app, draft).height == (side_by_side ? available : available - 200 - 10));
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4930,6 +5047,8 @@ int main(void) {
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();
+    text_views_fill_a_reading_workspace(false);
+    text_views_fill_a_reading_workspace(true);
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
     disclosure_panel_reflows(false, false);

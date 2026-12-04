@@ -4033,6 +4033,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * reflows in the current frame inside a definite-width column, such as a
  * responsive pane.
  * Zero retains component defaults. TextView defaults to 360 by 200.
+ * TextView height -1 fills the inner height of a definite Row or shares
+ * the remaining height of a definite Column with measurable siblings.
+ * Unresolved height uses 200. A definite zero height omits the document
+ * and ends active gestures while preserving its selection and scroll offsets.
  * Table and DataTable width -1 use the definite column's inner width or their
  * share in a definite Row, up to
  * CUI_TABLE_GRID_MAX_WIDTH_V1. An unresolved allocation uses its 480-pixel

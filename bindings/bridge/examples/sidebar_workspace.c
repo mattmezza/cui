@@ -20,7 +20,14 @@ static const char *const page_summaries[] = {
     "Review invoices and payment details.",
     "Browse files shared with your team.",
     "Review the resources used by this workspace.",
-    "Find answers and contact workspace support.",
+    "Review the workspace guide before contacting support.\n\n"
+    "**Navigation**\n\nUse the toolbar to collapse the sidebar. Select a route to change the page. "
+    "The account menu stays at the bottom of the sidebar.\n\n"
+    "**Workspaces**\n\nUse the workspace picker above the routes to switch between Harbor and "
+    "Ferry. The Overview page opens in the selected workspace.\n\n"
+    "**Account**\n\nOpen the account menu to check your current session or sign out. The compact "
+    "sidebar exposes the same actions.\n\n"
+    "**Contact**\n\nSelect and copy the passage you need before opening a support request.",
     "Manage the settings shared by your workspace.",
 };
 enum {
@@ -153,17 +160,16 @@ static void build_workspace(workspace *view) {
                                               "compact-footer", &compact_footer));
     build_account_control(view, compact_footer, true);
 
-    view->page = child(app, body, CUI_BRIDGE_SCROLLABLE, "page", NULL);
+    view->page = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
     require(cui_bridge_set_visual_size(app, view->page, -1, -1));
-    require(cui_bridge_set_scroll_extent(app, view->page, 0, 120));
-    require(cui_bridge_set_scrollbar_style_v1(app, view->page, &scrollbar));
-    cui_bridge_node content = child(app, view->page, CUI_BRIDGE_COLUMN, "page-content", NULL);
-    require(cui_bridge_set_visual_size(app, content, -1, 0));
-    require(cui_bridge_set_gap(app, content, 10));
-    cui_bridge_node title = child(app, content, CUI_BRIDGE_COLUMN, "title-style", NULL);
+    require(cui_bridge_set_gap(app, view->page, 10));
+    cui_bridge_node title = child(app, view->page, CUI_BRIDGE_ROW, "title-style", NULL);
+    require(cui_bridge_set_visual_size(app, title, -1, 40));
     require(cui_bridge_set_text_defaults_v1(app, title, 28, 0, 0));
     view->title = child(app, title, CUI_BRIDGE_LABEL, "page-title", page_names[0]);
-    view->summary = child(app, content, CUI_BRIDGE_LABEL, "page-summary", page_summaries[0]);
+    view->summary = child(app, view->page, CUI_BRIDGE_TEXT_VIEW, "page-summary", page_summaries[0]);
+    require(cui_bridge_set_visual_size(app, view->summary, -1, -1));
+    require(cui_bridge_set_scrollbar_style_v1(app, view->summary, &scrollbar));
 }
 
 static bool same_node(cui_bridge_node a, cui_bridge_node b) {
@@ -294,10 +300,13 @@ int main(int argc, char **argv) {
     } else {
         require(cui_bridge_step(view.app, .016f));
         require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect page, rail;
+        cui_bridge_rect page, rail, document;
         require(cui_bridge_node_bounds(view.app, view.page, &page));
         require(cui_bridge_node_bounds(view.app, view.sidebar, &rail));
-        if (page.y != rail.y || page.height != rail.height || page.height <= 120)
+        require(cui_bridge_node_bounds(view.app, view.summary, &document));
+        if (page.y != rail.y || page.height != rail.height || page.height <= 120 ||
+            document.width != page.width || document.y != page.y + 50 ||
+            document.y + document.height != page.y + page.height)
             status = CUI_BRIDGE_INVALID_STATE;
         headless_click(&view, view.pages[ACTIVITY_PAGE]);
         if (view.current != ACTIVITY_PAGE)

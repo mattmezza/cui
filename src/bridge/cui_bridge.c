@@ -10,6 +10,7 @@
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
+#include "../base/cui_text_view_layout_internal.h"
 #include "../base/cui_tree_drop_internal.h"
 #include "../components/cui_avatar_layout_internal.h"
 #include "../components/cui_button_paint_internal.h"
@@ -1547,6 +1548,7 @@ enum {
     BRIDGE_SCROLLABLE_DEFAULT_HEIGHT = 100,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
     BRIDGE_TEXT_VIEW_DEFAULT_WIDTH = 360,
+    BRIDGE_TEXT_VIEW_DEFAULT_HEIGHT = 200,
     BRIDGE_TREE_DEFAULT_WIDTH = 240,
 };
 
@@ -1556,6 +1558,10 @@ static bool bridge_scroll_viewport_kind(cui_bridge_kind kind) {
 
 static float bridge_text_view_width(const cui_bridge_node_record *node) {
     return node->visual_width != 0 ? node->visual_width : BRIDGE_TEXT_VIEW_DEFAULT_WIDTH;
+}
+
+static float bridge_text_view_height(const cui_bridge_node_record *node) {
+    return node->visual_height > 0 ? node->visual_height : BRIDGE_TEXT_VIEW_DEFAULT_HEIGHT;
 }
 
 static bool bridge_live_table_content_kind(uint32_t kind) {
@@ -8415,9 +8421,10 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
          node->kind == CUI_BRIDGE_GROUP_BOX || virtual_list || number || pagination || node->dock ||
          layout);
-    bool fill_height = height == -1 && (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
-                                        node->kind == CUI_BRIDGE_DATA_TABLE ||
-                                        bridge_scroll_viewport_kind(node->kind));
+    bool fill_height = height == -1 &&
+                       (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
+                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_TEXT_VIEW ||
+                        bridge_scroll_viewport_kind(node->kind));
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
@@ -24221,6 +24228,50 @@ static float bridge_settings_editor_width(cui_bridge_app *app, float requested, 
     return requested < 0 ? available : fminf(requested > 0 ? requested : preferred, available);
 }
 
+static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float assigned_height) {
+    cui_bridge_node_record *node = &app->nodes[slot];
+    const bool in_card = app->notification_slot_width > 0;
+    const float width = in_card ? bridge_notification_content_width(app, node->visual_width)
+                                : bridge_text_view_width(node);
+    if (assigned_height == 0 || (in_card && width <= 2)) {
+        if (node->text_view)
+            cui_text_view_omit_geometry_internal(&node->text_view->state);
+        if (assigned_height == 0) {
+            cui_begin_box(app->ui, 0, (cui_box){.width = width, .fixed_height = true});
+            cui_end_box(app->ui);
+        }
+        return;
+    }
+    if (!node->text_view) {
+        node->text_view = bridge_text_view_create();
+        if (!node->text_view) {
+            app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+            return;
+        }
+    }
+    cui_text_view_state *state = &node->text_view->state;
+    const size_t anchor = state->anchor, cursor = state->cursor;
+    cui_text_view_options options = cui_text_view_default();
+    options.scrollbar_style = node->scrollbar_style;
+    options.width = width;
+    options.height = assigned_height > 0 ? assigned_height : bridge_text_view_height(node);
+    options.scrollable = true;
+    options.disabled = node->disabled;
+    if (in_card) {
+        options.disabled |= app->notification_slot_ending || !cui_frame_sequence(app->ui);
+        if (options.disabled) {
+            state->selecting = false;
+            state->multi_click_release = false;
+        }
+    }
+    if (!cui_text_view_with_code_family_v1(app->ui, node->id, &app->theme, state, options,
+                                           node->text_view->code_family,
+                                           (cui_text_view_link_handler){0}))
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    else if (state->anchor != anchor || state->cursor != cursor)
+        bridge_change(app, slot);
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     cui_bridge_node_record *node = &app->nodes[slot];
     const float disclosure_width = bridge_disclosure_fit_width(app, node);
@@ -24318,40 +24369,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_RESIZABLE) {
         bridge_render_resizable(app, node);
     } else if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
-        if (!node->text_view) {
-            node->text_view = bridge_text_view_create();
-            if (!node->text_view) {
-                app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-                return;
-            }
-        }
-        cui_text_view_state *state = &node->text_view->state;
-        size_t anchor = state->anchor, cursor = state->cursor;
-        cui_text_view_options options = cui_text_view_default();
-        options.scrollbar_style = node->scrollbar_style;
-        options.width = bridge_text_view_width(node);
-        options.height = node->visual_height > 0 ? node->visual_height : 200;
-        options.scrollable = true;
-        options.disabled = node->disabled;
-        const bool in_card = app->notification_slot_width > 0;
-        if (in_card) {
-            options.width = bridge_notification_content_width(app, node->visual_width);
-            options.disabled |= app->notification_slot_ending || !cui_frame_sequence(app->ui);
-            if (options.disabled || options.width <= 2 ||
-                ((state->selecting || state->multi_click_release) &&
-                 !cui_core_previous_pointer_region(app->ui, node->id))) {
-                state->selecting = false;
-                state->multi_click_release = false;
-            }
-        }
-        if (!in_card || options.width > 2) {
-            if (!cui_text_view_with_code_family_v1(app->ui, node->id, &app->theme, state, options,
-                                                   node->text_view->code_family,
-                                                   (cui_text_view_link_handler){0}))
-                app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            else if (state->anchor != anchor || state->cursor != cursor)
-                bridge_change(app, slot);
-        }
+        bridge_render_text_view(app, slot, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TREE) {
         bridge_render_tree(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {
@@ -25388,8 +25406,9 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
 
 static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
     return node->visual_height == -1 &&
-           (node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_DATA_TABLE || node->dock ||
-            bridge_responsive_container(node) || bridge_scroll_viewport_kind(node->kind));
+           (node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_DATA_TABLE ||
+            node->kind == CUI_BRIDGE_TEXT_VIEW || node->dock || bridge_responsive_container(node) ||
+            bridge_scroll_viewport_kind(node->kind));
 }
 
 static float bridge_column_share_height(const cui_bridge_app *app,
@@ -25408,6 +25427,8 @@ static float bridge_column_share_height(const cui_bridge_app *app,
             remaining -= bridge_sidebar_extent(pane).height;
         else if (bridge_scroll_viewport_kind(pane->kind))
             remaining -= bridge_scroll_viewport_height(pane, -1);
+        else if (pane->kind == CUI_BRIDGE_TEXT_VIEW)
+            remaining -= bridge_text_view_height(pane);
         else if (pane->kind == CUI_BRIDGE_DATA_TABLE) {
             float height;
             if (!bridge_measure_fixed_data_table_height(app, pane, defaults, &height))

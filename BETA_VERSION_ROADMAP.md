@@ -398,6 +398,10 @@ left below grouped headings and above a summary footer. Headless checks cover
 Row and Column allocation, fixed-body compatibility, preserved selection
 and scroll, and revised indexed row requests after resize or collapse.
 [Responsive inbox](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+Retained TextView can fill a reading pane alongside another document or
+below a fixed heading. The Harbor example uses it beside a Sidebar. Headless
+C checks wrapped text, scrollbars and selection through resize and omission.
+[Responsive reading pane](docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
 Bounded Tabs position a visible scrollbar against the current viewport on the
 first frame and during resize in either orientation. Input uses the preceding
 frame's hit map. [Bounded Tabs](docs/CHOICE.md#bounded-tab-scrolling)

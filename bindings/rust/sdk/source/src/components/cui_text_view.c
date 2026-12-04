@@ -1529,15 +1529,7 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
     float allocated;
     const bool definite = o.width < 0 && cui_core_query_column_inner_width(ui, &allocated);
     if (definite && allocated == 0) {
-        /* Omit this frame's UI and retire input against the old geometry.
-         * Keep the caller's document, selected range and scroll offsets. */
-        s->glyph_count = 0;
-        s->width = s->height = 0;
-        s->viewport.w = s->viewport.h = 0;
-        s->clamped = false;
-        s->selecting = s->dragged = s->multi_click_release = false;
-        s->secondary_link = 0;
-        s->scroll.dragging_x = s->scroll.dragging_y = false;
+        cui_text_view_omit_geometry_internal(s);
         if (owns_drag)
             shared->dragging = false;
         return true;

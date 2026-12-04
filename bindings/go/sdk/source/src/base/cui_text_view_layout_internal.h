@@ -3,6 +3,17 @@
 #define CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
 #include "cui/cui_text_view.h"
 
+/* Discard the old hit geometry and held input while keeping the reading state. */
+static inline void cui_text_view_omit_geometry_internal(cui_text_view_state *state) {
+    state->glyph_count = 0;
+    state->width = state->height = 0;
+    state->viewport.w = state->viewport.h = 0;
+    state->clamped = false;
+    state->selecting = state->dragged = state->multi_click_release = false;
+    state->secondary_link = 0;
+    state->scroll.dragging_x = state->scroll.dragging_y = false;
+}
+
 /* The styled presenter can route input against existing geometry after preflight
  * and before replacing the caller's glyph workspace. */
 cui_text_view_error cui_text_view_validate_layout(const cui_text_view_state *,

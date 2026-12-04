@@ -481,6 +481,11 @@ Use the editor's layout record for Input or Textarea and the visual-size
 setter for InputGroup. Textarea and TextView wrap at the current width even
 with a fixed Input submitted later. A fixed or default-width TextView also
 reserves its width beside a growing document, including in a fitting Column.
+Set `cui_bridge_set_visual_size(app, document, -1, -1)` to fill a definite
+height, such as below a fixed page heading. Growing TextViews share the
+remaining height in a definite Column. A zero allocation keeps selection
+and scroll while releasing held gestures. An unresolved height uses 200.
+See `docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header`.
 Rows reserve Rating marks and Clear, ordinary Slider widths, and fixed
 SliderModel lengths or cross-axis widths.
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also

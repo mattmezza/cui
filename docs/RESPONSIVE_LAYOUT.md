@@ -493,25 +493,27 @@ cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
 `-1` on the height axis lets ordinary retained Rows, Columns, Docks, Sidebars,
-Scrollables, VirtualLists and DataTables fill the available height. In a
-Column with a definite height, growing children share the space left after padding, gaps
-and fixed-height siblings. Fixed Rows, Columns and Docks contribute their
-declared height. A fixed Sidebar, Scrollable or VirtualList contributes its
-configured or default height. A fixed DataTable with a bound model contributes
+Scrollables, VirtualLists, DataTables and TextViews fill the available height.
+In a Column with a definite height, growing children share the space left
+after padding, gaps and fixed-height siblings. Fixed Rows, Columns and Docks
+contribute their declared height. A fixed Sidebar, Scrollable, VirtualList
+or TextView contributes its configured or default height. A fixed DataTable
+with a bound model contributes
 its body, headings and summary. Floating components use their own placement.
 Nested growing containers pass their assigned height down during the same
 frame. A Sidebar in place of the actions Column can host a pinned account
-menu while its list scrolls. Mount a Scrollable, VirtualList or DataTable
-in the workspace Row to keep it between the toolbar and status bar.
+menu while its list scrolls. Mount a Scrollable, VirtualList, DataTable or
+TextView in the workspace Row to keep it between the toolbar and status bar.
 [Fit a scrolling workspace](SCROLL.md#fill-the-height-of-a-retained-workspace)
 [Sidebar account rail](SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 [DataTable sizing](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+[TextView sizing](TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
 
 If fixed content takes all the available height, a growing container keeps
 its zero-height position and omits its contents until space returns. If a
 flow sibling needs intrinsic measurement, the Column uses ordinary layout
 and the Dock or Sidebar may need a follow-up frame to settle that axis.
-Scrollable, VirtualList and DataTable use their default viewport heights
+Scrollable, VirtualList, DataTable and TextView use their default viewport heights
 for an unresolved allocation.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 

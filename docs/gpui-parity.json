@@ -15589,6 +15589,16 @@
           "scope": "Headless checks verify copyable selection, retained focus and current-frame text geometry through growing and padded nested typography columns in wide, narrow and stacked panes."
         },
         {
+          "name": "retained reading pane height",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/sidebar_workspace.c",
+            "docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header"
+          ],
+          "scope": "Retained C fills or shares a definite height while wrapping at the current width. Headless tests verify scrollbar geometry, selection and scroll across resize, and drag cancellation during collapse. The layout cooperates with fixed or default TextView heights and pinned workspace controls."
+        },
+        {
           "name": "immediate reading pane collapse and reflow",
           "status": "tested",
           "evidence": [

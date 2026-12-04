@@ -504,11 +504,13 @@ The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
 opens Activity under Projects. Search for Ferry in the header picker to switch
 workspaces. Both footer menus expose Account settings and toggle the sample's
 local sign-in state. The navigation and page each scroll within the height
-available below the toolbar. Both use an
+available below the toolbar. The page holds a fixed heading above a
+scrollable TextView. Both viewports use an
 [idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport).
-The page uses [height fill](SCROLL.md#fill-the-height-of-a-retained-workspace).
-Use a C11
-compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
+Open Help to read and select the sample Markdown document.
+[Fill a page with a TextView](TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
+
+Use a C11 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
 for platform dependencies and the compiler and linker commands for a separate
 application. The example target links the C bridge for you.

@@ -127,6 +127,30 @@ width explicitly sizes the view. Unresolved intrinsic widths still use the
 TextView's existing measurement fallback.
 [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+### Fill the viewport below a page header
+
+Place the header and TextView in a definite-height retained Column. Give
+the header a fixed height and the document height `-1`. The document scrolls
+within the space left after the header, padding and gaps.
+
+```c
+cui_bridge_set_visual_size(app, page, -1, -1);
+cui_bridge_set_visual_size(app, heading, -1, 40);
+cui_bridge_set_visual_size(app, document, -1, -1);
+```
+
+In a definite Row, two growing documents can share the width and both fill
+the inner height. In a definite Column, they share the remaining height. Each
+document reflows to its assigned width and updates the scroll range in the
+same frame. A positive height sets a fixed viewport. An unresolved height
+uses 200 logical pixels.
+
+A zero-height document releases active selection and scrollbar gestures
+until space returns. Its selected text and scroll offset survive, subject to
+the reopened viewport's scroll range. The Help page in Harbor Workspace
+shows selectable Markdown beside the account rail.
+[Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
+
 ### Compare a draft with a fixed reference
 
 For a side-by-side review, keep the published reference at a readable width

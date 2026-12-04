@@ -1232,6 +1232,10 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
                                    cui_text_style, float *width);
+/* Flow height of ordinary untracked text in a fitting box with this width as
+ * its available space. Preserves legacy word minima and hard-line behavior. */
+bool cui_core_measure_fitting_text_height(cui_context *, cui_str, float size, float line_height,
+                                          cui_text_style, float width, float *height);
 /* Widest hard line at the ordinary paragraph painter's natural width. */
 bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
                                         cui_text_style, bool wrap, float *width);

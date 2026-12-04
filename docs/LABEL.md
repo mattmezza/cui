@@ -140,11 +140,12 @@ TextView. The Row measures the widest hard line using the current typography,
 including letter spacing when the provider supports it. A text or font change
 resizes the sibling on the same frame. [Shared row sizing](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
-Use the same growing configuration for a heading above a height-filling
-TextView, DataTable or Sidebar in a definite Column. A positive fixed Label
-width also works. The Column reserves the heading's current wrapped height
-before assigning space to the workspace. A growing Label needs a definite
-positive Column width. [Shared column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+Put a Label above a height-filling TextView, DataTable or Sidebar in a
+definite Column. The Column reserves the heading's current wrapped height
+before assigning space to the workspace. An ordinary Label keeps its usual
+word wrapping. For a paragraph Label, use a positive fixed width or give
+a fitting or growing Label a definite positive inner Column width.
+[Shared column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default
 text layout. Labels remain passive. The high-level language builders expose

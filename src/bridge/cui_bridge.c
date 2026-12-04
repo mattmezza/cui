@@ -25463,7 +25463,7 @@ static bool bridge_fills_layout_height(const cui_bridge_node_record *node) {
 
 static float bridge_column_label_width(const cui_bridge_node_record *node, float width) {
     const cui_bridge_label_layout_v1 *layout = node->label_layout;
-    return layout && layout->width != 0 ? (layout->width < 0 ? width : layout->width) : 0;
+    return layout && layout->width > 0 ? layout->width : width;
 }
 
 static float bridge_column_share_height(const cui_bridge_app *app,
@@ -25508,11 +25508,20 @@ static float bridge_column_share_height(const cui_bridge_app *app,
             const cui_bridge_node_record *pane = &app->nodes[child];
             if (pane->kind != CUI_BRIDGE_LABEL)
                 continue;
+            const cui_str text = cui_string(pane->text);
+            const float available = bridge_column_label_width(pane, width);
             float height;
-            if (!cui_core_measure_paragraph_height(app->ui, cui_string(pane->text), size,
-                                                   defaults.line_height, defaults.style,
-                                                   bridge_label_wrap_mode(pane->label_layout),
-                                                   bridge_column_label_width(pane, width), &height))
+            const bool paragraph =
+                pane->label_layout || pane->label_gradient || defaults.style.letter_spacing != 0;
+            const bool measured =
+                paragraph
+                    ? cui_core_measure_paragraph_height(
+                          app->ui, text, size, defaults.line_height, defaults.style,
+                          bridge_label_wrap_mode(pane->label_layout), available, &height)
+                    : cui_core_measure_fitting_text_height(app->ui, text, size,
+                                                           defaults.line_height, defaults.style,
+                                                           available, &height);
+            if (!measured)
                 return -1;
             remaining -= height;
         }

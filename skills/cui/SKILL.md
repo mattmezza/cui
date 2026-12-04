@@ -995,9 +995,9 @@ For an aligned, wrapping retained C Label use
 `0` fits, and a positive width fixes the size. Set
 `CUI_BRIDGE_LABEL_NO_WRAP_V1` to keep only hard breaks. Fixed and growing
 widths can use `CUI_BRIDGE_LABEL_CLIP_V1`. The nearest typography scope still
-applies. In a definite-height Column, a fixed or definite growing Label
-reserves its wrapped height before a sibling fills the remainder. A fitting
-Label still uses ordinary Column layout. Pass `NULL` to reset. See `docs/LABEL.md` and
+applies. In a definite Column, ordinary and configured Labels reserve their
+wrapped height before a sibling fills the remainder. Fitting and growing
+Labels need a definite positive inner width. Pass `NULL` to reset. See `docs/LABEL.md` and
 `bindings/bridge/examples/responsive_workspace.c`.
 Use `CUI_TEXT_ALIGN_START` or `CUI_TEXT_ALIGN_END` for a paragraph or typography
 token. Retained C Label uses `CUI_BRIDGE_LABEL_ALIGN_START_V1` and

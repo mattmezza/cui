@@ -3711,6 +3711,38 @@ bool cui_core_preferred_text_width(cui_context *ui, cui_str text, float size, fl
     return true;
 }
 
+bool cui_core_measure_fitting_text_height(cui_context *ui, cui_str text, float size,
+                                          float line_height, cui_text_style style, float width,
+                                          float *height) {
+    if (!cui_frame_is_submitting(ui) || (!text.data && text.length) || text.length > INT32_MAX ||
+        !isfinite(size) || size <= 0 || !isfinite(line_height) || line_height < 0 ||
+        !isfinite(width) || width <= 0 || !cui_core_text_style_valid(style) ||
+        style.letter_spacing != 0)
+        return false;
+    Clay_LayoutElement element = {.textConfig = {.wrapMode = CLAY_TEXT_WRAP_WORDS}};
+    if (!cui_core_layout_text_style(ui, fminf(size, 65535), fminf(line_height, 65535), style,
+                                    &element.textConfig))
+        return false;
+    cui_core_select_context(ui);
+    Clay_String source = {false, (int32_t)text.length, text.data ? text.data : ""};
+    const Clay__MeasureTextCacheItem *measured =
+        Clay__MeasureTextCached(&source, &element.textConfig);
+    if (ui->error != CUI_OK)
+        return false;
+    element.textElementData.text = source;
+    element.textElementData.preferredDimensions = measured->unwrappedDimensions;
+    /* Match the off-axis clamp of an intrinsic text box inside a Column. */
+    element.dimensions.width =
+        fmaxf(measured->minWidth, fminf(measured->unwrappedDimensions.width, width));
+    const float row_height = element.textConfig.lineHeight > 0
+                                 ? (float)element.textConfig.lineHeight
+                                 : measured->unwrappedDimensions.height;
+    element.dimensions.height = row_height;
+    Clay__WrapMeasuredText(ui->clay, &element, measured, row_height, false);
+    *height = element.dimensions.height;
+    return true;
+}
+
 /* Exact gpui-pre 0.3.8 LineWrapper::is_word_char classifier. Policy adapted
  * from Copyright 2022-2025 Zed Industries, Inc., Apache-2.0; attribution and
  * full license in docs/UNICODE_WRAP.md. This is a source policy, not Unicode

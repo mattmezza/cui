@@ -3220,10 +3220,11 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_responsive_panes.c:wrapped_heading_reserves_workspace_height",
+            "tests/unit/test_bridge_responsive_panes.c:fitting_heading_reserves_workspace_height",
             "tests/unit/test_contextual_wrap_source.c:tracked_paragraph_width",
             "docs/RESPONSIVE_LAYOUT.md"
           ],
-          "scope": "Headless C covers fixed and definite growing widths, three wrap modes, hard and blank lines, inherited typography, and a filling TextView that fits, collapses and returns. Intrinsic Label widths use ordinary layout. The opt-in layout is retained C only."
+          "scope": "Headless C covers fixed, growing and fitting Labels, three paragraph wrap modes, hard and blank lines, inherited typography, and a filling TextView that fits, collapses and returns. Ordinary fitted Labels keep their legacy word-wrap policy. Fitting and growing Labels need a definite positive Column width. Explicit paragraph options are retained C only."
         }
       ],
       "upstream_doc": {

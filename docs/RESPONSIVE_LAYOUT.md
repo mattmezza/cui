@@ -501,12 +501,12 @@ contribute their declared height. A fixed Sidebar, Scrollable, VirtualList,
 TextView or Settings pane contributes its configured or default height. A fixed DataTable
 with a bound model contributes
 its body, headings and summary. Floating components use their own placement.
-For a heading or a paragraph beside a height-filling sibling, configure the
-retained Label with `cui_bridge_label_configure_layout_v1`. Use a fixed width
-or set the width to `-1` in a Column with a definite positive inner width.
-The Column uses the heading's current wrapped height, including hard breaks
-and the scoped line height. The viewport and footer move on that same resize
-frame. [Label layout](LABEL.md#align-a-retained-label-at-its-allocated-width)
+An ordinary retained Label also contributes its current wrapped height. To
+choose alignment, clipping or a wrap policy, configure the Label with
+`cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting
+or growing Label a definite positive inner Column width. Hard breaks and the
+scoped line height contribute to the reservation. The viewport and footer
+move on that same resize frame. [Label layout](LABEL.md#align-a-retained-label-at-its-allocated-width)
 Nested growing containers pass their assigned height down during the same
 frame. A Sidebar in place of the actions Column can host a pinned account
 menu while its list scrolls. Mount a Scrollable, VirtualList, DataTable or
@@ -519,8 +519,7 @@ TextView in the workspace Row to keep it between the toolbar and status bar.
 
 If fixed content takes all the available height, a growing container keeps
 its zero-height position and omits its contents until space returns. If a
-flow sibling needs an unresolved intrinsic measurement, such as a fitting
-Label with width `0`, the Column uses ordinary layout
+flow sibling needs an unresolved intrinsic measurement, the Column uses ordinary layout
 and the Dock or Sidebar may need a follow-up frame to settle that axis.
 Scrollable, VirtualList, DataTable and TextView use their default viewport heights
 for an unresolved allocation.

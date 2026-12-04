@@ -5366,6 +5366,63 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void fitting_heading_reserves_workspace_height(bool paragraph) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 460};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node heading = add(app, root, CUI_BRIDGE_LABEL, "Heading");
+    const cui_bridge_node draft = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Draft");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, draft, "Workspace notes") == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+        .alignment = CUI_BRIDGE_LABEL_ALIGN_CENTER_V1,
+    };
+    if (paragraph)
+        assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+    const char *heading_text[] = {
+        "Change request",
+        "Review the updated guidelines before publishing the workspace changes.\n\nInternal review",
+        "ReleaseNotesWithoutAnySpaces\nReview date and notes\n",
+        "",
+    };
+    const float widths[] = {640, 250, 132, 160};
+    float initial_height = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        assert(cui_bridge_set_text(app, heading, heading_text[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, draft, -1, 52) == CUI_BRIDGE_OK);
+        step_width(app, widths[i]);
+        const cui_rect reference = cui_bounds(app->ui, bridge_node(app, heading)->id);
+        if (i == 0) {
+            assert(reference.w < widths[i] - 32);
+            initial_height = reference.h;
+        }
+        if (i == 1)
+            assert(reference.h > initial_height);
+        assert(cui_bridge_set_visual_size(app, draft, -1, -1) == CUI_BRIDGE_OK);
+        step_width(app, widths[i]);
+        const cui_rect label = cui_bounds(app->ui, bridge_node(app, heading)->id);
+        const cui_bridge_rect content = bounds(app, draft);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(label.x == reference.x && label.y == reference.y);
+        assert(label.w == reference.w && label.h == reference.h);
+        assert(content.y == label.y + label.h + 7);
+        assert(bottom.y == app->height - 48);
+        assert(content.y + content.height + 7 == bottom.y);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void workspace_fills_the_changing_window_height(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5469,6 +5526,8 @@ static void workspace_fills_the_changing_window_height(void) {
 int main(void) {
     wrapped_heading_reserves_workspace_height(false);
     wrapped_heading_reserves_workspace_height(true);
+    fitting_heading_reserves_workspace_height(false);
+    fitting_heading_reserves_workspace_height(true);
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);
     scroll_viewports_fill_height(true);

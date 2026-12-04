@@ -95,3 +95,29 @@ uv run tests/web/test_date_picker_presentation_gallery.py --url https://matteo.m
 uv run tests/web/test_date_picker_actions_gallery.py --url https://matteo.merola.co/cui/
 uv run tests/web/test_date_time_picker_gallery.py --url https://matteo.merola.co/cui/
 ```
+
+## Deployed Attachment, Resizable and VideoPlayer
+
+Headless Chromium verified the public build at `fe57f68dcb08bdfa186189e70d17e10960a374c9`.
+The public build receipt matched this revision across the runs.
+
+- Attachment passed 62 cases across design sizes, densities and orientations.
+  The checks covered uncropped filename and subtitle text, the Open action,
+  actual subtitle pixels and horizontal touch navigation on mobile.
+- Resizable passed 24 geometry cases at three widths, covering both axes,
+  both densities, pointer and touch drag, keyboard resize and disabled grips.
+- VideoPlayer decoded video frames and audio bytes, painted skip and mute
+  icons, and handled seek, keyboard and touch sound controls. Fullscreen
+  targeted the player stage and Escape returned to the gallery. Audio was
+  decoded with browser output muted by the headless harness. Speakers and
+  native playback still need physical acceptance.
+
+[Public build metadata](https://matteo.merola.co/cui/build-info.json) ·
+[Pages run](https://github.com/mattmezza/cui/actions/runs/47336016974)
+
+```sh
+python scripts/verify_developer_site.py --revision fe57f68dcb08bdfa186189e70d17e10960a374c9
+uv run tests/web/test_attachment_sizes.py --url https://matteo.merola.co/cui/
+uv run tests/web/test_resizable_drag.py --url https://matteo.merola.co/cui/
+uv run tests/web/test_video_player_gallery.py --url https://matteo.merola.co/cui/
+```

@@ -383,7 +383,9 @@ TextView inherits the font face and lets its theme-based style inherit size,
 line height and ordinary foreground. Markdown and HTML still apply markup
 styles. Immediate and retained C can set a separate monospace family for
 inline code and code blocks. TextView uses the resolved family's glyph
-advances for selection and hit testing.
+advances for selection and hit testing. A scrollable TextView with line
+anchoring also preserves its reading position across font and line-height changes.
+[TextView reading position](TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows)
 [TextView reading pane](TEXT_VIEW.md#apply-typography-to-a-reading-pane)
 
 Message's built-in slots use the containing box's font and line height.

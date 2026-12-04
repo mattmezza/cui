@@ -124,6 +124,22 @@ When the group has a responsive pane policy, both passes use its current
 width allocations and axis. Skipped zero-width panes contribute neither
 height nor a gap.
 
+A trailing auto-growing editor can change height during its input reducer,
+after an earlier filling viewport has used its provisional height to select
+visible rows and compute its scroll range. Supporting that order requires
+finalizing those viewport projections after measurement. The current Core
+height hook changes a box's size but leaves previously selected paint and
+scrollbar ranges to the component. Keep input in declaration order and verify
+paint, scroll bounds and semantic ranges against the final viewport together.
+
+The existing Core scroll-body constraint is a reference for this order.
+Its V2 API allocates height from completed intrinsic peers and a footer,
+then clamps offsets and projects scrollbar geometry before publishing the
+frame. It uses the stored layout tree without replaying input. A retained
+viewport can follow that approach once its paint can use the final viewport.
+The Core constraint alone does not update visible ranges already chosen by
+TextView or virtual lists. [Scroll-body contract](../SCROLL_LAYOUT.md)
+
 ## Acceptance
 
 Use independently computed width and line-count oracles on an initial

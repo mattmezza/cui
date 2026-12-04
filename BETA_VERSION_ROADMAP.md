@@ -20,7 +20,7 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.25**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.25) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | The homepage, docs and 78 interactive WASM demos are live at alpha.25. Headless Chromium verified the release build from `0762391fa`. The Pages and GitHub starter downloads match byte for byte. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Public website | The redesigned homepage, docs and 78 interactive WASM demos are live from `fe57f68dc`. Headless Chromium verified navigation, themes, fonts, media and all gallery routes against the deployed site. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Control styling | Immediate and retained C share Draw V2 indicator fills for Checkbox and Radio. Switch styles the track and thumb independently. Typed Slider styles the track, fill and both thumb surfaces. Linear Progress styles the track and fill, with smooth updates and loading in retained C. The Radio gallery includes grouped keyboard selection and a standalone controlled option. [Radio guide](docs/RADIO_GROUP.md#style-the-indicators-by-state) |
 | Released C component work | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
 | Packages | Alpha.25 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
@@ -505,11 +505,12 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. Public verification on revision `3be0a8d99` checked versioned
+between frames. Public verification on revision `fe57f68dc` checked versioned
 assets, 78 catalog entries, matching API headers and the native starter
 archive. All five Chromium shards passed. A separate public browser test
 opened all 78 gallery routes and checked the redesign's fonts, media, clipboard,
-search, themes and responsive widths.
+search, themes and responsive widths. The prior deployment's stylesheet and
+WASM still match their published checksums at their original URLs.
 The live Pages workflow now runs the same browser checks across five shards.
 The gallery puts its shell, WASM, fonts, modules and JSON dependencies under one
 content-keyed path because the Pages cache can ignore query strings. The Pages
@@ -517,7 +518,7 @@ verifier checks the published runtime against the build receipt. Deployments
 carry the previous bundle for cached pages. Stable JSON export paths remain
 available for direct access.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/47301342006) ·
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/47336016974) ·
 [Live build metadata](https://matteo.merola.co/cui/build-info.json)
 
 Retained C can allocate a sidebar and content pane from their minimum widths
@@ -1564,7 +1565,8 @@ subsets keep their compatibility checks and documented limitations.
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private
    AT-SPI client verifies that labels resolve while mounted and that the relation
-   disappears and returns with the label. [Label relationships](docs/NATIVE_ACCESSIBILITY.md#label-relationships)
+   disappears and returns with the label. The install receipt includes the
+   pinned relation patch and its checksum. [Label relationships](docs/NATIVE_ACCESSIBILITY.md#label-relationships)
    An overflowing TextView can receive Tab focus and scroll with hidden bars.
    Headless C and Chromium verify line and page navigation, unchanged selection
    and return to the start of the document. [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)
@@ -1789,6 +1791,11 @@ that every listed defect still reproduces.
   dates and ranges, presets and Clear, and civil DateTime on Pages revision
   `72cea9ad6` with desktop pointer and emulated touch.
   [Deployment evidence and commands](docs/validation/website-redesign-2026-12-02.md#deployed-datepicker)
+- [x] **Attachment, Resizable and VideoPlayer gallery deployment acceptance** ·
+  Pages revision `fe57f68dc` passed 62 Attachment sizing cases and 24 Resizable
+  drag cases. VideoPlayer passed decoding, seek, sound controls and player-only
+  fullscreen in headless Chromium.
+  [Deployment evidence and commands](docs/validation/website-redesign-2026-12-02.md#deployed-attachment-resizable-and-videoplayer)
 - [ ] **Images and presentation:** real Attachment/Image previews, avatar stack,
   semantic Alert/Bubble variants, reusable Message demo, Notification action/close
   spacing and Markdown code blocks.
@@ -1824,6 +1831,7 @@ Historical source evidence and remaining acceptance:
 
 | Slice | Evidence | Still required |
 | --- | --- | --- |
+| December 4 local integration | Source tree `1128d7731` builds with warnings as errors. Private Xvfb passes all 867 configured Linux checks across two runs, with installed fonts for the three fixture-dependent cases. Separate checks cover retained Textarea reflow, keyboard scrolling, ordered TimeField taps, TextView reading position, workspace layout and touch editing. Headless Chromium passes the focused Scrollable, TimeField and TextView suites and all 49 touch cases. The working tree passes the formatting check that failed on `main`. | Signed integration and hosted checks for this batch. Physical input, assistive technology and GPU acceptance remain open. |
 | Working C API branch | `0528116ac` passed all 816 configured Linux checks in private Xvfb, including the native starter and its independent consumer. The default WASM gallery passed headless Chromium. All 128 displayed C excerpts compile. [Integration evidence](docs/validation/c-api-integration-0528116ac.json) | Hosted workflow, optional Regex gallery profile, physical acceptance and release checks remain open. |
 | Combined C API worktree | All 816 private-Xvfb tests pass after a strict 935-step build. The default and Regex-enabled WASM galleries pass the full headless suite and compile all 128 displayed C excerpts. The linked Regex fixture and gallery IME checks also pass. [Local qualification](docs/validation/c-api-combined-4eca8f53e.json) | Integrated locally in `4dd7674e5`. Hosted delivery and physical acceptance remain open. |
 | Signed C API gallery | `40ceb7983` passes the default gallery's headless Chromium suite, including 80 stories and all 133 displayed C excerpts. The downloadable native starter verifies against 508 payload hashes and has the source manifest's exact 78 entries. [Gallery evidence](docs/validation/c-api-gallery-40ceb7983.json) | Verify the revised site's exact release build and deployment. |

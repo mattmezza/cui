@@ -111,6 +111,10 @@ Retained C also supports `cui_bridge_set_design_size` on Accordion and
 Collapsible and `cui_bridge_set_control_cursor_v1` on a Collapsible or direct
 Accordion Item. Size and cursor updates preserve expansion and queue no change.
 See `docs/BRIDGE_COMPONENTS.md#resize-retained-disclosures` for precedence.
+Retained disclosure configuration width `-1` fills a definite Column or
+Row share. Open panels pass their inside width to growing content on the
+same step, including inside a clipped card.
+See `docs/BRIDGE_COMPONENTS.md#fit-open-disclosure-panels-to-the-current-width`.
 Use box text defaults for built-in Accordion and Collapsible titles.
 An explicit design size still sets the title size. Authored title tokens
 and trigger boxes keep their own metrics. Use a wrapping title token for

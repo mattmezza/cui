@@ -22,7 +22,17 @@ static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node node) {
 
 static void step_width(cui_bridge_app *app, float width) {
     app->width = width;
-    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_status status = cui_bridge_step(app, .016f);
+    if (status != CUI_BRIDGE_OK) {
+        cui_diagnostic diagnostic;
+        fprintf(stderr, "Step at width %.2f: %s (Core %d)\n", width,
+                cui_bridge_status_message(status), cui_last_error(app->ui));
+        if (cui_first_diagnostic(app->ui, &diagnostic))
+            fprintf(stderr, "Core operation %s, detail %d, ID %llu, frame %llu\n",
+                    diagnostic.operation, diagnostic.detail, (unsigned long long)diagnostic.id,
+                    (unsigned long long)diagnostic.frame_sequence);
+    }
+    assert(status == CUI_BRIDGE_OK);
 }
 
 static void empty(cui_bridge_app *app) {
@@ -4229,6 +4239,110 @@ static void group_box_reflows_its_padded_body(bool row) {
     cui_bridge_destroy(app);
 }
 
+static void disclosure_panel_reflows(bool accordion, bool row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 720,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root =
+        add(app, (cui_bridge_node){0}, row ? CUI_BRIDGE_ROW : CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node disclosure =
+        add(app, root, accordion ? CUI_BRIDGE_ACCORDION : CUI_BRIDGE_COLLAPSIBLE, "Preferences");
+    const cui_bridge_node trigger =
+        accordion ? add(app, disclosure, CUI_BRIDGE_ITEM, "Review settings") : disclosure;
+    const cui_bridge_node doc = add(app, trigger, CUI_BRIDGE_TEXT_VIEW, "Guide");
+    const cui_bridge_node save = add(app, trigger, CUI_BRIDGE_BUTTON, "Save");
+    cui_bridge_node side = {0};
+    const float side_width = 136, gap = 12;
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    if (row) {
+        side = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Status");
+        assert(cui_bridge_set_visual_size(app, side, side_width, 88) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_scrollbar_style_v1(app, side, &scrollbar) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, side, "Your preferences apply to the whole workspace.") ==
+               CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_gap(app, root, gap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, trigger, "Review settings") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save") == CUI_BRIDGE_OK);
+    cui_bridge_disclosure_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = 1,
+        .flags =
+            CUI_BRIDGE_DISCLOSURE_CUSTOM_CARD_V1 | CUI_BRIDGE_DISCLOSURE_CLIP_CARD_V1 |
+            (accordion ? CUI_BRIDGE_DISCLOSURE_JOINED_V1 | CUI_BRIDGE_DISCLOSURE_ALLOW_COLLAPSE_V1
+                       : CUI_BRIDGE_DISCLOSURE_BORDERLESS_V1),
+        .width = -1,
+        .card_padding = 7.5f,
+        .card_gap = 5,
+    };
+    assert(cui_bridge_disclosure_configure_v1(app, disclosure, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, trigger, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, doc, -1, 150) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scrollbar_style_v1(app, doc, &scrollbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, doc,
+                               "Review the current notification policy and the contacts who can "
+                               "approve changes. Save once you have read the options for the team "
+                               "and confirmed the project settings.") == CUI_BRIDGE_OK);
+
+    const float gutter = 32 + (row ? side_width + gap : 0);
+    const float insets = 2 * (truncf(config.card_padding) + truncf(app->theme.padding));
+    step_width(app, options.width);
+    const cui_text_view_state *view = &bridge_node(app, doc)->text_view->state;
+    assert(view->viewport.w == options.width - gutter - insets);
+    assert(bounds(app, doc).width == view->viewport.w);
+    const float initial_height = view->height;
+    empty(app);
+
+    const cui_bridge_rect button = bounds(app, save);
+    const float x = button.x + button.width / 2, y = button.y + button.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, gutter + 204);
+    assert(bounds(app, doc).width == 204 - insets);
+    assert(view->viewport.w == bounds(app, doc).width && view->height > initial_height);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot);
+    empty(app);
+
+    cui_focus(app->ui, bridge_node(app, trigger)->id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, gutter);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, trigger, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, doc, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    uint32_t expanded;
+    assert(cui_bridge_get_checked(app, trigger, &expanded) == CUI_BRIDGE_OK && expanded);
+    empty(app);
+
+    step_width(app, options.width);
+    assert(view->viewport.w == options.width - gutter - insets && view->height == initial_height);
+    assert(cui_bridge_get_checked(app, trigger, &expanded) == CUI_BRIDGE_OK && expanded);
+    empty(app);
+    if (row) {
+        config.width = 224;
+        assert(cui_bridge_disclosure_configure_v1(app, disclosure, &config) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, side, -1, 88) == CUI_BRIDGE_OK);
+        step_width(app, 532);
+        const cui_text_view_state *status_text = &bridge_node(app, side)->text_view->state;
+        assert(view->viewport.w == config.width - insets);
+        assert(status_text->viewport.w == 532 - 32 - gap - config.width);
+        assert(status_text->viewport.w == bounds(app, side).width);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void dock_shares_width_in_a_nested_row(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4478,6 +4592,10 @@ int main(void) {
     workspace_fills_the_changing_window_height();
     dock_shares_width_in_a_nested_row();
     dock_fills_a_nested_column();
+    disclosure_panel_reflows(false, false);
+    disclosure_panel_reflows(false, true);
+    disclosure_panel_reflows(true, false);
+    disclosure_panel_reflows(true, true);
     group_box_reflows_its_padded_body(false);
     group_box_reflows_its_padded_body(true);
     reading_reflows_beside_group_box(false);

@@ -393,13 +393,23 @@ bridge_disclosure_trigger_style(const cui_bridge_node_record *node) {
     return style;
 }
 
+static float bridge_disclosure_fit_width(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    const float width = node->disclosure_config ? node->disclosure_config->width : 0;
+    if (width < 0) {
+        const float available = bridge_layout_parent_width(app, node);
+        if (available >= 0)
+            return available;
+    }
+    return width;
+}
+
 static cui_disclosure_presentation
-bridge_disclosure_presentation(const cui_bridge_node_record *node, cui_box *card) {
+bridge_disclosure_presentation(const cui_bridge_node_record *node, float width, cui_box *card) {
     cui_disclosure_presentation result = {.design_size = (cui_design_size)node->size};
     const cui_bridge_disclosure_config_v1 *config = node->disclosure_config;
     if (!config)
         return result;
-    result.width = config->width;
+    result.width = width;
     result.collapsed_icon = cui_string(config->collapsed_icon);
     result.expanded_icon = cui_string(config->expanded_icon);
     result.joined = (config->flags & CUI_BRIDGE_DISCLOSURE_JOINED_V1) != 0;

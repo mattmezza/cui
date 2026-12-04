@@ -399,6 +399,11 @@ definite Column or its share of a definite Row. A growing TextView in the
 card sees the width after theme padding on the same frame. The title
 inherits the enclosing Row or Column typography.
 [GroupBox example](CONTENT.md#give-a-groupbox-the-remaining-width)
+Accordion and Collapsible use their configured width. A positive width
+reserves that space. Set `width = -1` in their disclosure configuration
+to share a definite Row or fill a definite Column. The open panels pass
+their current width to growing children during resize.
+[Disclosure panel layout](BRIDGE_COMPONENTS.md#fit-open-disclosure-panels-to-the-current-width)
 Standalone Badge and Tag labels also contribute their current text and insets.
 Use them beside a growing document to keep the resize and text wrapping in
 the same frame, even when a status label changes.

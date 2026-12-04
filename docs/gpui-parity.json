@@ -29,6 +29,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained same-frame open-panel sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Configured fill width works in a definite Column or an allocated Row share. Headless C checks text wrapping inside a clipped open panel, one button activation during resize and silent zero-width omission. Fixed-width disclosures contribute their width beside a growing sibling."
+        },
+        {
           "name": "box-scoped default title typography",
           "status": "tested",
           "evidence": [
@@ -1887,6 +1897,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained same-frame open-panel sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Configured fill width works in a definite Column or an allocated Row share. Headless C checks text wrapping inside a clipped open panel, one button activation during resize and silent zero-width omission. Fixed-width disclosures contribute their width beside a growing sibling."
+        },
         {
           "name": "box-scoped default title typography",
           "status": "tested",
@@ -15509,6 +15529,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "distinct mounted parts during simultaneous document reflow",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/unit/test_text_view.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Text and block parts, link fragments and table scrollers mix their source key before combining it with the parent ID. The retained resize fixture reproduces overlapping wrapped offsets in two neighboring documents without duplicate box errors. Existing link and selection tests exercise the updated IDs."
+        },
         {
           "name": "shared alphabetic baseline for text and inline code",
           "status": "tested",

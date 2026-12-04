@@ -15131,7 +15131,8 @@ bridge_choice_selected_item(const cui_bridge_app *app, const cui_bridge_node_rec
                : NULL;
 }
 
-static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
+static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
+                                float disclosure_width) {
     bool accordion = node->kind == CUI_BRIDGE_ACCORDION;
     size_t style_bytes =
         accordion ? BRIDGE_GROUP_MAX_ITEMS * sizeof(cui_disclosure_trigger_style) : 0;
@@ -15595,7 +15596,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 .separator = node->disclosure_divider,
             };
             cui_box card;
-            cui_disclosure_presentation paint = bridge_disclosure_presentation(node, &card);
+            cui_disclosure_presentation paint =
+                bridge_disclosure_presentation(node, disclosure_width, &card);
             if (node->disclosure_headings || heading_count ||
                 (paint.joined && appearance.separator))
                 paint.appearance = &appearance;
@@ -24121,6 +24123,9 @@ static float bridge_settings_editor_width(cui_bridge_app *app, float requested, 
 
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float assigned_height) {
     cui_bridge_node_record *node = &app->nodes[slot];
+    const float disclosure_width = bridge_disclosure_fit_width(app, node);
+    if (disclosure_width == 0 && node->disclosure_config && node->disclosure_config->width < 0)
+        return;
     bool previous_disabled = node->disabled;
     node->disabled = node->disabled || app->render_disabled;
     if (node->kind != CUI_BRIDGE_INPUT)
@@ -24293,7 +24298,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             bridge_retire_bounded_popup(app, node);
             cui_begin_box(app->ui, 0, (cui_box){.inert = true});
         }
-        bridge_render_group(app, slot, node);
+        bridge_render_group(app, slot, node, disclosure_width);
         if (suspended)
             cui_end_box(app->ui);
     } else if (node->kind == CUI_BRIDGE_ITEM) {
@@ -24316,7 +24321,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                 .trigger = bridge_disclosure_heading_appearance(node->disclosure_headings),
             };
             cui_box card;
-            cui_disclosure_presentation paint = bridge_disclosure_presentation(node, &card);
+            cui_disclosure_presentation paint =
+                bridge_disclosure_presentation(node, disclosure_width, &card);
             if (node->disclosure_headings)
                 paint.appearance = &appearance;
             const cui_disclosure_trigger_style style = bridge_disclosure_trigger_style(node);
@@ -24754,6 +24760,8 @@ static float bridge_row_requested_width(const cui_bridge_app *app,
                                         const cui_bridge_node_record *child) {
     if (child->kind == CUI_BRIDGE_LABEL)
         return child->label_layout ? child->label_layout->width : 0;
+    if (child->disclosure_config)
+        return child->disclosure_config->width;
     if (child->kind == CUI_BRIDGE_COMMAND)
         return bridge_command_width(child);
     if (child->kind == CUI_BRIDGE_PROGRESS)
@@ -24837,6 +24845,10 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
     case CUI_BRIDGE_IMAGE:
         *width = bridge_image_extent(node).width;
         return true;
+    case CUI_BRIDGE_ACCORDION:
+    case CUI_BRIDGE_COLLAPSIBLE:
+        *width = node->disclosure_config ? node->disclosure_config->width : 0;
+        return *width > 0;
     case CUI_BRIDGE_ATTACHMENT:
         return bridge_measure_attachment_width(app, node, width);
     case CUI_BRIDGE_EMPTY_VIEW:
@@ -25200,7 +25212,9 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
  * They also handle a zero allocation, including retiring active gestures. */
 static bool bridge_uses_definite_column_width(cui_bridge_kind kind) {
     switch (kind) {
+    case CUI_BRIDGE_ACCORDION:
     case CUI_BRIDGE_CHART:
+    case CUI_BRIDGE_COLLAPSIBLE:
     case CUI_BRIDGE_DATA_TABLE:
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_DOCK:

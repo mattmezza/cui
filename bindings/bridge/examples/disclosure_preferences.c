@@ -99,8 +99,12 @@ int main(int argc, char **argv) {
     CHECK(node(&view, advanced, CUI_BRIDGE_LABEL, "role", "Role: Workspace admin", &advanced_text));
     CHECK(node(&view, view.group, CUI_BRIDGE_ITEM, "notifications", "Notifications",
                &view.notifications));
-    CHECK(node(&view, view.notifications, CUI_BRIDGE_LABEL, "digest", "Weekly email digest",
+    CHECK(node(&view, view.notifications, CUI_BRIDGE_TEXT_VIEW, "digest",
+               "**Weekly email digest**\n\n"
+               "The digest includes unread mentions and requests from your team. "
+               "You can set its delivery day in your account preferences.",
                &notice_text));
+    CHECK(cui_bridge_set_visual_size(view.app, notice_text, -1, 110) == CUI_BRIDGE_OK);
 
     const cui_bridge_disclosure_config_v1 card = {
         .struct_size = sizeof card,

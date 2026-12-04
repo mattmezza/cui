@@ -3394,8 +3394,11 @@ typedef struct {
  * Exact size and schema 1. Design size uses CUI_BRIDGE_SIZE_* and shares
  * the same setting as cui_bridge_set_design_size; the last write wins.
  * Clearing the configuration restores the inherited size.
- * Width is -1 to fill, 0 to fit, or a positive logical width up to 4096. Icon
- * arrays must contain a NUL and name an embedded catalog icon or path. Empty
+ * Width is -1 to fill a definite Column or an allocated Row share, 0 to fit,
+ * or a positive logical width up to 4096. Constrained panels size their content
+ * using the current width. An unresolved fill uses ordinary grow layout.
+ * A definite zero allocation omits the disclosure and preserves expansion.
+ * Icon arrays must contain a NUL and name an embedded catalog icon or path. Empty
  * names use chevrons. BORDERED adds the theme outline to Accordion. JOINED puts
  * its sections inside one card. SINGLE closes siblings on opening an Item.
  * ALLOW_COLLAPSE lets an expanded Item close on activation. These four flags

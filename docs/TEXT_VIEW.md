@@ -153,9 +153,9 @@ cui_bridge_status size_review(cui_bridge_app *app, cui_bridge_node row,
 
 The reference reserves its width before the draft wraps, including inside a
 fitting Column with padding. Changes to the reference width and window width
-take effect in the same step. A zero allocation for the draft hides its paint
-and semantics and ends a selection drag. The selected text remains available
-after the pane reopens. To keep both panes visible in narrow windows, use
+take effect in the same step. The documents wrap independently. A zero
+allocation for the draft hides its paint and semantics and ends a selection
+drag. The selected text remains available after the pane reopens. To keep both panes visible in narrow windows, use
 [stacking responsive panes](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit).
 
 ## Switch format while the view is open
@@ -845,8 +845,10 @@ navigation and the view's boolean submission result.
 
 The record includes the TextView mount ID, the activated link fragment and
 the URI's byte range in the submitted source revision. A wrapped link can
-have more than one fragment. Accepted primary, keyboard and accessibility
-events include Core activation evidence. Raw secondary releases carry a
+have more than one fragment. Use the owner and source range in application
+state. Fragment IDs identify rendered targets and can change when a link wraps
+to different lines. Accepted primary, keyboard and accessibility events
+include Core activation evidence. Raw secondary releases carry a
 separate pointer sample with the actual release data. Check
 `CUI_COMPONENT_EVENT_HAS_ACTIVATION` before reading the Core snapshot.
 An unmatched release, cancellation, omission or document replacement drops

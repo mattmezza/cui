@@ -809,6 +809,15 @@ document reflows within theme padding on the resize frame. Headless C covers
 nested insets, one activation during resize and omission at zero width. The
 workspace uses a growing GroupBox around its guide.
 [GroupBox layout](docs/CONTENT.md#give-a-groupbox-the-remaining-width)
+Retained Accordion and Collapsible apply configured fill widths inside a
+definite Row or Column, including joined and clipped cards. Headless C
+checks open-panel reflow, a Button activation during resize, zero-width
+omission with expansion preserved and fixed widths beside a growing sibling.
+[Disclosure layout](docs/BRIDGE_COMPONENTS.md#fit-open-disclosure-panels-to-the-current-width)
+The same fixture reproduces a duplicate TextView box ID during resize with
+two documents. TextView derives rendered parts from the mount and mixed
+source keys. Link activation and selection regressions still pass.
+[Side-by-side TextViews](docs/TEXT_VIEW.md#compare-a-draft-with-a-fixed-reference)
 Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
 widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths

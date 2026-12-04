@@ -403,13 +403,33 @@ static size_t cui_text_view_pointer_hit(const cui_text_view_state *s, float x, f
                                         cui_text_view_table_mode mode) {
     return cui_text_view_hit(s, x + cui_text_view_table_offset(s, y, mode), y);
 }
+/* Mix the source key before combining it with the owner. Directly XORing
+ * low byte offsets or block ordinals with sequential owners makes distinct
+ * documents alias whenever those low bits change together. */
+static cui_id cui_text_view_part_id(cui_id owner, uint64_t domain, uint64_t source) {
+    uint64_t key = source + domain;
+    key = (key ^ (key >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    key = (key ^ (key >> 27)) * UINT64_C(0x94d049bb133111eb);
+    cui_id id = owner ^ (key ^ (key >> 31));
+    return id ? id : domain;
+}
+
+static cui_id cui_text_view_table_scroll_id(cui_id id, size_t first) {
+    return cui_text_view_part_id(id, UINT64_C(0x9c7a1d9300000000), first);
+}
+
+static cui_id cui_text_view_link_id(cui_id id, size_t destination, size_t text_start) {
+    return cui_text_view_part_id(id, UINT64_C(0x951f5d7100000000),
+                                 (uint64_t)destination | ((uint64_t)text_start << 24));
+}
+
 static bool cui_text_view_selection_target(const cui_text_view_state *s, cui_id root,
                                            cui_id target) {
     if (target == root || target == (root ^ UINT64_C(0x891dd9c052ad9f04)))
         return true;
     for (size_t i = 0; i < s->block_count; ++i)
         if (s->workspace.blocks[i].kind == CUI_TEXT_VIEW_TABLE_CELL &&
-            target == (root ^ UINT64_C(0x9c7a1d9300000000) ^ (uint64_t)i))
+            target == cui_text_view_table_scroll_id(root, i))
             return true;
     for (size_t i = 0; i < s->glyph_count; ++i) {
         const cui_text_view_glyph *g = &s->workspace.glyphs[i];
@@ -423,8 +443,7 @@ static bool cui_text_view_selection_target(const cui_text_view_state *s, cui_id 
                 old->link.end == span->link.end)
                 continue;
         }
-        cui_id link = root ^ UINT64_C(0x951f5d7100000000) ^ (uint64_t)span->link.begin ^
-                      ((uint64_t)g->text.begin << 24);
+        cui_id link = cui_text_view_link_id(root, span->link.begin, g->text.begin);
         if (target == link)
             return true;
     }
@@ -1138,7 +1157,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             continue;
         r.x -= origin_x;
         r.y -= origin_y;
-        cui_id part = id ^ UINT64_C(0x451ddbcb00000000) ^ (uint64_t)i;
+        cui_id part = cui_text_view_part_id(id, UINT64_C(0x451ddbcb00000000), i);
         if (b->list_item && b->kind != CUI_TEXT_VIEW_LIST_ITEM &&
             b->kind != CUI_TEXT_VIEW_TABLE_CELL) {
             cui_rect prefix = r;
@@ -1221,8 +1240,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             i = end;
             continue;
         }
-        cui_id link_id = id ^ UINT64_C(0x951f5d7100000000) ^ (uint64_t)span->link.begin ^
-                         ((uint64_t)first->text.begin << 24);
+        cui_id link_id = cui_text_view_link_id(id, span->link.begin, first->text.begin);
         cui_text_view_block *block = &s->workspace.blocks[first->block];
         bool cell = block->kind == CUI_TEXT_VIEW_TABLE_CELL;
         r.x -= origin_x;
@@ -1283,7 +1301,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
         const size_t color_count = colored ? cui_text_view_collect_colors(s, first, last, p, o) : 0;
         cui_rect r = cui_text_view_cell_bounds(first, last);
         const float text_left = r.x;
-        cui_id leaf = id ^ UINT64_C(0x164b82d900000000) ^ (uint64_t)first->text.begin;
+        cui_id leaf = cui_text_view_part_id(id, UINT64_C(0x164b82d900000000), first->text.begin);
         bool is_link = span->link.end > span->link.begin;
         cui_text_view_block *block = &s->workspace.blocks[first->block];
         bool cell = block->kind == CUI_TEXT_VIEW_TABLE_CELL;
@@ -1357,7 +1375,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
     /* Actions paint after document glyphs so the code overlay covers underlying text. */
     for (size_t i = begin; i < finish; ++i) {
         cui_text_view_block *b = &s->workspace.blocks[i];
-        cui_id part = id ^ UINT64_C(0x451ddbcb00000000) ^ (uint64_t)i;
+        cui_id part = cui_text_view_part_id(id, UINT64_C(0x451ddbcb00000000), i);
         if (b->actions_height > 0 && ((b->kind == CUI_TEXT_VIEW_CODE_BLOCK && o.code_actions) ||
                                       (b->kind == CUI_TEXT_VIEW_TABLE_CELL && o.table_actions))) {
             bool code = b->kind == CUI_TEXT_VIEW_CODE_BLOCK;
@@ -1400,9 +1418,6 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
         }
     }
 }
-static cui_id cui_text_view_table_scroll_id(cui_id id, size_t first) {
-    return id ^ UINT64_C(0x9c7a1d9300000000) ^ (uint64_t)first;
-}
 static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_text_view_state *s, cui_text_view_presentation p,
                                 cui_text_view_options o, float viewport,
@@ -1414,7 +1429,8 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
             continue;
         cui_rect prefix = block->table_frame;
         prefix.x -= block->list_prefix_width;
-        cui_id part = id ^ UINT64_C(0x451ddbcb00000000) ^ (uint64_t)i ^ UINT64_C(0x70666978);
+        cui_id part =
+            cui_text_view_part_id(id, UINT64_C(0x451ddbcb00000000), i) ^ UINT64_C(0x70666978);
         cui_text_view_paint_list_prefix(ui, part, block, prefix, block->list_prefix_width, p);
     }
     if (o.table_mode == CUI_TEXT_VIEW_TABLE_WRAP) {

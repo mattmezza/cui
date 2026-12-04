@@ -864,6 +864,28 @@ value. Panel children follow expansion and share normal retained lifetimes.
 Retained C can also opt into copied owner, previous and final values, and
 available input evidence. [Retained expansion notifications](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
+#### Fit open disclosure panels to the current width
+
+Set `width = -1` in the disclosure configuration to fill a definite
+Column or share a definite Row. An open panel gives a growing TextView,
+Textarea or nested Column its current inside width after the card and
+panel padding, including in a joined or clipped card. For example, put a
+TextView under the Notifications Item and let its guide wrap as the
+preferences window changes size.
+
+```c
+/* notifications is an Item in the configured Accordion.
+ * digest is its TextView child. */
+cui_bridge_set_visual_size(app, digest, -1, 110);
+```
+
+A fixed disclosure width can also sit beside a growing sibling. Where the
+parent cannot resolve a fill width during submission, ordinary grow layout
+can need a follow-up frame. A zero allocation omits the disclosure and its
+children. Expansion carries forward when they return.
+[Runnable preferences example](../bindings/bridge/examples/disclosure_preferences.c) ·
+[Responsive Rows](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 #### Resize retained disclosures
 
 Use `cui_bridge_set_design_size` on the Accordion or Collapsible. It changes

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_base.h"
+#include "cui/cui_scroll.h"
 #include <assert.h>
 #include <string.h>
 static size_t hit_offset;
@@ -43,7 +44,69 @@ static void selection(cui_edit *edit, size_t anchor, size_t cursor) {
     cui_edit_state s = cui_edit_get_state(edit);
     assert(s.anchor == anchor && s.cursor == cursor);
 }
+static void touch_frame(cui_context *ui, cui_edit *edit, cui_input_behavior_state *state,
+                        cui_scroll_state *scroll, bool readonly) {
+    const cui_theme theme = cui_theme_light();
+    const cui_scroll_options options = {
+        .width = 320, .height = 120, .content_height = 200, .vertical = true};
+    assert(cui_begin_frame(ui, 400, 150, .016f));
+    assert(cui_scrollable_begin(ui, 1, &theme, scroll, options));
+    cui_begin_box(ui, 10, (cui_box){.width = 300, .height = 64});
+    cui_input_result result =
+        cui_base_input_ex(ui, 10, cui_string("Pointer"), edit, state,
+                          (cui_base_input_options){.hit_test = hit, .readonly = readonly});
+    assert(result.error == CUI_EDIT_OK && !result.changed && !result.submitted && !result.rejected);
+    cui_end_box(ui);
+    cui_scrollable_end(ui, 1, &theme, scroll, options);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void test_touch_pan_and_tap(bool readonly) {
+    cui_context *ui = cui_create((cui_config){0});
+    char text[32] = "one two three";
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = text, .capacity = sizeof text});
+    assert(ui && edit && cui_edit_select(edit, 4, 7) == CUI_EDIT_OK);
+    cui_input_behavior_state state = {0};
+    cui_scroll_state scroll = {0};
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    const cui_rect input = cui_bounds(ui, 10);
+    cui_event finger = {.type = CUI_EVENT_POINTER_DOWN,
+                        .x = input.x + 12,
+                        .y = input.y + 34,
+                        .pointer_type = CUI_POINTER_TOUCH,
+                        .pointer_id = 5};
+    hit_offset = 2;
+    assert(cui_queue_event(ui, finger));
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    selection(edit, 4, 7);
+    assert(!state.dragging && cui_focused(ui) == 10 && scroll.y == 0);
+    finger.type = CUI_EVENT_POINTER_MOVE;
+    finger.y -= 22;
+    assert(cui_queue_event(ui, finger));
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    selection(edit, 4, 7);
+    assert(!state.dragging && scroll.y == 22);
+    finger.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, finger));
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    selection(edit, 4, 7);
+    assert(scroll.y == 22);
+
+    finger.type = CUI_EVENT_POINTER_DOWN;
+    assert(cui_queue_event(ui, finger));
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    selection(edit, 4, 7);
+    finger.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, finger));
+    touch_frame(ui, edit, &state, &scroll, readonly);
+    selection(edit, 2, 2);
+    assert(!state.dragging && scroll.y == 22 && !strcmp(text, "one two three"));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 int main(void) {
+    test_touch_pan_and_tap(false);
+    test_touch_pan_and_tap(true);
     cui_context *ui = cui_create((cui_config){0});
     assert(ui);
     char document[512] = "one two three";

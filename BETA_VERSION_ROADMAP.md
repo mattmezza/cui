@@ -1571,6 +1571,12 @@ subsets keep their compatibility checks and documented limitations.
    [Scrollable keyboard navigation](docs/SCROLL.md#scroll-a-pane-with-the-keyboard)
    A Core regression test checks that closing a popup preserves the accessibility
    text values of surviving controls.
+   Input and Textarea preserve the committed caret and selection during finger
+   pans. Headless Linux verifies Input inside a scrolling pane. Headless
+   Chromium verifies page scrolling over Input and viewport scrolling inside
+   Textarea. A tap places the caret on release. Textarea uses the displayed
+   rows if a resize also occurs. Physical touch acceptance remains open.
+   [Input guide](docs/INPUT.md) · [Textarea guide](docs/TEXTAREA.md)
    Both localized TimeField modes allow page pans over a segment. In ordered
    C, a pan preserves the selected segment. A tap selects a segment on release
    even when the press and release arrive in different frames. Later keys in

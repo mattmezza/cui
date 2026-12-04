@@ -291,27 +291,28 @@ static void test_editing_navigation_scroll(void) {
     result = frame(ui, edit, &state, options);
     assert(!result.changed && state.count == 6 &&
            state.revision == cui_edit_get_state(edit).revision);
+    const float pan_start = state.scroll_y;
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
                                            .pointer_type = CUI_POINTER_TOUCH,
                                            .pointer_id = 77,
                                            .x = state.viewport.x + 5,
                                            .y = state.viewport.y + 20}));
-    frame(ui, edit, &state, options);
-    assert(state.dragging);
+    result = frame(ui, edit, &state, options);
+    assert(!state.dragging && !result.selection_changed && state.scroll_y == pan_start);
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
                                            .pointer_type = CUI_POINTER_TOUCH,
                                            .pointer_id = 77,
                                            .x = state.viewport.x + 5,
                                            .y = state.viewport.y + 5}));
-    frame(ui, edit, &state, options);
-    assert(!state.dragging); /* Pan handoff cancels retained selection dragging. */
+    result = frame(ui, edit, &state, options);
+    assert(!state.dragging && !result.selection_changed && state.scroll_y == pan_start + 15);
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
                                            .pointer_type = CUI_POINTER_TOUCH,
                                            .pointer_id = 77,
                                            .x = state.viewport.x + 5,
                                            .y = state.viewport.y + 5}));
-    frame(ui, edit, &state, options);
-    assert(!state.dragging);
+    result = frame(ui, edit, &state, options);
+    assert(!state.dragging && !result.selection_changed && state.scroll_y == pan_start + 15);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -1433,6 +1434,22 @@ static void test_resize_uses_displayed_rows_for_pointer_input(void) {
     assert(!state.dragging && selected.anchor == 12 && selected.cursor == 15);
     assert(state.count == 1 && cui_text_input_rect(ui, &ime));
     assert(ime.x == state.viewport.x + 150 && ime.y == state.viewport.y);
+
+    assert(frame_in_panel(ui, edit, &state, options, 142).error == CUI_TEXTAREA_OK);
+    assert(state.count == 2);
+    pointer.type = CUI_EVENT_POINTER_DOWN;
+    pointer.pointer_type = CUI_POINTER_TOUCH;
+    pointer.pointer_id = 4;
+    pointer.x = state.viewport.x + 70;
+    pointer.y = state.viewport.y + 30;
+    assert(cui_queue_event(ui, pointer));
+    assert(!frame_in_panel(ui, edit, &state, options, 142).selection_changed);
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    result = frame_in_panel(ui, edit, &state, options, 242);
+    assert(result.error == CUI_TEXTAREA_OK && result.selection_changed && !result.changed);
+    selected = cui_edit_get_state(edit);
+    assert(!state.dragging && state.count == 1 && selected.anchor == 17 && selected.cursor == 17);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

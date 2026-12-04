@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <string.h>
-static void frame(cui_context *ui, cui_edit *edit, cui_textarea_state *state) {
+static cui_textarea_result frame(cui_context *ui, cui_edit *edit, cui_textarea_state *state) {
     cui_theme theme = cui_theme_light();
     assert(cui_begin_frame(ui, 400, 300, .016f));
     cui_textarea_result result = cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, state,
@@ -11,6 +11,7 @@ static void frame(cui_context *ui, cui_edit *edit, cui_textarea_state *state) {
     assert(result.error == CUI_TEXTAREA_OK);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
+    return result;
 }
 static void touch(cui_context *ui, cui_event_type type, float x, float y) {
     assert(cui_queue_event(
@@ -43,24 +44,42 @@ int main(void) {
     cui_focus(ui, 10);
     cui_edit_select(edit, 0, 0);
     frame(ui, edit, &state);
-    cui_edit_select(edit, 79, 79);
+    assert(cui_edit_select(edit, 65, 79) == CUI_EDIT_OK);
     frame(ui, edit, &state);
     assert(state.scroll_y == state.maximum_y && state.scroll_y > 35);
-    float x = state.viewport.x + 10, y = state.viewport.y + state.viewport.h - 3;
+    const float x = state.viewport.x + 10, y = state.viewport.y + state.viewport.h - 3;
+    const float before = state.scroll_y;
+    const cui_edit_state selected = cui_edit_get_state(edit);
     touch(ui, CUI_EVENT_POINTER_DOWN, x, y);
-    frame(ui, edit, &state);
-    float before = state.scroll_y;
-    size_t caret = cui_edit_get_state(edit).cursor;
+    assert(!frame(ui, edit, &state).selection_changed && state.scroll_y == before);
     touch(ui, CUI_EVENT_POINTER_MOVE, x, y + 35);
-    frame(ui, edit, &state);
+    cui_textarea_result pan = frame(ui, edit, &state);
+    assert(pan.scrolled && !pan.selection_changed && !pan.changed);
     /* Capture cancellation must not reveal the caret and undo the user's pan. */
     assert(fabsf(state.scroll_y - (before - 35)) < .01f);
     assert(!state.dragging && !composition.active);
-    assert(cui_edit_get_state(edit).cursor == caret && strlen(document) == 79);
     touch(ui, CUI_EVENT_POINTER_UP, x, y + 35);
-    frame(ui, edit, &state);
+    assert(!frame(ui, edit, &state).selection_changed);
     frame(ui, edit, &state);
     assert(fabsf(state.scroll_y - (before - 35)) < .01f);
+    cui_edit_state current = cui_edit_get_state(edit);
+    assert(current.anchor == selected.anchor && current.cursor == selected.cursor);
+
+    touch(ui, CUI_EVENT_POINTER_DOWN, x, y - 20);
+    assert(!frame(ui, edit, &state).selection_changed);
+    touch(ui, CUI_EVENT_CANCEL, x, y - 20);
+    assert(!frame(ui, edit, &state).selection_changed);
+    assert(fabsf(state.scroll_y - (before - 35)) < .01f);
+
+    touch(ui, CUI_EVENT_POINTER_DOWN, x, y - 20);
+    assert(!frame(ui, edit, &state).selection_changed);
+    touch(ui, CUI_EVENT_POINTER_UP, x, y - 20);
+    cui_textarea_result tap = frame(ui, edit, &state);
+    assert(tap.selection_changed && !tap.changed && !state.dragging);
+    current = cui_edit_get_state(edit);
+    assert(current.anchor == current.cursor && current.cursor < selected.cursor &&
+           current.revision == selected.revision && strlen(document) == 79);
+    assert(!frame(ui, edit, &state).selection_changed);
     cui_edit_destroy(edit);
     cui_destroy(ui);
     return 0;

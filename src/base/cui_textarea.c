@@ -805,6 +805,12 @@ static cui_edit_result cui_textarea_clipboard(cui_edit *edit, cui_event event,
         return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
     return event.key == CUI_KEY_X && !options.readonly ? cui_edit_delete(edit) : CUI_EDIT_OK;
 }
+static bool cui_textarea_touch_tap(cui_context *ui, cui_id id, size_t index,
+                                   const cui_event *event) {
+    /* Core turns a touch pan into scrolling and admits only the tap release. */
+    return event->pointer_type == CUI_POINTER_TOUCH && event->type == CUI_EVENT_POINTER_UP &&
+           event->pointer_button == CUI_POINTER_PRIMARY && cui_event_activation(ui, index) == id;
+}
 static bool cui_textarea_pointer_uses_previous_rows(cui_context *ui, cui_id id, cui_edit *edit,
                                                     const cui_textarea_state *state) {
     if (!state->initialized || state->error != CUI_TEXTAREA_OK || state->layout_model != edit ||
@@ -816,11 +822,17 @@ static bool cui_textarea_pointer_uses_previous_rows(cui_context *ui, cui_id id, 
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; i++) {
         const cui_event *event = &events[i];
+        if (cui_event_consumed(ui, i) || cui_event_target(ui, i) != id)
+            continue;
+        if (event->pointer_type == CUI_POINTER_TOUCH) {
+            if (cui_textarea_touch_tap(ui, id, i, event))
+                return true;
+            continue;
+        }
         if (event->pointer_button == CUI_POINTER_PRIMARY &&
             (event->type == CUI_EVENT_POINTER_DOWN ||
              (dragging &&
-              (event->type == CUI_EVENT_POINTER_MOVE || event->type == CUI_EVENT_POINTER_UP))) &&
-            cui_event_target(ui, i) == id && !cui_event_consumed(ui, i))
+              (event->type == CUI_EVENT_POINTER_MOVE || event->type == CUI_EVENT_POINTER_UP))))
             return true;
     }
     return false;
@@ -981,6 +993,7 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0;
         bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
+        const bool tap = cui_textarea_touch_tap(ui, id, i, &event);
         const bool clipboard_event = cui_core_text_clipboard_event(event.type);
         if (event.type == CUI_EVENT_TEXT_REPLACE || event.type == CUI_EVENT_TEXT_RANGE_REPLACE ||
             clipboard_event) {
@@ -1024,14 +1037,15 @@ static cui_textarea_result cui_base_textarea_in_viewport(cui_context *ui, cui_id
             reveal = false;
             explicit_scroll = true;
             handled = state->scroll_x != old_x || state->scroll_y != old_y;
-        } else if (primary && (event.type == CUI_EVENT_POINTER_DOWN ||
-                               ((state->dragging || interaction.pressed) &&
-                                (event.type == CUI_EVENT_POINTER_MOVE ||
-                                 event.type == CUI_EVENT_POINTER_UP)))) {
+        } else if (tap || (event.pointer_type != CUI_POINTER_TOUCH && primary &&
+                           (event.type == CUI_EVENT_POINTER_DOWN ||
+                            ((state->dragging || interaction.pressed) &&
+                             (event.type == CUI_EVENT_POINTER_MOVE ||
+                              event.type == CUI_EVENT_POINTER_UP))))) {
             size_t cursor = cui_textarea_hit_test(ui, edit, state, event.x, event.y);
             cui_edit_state selection = cui_edit_get_state(edit);
             size_t anchor =
-                event.type == CUI_EVENT_POINTER_DOWN && !shift ? cursor : selection.anchor;
+                (tap || event.type == CUI_EVENT_POINTER_DOWN) && !shift ? cursor : selection.anchor;
             error = cui_edit_select_atomic(edit, anchor, cursor);
             state->dragging = event.type != CUI_EVENT_POINTER_UP;
             move = handled = true;

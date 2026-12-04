@@ -203,6 +203,48 @@ def tree_touch_scroll(a):
     assert a.value(markdown, 11) and not a.value(row, 11)
 
 
+def textarea_pan_and_tap(a):
+    a.configure('textarea-rows', 1)
+    editor = a.target('Project notes', 6)
+    a.tap(editor)
+    a.page.keyboard.press('Control+a')
+    selection = '() => [2, 3].map(i => cuiGallery.exports.gallery_textarea_stats(i))'
+    a.page.wait_for_function(f'() => {{ const [a, b] = ({selection})(); return a !== b; }}')
+    selected = a.page.evaluate(selection)
+
+    a.scroll('Textarea')
+    assert a.page.evaluate(selection) == selected, 'Pan moved the selection'
+
+    point = a.point(a.target('Project notes', 6))
+    a.dispatch('touchStart', [point])
+    assert a.page.evaluate(selection) == selected, 'Touch down moved the selection'
+    a.dispatch('touchEnd', [])
+    a.page.wait_for_function(f'() => {{ const [a, b] = ({selection})(); return a === b; }}')
+    a.configure('textarea-rows', 4)
+
+
+def input_pan_and_tap(a):
+    editor = a.target(role=6, predicate=lambda s: not s['f'][5])
+    a.tap(editor)
+    assert a.value(editor, 7) == 1, 'Touch did not focus the field'
+    a.page.keyboard.press('Control+a')
+    selection = '() => [0, 1].map(i => cuiGallery.exports.gallery_input_selection(i))'
+    a.page.wait_for_function(f'() => {{ const [a, b] = ({selection})(); return a !== b; }}')
+    selected = a.page.evaluate(selection)
+
+    point = a.point(editor, .15)
+    page_y = a.page.evaluate('scrollY')
+    a.dispatch('touchStart', [point])
+    assert a.page.evaluate(selection) == selected
+    a.dispatch('touchMove', [{**point, 'y': point['y'] - 64}])
+    a.dispatch('touchEnd', [])
+    assert a.page.evaluate('scrollY') > page_y
+    assert a.page.evaluate(selection) == selected
+
+    a.tap(a.target(role=6, predicate=lambda s: not s['f'][5]))
+    a.page.wait_for_function(f'() => {{ const [a, b] = ({selection})(); return a === b; }}')
+
+
 def run_cases(a):
     def button():
         before = a.page.evaluate('cuiGallery.exports.gallery_clicks()')
@@ -320,11 +362,8 @@ def run_cases(a):
         assert a.page.evaluate('cuiGallery.exports.gallery_resizable_size(0)') == locked
         a.configure('resizable-disabled', False)
     a.case('Resizable', 'touch resizes panel; disabled resize remains locked', resizable)
-    def textarea_pan():
-        a.configure('textarea-rows', 1)
-        a.scroll('Textarea')
-        a.configure('textarea-rows', 4)
-    a.case('Textarea', 'vertical pan consumes pixels in overflowing one-row fixture', textarea_pan)
+    a.case('Textarea', 'vertical pan preserves selection and a completed tap places the caret',
+           lambda: textarea_pan_and_tap(a))
     def editor_pan():
         a.tap(a.target('C code editor', 6))
         a.page.keyboard.press('Control+End')
@@ -614,7 +653,9 @@ def run_cases(a):
         target = a.target(role=6, predicate=lambda s: not s['f'][5])
         a.tap(target)
         assert a.value(target, 7) == 1, 'Touch did not focus editable control'
-    for family in ['Input', 'OtpInput', 'NumberInput', 'TimeField']:
+    a.case('Input', 'touch focuses the field and preserves selection during a page pan',
+           lambda: input_pan_and_tap(a))
+    for family in ['OtpInput', 'NumberInput', 'TimeField']:
         a.case(family, 'touch focuses editable control (text/IME not asserted)', input_focus)
 
 

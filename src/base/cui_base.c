@@ -761,38 +761,46 @@ static cui_input_result cui_input_reduce_event(cui_context *ui, cui_id id, cui_e
         cui_consume_event(ui, i);
     cui_edit_result error = CUI_EDIT_OK;
     bool primary = event.pointer_button == CUI_POINTER_PRIMARY;
-    if (primary && event.type == CUI_EVENT_POINTER_DOWN) {
-        state->dragging = true;
+    const bool touch_pointer =
+        event.pointer_type == CUI_POINTER_TOUCH &&
+        (event.type == CUI_EVENT_POINTER_DOWN || event.type == CUI_EVENT_POINTER_MOVE ||
+         event.type == CUI_EVENT_POINTER_UP);
+    const bool tap = touch_pointer && primary && event.type == CUI_EVENT_POINTER_UP &&
+                     cui_event_activation(ui, i) == id;
+    /* A finger can still turn the press into a pane or page scroll. */
+    if (touch_pointer && !tap)
+        return result;
+    const bool press = primary && event.type == CUI_EVENT_POINTER_DOWN;
+    if (press || tap) {
+        state->dragging = press;
         state->pointer_word_active = false;
     }
     if (options.hit_test && primary &&
-        (event.type == CUI_EVENT_POINTER_DOWN ||
+        (press || tap ||
          ((state->dragging || cui_pressed(ui, id)) &&
           (event.type == CUI_EVENT_POINTER_MOVE || event.type == CUI_EVENT_POINTER_UP)))) {
         cui_edit_state current = cui_edit_get_state(edit);
         size_t cursor =
             options.hit_test(options.hit_test_user, cui_edit_get_text(edit), event.x, event.y);
         size_t snapped;
-        if (event.type != CUI_EVENT_POINTER_DOWN &&
+        if (!press && !tap &&
             cui_edit_token_boundary(cui_edit_get_content(edit), cursor, false, &snapped) ==
                 CUI_EDIT_OK &&
             snapped == current.cursor)
             cursor = snapped;
-        if (options.masked && event.type == CUI_EVENT_POINTER_DOWN && event.click_count >= 2) {
+        if (options.masked && press && event.click_count >= 2) {
             error = cui_edit_select_atomic(edit, 0, current.length);
             state->dragging = false;
             result.error = error;
             return result;
         }
-        size_t anchor = event.type == CUI_EVENT_POINTER_DOWN && !(event.modifiers & CUI_MOD_SHIFT)
-                            ? cursor
-                            : current.anchor;
-        if (!current.multiline && event.type == CUI_EVENT_POINTER_DOWN && event.click_count >= 3) {
+        size_t anchor =
+            (press || tap) && !(event.modifiers & CUI_MOD_SHIFT) ? cursor : current.anchor;
+        if (!current.multiline && press && event.click_count >= 3) {
             /* Single-line source line selection; dragging then moves its end. */
             anchor = 0;
             cursor = current.length;
-        } else if (!current.multiline && event.type == CUI_EVENT_POINTER_DOWN &&
-                   event.click_count == 2) {
+        } else if (!current.multiline && press && event.click_count == 2) {
             size_t start, end;
             if (!cui_input_pointer_word(cui_edit_get_text(edit), cursor, &start, &end)) {
                 state->dragging = false;

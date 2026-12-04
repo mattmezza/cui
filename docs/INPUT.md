@@ -4,6 +4,11 @@
 
 Single-line inputs paint a caret and a selected-text background, clip text to the viewport, and adjust horizontal scrolling to keep the caret visible. Pointer placement measures UTF-8 scalar prefixes using the same configured font measurement as layout. Shift-click extends selection and captured dragging continues across frames. Secondary buttons do not mutate selection. Measurement is based on logical text order; shaping clusters, bidi and grapheme boundaries remain separate unfinished work. The renderer paints one unbroken text node with a selection underlay, preserving the same text measurement across selection boundaries. The legacy multiline rendering path still lacks caret painting, pointer placement and vertical movement; use the independent Textarea module for its bounded multiline engine.
 
+With touch, a completed tap places the caret on release. A pan over the field
+can scroll its containing pane or page while preserving the model's caret and
+selection. Touch can focus the field on press. An active IME preedit still
+ends on pointer-down.
+
 ### Insertion caret
 
 Input, Textarea and Editor share the same caret behavior. A focused, editable

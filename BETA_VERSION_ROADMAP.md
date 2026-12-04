@@ -26,6 +26,10 @@ use the checklists below to track acceptance and delivery.
 | Packages | Alpha.23 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
 | Clipboard | Immediate C and the gallery support dynamic text and synchronous or deferred completion. Retained C copies through the native host and reports typed results. The workspace share example updates its status from those results. Dedicated language builders remain open. [Clipboard guide](docs/CLIPBOARD.md) |
 
+Alpha.24 is in preparation. It batches responsive workspace sizing,
+retained component updates and typography controls. See the
+[changelog](CHANGELOG.md#010-alpha24) for the candidate changes.
+
 The [C event audit](docs/design/COMPONENT_EVENTS_REMAINING.md#exhaustive-disposition-7878)
 has a disposition for all 78 families: 53 additive typed facades, two existing
 typed APIs with distinct timing, and 23 presentational or host/resource

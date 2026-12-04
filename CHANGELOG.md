@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.24
+
+- Retained Scrollable and VirtualList fill the height between fixed toolbar
+  and status rows. Their scroll positions survive when the workspace shrinks
+  to zero height and grows again.
+- Responsive workspaces can derive a pane minimum from its current content.
+  GroupBox, Accordion and Collapsible pass current pane widths to their
+  children. Multiple TextViews can reflow together as paragraphs wrap.
+- Scoped typography reaches nested menu rows. Shortcut hints and spinners
+  reserve their current widths beside growing panes. The web typography
+  guide includes live line-height and wrapping controls.
+- Retained C adds typed Questionnaire notices, multiline notes in keyed
+  DataTable cells, and inline filter and limit fields in Dock toolbars.
+  Picker triggers and their floating panels support independent styling.
+- The docs show the Harbor Workspace with a scrollable page beside its
+  account rail. The website uses the same public version as the C header
+  and matching language packages.
+
 ## 0.1.0-alpha.23
 
 - Responsive retained layouts reserve the current sizes of controls, navigation,

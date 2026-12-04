@@ -1073,10 +1073,11 @@ change. Picker checks cover localized and civil triggers, Clear, wrapped
 numeric validation, and a stable trigger footprint when the popup opens.
 [Vertical Calendar and picker layout](docs/CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport)
 [Schedule layout](docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
-Definite retained Rows also fit default and localized TimeField before wrapping
-a growing document. Headless C checks the first frame and live resize, including
-a padded tools Column, a precision and locale change, scoped font size, and a
-keyboard edit that keeps focus and emits one Change through the field's queue.
+Definite retained Rows and Columns fit default and localized TimeField
+beside a growing document. Headless C checks default and localized segments
+with scoped fonts and line height, a padded tools Column, locale and
+precision changes, and a keyboard edit that changes the localized label
+height while preserving focus and emitting one Change through its queue.
 [TimeField layout](docs/TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon

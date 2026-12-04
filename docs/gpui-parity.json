@@ -9585,6 +9585,15 @@
           "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied default time through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
+          "name": "retained TimeField sizing and shared typography",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_time_field.c",
+            "docs/TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document"
+          ],
+          "scope": "Default and localized fields fit beside a growing document in ordinary definite Rows and Columns. Headless checks cover scope changes, separate event queues and relayout after a localized value changes height."
+        },
+        {
           "name": "segmented hour/minute/second model",
           "status": "tested",
           "evidence": [

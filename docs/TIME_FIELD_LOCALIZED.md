@@ -121,13 +121,28 @@ width, it fits the TimeField first and gives the remaining width to the
 document on the same frame. A fitting, padded Column can hold the TimeField
 if the schedule needs its own section.
 
-The default TimeField uses its theme-based three-segment width. For a field
-configured with `cui_bridge_time_field_configure_v1`, the Row accounts for the
+The default TimeField fits its three segments using the theme or inherited
+typography. The styled C `cui_time_field` and its event wrapper read the
+font and line height from the current text scope. For a field configured
+with `cui_bridge_time_field_configure_v1`, the Row also accounts for the
 current locale's digit and separator widths, minute or second precision,
-the optional AM/PM segment, and typography inherited from the Row or Column.
-Editing a time leaves the segment widths stable. Default fields continue to
-deliver ordinary Change events. Configured fields keep their localized change
-queue. Rows too narrow for the preferred widths fall back to normal layout.
+and the optional AM/PM segment. Editing a time leaves the segment widths
+stable. Rows too narrow for the preferred widths fall back to normal layout.
+
+To fill height, put the field and a TextView in a definite Column with
+enough room for the time segments. The TimeField can also sit inside an
+ordinary definite-width Row with automatic height.
+
+```c
+cui_bridge_set_gap(app, schedule, 8);
+cui_bridge_set_visual_size(app, notes, -1, -1);
+```
+
+The TextView uses the height left after the TimeField. Text style changes
+participate in the current layout. If an edit changes the height of a
+localized label after the TextView was submitted, the bridge requests a
+new frame. Read default field changes with `CUI_BRIDGE_VALUE_TIME_V1`.
+Use `cui_bridge_time_field_poll_change_v1` for configured fields.
 
 ## IME composition
 

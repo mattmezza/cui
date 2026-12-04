@@ -11,6 +11,7 @@
 #include "cui_picker_paint_internal.h"
 #include "cui_text_defaults_internal.h"
 #include "cui_text_overflow_internal.h"
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -704,14 +705,19 @@ bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str nam
     return cui_date_picker_ex(ui, id, t, name, s, selection, o,
                               (cui_date_picker_calendar_options){0});
 }
-enum { CUI_PICKER_TIME_GAP = 4 };
+enum { CUI_PICKER_TIME_GAP = 4, CUI_PICKER_TIME_PADDING = 2 };
 
 static float cui_picker_time_segment_width(const cui_theme *theme) {
     return theme->font_size * 2;
 }
 
 bool cui_picker_time_preferred_width(cui_context *ui, const cui_theme *theme,
-                                     cui_time_options options, float *out) {
+                                     cui_time_options options, cui_text_defaults_v2 defaults,
+                                     float *out) {
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        *out = cui_picker_time_prepare(ui, theme, options, defaults).size.width;
+        return isfinite(*out);
+    }
     const unsigned separators = options.seconds ? 2 : 1;
     const unsigned segments = separators + 1 + options.twelve_hour;
     float separator;
@@ -720,6 +726,55 @@ bool cui_picker_time_preferred_width(cui_context *ui, const cui_theme *theme,
         return false;
     *out = 2 * truncf(theme->padding) + segments * cui_picker_time_segment_width(theme) +
            separators * separator + (segments + separators - 1) * CUI_PICKER_TIME_GAP;
+    return isfinite(*out);
+}
+
+static cui_str cui_picker_time_label(cui_time time, cui_time_options options, unsigned segment,
+                                     char text[4]) {
+    if (segment == 3)
+        return cui_string(time.hour >= 12 ? "PM" : "AM");
+    unsigned value = segment == 0 ? time.hour : segment == 1 ? time.minute : time.second;
+    if (segment == 0 && options.twelve_hour)
+        value = (value + 11) % 12 + 1;
+    snprintf(text, 4, "%02u", value);
+    return cui_string(text);
+}
+
+static float cui_picker_time_line_height(cui_context *ui, cui_control_label_type type) {
+    return fmaxf(1, cui_control_label_line_extent(ui, type));
+}
+
+bool cui_picker_time_preferred_height(cui_context *ui, const cui_theme *theme, cui_time time,
+                                      cui_time_options options, cui_text_defaults_v2 defaults,
+                                      float *out) {
+    const float inset = 2 * cui_picker_layout_spacing(theme->padding);
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        const cui_control_label_type type =
+            cui_control_label_typography(ui, defaults, theme->font_size, 0, true);
+        *out = inset + cui_picker_time_line_height(ui, type) + 2 * CUI_PICKER_TIME_PADDING;
+        return isfinite(*out);
+    }
+    if (!cui_time_valid(time))
+        return false;
+    const cui_text_style plain = {0};
+    float tallest;
+    if (!cui_core_measure_fitting_text_height(ui, cui_string(":"), theme->font_size, 0, plain,
+                                              FLT_MAX, &tallest))
+        return false;
+    const float width =
+        fmaxf(1, cui_picker_time_segment_width(theme) - 2 * CUI_PICKER_TIME_PADDING);
+    for (unsigned i = 0; i < 4; ++i) {
+        if ((i == 2 && !options.seconds) || (i == 3 && !options.twelve_hour))
+            continue;
+        char text[4];
+        const cui_str label = cui_picker_time_label(time, options, i, text);
+        float height;
+        if (!cui_core_measure_fitting_text_height(ui, label, theme->font_size, 0, plain, width,
+                                                  &height))
+            return false;
+        tallest = fmaxf(tallest, height + 2 * CUI_PICKER_TIME_PADDING);
+    }
+    *out = inset + tallest;
     return isfinite(*out);
 }
 
@@ -734,23 +789,23 @@ cui_picker_time_presentation cui_picker_time_prepare(cui_context *ui, const cui_
         const char digits[] = {(char)('0' + i / 10), (char)('0' + i % 10)};
         const cui_size measured =
             cui_measure_text_ex(ui, (cui_str){digits, 2}, type.size, type.style);
-        number = fmaxf(number, ceilf(measured.width) + 4);
+        number = fmaxf(number, ceilf(measured.width) + 2 * CUI_PICKER_TIME_PADDING);
     }
     if (options.twelve_hour) {
         const cui_size am = cui_measure_text_ex(ui, cui_string("AM"), type.size, type.style);
         const cui_size pm = cui_measure_text_ex(ui, cui_string("PM"), type.size, type.style);
-        period = fmaxf(period, ceilf(fmaxf(am.width, pm.width)) + 4);
+        period = fmaxf(period, ceilf(fmaxf(am.width, pm.width)) + 2 * CUI_PICKER_TIME_PADDING);
     }
     const float separator =
         ceilf(cui_measure_text_ex(ui, cui_string(":"), type.size, type.style).width);
     const unsigned separators = options.seconds ? 2 : 1;
-    const float pad = 2 * truncf(theme->padding);
-    const float line = fmaxf(1, cui_control_label_line_extent(ui, type));
+    const float pad = 2 * cui_picker_layout_spacing(theme->padding);
+    const float line = cui_picker_time_line_height(ui, type);
     return (cui_picker_time_presentation){
         .size = {pad + (separators + 1) * number + separators * separator +
                      2 * separators * CUI_PICKER_TIME_GAP +
                      (options.twelve_hour ? period + CUI_PICKER_TIME_GAP : 0),
-                 pad + line + 4},
+                 pad + line + 2 * CUI_PICKER_TIME_PADDING},
         .style = type.style,
         .font = type.size,
         .line_height = line,
@@ -777,23 +832,16 @@ void cui_picker_time_paint_prepared(cui_context *ui, cui_id id, const cui_theme 
         if ((i == 2 && !options.seconds) || (i == 3 && !options.twelve_hour))
             continue;
         char text[4];
-        unsigned value =
-            i == 0   ? (options.twelve_hour ? (time->hour % 12 ? time->hour % 12 : 12) : time->hour)
-            : i == 1 ? time->minute
-                     : time->second;
-        if (i == 3)
-            snprintf(text, sizeof(text), "%s", time->hour >= 12 ? "PM" : "AM");
-        else
-            snprintf(text, sizeof(text), "%02u", value);
+        const cui_str label = cui_picker_time_label(*time, options, i, text);
         cui_id segment = cui_time_segment_id(id, i);
         const bool focused = cui_focused(ui) == segment;
         cui_box cell = {.width = cui_picker_time_segment_width(t),
-                        .padding = 2,
+                        .padding = CUI_PICKER_TIME_PADDING,
                         .radius = t->radius,
                         .background = focused ? t->primary : t->surface};
         if (type) {
             cell.width = i == 3 ? type->period_width : type->number_width;
-            cell.height = type->line_height + 4;
+            cell.height = type->line_height + 2 * CUI_PICKER_TIME_PADDING;
             cell.fixed_width = cell.fixed_height = true;
             cell.align_x = cell.align_y = CUI_ALIGN_CENTER;
             cell.clip = true;
@@ -801,9 +849,9 @@ void cui_picker_time_paint_prepared(cui_context *ui, cui_id id, const cui_theme 
         cui_begin_box(ui, segment, cell);
         const cui_color ink = options.disabled ? t->muted : focused ? t->on_primary : t->text;
         if (type)
-            cui_text_line(ui, cui_string(text), type->font, ink, type->line_height, type->style);
+            cui_text_line(ui, label, type->font, ink, type->line_height, type->style);
         else
-            cui_text(ui, cui_string(text), t->font_size, ink);
+            cui_text(ui, label, t->font_size, ink);
         cui_end_box(ui);
         if (i == 0 || (i == 1 && options.seconds)) {
             if (type) {
@@ -823,7 +871,12 @@ void cui_picker_time_paint_prepared(cui_context *ui, cui_id id, const cui_theme 
 }
 void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
                            cui_time_options options) {
-    cui_picker_time_paint_prepared(ui, id, t, time, options, NULL);
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+    if (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR) {
+        const cui_picker_time_presentation type = cui_picker_time_prepare(ui, t, options, defaults);
+        cui_picker_time_paint_prepared(ui, id, t, time, options, &type);
+    } else
+        cui_picker_time_paint_prepared(ui, id, t, time, options, NULL);
 }
 bool cui_time_field(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                     cui_time_state *state, cui_time *time, cui_time_options options) {

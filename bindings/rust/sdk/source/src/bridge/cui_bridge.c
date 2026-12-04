@@ -25563,7 +25563,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return true;
     }
     if (node->kind == CUI_BRIDGE_TIME_FIELD)
-        return bridge_time_preferred_width(app, node, type, width);
+        return bridge_time_measure(app, node, type, width, NULL);
     if (node->kind == CUI_BRIDGE_OTP_INPUT)
         return cui_otp_preferred_width(&app->theme, node->otp_state.length,
                                        cui_otp_options_default().groups, size, width);
@@ -26068,6 +26068,9 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_popup_trigger(app, child, defaults, NULL, height);
     if (child->kind == CUI_BRIDGE_COLOR_PICKER)
         return bridge_measure_color_picker_height(app, child, defaults, intrinsics, height);
+    if (child->kind == CUI_BRIDGE_TIME_FIELD)
+        return bridge_defer_flow_height(intrinsics, height) ||
+               bridge_time_measure(app, child, defaults, NULL, height);
     if (child->kind == CUI_BRIDGE_CALENDAR) {
         if (!bridge_defer_flow_height(intrinsics, height))
             *height = cui_picker_calendar_height(&app->theme, bridge_calendar_options(child),
@@ -26436,9 +26439,9 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
            pane->kind == CUI_BRIDGE_COLOR_PICKER || pane->kind == CUI_BRIDGE_CALENDAR ||
-           bridge_calendar_popup_kind(pane->kind) || bridge_stock_choice(pane->kind) ||
-           bridge_fitting_status_label(pane->kind) || bridge_fixed_media_kind(pane->kind) ||
-           bridge_bounded_popup_kind(pane->kind) ||
+           pane->kind == CUI_BRIDGE_TIME_FIELD || bridge_calendar_popup_kind(pane->kind) ||
+           bridge_stock_choice(pane->kind) || bridge_fitting_status_label(pane->kind) ||
+           bridge_fixed_media_kind(pane->kind) || bridge_bounded_popup_kind(pane->kind) ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

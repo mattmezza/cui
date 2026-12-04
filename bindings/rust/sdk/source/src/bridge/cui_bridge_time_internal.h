@@ -135,18 +135,24 @@ static void bridge_time_options(const cui_bridge_time_field_config_v1 *c,
     for (unsigned i = 0; i < 4; i++)
         o->segment_names[i] = (cui_str){(const char *)c->names[i].bytes, c->names[i].length};
 }
-static bool bridge_time_preferred_width(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                        cui_text_defaults_v2 type, float *out) {
+static bool bridge_time_measure(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                                cui_text_defaults_v2 type, float *width, float *height) {
     const bridge_time_owned *owned =
         app->time_fields ? app->time_fields->nodes[node - app->nodes] : NULL;
-    if (!owned)
-        return cui_picker_time_preferred_width(app->ui, &app->theme,
-                                               (cui_time_options){.seconds = true}, out);
-
+    if (!owned) {
+        const cui_time_options options = {.seconds = true};
+        return (!width ||
+                cui_picker_time_preferred_width(app->ui, &app->theme, options, type, width)) &&
+               (!height || cui_picker_time_preferred_height(app->ui, &app->theme, node->time,
+                                                            options, type, height));
+    }
     cui_time_locale_v1 locale;
     cui_time_field_options_v1 options;
     bridge_time_options(&owned->config, &locale, &options);
-    return cui_time_field_preferred_width(app->ui, &app->theme, &options, type, out);
+    return (!width ||
+            cui_time_field_preferred_width(app->ui, &app->theme, &options, type, width)) &&
+           (!height || cui_time_field_preferred_height(app->ui, &app->theme, node->time, &options,
+                                                       type, height));
 }
 
 static cui_bridge_status bridge_time_config(const cui_bridge_time_field_config_v1 *c) {

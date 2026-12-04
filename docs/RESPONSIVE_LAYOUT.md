@@ -368,6 +368,9 @@ day, month or year grid height. DatePicker and DateTimePicker reserve their
 trigger and visible Clear height. Optional numeric date entry also reserves
 its field and wrapped validation text.
 [Vertical Calendar and picker layout](CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport)
+Default and localized TimeField fit their segments beside a filling
+TextView. Inherited typography participates in both width and height.
+[TimeField layout](TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document)
 An ordinary ColorPicker contributes its inline control width with theme
 padding, or just its trigger width in palette mode. The floating palette
 leaves room for the neighboring document at the same width while open.

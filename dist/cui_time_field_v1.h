@@ -1455,8 +1455,12 @@ static inline void cui_data_table_text_internal(cui_context *ui, cui_str text, f
 bool cui_time_field_preferred_width(cui_context *, const cui_theme *,
                                     const cui_time_field_options_v1 *, cui_text_defaults_v2,
                                     float *);
+bool cui_time_field_preferred_height(cui_context *, const cui_theme *, cui_time,
+                                     const cui_time_field_options_v1 *, cui_text_defaults_v2,
+                                     float *);
 #endif
 
+#include <float.h>
 #include <math.h>
 #include <string.h>
 
@@ -1524,6 +1528,60 @@ bool cui_time_field_preferred_width(cui_context *ui, const cui_theme *theme,
            2 * separators * CUI_TFW_GAP;
     if (period)
         *out += cells.period + 2 * CUI_TFW_CELL_PADDING + period_separator + 2 * CUI_TFW_GAP;
+    return isfinite(*out);
+}
+
+bool cui_time_field_preferred_height(cui_context *ui, const cui_theme *theme, cui_time value,
+                                     const cui_time_field_options_v1 *options,
+                                     cui_text_defaults_v2 defaults, float *out) {
+    const cui_control_label_type type = cui_tfw_typography(ui, theme, defaults, NULL);
+    const float inset = 2 * truncf(fminf(theme->padding, 65535));
+    if (type.line_height > 0) {
+        *out = inset + type.line_height + 2 * CUI_TFW_CELL_PADDING;
+        return isfinite(*out);
+    }
+    if (!cui_time_valid(value))
+        return false;
+    cui_time_locale_v1 ascii;
+    cui_time_locale_init_v1(&ascii);
+    const cui_time_locale_v1 *locale = options->text.locale ? options->text.locale : &ascii;
+    const bool period = options->text.cycle == CUI_TIME_TEXT_H12;
+    float tallest;
+    if (!cui_core_measure_fitting_text_height(ui, locale->separator, type.size, 0, type.style,
+                                              FLT_MAX, &tallest))
+        return false;
+    if (period) {
+        float height;
+        if (!cui_core_measure_fitting_text_height(ui, locale->period_separator, type.size, 0,
+                                                  type.style, FLT_MAX, &height))
+            return false;
+        tallest = fmaxf(tallest, height);
+    }
+    cui_tfw_cell_widths cells = {0};
+    bool measured_cells = false;
+    for (unsigned i = 0; i <= CUI_TIME_FIELD_PERIOD_V1; ++i) {
+        if ((i == CUI_TIME_FIELD_SECOND_V1 && !options->text.precision) ||
+            (i == CUI_TIME_FIELD_PERIOD_V1 && !period))
+            continue;
+        char text[32];
+        const cui_str label = cui_time_field_v1_value_label(value, options, locale, i, text);
+        float width = FLT_MAX;
+        /* Only space-delimited labels need a finite width to measure soft
+         * wrapping. Hard line breaks are measured at any width. */
+        if (memchr(label.data, ' ', label.length)) {
+            if (!measured_cells) {
+                cells = cui_tfw_measure_cells(ui, locale, type, period);
+                measured_cells = true;
+            }
+            width = fmaxf(1, i == CUI_TIME_FIELD_PERIOD_V1 ? cells.period : cells.number);
+        }
+        float height;
+        if (!cui_core_measure_fitting_text_height(ui, label, type.size, 0, type.style, width,
+                                                  &height))
+            return false;
+        tallest = fmaxf(tallest, height + 2 * CUI_TFW_CELL_PADDING);
+    }
+    *out = inset + tallest;
     return isfinite(*out);
 }
 

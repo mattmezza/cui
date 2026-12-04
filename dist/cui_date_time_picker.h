@@ -1087,7 +1087,10 @@ void cui_picker_time_paint_prepared(cui_context *, cui_id, const cui_theme *, co
                                     cui_time_options, const cui_picker_time_presentation *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
-bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options, float *);
+bool cui_picker_time_preferred_width(cui_context *, const cui_theme *, cui_time_options,
+                                     cui_text_defaults_v2, float *);
+bool cui_picker_time_preferred_height(cui_context *, const cui_theme *, cui_time, cui_time_options,
+                                      cui_text_defaults_v2, float *);
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
                               cui_date_selection *, cui_calendar_options,
                               cui_calendar_presentation_options);

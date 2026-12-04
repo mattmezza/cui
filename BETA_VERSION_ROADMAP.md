@@ -400,9 +400,10 @@ value adjustment on the optional Linux AT-SPI path. The browser supports
 keyboard resizing. Physical screen-reader acceptance remains open.
 [Resizable guide](docs/RESIZABLE.md)
 Resizable in a definite Column sizes the split and its nested pane content in
-the current frame. Retained C Resizable also fills an allocated Row share, with
-headless reflow checks for Textarea and drag cancellation at zero width.
-[Same-frame split sizing](docs/RESIZABLE.md#fit-a-split-to-the-current-container)
+the current frame. Retained C Resizable fills the width and height allocated by
+a Column or Row. Headless checks cover same-frame pane and divider geometry,
+fixed and default heights, and drag cancellation while a split collapses.
+[Same-frame split sizing](docs/RESIZABLE.md#fill-a-retained-workspace)
 Retained Scrollable and VirtualList can fill the workspace between fixed
 toolbars and status bars. Headless C checks both Row and Column allocation,
 same-frame nested text width, scrollbar geometry, a wheel Change during

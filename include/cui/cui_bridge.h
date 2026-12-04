@@ -4118,9 +4118,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * or the smaller positive V1 available_width, with overflow clipped to the
  * pager. Width zero or unresolved fill uses the original V1 sizing policy.
  * A definite zero allocation omits the pager. Pass zero for height.
- * Resizable width -1 fills a definite Column or allocated Row share. Zero
- * or unresolved fill uses 420. A definite zero allocation hides the split
- * and ends an active drag while preserving pane sizes. Height zero uses 160.
+ * Resizable width -1 fills a definite Column or allocated Row share.
+ * Height -1 fills the height allocated by a definite Column or Row.
+ * Zero or unresolved fill uses 420 for width and 160 for height. A definite
+ * zero allocation on either axis hides the split and ends an active drag
+ * while preserving pane sizes.
  * GroupBox width -1 fills a definite Column or allocated Row share.
  * Content uses the current width minus theme padding. An unresolved allocation
  * uses ordinary grow layout. A definite zero allocation omits the GroupBox and

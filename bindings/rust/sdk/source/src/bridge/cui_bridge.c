@@ -1558,6 +1558,7 @@ enum {
     BRIDGE_MESSAGE_DEFAULT_WIDTH = 300,
     BRIDGE_MESSAGE_SCROLLER_DEFAULT_WIDTH = 320,
     BRIDGE_RESIZABLE_DEFAULT_WIDTH = 420,
+    BRIDGE_RESIZABLE_DEFAULT_HEIGHT = 160,
     BRIDGE_SCROLLABLE_DEFAULT_WIDTH = 200,
     BRIDGE_SCROLLABLE_DEFAULT_HEIGHT = 100,
     BRIDGE_TABLE_DEFAULT_WIDTH = 480,
@@ -8482,11 +8483,11 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
          node->kind == CUI_BRIDGE_GROUP_BOX || virtual_list || number || pagination || node->dock ||
          layout);
-    bool fill_height =
-        height == -1 &&
-        (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
-         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_TEXT_VIEW ||
-         node->kind == CUI_BRIDGE_SETTINGS || bridge_scroll_viewport_kind(node->kind));
+    bool fill_height = height == -1 &&
+                       (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
+                        node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_TEXT_VIEW ||
+                        node->kind == CUI_BRIDGE_SETTINGS || node->kind == CUI_BRIDGE_RESIZABLE ||
+                        bridge_scroll_viewport_kind(node->kind));
     if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_width) ||
         (height < 0 && !fill_height) || width > 4096 || height > 4096 ||
         ((node->kind == CUI_BRIDGE_DROPDOWN_BUTTON || node->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
@@ -14565,6 +14566,13 @@ static bool bridge_inside_exiting_sheet(const cui_bridge_app *app,
     return false;
 }
 
+static void bridge_cancel_resizable_drag(cui_bridge_node_record *node) {
+    if (node->resizable_state) {
+        node->resizable_state->active_handle = 0;
+        node->resizable_state->dragging = false;
+    }
+}
+
 static void bridge_retire_surface_subtree(cui_bridge_app *app, uint32_t slot);
 
 static void bridge_retire_surface_descendants(cui_bridge_app *app,
@@ -14584,6 +14592,7 @@ static void bridge_retire_surface_descendants(cui_bridge_app *app,
 
 static void bridge_retire_surface_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *child = &app->nodes[slot];
+    bridge_cancel_resizable_drag(child);
     if (bridge_bounded_popup_kind(child->kind) || bridge_table_cell_picker(app, child) ||
         bridge_dock_toolbar_picker(child) || bridge_description_picker(child)) {
         if (bridge_popup_overlay(child)->open)
@@ -17190,13 +17199,20 @@ typedef struct {
     uint32_t slots[64];
     double previous[64];
 } bridge_resizable_scratch;
-static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record *node) {
+static float bridge_resizable_height(const cui_bridge_node_record *node, float assigned_height) {
+    if (assigned_height >= 0)
+        return assigned_height;
+    return node->visual_height > 0 ? node->visual_height : BRIDGE_RESIZABLE_DEFAULT_HEIGHT;
+}
+
+static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record *node,
+                                    float assigned_height) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_RESIZABLE_DEFAULT_WIDTH);
-    if (width == 0) {
-        if (node->resizable_state) {
-            node->resizable_state->active_handle = 0;
-            node->resizable_state->dragging = false;
-        }
+    const float height = bridge_resizable_height(node, assigned_height);
+    if (width == 0 || height == 0) {
+        bridge_cancel_resizable_drag(node);
+        if (cui_bounds(app->ui, node->id).h > 0)
+            bridge_retire_surface_descendants(app, node);
         return;
     }
     if (!node->resizable_state) {
@@ -17233,7 +17249,7 @@ static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record 
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = CUI_RESIZABLE_HORIZONTAL;
     options.extent = width;
-    options.cross_size = node->visual_height > 0 ? node->visual_height : 160;
+    options.cross_size = height;
     options.disabled = node->disabled;
     options.now_seconds = app->now_seconds;
     cui_resizable_error result = cui_resizable(
@@ -24702,7 +24718,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_CAROUSEL) {
         bridge_render_carousel(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_RESIZABLE) {
-        bridge_render_resizable(app, node);
+        bridge_render_resizable(app, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
         bridge_render_text_view(app, slot, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TREE) {
@@ -25814,8 +25830,9 @@ static bool bridge_fills_layout_height(const cui_bridge_app *app,
         return bridge_slider_fills_axis(app, node, CUI_BRIDGE_SLIDER_VERTICAL);
     return node->visual_height == -1 &&
            (node->kind == CUI_BRIDGE_SIDEBAR || node->kind == CUI_BRIDGE_DATA_TABLE ||
-            node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_SETTINGS || node->dock ||
-            bridge_responsive_container(node) || bridge_scroll_viewport_kind(node->kind));
+            node->kind == CUI_BRIDGE_TEXT_VIEW || node->kind == CUI_BRIDGE_SETTINGS ||
+            node->kind == CUI_BRIDGE_RESIZABLE || node->dock || bridge_responsive_container(node) ||
+            bridge_scroll_viewport_kind(node->kind));
 }
 
 static float bridge_column_label_width(const cui_bridge_node_record *node, float width) {
@@ -26151,6 +26168,10 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return cui_description_measure_height(app->ui, &app->theme, items, count, options, defaults,
                                               height);
     }
+    if (child->kind == CUI_BRIDGE_RESIZABLE) {
+        *height = bridge_resizable_height(child, -1);
+        return true;
+    }
     return bridge_measure_inline_control_height(app, child, defaults, height);
 }
 
@@ -26248,7 +26269,8 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
             if (growing && available == 0 &&
                 (child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                  child->kind == CUI_BRIDGE_PROGRESS || child->kind == CUI_BRIDGE_SLIDER ||
-                 child->kind == CUI_BRIDGE_SLIDER_MODEL || child->kind == CUI_BRIDGE_STEPPER))
+                 child->kind == CUI_BRIDGE_SLIDER_MODEL || child->kind == CUI_BRIDGE_STEPPER ||
+                 child->kind == CUI_BRIDGE_RESIZABLE))
                 continue;
             if ((bridge_stock_choice(child->kind) || bridge_fitting_status_label(child->kind)) &&
                 requested == 0) {
@@ -26490,10 +26512,10 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
-           pane->kind == CUI_BRIDGE_SLIDER || pane->kind == CUI_BRIDGE_SLIDER_MODEL ||
-           pane->kind == CUI_BRIDGE_RATING || pane->kind == CUI_BRIDGE_COLOR_PICKER ||
-           pane->kind == CUI_BRIDGE_CALENDAR || pane->kind == CUI_BRIDGE_TIME_FIELD ||
-           pane->kind == CUI_BRIDGE_OTP_INPUT ||
+           pane->kind == CUI_BRIDGE_RESIZABLE || pane->kind == CUI_BRIDGE_SLIDER ||
+           pane->kind == CUI_BRIDGE_SLIDER_MODEL || pane->kind == CUI_BRIDGE_RATING ||
+           pane->kind == CUI_BRIDGE_COLOR_PICKER || pane->kind == CUI_BRIDGE_CALENDAR ||
+           pane->kind == CUI_BRIDGE_TIME_FIELD || pane->kind == CUI_BRIDGE_OTP_INPUT ||
            (pane->kind == CUI_BRIDGE_STEPPER && pane->stepper_layout >= BRIDGE_STEPPER_FILL) ||
            bridge_calendar_popup_kind(pane->kind) || bridge_stock_choice(pane->kind) ||
            bridge_fitting_status_label(pane->kind) || bridge_fixed_media_kind(pane->kind) ||
@@ -26694,6 +26716,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             box.fixed_height = true;
         }
     }
+    if (assigned_height == 0 && cui_bounds(app->ui, node->id).h > 0)
+        bridge_retire_surface_descendants(app, node);
     cui_begin_box(app->ui, node->id, box);
     if (dock_toolbar)
         cui_core_clip_semantic_descendants(app->ui, node->id, true);

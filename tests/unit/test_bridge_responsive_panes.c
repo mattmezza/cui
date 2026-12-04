@@ -8786,7 +8786,120 @@ static void workspace_fills_the_changing_window_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void resizable_fills_workspace_height(bool in_row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 490};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Project");
+    const cui_bridge_node header = add(app, page, CUI_BRIDGE_ROW, "Toolbar");
+    const cui_bridge_node workspace = in_row ? add(app, page, CUI_BRIDGE_ROW, "Workspace") : page;
+    const cui_bridge_node split = add(app, workspace, CUI_BRIDGE_RESIZABLE, "Project panes");
+    const cui_bridge_node files = add(app, split, CUI_BRIDGE_ITEM, "Files");
+    const cui_bridge_node detail = add(app, split, CUI_BRIDGE_ITEM, "Details");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Status");
+    const cui_bridge_node actions =
+        in_row ? add(app, workspace, CUI_BRIDGE_COLUMN, "Actions") : (cui_bridge_node){0};
+    assert(cui_bridge_set_gap(app, page, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, header, -1, 44) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 34) == CUI_BRIDGE_OK);
+    if (in_row) {
+        assert(cui_bridge_set_gap(app, workspace, 12) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, workspace, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, actions, 108, -1) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_visual_size(app, split, -1, -1) == CUI_BRIDGE_OK);
+    const float reserved = 32 + 44 + 34 + 20;
+    const cui_id split_id = bridge_node(app, split)->id;
+    const cui_id divider = cui_resizable_handle_id(split_id, bridge_node(app, files)->id);
+    for (unsigned i = 0; i < 2; ++i) {
+        app->height = i == 0 ? options.height : 340;
+        step_width(app, options.width);
+        const cui_bridge_rect extent = bounds(app, split);
+        cui_bridge_rect handle;
+        assert(cui_bridge_resizable_handle_bounds(app, split, files, &handle) == CUI_BRIDGE_OK);
+        assert(extent.width == options.width - 32 - (in_row ? 120 : 0));
+        assert(extent.height == app->height - reserved);
+        assert(extent.y == bounds(app, header).y + 44 + 10);
+        assert(bounds(app, footer).y == extent.y + extent.height + 10);
+        assert(bounds(app, files).height == extent.height);
+        assert(bounds(app, detail).height == extent.height);
+        assert(handle.y == extent.y && handle.height == extent.height);
+        empty(app);
+    }
+
+    const cui_rect grip = cui_bounds(app->ui, divider);
+    const float x = grip.x + grip.w / 2, y = grip.y + grip.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_resizable_state *state = bridge_node(app, split)->resizable_state;
+    assert(state && state->active_handle == divider && cui_focused(app->ui) == divider);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x + 24, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(state->dragging);
+    const float file_size = state->slots[0].size, detail_size = state->slots[1].size;
+    for (unsigned i = 0; i < 2; ++i) {
+        cui_bridge_event_ex event;
+        uint32_t required;
+        char text[32];
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE);
+        assert(event.node.slot == (i == 0 ? files.slot : detail.slot));
+    }
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x + 70, y) == CUI_BRIDGE_OK);
+    app->height = reserved;
+    step_width(app, options.width);
+    cui_bridge_rect handle;
+    assert(cui_bridge_resizable_handle_bounds(app, split, files, &handle) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, split_id).h == 0 && cui_focused(app->ui) != divider);
+    assert(!state->dragging && !state->active_handle);
+    assert(state->slots[0].size == file_size && state->slots[1].size == detail_size);
+    empty(app);
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x + 70, y) == CUI_BRIDGE_OK);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, split).height == options.height - reserved);
+    assert(bounds(app, files).width == file_size && bounds(app, detail).width == detail_size);
+    assert(!state->dragging && !state->active_handle);
+    empty(app);
+
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, workspace, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, actions, 108, 80) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node document = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Notes");
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    const float sizes[] = {120, 0, -1};
+    for (unsigned i = 0; i < (in_row ? 3u : 2u); ++i) {
+        assert(cui_bridge_set_visual_size(app, split, -1, sizes[i]) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+        const float split_height = i == 0 ? 120 : 160;
+        assert(bounds(app, split).height == split_height);
+        assert(bounds(app, document).height == options.height - reserved - 10 - split_height);
+        empty(app);
+    }
+    if (in_row) {
+        step_width(app, 152);
+        assert(cui_bounds(app->ui, split_id).w == 0);
+        assert(bounds(app, workspace).height == 80);
+        assert(bounds(app, document).height == options.height - reserved - 10 - 80);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    resizable_fills_workspace_height(false);
+    resizable_fills_workspace_height(true);
     wrapped_heading_reserves_workspace_height(false);
     wrapped_heading_reserves_workspace_height(true);
     fitting_heading_reserves_workspace_height(false);

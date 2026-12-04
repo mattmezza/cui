@@ -503,14 +503,15 @@ cui_bridge_set_visual_size(app, dock, -1, -1);
 ```
 
 `-1` on the height axis lets ordinary retained Rows, Columns, Docks, Sidebars,
-Scrollables, VirtualLists, DataTables, TextViews and Settings panes fill the
-available height.
+Scrollables, VirtualLists, DataTables, TextViews, Settings and Resizable splits
+fill the available height.
 In a Column with a definite height, growing children share the space left
 after padding, gaps and fixed-height siblings. Fixed Rows, Columns and Docks
 contribute their declared height. A fixed Sidebar, Scrollable, VirtualList,
-TextView or Settings pane contributes its configured or default height. A fixed DataTable
-with a bound model contributes
-its body, headings and summary. Floating components use their own placement.
+TextView, Settings pane or Resizable contributes its configured or default
+height. A fixed DataTable with a bound model contributes its body, headings and
+summary. Floating components use their own placement.
+[Resizable workspace](RESIZABLE.md#fill-a-retained-workspace)
 You can also use a retained Toolbar in place of the fixed toolbar Row.
 Its preset and, under a typography scope, the heights of supported hosted
 controls contribute on the current step.

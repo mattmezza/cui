@@ -77,12 +77,29 @@ vertical split in that callback can leave `cross_size` at zero to use the
 same width. This works on the first frame and when dragging the outer divider.
 Enable **Nested editor / console** in the gallery for copyable C.
 
-In retained C, call `cui_bridge_set_visual_size(app, split, -1, 280)` to fill a
-definite Column or the allocated share of an ordinary Row. A zero-width
-allocation hides the split and ends a drag without changing saved pane sizes.
-Width zero or an unresolved fill uses 420 logical pixels. The retained model
-uses the existing Item change events when pane sizes change, including after a
-window resize.
+### Fill a retained workspace
+
+Put a retained horizontal Resizable between a toolbar Row and a footer Row in
+the root Column. The Resizable's Item children are its panes. Configure the
+three nodes after creating them.
+
+```c
+cui_bridge_set_visual_size(app, toolbar, -1, 44);
+cui_bridge_set_visual_size(app, split, -1, -1);
+cui_bridge_set_visual_size(app, footer, -1, 34);
+```
+
+The split gets the current space left after the fixed Rows, padding and gaps.
+You can also place it in a height-filling Row. It uses the Row's inner height
+and its share of the available width, so a fixed-width navigation pane can
+sit beside it.
+
+Use a positive height to reserve a fixed strip, for example
+`cui_bridge_set_visual_size(app, split, -1, 280)`. Zero or unresolved fill uses
+420 logical pixels for width and 160 for height. A definite allocation of
+zero on either axis hides the split and ends its drag at the last applied sizes.
+The existing Item change events still report pane-size changes, including
+changes when a window resize redistributes the widths.
 
 ## Model and divider interaction
 

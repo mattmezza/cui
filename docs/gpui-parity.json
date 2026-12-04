@@ -11319,6 +11319,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_resizable.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/integration/test_sdl_resizable.c",
         "tests/integration/test_accessibility_native.c",
         "tests/web/test_resizable_drag.py",
@@ -11388,6 +11389,18 @@
           ],
           "limitations": [
             "Retained C supports width fill for horizontal splits, including an allocated Row share. Immediate C requires an explicit extent when sibling allocation or automatic vertical height cannot be resolved during submission."
+          ]
+        },
+        {
+          "name": "retained split height fill, collapse and drag retirement",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESIZABLE.md",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "limitations": [
+            "The retained split is horizontal. Definite Rows and Columns assign the group height. A content-sized Row uses the split's default height for unresolved fill. The test uses headless input and inspectable bounds."
           ]
         },
         {

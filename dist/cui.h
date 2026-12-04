@@ -2225,6 +2225,15 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INPUT_INTERNAL_H
+#define CUI_SCROLL_INPUT_INTERNAL_H
+
+/* Admit one reducer attempt per routed target. Ancestor deferral admits a
+ * fresh attempt without changing the event's payload or consumption. */
+bool cui_core_begin_scroll_reduction(cui_context *, size_t index, cui_id target);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_REVEAL_INTERNAL_H
 #define CUI_SCROLL_REVEAL_INTERNAL_H
 
@@ -9679,6 +9688,7 @@ struct cui_context {
     char *queued_text[CUI_CORE_EVENT_MAX], *frame_text[CUI_CORE_EVENT_MAX];
     size_t queued_text_bytes;
     bool event_consumed[CUI_CORE_DISPATCH_MAX];
+    bool event_scroll_attempted[CUI_CORE_DISPATCH_MAX];
     unsigned char event_gesture_contacts[CUI_CORE_DISPATCH_MAX];
     cui_id event_targets[CUI_CORE_DISPATCH_MAX], event_activations[CUI_CORE_DISPATCH_MAX];
     cui_id event_touch_owners[CUI_CORE_DISPATCH_MAX];
@@ -11915,6 +11925,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
         }
     }
     memset(ui->event_consumed, 0, sizeof ui->event_consumed);
+    memset(ui->event_scroll_attempted, 0, sizeof ui->event_scroll_attempted);
     memset(ui->event_gesture_contacts, 0, sizeof ui->event_gesture_contacts);
     for (size_t i = 0; i < CUI_CORE_EVENT_MAX; i++) {
         free(ui->frame_text[i]);
@@ -18420,6 +18431,15 @@ unsigned cui_event_gesture_contacts(const cui_context *ui, size_t index) {
                                                                 : 0;
 }
 
+bool cui_core_begin_scroll_reduction(cui_context *ui, size_t index, cui_id target) {
+    if (!cui_core_mutation(ui) || !ui || !ui->in_frame || !target ||
+        cui_event_target(ui, index) != target || ui->events[index].type != CUI_EVENT_SCROLL ||
+        ui->event_consumed[index] || ui->event_scroll_attempted[index])
+        return false;
+    ui->event_scroll_attempted[index] = true;
+    return true;
+}
+
 bool cui_defer_scroll_event(cui_context *ui, size_t index, cui_id from) {
     if (!cui_core_mutation(ui))
         return false;
@@ -18434,6 +18454,7 @@ bool cui_defer_scroll_event(cui_context *ui, size_t index, cui_id from) {
             if (!target)
                 return false;
             ui->event_targets[index] = target;
+            ui->event_scroll_attempted[index] = false;
             return true;
         }
     return false;

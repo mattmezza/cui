@@ -1069,7 +1069,7 @@ API: `cui_root_init`, `cui_root_render`, `cui_root_render_with_notification_even
 
 **State:** Caller retains cui_scroll_state offsets and supplies content/viewport dimensions.
 
-**Interaction:** Legacy begin/end reduce scroll input. Optional paired observers report one applied final offset after children and finish; normalization is not evidence of user input.
+**Interaction:** Legacy begin/end reduce scroll input. Finish accepts wheel events deferred by children and preserves the consumption status of events already considered at the same target. Optional paired observers report one applied final offset after children and finish; normalization is not evidence of user input.
 
 **Usage:** Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers. Pair a vertical-only auto-measured C Scrollable with cui_scrollable_end_reveal_y for a named child after reflow. Keep state writable through end_frame. Use zero when no reveal is needed. In retained C, set horizontal or two-axis scrolling and supply the content extent. Enable a keyboard Tab stop with cui_scrollable_begin_keyboard_v1 or cui_base_scrollable_keyboard_v1. Retained C uses cui_bridge_scrollable_set_keyboard_v1. The pane scrolls even with hidden bars.
 

@@ -1581,6 +1581,11 @@ subsets keep their compatibility checks and documented limitations.
    navigation with hidden bars. Arrow keys move their own axes. Page and edge
    keys prefer the overflowing vertical axis. Child controls keep their keys.
    [Scrollable keyboard navigation](docs/SCROLL.md#scroll-a-pane-with-the-keyboard)
+   Scrollable considers each wheel event once at its routed target. Headless C
+   and Chromium verify that a single batch can reach and leave a boundary without
+   reapplying an earlier delta. Headless C also verifies ancestor handoff and
+   the final-offset observer. TextView still reduces keyboard scroll before its
+   nested wheel input. [Wheel routing](docs/SCROLL.md)
    A Core regression test checks that closing a popup preserves the accessibility
    text values of surviving controls.
    Input and Textarea preserve the committed caret and selection during finger

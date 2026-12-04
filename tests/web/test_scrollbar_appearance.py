@@ -61,6 +61,31 @@ def check_accessible_scrollbar(a):
     )?.getAttribute('aria-valuenow') === '0' ''')
 
 
+def check_wheel_batch_at_boundary(a):
+    a.route('Scrollable')
+    a.configure('scrollbar-policy', 2)
+    owner = a.target('Scrollable content', 9)
+    maximum = owner['f'][21]
+    assert maximum > 50 and owner['f'][19] == 0
+    point = a.point(owner)
+
+    for deltas, offset in [([maximum - 20], maximum - 20), ([30, 10, -25], maximum - 25)]:
+        before = a.page.evaluate('''({point, deltas}) => {
+            const canvas = document.querySelector('#preview');
+            const before = cuiGallery.frame;
+            for (const deltaY of deltas) {
+                const event = new WheelEvent('wheel', {clientX: point.x, clientY: point.y,
+                    deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, cancelable: true});
+                if (canvas.dispatchEvent(event)) throw new Error('Preview did not admit wheel');
+            }
+            if (cuiGallery.frame !== before) throw new Error('Wheel batch was split');
+            return before;
+        }''', {'point': point, 'deltas': deltas})
+        a.page.wait_for_function('before => cuiGallery.frame > before', arg=before)
+        assert a.value(owner, 19) == offset
+    a.configure('scrollbar-policy', 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -80,6 +105,7 @@ def main():
             a = Audit(browser, f'http://127.0.0.1:{server.server_port}')
             check_fitted_width(a)
             check_accessible_scrollbar(a)
+            check_wheel_batch_at_boundary(a)
             for family in ('Button', 'Checkbox', 'Avatar', 'Alert', 'Pagination', 'Message', 'Toolbar'):
                 a.route(family)
                 check_controls(a)

@@ -106,6 +106,15 @@ void cui_scrollable_end_reveal_y(cui_context *, cui_id, const cui_theme *, cui_s
 /* src/base/cui_scroll.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INPUT_INTERNAL_H
+#define CUI_SCROLL_INPUT_INTERNAL_H
+
+/* Admit one reducer attempt per routed target. Ancestor deferral admits a
+ * fresh attempt without changing the event's payload or consumption. */
+bool cui_core_begin_scroll_reduction(cui_context *, size_t index, cui_id target);
+#endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_INTERNAL_H
@@ -423,7 +432,7 @@ static void cui_scroll_reduce_input(cui_context *ui, cui_id id, cui_scroll_state
                 (void)cui_consume_event(ui, i);
                 cui_invalidate(ui);
             }
-        } else {
+        } else if (cui_core_begin_scroll_reduction(ui, i, id)) {
             const float step = event->scroll_precise ? 1 : cui_scroll_positive(o.wheel_step, 48);
             if (o.horizontal && isfinite(event->dx))
                 s->x = cui_scroll_limit(s->x - event->dx * step, g.maximum_x);

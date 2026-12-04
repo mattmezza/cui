@@ -82,6 +82,63 @@ static void wheel(cui_context *ui, float dy) {
         ui,
         (cui_event){.type = CUI_EVENT_SCROLL, .x = 25, .y = 25, .dy = dy, .scroll_precise = true}));
 }
+static void test_boundary_wheel_does_not_replay(void) {
+    const cui_scroll_options o = options();
+    const float maximum = cui_scroll_layout(o).maximum_y;
+    for (unsigned legacy = 0; legacy < 2; ++legacy) {
+        cui_context *ui = cui_create((cui_config){.max_elements = 128});
+        assert(ui);
+        cui_scroll_state state = {.y = maximum - 20};
+        calls = 0;
+        scene(ui, &state, o, legacy != 0, true, 0, false);
+
+        wheel(ui, -30); /* Reaches the bottom. */
+        wheel(ui, -10); /* Yields at the edge. */
+        wheel(ui, 25);  /* Moves away from the edge. */
+        scene_result result = scene(ui, &state, o, legacy != 0, true, 0, false);
+        assert(state.y == maximum - 25);
+        assert(cui_event_consumed(ui, 0) && !cui_event_consumed(ui, 1));
+        assert(cui_event_target(ui, 1) == 10 && cui_event_consumed(ui, 2));
+        if (!legacy) {
+            assert(result.event.change_count == 1 && calls == 1);
+            assert(saved.previous.y == maximum - 20 && saved.value.y == maximum - 25);
+        }
+
+        wheel(ui, -10);
+        scene(ui, &state, o, legacy != 0, true, 0, false);
+        assert(cui_event_consumed(ui, 0) && state.y == maximum - 15);
+        cui_destroy(ui);
+    }
+}
+static void test_nested_boundary_wheel_reaches_parent(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_scroll_options pane = {.width = 200,
+                                     .height = 120,
+                                     .content_height = 600,
+                                     .vertical = true,
+                                     .hide_scrollbars = true};
+    const float maximum = cui_scroll_layout(pane).maximum_y;
+    cui_scroll_state outer = {0}, inner = {.y = maximum - 10};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        if (pass) {
+            wheel(ui, -20);
+            wheel(ui, -5);
+        }
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        assert(cui_scrollable_begin(ui, 10, &theme, &outer, pane));
+        assert(cui_scrollable_begin(ui, 20, &theme, &inner, pane));
+        cui_scrollable_end_ex(ui, 20, &theme, &inner, pane);
+        cui_scrollable_end_ex(ui, 10, &theme, &outer, pane);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+    }
+    assert(inner.y == maximum && outer.y == 5);
+    assert(cui_event_target(ui, 0) == 20 && cui_event_target(ui, 1) == 10);
+    assert(cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1));
+    cui_destroy(ui);
+}
 static cui_scroll_event_result fitted_scene(cui_context *ui, cui_scroll_state *state,
                                             float outer_width, bool row) {
     cui_theme theme = cui_theme_light();
@@ -442,6 +499,8 @@ static void test_keyboard_viewport(void) {
     cui_destroy(ui);
 }
 int main(void) {
+    test_boundary_wheel_does_not_replay();
+    test_nested_boundary_wheel_reaches_parent();
     test_keyboard_viewport();
     test_accessibility_reveal();
     test_equivalence();

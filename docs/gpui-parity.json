@@ -11429,6 +11429,16 @@
           "scope": "Headless C verifies horizontal wheel scrolling of a minimum-preserving Table, stable cell semantics and resetting to the vertical default."
         },
         {
+          "name": "ordered wheel reduction across begin and finish",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_scroll_styled_events.c",
+            "tests/web/test_scrollbar_appearance.py",
+            "docs/SCROLL.md"
+          ],
+          "scope": "Headless C verifies legacy and observed offsets and event consumption when wheel input reaches an edge and reverses within a frame. An eligible ancestor still handles a newly deferred event. Headless Chromium verifies the final offset after one wheel batch reaches and leaves an edge."
+        },
+        {
           "name": "retained C viewport width during resize",
           "status": "tested",
           "evidence": [

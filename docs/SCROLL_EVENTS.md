@@ -10,6 +10,9 @@ The opt-in `cui_base_scrollable_keyboard_v1` and
 `cui_scrollable_begin_keyboard_v1` accept the same scope. Pair with the existing
 event finish or end to include keyboard movement in the final-offset Change.
 The aggregate still carries no individual input source. [Keyboard scrolling](SCROLL.md#scroll-a-pane-with-the-keyboard)
+The finish phase admits wheel events newly deferred by children. It leaves
+events already considered by the same target at their existing consumption
+status, including events declined at an edge before a later wheel moved the pane.
 
 ```c
 static void scrolled(void *user, const cui_scroll_change *change) {

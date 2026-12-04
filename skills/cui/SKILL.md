@@ -1766,6 +1766,9 @@ content-sized footer Column with a definite width, caption and padding. See
 `docs/CHROME.md#use-a-statusbar-below-a-growing-viewport`.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
+Use `cui_scrollable_end_ex` to accept wheel events deferred by children.
+One target considers each event once, including when it reaches an edge.
+See `docs/SCROLL.md` for the route and handoff rules.
 Linux AT-SPI can adjust an enabled Scrollable bar in logical pixels and reveal
 a mounted child even when the bar is hidden. Custom C hosts can queue
 `cui_queue_accessibility_scroll_into_view_v1` between frames. Allow the host

@@ -5829,6 +5829,154 @@ static void alert_reserves_workspace_height(bool trailing, bool grouped) {
     cui_bridge_destroy(app);
 }
 
+static void group_box_reserves_workspace_height(bool trailing, float width, bool editor) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 460};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Review");
+    cui_bridge_node viewport;
+    if (trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const bool in_row = trailing && width > 0;
+    const cui_bridge_node shell = in_row ? add(app, page, CUI_BRIDGE_ROW, "Tool row") : page;
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, shell, -1, 0) == CUI_BRIDGE_OK);
+        (void)add(app, shell, CUI_BRIDGE_BUTTON, "?");
+    }
+    const cui_bridge_node group = add(app, shell, CUI_BRIDGE_GROUP_BOX, "Tools");
+    const cui_bridge_node caption = add(app, group, CUI_BRIDGE_LABEL, "Details");
+    const cui_bridge_node row = editor ? add(app, group, CUI_BRIDGE_ROW, "Actions") : group;
+    const cui_bridge_node publish = add(app, row, CUI_BRIDGE_BUTTON, "Publish");
+    cui_bridge_node note = {0};
+    if (editor) {
+        note = add(app, row, CUI_BRIDGE_TEXTAREA, "Notes");
+        const cui_bridge_textarea_layout_v1 layout = {
+            .struct_size = sizeof layout,
+            .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+            .width = -1,
+            .rows = 1,
+            .min_rows = 1,
+            .max_rows = 6,
+            .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+        };
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, row, 6) == CUI_BRIDGE_OK);
+        assert(cui_bridge_textarea_configure_layout_v1(app, note, &layout) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, note, "Send these edits for review before publication.") ==
+               CUI_BRIDGE_OK);
+    }
+    if (!trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, group, "Publishing and access review") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "Share the final report with the workspace team.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, width, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "Report preview") == CUI_BRIDGE_OK);
+
+    const cui_id action = bridge_node(app, publish)->id;
+    const bool edit_on_resize = editor && !trailing;
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 28,
+    };
+    const float widths[] = {620, 242, 620, 242, 158};
+    const size_t frames = width == 0 ? 5 : 4;
+    float wide = 0, narrow = 0, wide_editor = 0;
+    for (size_t i = 0; i < frames; ++i) {
+        if (i == 1) {
+            cui_focus(app->ui, action);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        if (i == 3) {
+            assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+            if (edit_on_resize) {
+                cui_focus(app->ui, bridge_node(app, note)->id);
+                assert(cui_bridge_queue_text(app, "Updated approval notes for tomorrow. ") ==
+                       CUI_BRIDGE_OK);
+            }
+        }
+        if (i == 4)
+            assert(
+                cui_bridge_set_text(app, caption, "WorkspacePublicationReviewAccess and report") ==
+                CUI_BRIDGE_OK);
+        app->height = i == 2 ? 360 : options.height;
+        step_width(app, widths[i]);
+
+        const cui_bridge_rect card = bounds(app, group);
+        if (in_row) {
+            const cui_bridge_rect section = bounds(app, shell);
+            assert(section.y == card.y && section.height == card.height);
+            assert(section.width == widths[i] - 32 && card.width == width);
+        }
+        const cui_bridge_rect content = bounds(app, viewport);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .01f);
+        assert(card.width > 0 && content.height > 0);
+        if (i == 4)
+            assert(card.width > widths[i] - 32);
+        else
+            assert(card.width <= widths[i] - 32 || card.width == width);
+        if (width < 0)
+            assert(card.width == widths[i] - 32);
+        if (trailing) {
+            assert(fabsf(content.y + content.height + 8 - card.y) < .01f);
+            assert(fabsf(card.y + card.height + 8 - bottom.y) < .01f);
+        } else {
+            assert(fabsf(card.y + card.height + 8 - content.y) < .01f);
+            assert(fabsf(content.y + content.height + 8 - bottom.y) < .01f);
+        }
+        if (i == 0) {
+            wide = card.height;
+            if (editor)
+                wide_editor = bounds(app, note).height;
+        } else {
+            assert(cui_focused(app->ui) ==
+                   (i == 3 && edit_on_resize ? bridge_node(app, note)->id : action));
+        }
+        if (i == 1) {
+            narrow = card.height;
+            if (width <= 0)
+                assert(narrow > wide);
+            if (editor) {
+                assert(bounds(app, note).height > wide_editor);
+                assert(bounds(app, note).x + bounds(app, note).width ==
+                       card.x + card.width - truncf(app->theme.padding));
+            }
+            cui_bridge_event event;
+            assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == publish.slot);
+        } else if (i == 2) {
+            assert(card.height == wide);
+        } else if (i == 3) {
+            assert(card.height > narrow);
+            if (edit_on_resize) {
+                cui_bridge_event_ex event;
+                char text[128];
+                uint32_t required;
+                assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+                       CUI_BRIDGE_OK);
+                assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == note.slot);
+                assert(strstr(text, "Updated approval notes for tomorrow. "));
+            }
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7144,6 +7292,10 @@ int main(void) {
     alert_reserves_workspace_height(true, false);
     alert_reserves_workspace_height(false, true);
     alert_reserves_workspace_height(true, true);
+    group_box_reserves_workspace_height(false, 0, false);
+    group_box_reserves_workspace_height(true, 176, false);
+    group_box_reserves_workspace_height(false, -1, true);
+    group_box_reserves_workspace_height(true, -1, true);
     status_bar_reserves_workspace_height(false, false);
     status_bar_reserves_workspace_height(true, false);
     status_bar_reserves_workspace_height(false, true);

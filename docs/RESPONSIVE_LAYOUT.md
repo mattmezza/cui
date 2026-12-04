@@ -514,6 +514,10 @@ or after the growing viewport, either directly or inside a content-sized
 Column. The Alert measures its severity, title and message with the inherited
 typography and the current width on the same frame.
 [Alert beside a growing viewport](ALERT_BUBBLE_GUIDE.md#keep-a-document-filling-the-space-beside-an-alert)
+A retained GroupBox with measurable children also contributes its current
+height. The Column counts the wrapped heading, the child heights and the
+theme spacing. Give the GroupBox a definite width for a growing editing Row.
+[GroupBox above or below a growing pane](CONTENT.md#reserve-groupbox-height-above-or-below-a-growing-pane)
 An ordinary retained Label also contributes its current wrapped height. To
 choose alignment, clipping or a wrap policy, configure the Label with
 `cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting

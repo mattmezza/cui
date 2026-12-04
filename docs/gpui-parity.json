@@ -2502,6 +2502,16 @@
           ]
         },
         {
+          "name": "same-frame height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/CONTENT.md",
+            "docs/RESPONSIVE_LAYOUT.md"
+          ],
+          "scope": "A definite retained Column reserves fixed-width, growing and measurable fitting GroupBox height before allocating the viewport. The headless fixture checks wrapped headings, unbreakable copy, scoped type, and a child Textarea in a growing Row. It checks focus and one event each for Button activation and an edit during resize."
+        },
+        {
           "name": "inherited title typography and retained sibling width",
           "status": "tested",
           "evidence": [

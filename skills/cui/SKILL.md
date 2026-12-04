@@ -2047,6 +2047,10 @@ width. Spinner reserves its current indicator size. See
 A retained GroupBox at width `-1` fills a definite Column or allocated Row
 share. A growing TextView sees the new width after theme padding during the
 same step. See `docs/CONTENT.md#give-a-groupbox-the-remaining-width`.
+Place a GroupBox with measurable children above or below a filling viewport
+in a definite Column to reserve its current height. Give the card a definite
+width when its children include a growing editing Row. See
+`docs/CONTENT.md#reserve-groupbox-height-above-or-below-a-growing-pane`.
 
 For Badge, read `docs/BADGE.md`. The copyable Support inbox recipe puts
 counts on icon buttons and nested status markers on photos. Keep counts and

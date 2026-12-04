@@ -60,6 +60,28 @@ Use width zero to restore content sizing. The immediate
 sizing rule.
 [Responsive workspace source](../bindings/bridge/examples/responsive_workspace.c)
 
+## Reserve GroupBox height above or below a growing pane
+
+Place the retained GroupBox and a filling TextView in a definite Column.
+The Column accounts for the GroupBox title, the height of supported children,
+and the theme padding and gaps before allocating the viewport. Narrowing the
+window rewraps the title and any growing Textarea on the same frame.
+
+```c
+/* options (GroupBox) and report (TextView) are children of review_column. */
+cui_bridge_set_gap(app, review_column, 8);
+cui_bridge_set_text(app, options, "Publishing and access review");
+cui_bridge_set_visual_size(app, options, -1, 0);
+cui_bridge_set_visual_size(app, report, -1, -1);
+```
+
+Use a positive GroupBox width for a fixed card or zero for fitting text
+and measurable controls. Use width `-1` when a child, such as a growing editing
+Row, needs a definite width to measure itself. An auto-growing Textarea
+submitted before the viewport can resize it when an edit adds a row. An edit
+submitted after the viewport can request a follow-up frame when its height
+changes. [Retained Column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
+
 ## Keyboard hints and loading
 
 Keyboard formatting takes modifier bits, the display key label, and an explicit platform convention. It supports Ctrl/Alt/Shift/Win labels and macOS symbols in stable order, reports required bytes, and bounds/NUL-terminates the output. The caller supplies special-key labels; action/keybinding lookup is application-owned. `cui_kbd` styles any resulting string.

@@ -917,6 +917,11 @@ document reflows within theme padding on the resize frame. Headless C covers
 nested insets, one activation during resize and omission at zero width. The
 workspace uses a growing GroupBox around its guide.
 [GroupBox layout](docs/CONTENT.md#give-a-groupbox-the-remaining-width)
+In a definite Column, a GroupBox above or below a filling viewport reserves
+its wrapped heading, children and theme spacing. The C fixture covers sized
+and fitting cards, unbreakable text, scoped type, a growing Textarea, and
+focus and event delivery during resize.
+[GroupBox height](docs/CONTENT.md#reserve-groupbox-height-above-or-below-a-growing-pane)
 Retained Accordion and Collapsible apply configured fill widths inside a
 definite Row or Column, including joined and clipped cards. Headless C
 checks open-panel reflow, a Button activation during resize, zero-width

@@ -304,6 +304,14 @@ The previous style stays active when an update fails. A provider that lacks
 style support can mount the same tree after
 clearing a detached style, with normal default pills.
 
+In a definite retained Row, a content-sized shortcut hint reserves its
+actual width before a neighboring growing TextView or Command wraps. It
+can sit directly in the Row or in a fitting tools Column. A narrower cap,
+different label, or different text scope for a plain hint applies during
+the same step. Leave `CUI_BRIDGE_KBD_STYLE_FILL` unset in the fitting
+Column. For a growing keycap, give its parent a definite width.
+[Responsive layout and runnable workspace](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
 ## Verification
 
 The C and WASI fixtures exercise all 1,580 changed Unicode 17 uppercase

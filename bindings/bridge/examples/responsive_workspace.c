@@ -240,6 +240,11 @@ int main(int argc, char **argv) {
     work.copy_guide = create(app, actions, CUI_BRIDGE_CLIPBOARD, "copy-guide", "Copy guide");
     check(cui_bridge_clipboard_set_value_v1(app, work.copy_guide, workspace_guide));
     work.tip = create(app, tips, CUI_BRIDGE_TAG, "context-tip", "Drafts stay here.");
+    const cui_bridge_node focus_hint =
+        create(app, tips, CUI_BRIDGE_KBD, "next-control-hint", "Tab");
+    const char focus_hint_name[] = "Tab moves focus to the next control";
+    check(cui_bridge_set_kbd_stroke_v1(app, focus_hint, 0, CUI_BRIDGE_KBD_OUTLINE_V1, "Tab", 3,
+                                       focus_hint_name, sizeof focus_hint_name - 1));
     work.checklist = create(app, tips, CUI_BRIDGE_CHECKBOX, "checklist", "Show checklist");
     check(cui_bridge_set_design_size(app, work.checklist, CUI_BRIDGE_SIZE_SM));
     const cui_bridge_node hint =

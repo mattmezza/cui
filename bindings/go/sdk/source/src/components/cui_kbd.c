@@ -2,6 +2,8 @@
 #include "cui/cui_kbd.h"
 #include "../base/cui_kbd_internal.h"
 #include "../core/cui_text_paint_internal.h"
+#include "cui_control_width_internal.h"
+#include "cui_kbd_layout_internal.h"
 #include <math.h>
 
 static bool kbd_ready(cui_context *ui, cui_id id, const cui_theme *theme) {
@@ -10,40 +12,37 @@ static bool kbd_ready(cui_context *ui, cui_id id, const cui_theme *theme) {
            theme->radius >= 0;
 }
 
-static bool kbd_draw_label(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
-                           cui_kbd_options options, const cui_kbd_style *style, bool literal) {
+static cui_typography_token kbd_type(const cui_theme *theme, bool literal, bool plain,
+                                     cui_text_defaults_v2 defaults,
+                                     const cui_typography_token *custom_type) {
     float scale = theme->font_size / 16;
-    cui_text_defaults_v2 defaults = {0};
-    if (options.plain) {
-        style = NULL;
-        defaults = cui_get_text_defaults_v2(ui);
-    }
-    const cui_typography_token *custom_type = style ? style->typography : NULL;
-    const cui_text_paint *custom_paint = style ? style->text_paint : NULL;
-    cui_typography_token type = {.size = literal         ? theme->font_size * .8f
-                                         : options.plain ? theme->font_size
-                                                         : 12 * scale,
-                                 .line_height = literal || options.plain ? 0 : 12 * scale,
+    cui_typography_token type = {.size = literal ? theme->font_size * .8f
+                                         : plain ? theme->font_size
+                                                 : 12 * scale,
+                                 .line_height = literal || plain ? 0 : 12 * scale,
                                  .align = CUI_TEXT_ALIGN_CENTER,
                                  .wrap = true};
     if (custom_type)
         type = *custom_type;
-    if (options.plain) {
+    if (plain) {
         if (defaults.font_size > 0)
             type.size = defaults.font_size;
         type.line_height = defaults.line_height;
         type.style = defaults.style;
     }
-    if (!cui_typography_token_valid(type) ||
-        (type.style.letter_spacing && !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)) ||
-        (custom_paint && !cui_text_paint_valid(*custom_paint, false)))
-        return false;
+    return type;
+}
+
+static cui_box kbd_box(cui_context *ui, const cui_theme *theme, cui_str label,
+                       cui_kbd_options options, const cui_kbd_style *style, bool literal,
+                       cui_typography_token type) {
+    float scale = theme->font_size / 16;
     float border = !options.plain && options.outline ? 1 : 0;
     cui_box box = {0};
     if (style && style->box)
         box = *style->box;
     else if (literal) {
-        box = (cui_box){.padding = 4,
+        box = (cui_box){.padding = CUI_KBD_LITERAL_PADDING,
                         .radius = theme->radius * .5f,
                         .background = theme->background,
                         .border = theme->border,
@@ -52,7 +51,8 @@ static bool kbd_draw_label(cui_context *ui, cui_id id, const cui_theme *theme, c
         cui_size measured = cui_measure_text_ex(ui, label, type.size, type.style);
         float line = type.line_height > 0 ? type.line_height : measured.height;
         box = (cui_box){.width = fmaxf(20 * scale, measured.width + 8 * scale + 2 * border),
-                        .height = (custom_type ? line + 4 * scale : 16 * scale) + 2 * border,
+                        .height = (style && style->typography ? line + 4 * scale : 16 * scale) +
+                                  2 * border,
                         .fixed_width = true,
                         .fixed_height = true,
                         .align_x = CUI_ALIGN_CENTER,
@@ -62,6 +62,58 @@ static bool kbd_draw_label(cui_context *ui, cui_id id, const cui_theme *theme, c
                         .border_width = border,
                         .radius = theme->radius * .5f};
     }
+    return box;
+}
+
+bool cui_kbd_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
+                             cui_kbd_options options, const cui_kbd_style *style, bool literal,
+                             cui_text_defaults_v2 defaults, float *width) {
+    if (options.plain)
+        style = NULL;
+    const cui_typography_token *custom_type = style ? style->typography : NULL;
+    const cui_typography_token type =
+        kbd_type(theme, literal, options.plain, defaults, custom_type);
+    if (!cui_typography_token_valid(type))
+        return false;
+    const cui_box box = kbd_box(ui, theme, label, options, style, literal, type);
+    if (box.width < 0 || box.width_percent)
+        return false;
+    float content = 0;
+    if (box.fixed_width || box.width > 0)
+        content = box.width;
+    else {
+        const bool paragraph =
+            custom_type || (style && style->text_paint) || type.style.letter_spacing != 0;
+        if (label.length &&
+            !(paragraph ? cui_core_preferred_paragraph_width(ui, label, type.size, type.line_height,
+                                                             type.style, type.wrap, &content)
+                        : cui_core_preferred_text_width(ui, label, type.size, type.line_height,
+                                                        type.style, &content)))
+            return false;
+        content += box.custom_padding
+                       ? truncf(box.padding_edges.left) + truncf(box.padding_edges.right)
+                       : 2 * truncf(box.padding);
+    }
+    *width = box.max_width > 0 ? fminf(content, box.max_width) : content;
+    return isfinite(*width);
+}
+
+static bool kbd_draw_label(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
+                           cui_kbd_options options, const cui_kbd_style *style, bool literal) {
+    cui_text_defaults_v2 defaults = {0};
+    if (options.plain) {
+        style = NULL;
+        defaults = cui_get_text_defaults_v2(ui);
+    }
+    const cui_typography_token *custom_type = style ? style->typography : NULL;
+    const cui_text_paint *custom_paint = style ? style->text_paint : NULL;
+    const cui_typography_token type =
+        kbd_type(theme, literal, options.plain, defaults, custom_type);
+    if (!cui_typography_token_valid(type) ||
+        (type.style.letter_spacing && !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)) ||
+        (custom_paint && !cui_text_paint_valid(*custom_paint, false)))
+        return false;
+    const cui_box box = kbd_box(ui, theme, label, options, style, literal, type);
     cui_begin_box(ui, id, box);
     cui_interact(ui, id, CUI_ROLE_LABEL,
                  options.accessible_name.length ? options.accessible_name : label, false, false, 0);

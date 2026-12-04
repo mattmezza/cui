@@ -798,6 +798,12 @@ dimensions and label metrics in the same step, including inside a fitting
 Column. Headless C covers a Radio activation during that resize. Other
 intrinsic controls and oversubscribed rows use the existing measurement
 fallback.
+Content-sized Kbd and Spinner contribute current widths in a definite
+retained Row, including within a fitting Column. Headless checks cover
+literal, styled and plain typed shortcuts, preset and named indicators,
+and a reading pane reflowing in the resize frame. The workspace uses a
+Tab hint in its Quick tips column. Growing keycaps still need a definite
+parent width. [Responsive layout](docs/RESPONSIVE_LAYOUT.md)
 Ordinary Select, Menu, DropdownButton and Combobox triggers now reserve their
 widths before a growing document wraps. The workspace uses a Select to update
 the project Table status. Headless C checks exact text layout widths

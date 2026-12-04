@@ -968,7 +968,7 @@ void cui_kbd(cui_context *ui, cui_id id, const cui_theme *t, cui_str chord) {
     if (!ui || !t)
         return;
     cui_begin_box(ui, id,
-                  (cui_box){.padding = 4,
+                  (cui_box){.padding = CUI_KBD_LITERAL_PADDING,
                             .radius = t->radius * .5f,
                             .background = t->background,
                             .border = t->border,
@@ -1033,7 +1033,7 @@ void cui_skeleton(cui_context *ui, cui_id id, const cui_theme *t, float width, f
     if (!reduced)
         cui_invalidate(ui);
 }
-static bool cui_spinner_resolve_size(cui_spinner_options o, float *size) {
+bool cui_spinner_resolve_size(cui_spinner_options o, float *size) {
     float value = o.size;
     if (o.sizing) {
         cui_spinner_sizing sizing = *o.sizing;

@@ -370,3 +370,14 @@ Keep the resource reference in your application when you need it in Python
 or JS/TS. Go and Rust can read a handle that refers to the same resource with
 its existing app ownership. Clear or remove every consuming widget before
 closing the resource. Changes to the source appear on the next step.
+
+## Place a Spinner beside a growing pane
+
+Give the Row a definite width and set the document TextView or Command
+width to `-1`. Place the Spinner beside it or within a fitting status
+Column. The Row reserves the actual indicator width before the document
+wraps. The dotted Spinner, configured rotating icon and an explicit
+design-size override contribute their current width on the same step.
+Measuring the Spinner leaves its motion sample unchanged. Use a separate
+status label to explain what is loading.
+[Responsive layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

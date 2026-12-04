@@ -24,6 +24,7 @@
 #include "../components/cui_hover_card_internal.h"
 #include "../components/cui_icon_presentation_internal.h"
 #include "../components/cui_input_group_internal.h"
+#include "../components/cui_kbd_layout_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_rating_presentation_internal.h"
@@ -21424,6 +21425,63 @@ static cui_box bridge_kbd_box(const cui_theme *theme, const cui_bridge_kbd_style
     return box;
 }
 
+static cui_kbd_options bridge_kbd_options(const bridge_kbd_owned *kbd) {
+    if (!kbd)
+        return (cui_kbd_options){0};
+    return (cui_kbd_options){.plain = (kbd->flags & CUI_BRIDGE_KBD_PLAIN_V1) != 0,
+                             .outline = (kbd->flags & CUI_BRIDGE_KBD_OUTLINE_V1) != 0,
+                             .mac_symbols = (kbd->flags & CUI_BRIDGE_KBD_MAC_SYMBOLS_V1) != 0,
+                             .accessible_name = {kbd->text + kbd->key_bytes, kbd->name_bytes}};
+}
+
+static cui_kbd_stroke bridge_kbd_stroke(const bridge_kbd_owned *kbd) {
+    return (cui_kbd_stroke){.modifiers = kbd->modifiers, .key = {kbd->text, kbd->key_bytes}};
+}
+
+static cui_typography_token bridge_kbd_type(const cui_theme *theme,
+                                            const cui_bridge_kbd_style_v1 *wire, bool literal) {
+    const uint32_t fields = wire->fields;
+    float size = theme->font_size * (literal ? .8f : .75f);
+    if (fields & CUI_BRIDGE_KBD_STYLE_FONT_SIZE)
+        size = wire->font_size;
+    return (cui_typography_token){
+        .size = size,
+        .line_height =
+            fields & CUI_BRIDGE_KBD_STYLE_LINE_HEIGHT ? wire->line_height : (literal ? 0 : size),
+        .align = CUI_TEXT_ALIGN_CENTER,
+        .wrap = (fields & CUI_BRIDGE_KBD_STYLE_WRAP) != 0,
+        .style = {.weight = fields & CUI_BRIDGE_KBD_STYLE_WEIGHT ? (cui_text_weight)wire->weight
+                                                                 : CUI_TEXT_WEIGHT_NORMAL,
+                  .italic = (fields & CUI_BRIDGE_KBD_STYLE_ITALIC) != 0,
+                  .monospace = (fields & CUI_BRIDGE_KBD_STYLE_MONOSPACE) != 0}};
+}
+
+static bool bridge_measure_kbd_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     cui_text_defaults_v2 defaults, float *width) {
+    const bridge_kbd_owned *kbd = node->kbd;
+    const cui_bridge_kbd_style_v1 *wire = node->kbd_style;
+    const cui_kbd_options options = bridge_kbd_options(kbd);
+    const cui_theme *theme = &app->theme;
+    cui_str label = cui_string(node->text);
+    char formatted[CUI_KBD_TEXT_CAPACITY];
+    if (kbd) {
+        if (cui_kbd_format_stroke(bridge_kbd_stroke(kbd), options.mac_symbols, formatted,
+                                  sizeof formatted) == SIZE_MAX)
+            return false;
+        label = cui_string(formatted);
+    }
+    cui_box box;
+    cui_typography_token type;
+    cui_kbd_style style = {0};
+    if (wire && !options.plain) {
+        box = bridge_kbd_box(theme, wire, !kbd, options.outline);
+        type = bridge_kbd_type(theme, wire, !kbd);
+        style.box = &box;
+        style.typography = &type;
+    }
+    return cui_kbd_preferred_width(app->ui, theme, label, options, &style, !kbd, defaults, width);
+}
+
 static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record *node) {
     const bridge_kbd_owned *kbd = node->kbd;
     const cui_bridge_kbd_style_v1 *wire = node->kbd_style;
@@ -21432,14 +21490,7 @@ static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record 
         cui_kbd(app->ui, node->id, theme, cui_string(node->text));
         return;
     }
-    cui_kbd_options options = {0};
-    if (kbd) {
-        options =
-            (cui_kbd_options){.plain = (kbd->flags & CUI_BRIDGE_KBD_PLAIN_V1) != 0,
-                              .outline = (kbd->flags & CUI_BRIDGE_KBD_OUTLINE_V1) != 0,
-                              .mac_symbols = (kbd->flags & CUI_BRIDGE_KBD_MAC_SYMBOLS_V1) != 0,
-                              .accessible_name = {kbd->text + kbd->key_bytes, kbd->name_bytes}};
-    }
+    const cui_kbd_options options = bridge_kbd_options(kbd);
     cui_box box;
     cui_typography_token type;
     cui_text_gradient_stop stops[8];
@@ -21448,19 +21499,7 @@ static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record 
     if (wire && !options.plain) {
         uint32_t fields = wire->fields;
         box = bridge_kbd_box(theme, wire, !kbd, options.outline);
-        float size = kbd ? theme->font_size * .75f : theme->font_size * .8f;
-        if (fields & CUI_BRIDGE_KBD_STYLE_FONT_SIZE)
-            size = wire->font_size;
-        type = (cui_typography_token){
-            .size = size,
-            .line_height =
-                fields & CUI_BRIDGE_KBD_STYLE_LINE_HEIGHT ? wire->line_height : (kbd ? size : 0),
-            .align = CUI_TEXT_ALIGN_CENTER,
-            .wrap = (fields & CUI_BRIDGE_KBD_STYLE_WRAP) != 0,
-            .style = {.weight = fields & CUI_BRIDGE_KBD_STYLE_WEIGHT ? (cui_text_weight)wire->weight
-                                                                     : CUI_TEXT_WEIGHT_NORMAL,
-                      .italic = (fields & CUI_BRIDGE_KBD_STYLE_ITALIC) != 0,
-                      .monospace = (fields & CUI_BRIDGE_KBD_STYLE_MONOSPACE) != 0}};
+        type = bridge_kbd_type(theme, wire, !kbd);
         style.box = &box;
         style.typography = &type;
         if (fields & CUI_BRIDGE_KBD_STYLE_TEXT_COLOR) {
@@ -21472,10 +21511,9 @@ static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record 
         }
     }
     bool ok;
-    if (kbd) {
-        cui_kbd_stroke stroke = {.modifiers = kbd->modifiers, .key = {kbd->text, kbd->key_bytes}};
-        ok = cui_kbd_styled(app->ui, node->id, theme, stroke, options, &style);
-    } else
+    if (kbd)
+        ok = cui_kbd_styled(app->ui, node->id, theme, bridge_kbd_stroke(kbd), options, &style);
+    else
         ok = cui_kbd_label_styled(app->ui, node->id, theme, cui_string(node->text), &style);
     if (!ok)
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
@@ -24373,21 +24411,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                 node->visual_height > 0 ? node->visual_height : 16, 4, phase, false, false);
         }
     } else if (node->kind == CUI_BRIDGE_SPINNER) {
-        bridge_spinner_owned *owned = bridge_spinner_node(app, slot);
-        cui_design_metrics metrics;
-        float indicator =
-            cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &metrics)
-                ? metrics.indicator_size
-                : 0;
-        if (owned)
-            bridge_spinner_render(app, node->id, owned, indicator);
-        else {
-            float extent = indicator > 0            ? indicator
-                           : node->visual_width > 0 ? node->visual_width
-                                                    : 16;
-            float phase = cui_loading_phase(cui_frame_time(app->ui), .8f);
-            cui_spinner(app->ui, node->id, &app->theme, extent, phase, false);
-        }
+        bridge_render_spinner(app, node);
     } else if (node->kind == CUI_BRIDGE_TAG) {
         cui_tag_options options = cui_tag_options_default();
         options.design_size = (cui_design_size)node->size;
@@ -24800,6 +24824,10 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
         *width = extent.width;
         return true;
     }
+    case CUI_BRIDGE_KBD:
+        return bridge_measure_kbd_width(app, node, type, width);
+    case CUI_BRIDGE_SPINNER:
+        return bridge_measure_spinner_width(app, node, width);
     case CUI_BRIDGE_IMAGE:
         *width = bridge_image_extent(node).width;
         return true;

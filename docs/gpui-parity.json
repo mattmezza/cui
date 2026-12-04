@@ -2924,6 +2924,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "current-frame retained Row sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/KBD.md"
+          ],
+          "scope": "Content-sized literal, styled and plain typed hints are measured before a growing sibling wraps, including inside a fitting Column. Fill remains parent-dependent."
+        },
+        {
           "name": "platform key labels",
           "status": "tested",
           "evidence": [
@@ -5072,6 +5081,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "current-frame retained Row sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SPINNER.md"
+          ],
+          "scope": "Dotted, configured and named design extents are reserved before a growing sibling wraps, including inside a fitting Column. Width measurement does not sample motion."
+        },
         {
           "name": "shared design size in retained C",
           "status": "tested",

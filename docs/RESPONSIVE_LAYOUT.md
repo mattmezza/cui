@@ -408,6 +408,17 @@ Ordinary Select, Menu and DropdownButton contribute their trigger widths.
 Select measures its displayed choice or placeholder. Combobox contributes its
 explicit query width or the default 280 logical units.
 [Choice guide](CHOICE.md#place-a-choice-beside-a-growing-document)
+Content-sized Kbd hints and Spinners also reserve their current width.
+A keycap contributes its label and padding, subject to any width cap. A
+plain typed hint measures the enclosing text style. Spinner contributes
+its configured or named indicator size without advancing its animation
+during measurement. The runnable workspace places a Tab hint in its Quick
+tips column. Keep the hint content-sized when the document takes the
+remaining width. A keycap with `CUI_BRIDGE_KBD_STYLE_FILL` needs its own
+definite parent width.
+[Kbd sizing](KBD.md#fit-the-retained-keycap-to-its-container) ·
+[Spinner sizing](SPINNER.md#place-a-spinner-beside-a-growing-pane)
+
 A fitting Row or Column can combine these children, including nested boxes
 with their own padding and typography. A growing Command passes
 its current content width to the direct growing children of its named slots.

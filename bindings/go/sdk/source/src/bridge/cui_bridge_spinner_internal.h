@@ -140,15 +140,22 @@ static void bridge_spinner_collect_icons(cui_bridge_app *app) {
     }
 }
 
+static cui_spinner_sizing bridge_spinner_sizing(const cui_bridge_spinner_config_v1 *config,
+                                                float indicator) {
+    if (indicator > 0)
+        return (cui_spinner_sizing){.size = CUI_SPINNER_CUSTOM, .pixels = indicator};
+    return (cui_spinner_sizing){.size = (cui_spinner_size)config->size,
+                                .pixels = config->pixels,
+                                .rem_size = config->rem_size};
+}
+
 static bool bridge_spinner_valid_size(const cui_bridge_spinner_config_v1 *config) {
-    if (config->size == CUI_BRIDGE_SPINNER_CUSTOM)
-        return config->pixels > 0 && config->pixels <= 4096 && config->rem_size == 0;
-    if (config->size > CUI_BRIDGE_SPINNER_LARGE || config->pixels != 0 ||
-        !(config->rem_size >= 0 && config->rem_size <= 4096))
+    if (config->size > CUI_BRIDGE_SPINNER_LARGE ||
+        (config->size == CUI_BRIDGE_SPINNER_CUSTOM ? config->rem_size != 0 : config->pixels != 0))
         return false;
-    const float ratios[] = {0, .75f, .875f, 1, 1.5f};
-    float pixels = (config->rem_size ? config->rem_size : 16) * ratios[config->size];
-    return pixels > 0 && pixels <= 4096;
+    const cui_spinner_sizing sizing = bridge_spinner_sizing(config, 0);
+    float pixels;
+    return cui_spinner_resolve_size((cui_spinner_options){.sizing = &sizing}, &pixels);
 }
 
 static cui_bridge_status bridge_spinner_validate_config(const cui_bridge_spinner_config_v1 *config,
@@ -262,15 +269,43 @@ static bool bridge_spinner_paint_icon(cui_context *ui, cui_id id, const cui_them
     return error == CUI_ICON_OK;
 }
 
-static void bridge_spinner_render(cui_bridge_app *app, cui_id id, bridge_spinner_owned *owned,
-                                  float indicator) {
-    cui_bridge_spinner_config_v1 *config = &owned->config;
-    uint32_t rgba = config->rgba;
-    cui_spinner_sizing sizing = {.size = (cui_spinner_size)config->size,
-                                 .pixels = config->pixels,
-                                 .rem_size = config->rem_size};
-    if (indicator > 0)
-        sizing = (cui_spinner_sizing){.size = CUI_SPINNER_CUSTOM, .pixels = indicator};
+static float bridge_spinner_indicator(const cui_bridge_app *app,
+                                      const cui_bridge_node_record *node) {
+    cui_design_metrics metrics;
+    return cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &metrics)
+               ? metrics.indicator_size
+               : 0;
+}
+
+static float bridge_legacy_spinner_size(const cui_bridge_node_record *node, float indicator) {
+    return indicator > 0 ? indicator : node->visual_width > 0 ? node->visual_width : 16;
+}
+
+static bool bridge_measure_spinner_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                         float *width) {
+    const bridge_spinner_owned *owned = bridge_spinner_node(app, node->own_slot);
+    const float indicator = bridge_spinner_indicator(app, node);
+    if (!owned) {
+        *width = bridge_legacy_spinner_size(node, indicator);
+        return true;
+    }
+    const cui_spinner_sizing sizing = bridge_spinner_sizing(&owned->config, indicator);
+    /* The Spinner uses the resolved size for both axes of its unconstrained Icon. */
+    return cui_spinner_resolve_size((cui_spinner_options){.sizing = &sizing}, width);
+}
+
+static void bridge_render_spinner(cui_bridge_app *app, const cui_bridge_node_record *node) {
+    bridge_spinner_owned *owned = bridge_spinner_node(app, node->own_slot);
+    const float indicator = bridge_spinner_indicator(app, node);
+    if (!owned) {
+        const float extent = bridge_legacy_spinner_size(node, indicator);
+        const float phase = cui_loading_phase(cui_frame_time(app->ui), .8f);
+        cui_spinner(app->ui, node->id, &app->theme, extent, phase, false);
+        return;
+    }
+    const cui_bridge_spinner_config_v1 *config = &owned->config;
+    const uint32_t rgba = config->rgba;
+    const cui_spinner_sizing sizing = bridge_spinner_sizing(config, indicator);
     cui_spinner_options options = {
         .sizing = &sizing,
         .now_seconds = cui_frame_time(app->ui),
@@ -288,7 +323,7 @@ static void bridge_spinner_render(cui_bridge_app *app, cui_id id, bridge_spinner
     if (owned->presentation.frame_sequence < frame - 1)
         motion = (cui_loading_motion){0};
     cui_loading_motion_result result;
-    if (!cui_spinner_ex(app->ui, id, &app->theme, &motion, options, &result)) {
+    if (!cui_spinner_ex(app->ui, node->id, &app->theme, &motion, options, &result)) {
         /* Like standalone Icon, broken resource artwork leaves its box
          * empty and does not stop the rest of the app's frame. */
         if (!owned->resource)

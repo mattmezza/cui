@@ -1901,6 +1901,12 @@ to Icon or Spinner. Icon uses the same copied sizing options; Spinner
 keeps its phase and restores its stored sizing with Inherit. See
 `docs/DESIGN_SIZES.md#retained-c-controls`.
 
+Content-sized Kbd and Spinner can share a definite retained Row with a
+growing TextView or Command, directly or in a fitting tools Column.
+Plain Kbd follows the current text scope. Kbd Fill needs definite parent
+width. Spinner reserves its current indicator size. See
+`docs/RESPONSIVE_LAYOUT.md`.
+
 For Badge, read `docs/BADGE.md`. The copyable Support inbox recipe puts
 counts on icon buttons and nested status markers on photos. Keep counts and
 child actions in app state. Each badge uses a stable ID and leaves interaction

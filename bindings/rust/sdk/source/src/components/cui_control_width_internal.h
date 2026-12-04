@@ -3,7 +3,7 @@
 #define CUI_CONTROL_WIDTH_INTERNAL_H
 #include "cui/cui_components.h"
 
-enum { CUI_SCALAR_SLIDER_DEFAULT_WIDTH = 260 };
+enum { CUI_SCALAR_SLIDER_DEFAULT_WIDTH = 260, CUI_KBD_LITERAL_PADDING = 4 };
 
 /* Width of a built-in label and its control geometry without submitting input. */
 bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
@@ -26,4 +26,6 @@ bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cu
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);
+/* Resolve the icon extent without sampling Spinner motion. */
+bool cui_spinner_resolve_size(cui_spinner_options, float *);
 #endif

@@ -1140,6 +1140,103 @@ static void reading_reflows_beside_clipboard(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void reading_reflows_beside_shortcut_and_spinner(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 540,
+                                        .height = 300};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node row = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Reader");
+    const cui_bridge_node doc = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Instructions");
+    const cui_bridge_node tools = nested ? add(app, row, CUI_BRIDGE_COLUMN, "Status") : row;
+    const cui_bridge_node keys = add(app, tools, CUI_BRIDGE_KBD, "Shortcut");
+    const cui_bridge_node spinner = add(app, tools, CUI_BRIDGE_SPINNER, "Working");
+    assert(cui_bridge_set_visual_size(app, doc, -1, 160) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, doc,
+                               "Review the workspace notes and share the guide with the team. "
+                               "You can continue reading while the index is being updated.") ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1,
+    };
+    assert(cui_bridge_set_scrollbar_style_v1(app, doc, &scrollbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, keys, "F1") == CUI_BRIDGE_OK);
+    const cui_text_view_state *text = &bridge_node(app, doc)->text_view->state;
+    step_width(app, options.width);
+    const float legacy_width = bounds(app, keys).width;
+    assert(legacy_width > 8 && bounds(app, spinner).width == 16);
+    assert(fabsf(text->width - bounds(app, doc).width) < .02f);
+
+    assert(cui_bridge_set_kbd_stroke_v1(app, keys, CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_SHIFT,
+                                        CUI_BRIDGE_KBD_OUTLINE_V1, "K", 1, "Search",
+                                        6) == CUI_BRIDGE_OK);
+    cui_bridge_spinner_config_v1 loading = {.struct_size = sizeof loading,
+                                            .schema_version = CUI_BRIDGE_SPINNER_V1,
+                                            .size = CUI_BRIDGE_SPINNER_LARGE,
+                                            .rem_size = 24,
+                                            .easing = CUI_BRIDGE_SPINNER_LINEAR};
+    assert(cui_bridge_spinner_configure_v1(app, spinner, &loading) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(bounds(app, keys).width > legacy_width && bounds(app, spinner).width == 36);
+    assert(fabsf(text->width - bounds(app, doc).width) < .02f);
+
+    cui_bridge_spinner_presentation_v1 sample = {.struct_size = sizeof sample,
+                                                 .schema_version = CUI_BRIDGE_SPINNER_V1};
+    assert(cui_bridge_spinner_get_presentation_v1(app, spinner, &sample) == CUI_BRIDGE_OK);
+    const double started = sample.core_time;
+    assert(sample.phase == 0);
+
+    cui_bridge_kbd_style_v1 cap = {
+        .struct_size = sizeof cap,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_KBD_STYLE_MAX_WIDTH | CUI_BRIDGE_KBD_STYLE_WRAP |
+                  CUI_BRIDGE_KBD_STYLE_PADDING | CUI_BRIDGE_KBD_STYLE_FONT_SIZE,
+        .max_width = 52,
+        .padding_x = 5.5f,
+        .padding_y = 3,
+        .font_size = 24,
+    };
+    assert(cui_bridge_set_kbd_style_v1(app, keys, &cap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, spinner, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+    step_width(app, 375);
+    assert(bounds(app, keys).width == cap.max_width);
+    const float named_width = bounds(app, spinner).width;
+    assert(named_width > 0 && named_width != 36);
+    assert(fabsf(text->width - bounds(app, doc).width) < .02f);
+
+    cap.fields |= CUI_BRIDGE_KBD_STYLE_FILL;
+    assert(cui_bridge_set_kbd_style_v1(app, keys, &cap) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_kbd_stroke_v1(app, keys, CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_SHIFT,
+                                        CUI_BRIDGE_KBD_PLAIN_V1, "K", 1, "Search",
+                                        6) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 28,
+        .line_height = 35,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, tools, &type) == CUI_BRIDGE_OK);
+    step_width(app, 370);
+    const cui_bridge_rect reading = bounds(app, doc);
+    const float hint_width = bounds(app, keys).width;
+    const float reserved = nested ? bounds(app, tools).width + 12 : hint_width + named_width + 24;
+    assert(hint_width > cap.max_width);
+    assert(fabsf(reading.width + reserved - (app->width - 32)) < .02f);
+    assert(fabsf(text->width - reading.width) < .02f);
+    assert(cui_bridge_spinner_get_presentation_v1(app, spinner, &sample) == CUI_BRIDGE_OK);
+    assert(sample.frame_sequence == app->last_core_frame);
+    assert(fabsf(sample.phase - (float)((sample.core_time - started) / .8f)) < .0001f);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_reflows_beside_status_labels(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -4328,6 +4425,8 @@ int main(void) {
     reading_reflows_beside_button(true);
     reading_reflows_beside_button_group(false);
     reading_reflows_beside_button_group(true);
+    reading_reflows_beside_shortcut_and_spinner(false);
+    reading_reflows_beside_shortcut_and_spinner(true);
     reading_reflows_beside_clipboard(false);
     reading_reflows_beside_clipboard(true);
     reading_reflows_beside_status_labels(false);

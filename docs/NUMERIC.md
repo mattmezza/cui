@@ -122,6 +122,11 @@ the full form. Run `bridge_form_sizes_example` and
 `bridge_form_sizes_example --narrow` for the headless checks, or
 `bridge_form_sizes_example --native FONT_PATH` to open it on a desktop.
 
+Retained C NumberInput uses `cui_bridge_set_control_cursor_v1` for its
+field and both step buttons. `CUI_BRIDGE_CURSOR_INHERIT_V1` restores each
+part's ordinary cursor. Try **Pointer cursor** in the NumberInput preview.
+[Cursor guide](INTERACTION.md#customize-a-control-cursor-in-c)
+
 ### Inspect step buttons after layout
 
 After a retained C app completes a step, call

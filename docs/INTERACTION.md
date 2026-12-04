@@ -158,8 +158,8 @@ bool draw_pin(cui_context *ui, cui_id id, const cui_theme *theme, bool *pinned) 
 Button options can also specify `.custom_cursor = true` and `.cursor`.
 After the frame ends, a custom host reads `cui_pointer_cursor`. The SDL
 bridge and the WASM gallery already apply that result. The Button, Checkbox,
-Switch, Toggle, Radio, Select, Combobox, Menu and DropdownButton previews have
-a **Pointer cursor** control.
+Switch, Toggle, Radio, Select, Combobox, Menu, DropdownButton, NumberInput
+and DatePicker previews have a **Pointer cursor** control.
 
 In retained C, call `cui_bridge_set_control_cursor_v1` between steps.
 It applies to Button, Checkbox, Switch, Toggle, standalone Radio and Items
@@ -176,6 +176,16 @@ InputGroup. Set the cursor of each InputGroup Item independently. The
 [runnable Projects workspace](../bindings/bridge/examples/responsive_workspace.c)
 uses an I-beam over the draft title and notes and a hand over Reset.
 [InputGroup example](FORMS.md#set-cursors-for-the-field-and-actions)
+
+NumberInput shares one cursor across the text field and both step buttons.
+DatePicker and DateTimePicker share it across the trigger and optional
+Clear action. The date entry and calendar popup keep their own cursors.
+Both date pickers accept `cui_bridge_set_disabled`, including when mounted
+outside a composed panel.
+Immediate layouts can call `cui_set_cursor` after submission for each
+interactive part. NumberInput uses its root ID for the field and
+`cui_numeric_part_id(id, 1)` and `cui_numeric_part_id(id, 2)` for the step
+buttons. The date pickers use their trigger ID and supplied `clear_id`.
 
 ```c
 cui_bridge_status set_watch_cursor(cui_bridge_app *app, cui_bridge_node watch) {

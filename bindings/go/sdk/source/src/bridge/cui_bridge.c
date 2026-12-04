@@ -9311,6 +9311,7 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
         node->kind != CUI_BRIDGE_RATING && node->kind != CUI_BRIDGE_MESSAGE_SCROLLER &&
         node->kind != CUI_BRIDGE_SLIDER && node->kind != CUI_BRIDGE_SLIDER_MODEL &&
         node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_TEXTAREA &&
+        node->kind != CUI_BRIDGE_NUMBER_INPUT && !bridge_calendar_popup_kind(node->kind) &&
         node->kind != CUI_BRIDGE_INPUT_GROUP && !bridge_binary_control_kind(node->kind) &&
         !bridge_bounded_popup_kind(node->kind) && !bridge_disclosure_trigger_node(app, node) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
@@ -9327,18 +9328,20 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     }
     return CUI_BRIDGE_OK;
 }
+static void bridge_apply_part_cursor(cui_context *ui, const cui_bridge_node_record *node,
+                                     cui_id part) {
+    if (part && node->control_cursor)
+        (void)cui_set_cursor(ui, part, (cui_cursor)(node->control_cursor - 1));
+}
+
 static void bridge_apply_control_cursor(cui_context *ui, const cui_bridge_node_record *node) {
-    if (node->control_cursor)
-        (void)cui_set_cursor(ui, node->id, (cui_cursor)(node->control_cursor - 1));
+    bridge_apply_part_cursor(ui, node, node->id);
 }
 
 static void bridge_apply_choice_cursors(cui_bridge_app *app, const cui_bridge_node_record *node) {
     if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
-        if (node->control_cursor) {
-            cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
-            (void)cui_set_cursor(app->ui, bridge_dropdown_part_id(node->id, false), cursor);
-            (void)cui_set_cursor(app->ui, bridge_dropdown_part_id(node->id, true), cursor);
-        }
+        bridge_apply_part_cursor(app->ui, node, bridge_dropdown_part_id(node->id, false));
+        bridge_apply_part_cursor(app->ui, node, bridge_dropdown_part_id(node->id, true));
     } else {
         bridge_apply_control_cursor(app->ui, node);
     }
@@ -10273,7 +10276,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
           node->kind != CUI_BRIDGE_RATING && node->kind != CUI_BRIDGE_TOOLBAR &&
           node->kind != CUI_BRIDGE_TREE && node->kind != CUI_BRIDGE_TIME_FIELD &&
           node->kind != CUI_BRIDGE_COLOR_PICKER && node->kind != CUI_BRIDGE_CALENDAR &&
-          node->kind != CUI_BRIDGE_DATE_PICKER && node->kind != CUI_BRIDGE_OTP_INPUT &&
+          !bridge_calendar_popup_kind(node->kind) && node->kind != CUI_BRIDGE_OTP_INPUT &&
           node->kind != CUI_BRIDGE_FORM && node->kind != CUI_BRIDGE_INPUT_GROUP &&
           node->kind != CUI_BRIDGE_CAROUSEL && node->kind != CUI_BRIDGE_RESIZABLE &&
           node->kind != CUI_BRIDGE_TEXT_VIEW && node->kind != CUI_BRIDGE_EDITOR &&
@@ -10309,7 +10312,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
          app->nodes[node->settings_description].settings_description_content ==
              BRIDGE_SETTINGS_DESCRIPTION_LIVE) ||
         node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_CLIPBOARD ||
-        node->in_dock_toolbar || bridge_in_message(node) ||
+        bridge_calendar_popup_kind(node->kind) || node->in_dock_toolbar ||
+        bridge_in_message(node) ||
         (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON && bridge_sidebar_slot(app, node)))
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table) {
@@ -14871,6 +14875,9 @@ static void bridge_render_number_input(cui_bridge_app *app, cui_bridge_node_reco
                                        cui_str name, cui_number_options options) {
     cui_number_result result = cui_number_input(app->ui, node->id, &app->theme, name,
                                                 &node->number_state, &node->value, options);
+    bridge_apply_control_cursor(app->ui, node);
+    bridge_apply_part_cursor(app->ui, node, cui_numeric_part_id(node->id, 1));
+    bridge_apply_part_cursor(app->ui, node, cui_numeric_part_id(node->id, 2));
     if (result.changed)
         bridge_change(app, node->own_slot);
     if (result.error != CUI_EDIT_OK)
@@ -23692,6 +23699,8 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
     }
     if (grouped)
         cui_end_box(app->ui);
+    bridge_apply_control_cursor(app->ui, node);
+    bridge_apply_part_cursor(app->ui, node, clear);
     if (changed) {
         cui_date date = node->date_selection.start;
         node->value = (double)date.year * 10000 + date.month * 100 + date.day;
@@ -23772,6 +23781,9 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
                                         .popup = {bridge_date_time_popup, node}});
     if (grouped)
         cui_end_box(app->ui);
+    bridge_apply_control_cursor(app->ui, node);
+    if (options.cleanable)
+        bridge_apply_part_cursor(app->ui, node, options.clear_id);
     if (inline_popup && result.popup.open)
         app->bounded_choice_open = true;
     if (!result.selection.control.valid && app->frame_error == CUI_BRIDGE_OK)

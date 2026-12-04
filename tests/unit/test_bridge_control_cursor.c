@@ -289,6 +289,139 @@ static void test_editing_cursors(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_number_cursor(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 360};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node number = create(app, root, CUI_BRIDGE_NUMBER_INPUT, "Quantity");
+    assert(cui_bridge_set_range(app, number, 0, 10, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, number, 4) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, number, CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_control_cursor_v1(app, number, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+
+    cui_bridge_rect down, up;
+    assert(cui_bridge_numeric_part_bounds(app, number, 1, &down) == CUI_BRIDGE_OK);
+    assert(cui_bridge_numeric_part_bounds(app, number, 2, &up) == CUI_BRIDGE_OK);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, down);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, up);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, up);
+    pointer(app, CUI_BRIDGE_POINTER_MOVE, 450, 340);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    mouse(app, CUI_BRIDGE_POINTER_UP, up);
+    cui_bridge_notification_v1 event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &event, text, sizeof text,
+                                                 &needed) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.node.slot == number.slot &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && event.payload.scalar_value == 5);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &event, text, sizeof text,
+                                                 &needed) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_disabled(app, number, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_disabled(app, number, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    assert(cui_bridge_set_control_cursor_v1(app, number, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_POINTER);
+    expect_hover(app, number, CUI_CURSOR_DEFAULT);
+    cui_bridge_destroy(app);
+}
+
+static void test_date_cursor(cui_bridge_kind kind) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 460};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node picker = create(app, root, kind, "Schedule review");
+    cui_bridge_node_record *node = bridge_node(app, picker);
+    cui_id clear;
+    if (kind == CUI_BRIDGE_DATE_PICKER) {
+        const cui_bridge_date_picker_actions_config_v1 actions = {
+            .struct_size = sizeof actions,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+            .cleanable = 1};
+        assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2026, 11, 5}) == CUI_BRIDGE_OK);
+        assert(cui_bridge_date_picker_set_actions_v1(app, picker, &actions, NULL) == CUI_BRIDGE_OK);
+        clear = node->date_actions->clear_id;
+    } else {
+        const cui_bridge_date_time_picker_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1,
+            .flags = CUI_BRIDGE_DATE_TIME_CLEANABLE_V1,
+            .default_time = {9, 0, 0}};
+        const cui_bridge_date_time_v1 value = {{2026, 11, 5}, {12, 30, 0}};
+        assert(cui_bridge_date_time_picker_configure_v1(app, picker, &config, NULL) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_date_time_picker_set_value_v1(app, picker, &value) == CUI_BRIDGE_OK);
+        clear = node->date_time->clear_id;
+    }
+    step(app);
+    const cui_rect rect = cui_bounds(app->ui, clear);
+    assert(rect.w > 0 && rect.h > 0);
+    const cui_bridge_rect clear_box = {rect.x, rect.y, rect.w, rect.h};
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, bounds(app, picker));
+    const cui_cursor inherited = cui_pointer_cursor(app->ui);
+    assert(cui_bridge_set_control_cursor_v1(app, picker, CUI_BRIDGE_CURSOR_HELP_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_HELP);
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, clear_box);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_HELP);
+    assert(cui_bridge_set_disabled(app, picker, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, clear_box);
+    mouse(app, CUI_BRIDGE_POINTER_UP, clear_box);
+    assert(cui_bridge_set_disabled(app, picker, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_HELP);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, clear_box);
+    mouse(app, CUI_BRIDGE_POINTER_UP, clear_box);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    cui_bridge_notification_v1 event;
+    uint32_t needed;
+    char text[64];
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_TIME_V1;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &needed) == CUI_BRIDGE_OK);
+    assert(event.node.slot == picker.slot && event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == (kind == CUI_BRIDGE_DATE_PICKER ? CUI_BRIDGE_PAYLOAD_DATE
+                                                                 : CUI_BRIDGE_PAYLOAD_DATE_TIME));
+    assert(needed == 1 && text[0] == '\0');
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &needed) == CUI_BRIDGE_EMPTY);
+    expect_hover(app, picker, CUI_CURSOR_HELP);
+    assert(cui_bridge_set_control_cursor_v1(app, picker, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == inherited);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     cui_bridge_status status;
     cui_bridge_app *app =
@@ -399,6 +532,9 @@ int main(void) {
     cui_bridge_destroy(app);
 
     test_editing_cursors();
+    test_number_cursor();
+    test_date_cursor(CUI_BRIDGE_DATE_PICKER);
+    test_date_cursor(CUI_BRIDGE_DATE_TIME_PICKER);
     test_choice_cursors(CUI_BRIDGE_SELECT);
     test_choice_cursors(CUI_BRIDGE_COMBOBOX);
     test_choice_cursors(CUI_BRIDGE_MENU);

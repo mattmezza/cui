@@ -6622,6 +6622,12 @@
           "scope": "Immediate and retained C measure and paint the DateTimePicker time caption and segments under the inherited font. Presets reserve the resulting line height. Checks cover custom wide digits, popup bounds, retained focus, typed edits and the gallery with pointer and touch."
         },
         {
+          "name": "picker trigger and Clear cursor overrides",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_control_cursor.c", "tests/web/test_control_surface_shadow_gallery.py", "docs/INTERACTION.md#customize-a-control-cursor-in-c"],
+          "scope": "Retained C and WASM customize the trigger and optional Clear for date-only and date-time pickers while preserving popup control cursors. Headless checks cover disabled state, defaults and ordinary typed Clear notices. The language builders omit the setter."
+        },
+        {
           "name": "scoped DatePicker calendar typography",
           "status": "tested",
           "evidence": [
@@ -7971,6 +7977,12 @@
             "docs/INPUT.md"
           ],
           "scope": "Immediate C uses the optional context clipboard. The bounded numeric draft applies normal input validation to paste and preserves the draft when validation or clipboard writes fail. Retained SDL and WASM connect their clipboard providers."
+        },
+        {
+          "name": "numeric field and step button cursor overrides",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_control_cursor.c", "tests/web/test_control_surface_shadow_gallery.py", "docs/NUMERIC.md"],
+          "scope": "Retained C and WASM customize the text field and both step targets. Headless checks cover capture, disabled state, inherited cursors and ordinary scalar Change timing. Language builders omit the setter."
         },
         {
           "name": "focused public numeric draft and filtered text edits",

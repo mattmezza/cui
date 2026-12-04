@@ -2904,14 +2904,17 @@ typedef enum {
 #define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
 /* Set a cursor override for Button, ButtonGroup, Checkbox, Switch, Toggle,
  * standalone Radio, Slider, SliderModel, Rating, Input, Textarea, InputGroup,
- * the MessageScroller jump Button, or a Collapsible, Select, Combobox, Menu
- * or DropdownButton trigger. Both
- * DropdownButton halves share the override. SliderModel applies it to the
+ * NumberInput, the MessageScroller jump Button, or a Collapsible, Select,
+ * Combobox, Menu, DropdownButton, DatePicker or DateTimePicker trigger.
+ * Both DropdownButton halves share the override. SliderModel applies it to the
  * track target and each present thumb. Rating applies it to the marks and
  * optional Clear. ButtonGroup applies it to segments that inherit.
  * An InputGroup setting applies to its field. Set cursors separately on its
  * Item actions and on Items owned by Accordion, RadioGroup or one of the
- * four popup controls. Use cui_bridge_cursor_v1 values. DEFAULT requests
+ * four choice controls. NumberInput applies it to the text field and both
+ * step buttons. A date picker applies it to the trigger and optional Clear.
+ * The date entry and controls inside the calendar popup keep their own cursors.
+ * Use cui_bridge_cursor_v1 values. DEFAULT requests
  * the arrow and INHERIT restores the ordinary cursor, including any cursor
  * supplied by a disclosure trigger style. The setting survives
  * omission and applies while an enabled control is hit or captured. Focus,

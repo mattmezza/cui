@@ -724,7 +724,10 @@ Switch, Toggle, Radio, RadioGroup items and the MessageScroller jump Button.
 The same setter supports Select, Combobox, Menu and DropdownButton triggers
 and Items, ordinary Slider and typed SliderModel. SliderModel shares one cursor
 across the track and all present thumbs. Input, Textarea and InputGroup
-use the same setter. Set it on the group for the text field and on each
+use the same setter. NumberInput applies it to its field and both steppers.
+DatePicker and DateTimePicker apply it to the trigger and optional Clear.
+The date entry and popup controls retain their own cursors. Set it on an
+InputGroup for the text field and on each
 Item for its action. Styled InputGroup Buttons use the theme's hover and
 press fills and keep the normal paint while disabled or loading. DEFAULT
 chooses an arrow. INHERIT restores the component policy.

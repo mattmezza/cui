@@ -1171,6 +1171,12 @@ static void cell_number_actions(void) {
     step(f);
     cui_bridge_rect part;
     assert(cui_bridge_numeric_part_bounds(f.app, number, 2, &part) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(f.app, number, CUI_BRIDGE_CURSOR_HELP_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, part.x + part.width / 2,
+                                    part.y + part.height / 2) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_pointer_cursor(f.app->ui) == CUI_CURSOR_HELP);
     click(f, part, CUI_BRIDGE_POINTER_PRIMARY);
     step(f);
     cell_number_notice(f, number, 7);
@@ -1199,6 +1205,7 @@ static void cell_number_actions(void) {
                                            2) == CUI_BRIDGE_OK);
     step(f);
     assert(!semantic(f, id) && !cui_get_text_input_config(f.app->ui, &session));
+    assert(cui_pointer_cursor(f.app->ui) != CUI_CURSOR_HELP);
     selected(f, 0, 0);
     empty(f);
     step(f);

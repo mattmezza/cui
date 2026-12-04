@@ -9703,8 +9703,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 33: {
+        cui_id id = cui_id_from(ui, "number");
         cui_number_input(
-            ui, cui_id_from(ui, "number"), &t, cui_string("Quantity"), &number_state, &number,
+            ui, id, &t, cui_string("Quantity"), &number_state, &number,
             (cui_number_options){.minimum = 0,
                                  .maximum = 100,
                                  .step = 1,
@@ -9715,6 +9716,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                  .design_size = design_size,
                                  .width = fmaxf(width > 360 ? 280 : width - 48,
                                                 gallery_number_width(design_size, t.font_size))});
+        gallery_apply_control_cursor(id);
+        gallery_apply_control_cursor(cui_numeric_part_id(id, 1));
+        gallery_apply_control_cursor(cui_numeric_part_id(id, 2));
         char text[64];
         snprintf(text, sizeof(text), "Controlled value: %.2f", number);
         cui_label(ui, &t, cui_string(text));
@@ -9963,6 +9967,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 40: {
         gallery_apply_date_typography(ui);
+        const cui_id trigger = cui_id_from(ui, "date-picker");
         cui_date_picker_presentation_v1 presentation = {
             .pattern = gallery_date_pattern(), .design_size = design_size, .minimal = date_minimal};
         float trigger_width =
@@ -9993,6 +9998,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
         }
         if (date_time_enabled) {
+            const cui_id clear = cui_id_from(ui, "date-time-clear-button");
             cui_checkbox(ui, cui_id_from(ui, "date-time-seconds"), &t,
                          cui_string("Include seconds"), &date_time_seconds, disabled);
             cui_checkbox(ui, cui_id_from(ui, "date-time-twelve"), &t, cui_string("12-hour clock"),
@@ -10018,8 +10024,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 presentation.pattern = cui_string(display);
             }
             cui_date_time_picker_present_scrollable_v1(
-                ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date and time"),
-                &date_time_picker, &date_time_value,
+                ui, trigger, &t, cui_string("Date and time"), &date_time_picker, &date_time_value,
                 (cui_date_time_picker_options){
                     .picker = {.calendar = {.first_weekday = 1,
                                             .cell_size = 28,
@@ -10036,7 +10041,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .default_time = {9, 30, 0},
                     .presets = presets,
                     .preset_count = 2,
-                    .clear_id = cui_id_from(ui, "date-time-clear-button"),
+                    .clear_id = clear,
                     .clear_label = cui_string("Clear date"),
                     .cleanable = date_time_clear,
                     .delete_policy = date_time_clear ? CUI_DATE_PICKER_DELETE_SCOPE
@@ -10045,6 +10050,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 (cui_date_time_picker_handlers){
                     .selection = {gallery_date_time_changed, &date_time_change_count},
                     .popup = {gallery_date_popup, &date_time_popup}});
+            gallery_apply_control_cursor(trigger);
+            gallery_apply_control_cursor(clear);
             gallery_show_date_popup(ui, &t, date_time_popup);
             char changes[48];
             snprintf(changes, sizeof changes, "Date and time changes: %u", date_time_change_count);
@@ -10066,6 +10073,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             date_actions_popup = (cui_date_picker_popup_event){0};
         }
         if (date_actions_enabled) {
+            const cui_id clear = cui_id_from(ui, "date-actions-clear");
             cui_checkbox(ui, cui_id_from(ui, "date-actions-clear-mode"), &t,
                          cui_string("Clear button and Delete"), &date_actions_clear, disabled);
             const cui_date_picker_preset presets[] = {
@@ -10077,8 +10085,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .value = {.dates = {.start = {2026, 12, 18}}}},
             };
             cui_date_picker_actions_present_scrollable_v1(
-                ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_actions,
-                &date_actions_value,
+                ui, trigger, &t, cui_string("Date"), &date_actions, &date_actions_value,
                 (cui_date_picker_actions_options){
                     .picker = {.calendar = {.first_weekday = 1,
                                             .cell_size = 28,
@@ -10092,7 +10099,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                   .today = calendar_today}},
                     .presets = presets,
                     .preset_count = 2,
-                    .clear_id = cui_id_from(ui, "date-actions-clear"),
+                    .clear_id = clear,
                     .clear_label = cui_string("Clear date"),
                     .cleanable = date_actions_clear,
                     .delete_policy = date_actions_clear ? CUI_DATE_PICKER_DELETE_SCOPE
@@ -10101,6 +10108,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 (cui_date_picker_actions_handlers){
                     .selection = {gallery_date_actions_changed, &date_actions_change_count},
                     .popup = {gallery_date_popup, &date_actions_popup}});
+            gallery_apply_control_cursor(trigger);
+            gallery_apply_control_cursor(clear);
             gallery_show_date_popup(ui, &t, date_actions_popup);
             char changes[48];
             snprintf(changes, sizeof changes, "Date changes: %u", date_actions_change_count);
@@ -10143,8 +10152,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         cui_date_picker_popup_event *popup = date_range_enabled ? &date_range_popup : &date_popup;
         cui_date_picker_present_scrollable_v1(
-            ui, cui_id_from(ui, "date-picker"), &t,
-            cui_string(date_range_enabled ? "Date range" : "Date"), picker, selection,
+            ui, trigger, &t, cui_string(date_range_enabled ? "Date range" : "Date"), picker,
+            selection,
             (cui_date_picker_options){.calendar = calendar,
                                       .viewport = {0, 0, width, height},
                                       .disabled = disabled,
@@ -10153,6 +10162,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                                 .neighboring_days = true,
                                                                 .today = calendar_today}},
             presentation, NULL, (cui_date_picker_handlers){.popup = {gallery_date_popup, popup}});
+        gallery_apply_control_cursor(trigger);
         gallery_show_date_popup(ui, &t, *popup);
         break;
     }

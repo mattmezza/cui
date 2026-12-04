@@ -31,7 +31,7 @@ controlShadowInput.addEventListener('change',requestFrame);
 controlShadowLabel.append(controlShadowInput,' Surface shadows');
 $('control-size').after(controlShadowLabel);
 const choiceCursorStories=new Set(['Select','Combobox','Menu','DropdownButton']);
-const controlCursorStories=new Set(['Button','Checkbox','Switch','Toggle','Radio',...choiceCursorStories]);
+const controlCursorStories=new Set(['Button','Checkbox','Switch','Toggle','Radio','NumberInput','DatePicker',...choiceCursorStories]);
 const controlCursorChoices=[
  [-1,'Component cursor',''],[0,'Arrow cursor','DEFAULT'],[1,'Pointer cursor','POINTER'],
  [7,'Crosshair cursor','CROSSHAIR'],[8,'Grab cursor','GRAB'],[12,'Wait cursor','WAIT'],
@@ -897,7 +897,13 @@ function datePickerWidth(width){
 const datePopupCopy = `static void copy_popup(void *user, const cui_date_picker_popup_event *event) {
     *(cui_date_picker_popup_event *)user = *event;
 }`;
-function datePickerSnippet(entry,range,typography){
+function dateCursorUsage(cursor,trigger,clear=false){
+ if(!cursor)return '';
+ return `
+    (void)cui_set_cursor(ui, cui_id_from(ui, "${trigger}"), CUI_CURSOR_${cursor});${clear?`
+    (void)cui_set_cursor(ui, cui_id_from(ui, "clear-date"), CUI_CURSOR_${cursor});`:''}`;
+}
+function datePickerSnippet(entry,range,typography,cursor){
  const calendar=`{.first_weekday = 1, .cell_size = 28${range?", .range = true":""}, .locale = ${datePickerLocale()}}`;
  const dateEntry=entry?`
     const cui_calendar_options calendar = ${calendar};
@@ -927,10 +933,10 @@ ${typography?dateTypographySnippet:''}${dateEntry}
         (cui_date_picker_calendar_options){.presentation = {
             .month_toggle = true, .neighboring_days = true}},
         ${datePickerPresentation(datePickerPattern())}, NULL,
-        (cui_date_picker_handlers){.popup = {copy_popup, last_popup}});
+        (cui_date_picker_handlers){.popup = {copy_popup, last_popup}});${dateCursorUsage(cursor,'date')}
 ${typography?'    cui_end_box(ui);\n':''}}`;
 }
-function dateTimeSnippet(seconds,twelve,clear,typography){
+function dateTimeSnippet(seconds,twelve,clear,typography,cursor){
  const date=datePickerPattern();
  const clock=twelve?(seconds?'%I:%M:%S %p':'%I:%M %p'):(seconds?'%T':'%R');
  const style=datePickerPresentation(date?`${date} · ${clock}`:'');
@@ -977,12 +983,12 @@ ${typography?dateTypographySnippet:''}    static cui_date_time_picker_state stat
         ${style}, NULL,
         (cui_date_time_picker_handlers){
             .selection = {appointment ? copy_appointment : NULL, appointment},
-            .popup = {last_popup ? copy_popup : NULL, last_popup}});
+            .popup = {last_popup ? copy_popup : NULL, last_popup}});${dateCursorUsage(cursor,'date-picker',clear)}
     /* Single civil date/time: no timezone/range. Empty date has year == 0.
        Same-day selection confirms; changed day stays open for time editing.
        The popup scrolls in short windows. Pass a scrollbar style to override the theme. */
 ${typography?'    cui_end_box(ui);\n':''}}`;}
-function dateActionsSnippet(clear,typography){
+function dateActionsSnippet(clear,typography,cursor){
  const style=datePickerPresentation(datePickerPattern());
  return `#include "cui/cui_date_picker_actions.h"
 
@@ -1028,7 +1034,7 @@ ${typography?dateTypographySnippet:''}    static cui_date_picker_actions_state s
         ${style}, NULL,
         (cui_date_picker_actions_handlers){
             .selection = {change_count ? count_date_changes : NULL, change_count},
-            .popup = {last_popup ? copy_popup : NULL, last_popup}});
+            .popup = {last_popup ? copy_popup : NULL, last_popup}});${dateCursorUsage(cursor,'date-picker',clear)}
     /* Consume value.dates in application code. Empty dates have year == 0.
        The popup scrolls in short windows and inherits the theme scrollbar style.
        For an open modal popup, dismiss before clicking its outside clear button. */
@@ -2329,7 +2335,7 @@ cui_end_box(ui);`:content;
  }
  const cursor=controlCursor.hidden?'':controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)),cursor,choiceTypography);
- if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13)),dateTypography):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8)),dateTypography):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)),dateTypography);
+ if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13)),dateTypography,cursor):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8)),dateTypography,cursor):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)),dateTypography,cursor);
  if(selected.name==='Calendar')$('snippet').textContent=dateTypography?dateTypographySnippet+snippets.Calendar+'\ncui_end_box(ui);':snippets.Calendar;
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(designSizeToken());
  if(choiceDialog)$('snippet').textContent=choiceDialogUsage(selected.name==='Select',$('selection-mode').value==='1',cursor,choiceTypography);
@@ -2358,7 +2364,12 @@ cui_end_box(ui);`:content;
   $('attachment-status').value=String(wasm.gallery_attachment_stats(9));
   $('snippet').textContent=attachmentComposed?attachmentSlotsUsage:snippets.Attachment;
  }
- if(cursor&&!choiceCursorStories.has(selected.name)){
+ if(cursor&&selected.name==='NumberInput'){
+  $('snippet').textContent+=`
+(void)cui_set_cursor(ui, id, CUI_CURSOR_${cursor});
+(void)cui_set_cursor(ui, cui_numeric_part_id(id, 1), CUI_CURSOR_${cursor});
+(void)cui_set_cursor(ui, cui_numeric_part_id(id, 2), CUI_CURSOR_${cursor});`;
+ }else if(cursor&&selected.name!=='DatePicker'&&!choiceCursorStories.has(selected.name)){
   $('snippet').textContent+=`
 /* After submitting the control, using its semantic ID:
  * cui_set_cursor(ui, control_id, CUI_CURSOR_${cursor});

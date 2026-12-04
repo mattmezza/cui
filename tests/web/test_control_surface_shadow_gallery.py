@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import subprocess
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_touch_components import Audit
 
 SHADOWS = '''()=>{const e=cuiGallery.exports;return Array.from({length:e.gallery_count()},(_,i)=>i)
@@ -381,6 +381,68 @@ def check_control_cursors(a, compile_usage=False):
     page.mouse.move(1, 1)
     a.route('Slider')
     assert not selector.is_visible() and canvas.evaluate('el => el.style.cursor') == 'default'
+
+    a.route('NumberInput')
+    a.configure('disabled', False)
+    selector.select_option('7')
+    for label in ('Quantity', 'Decrement', 'Increment'):
+        hover(label)
+        cursor('crosshair')
+    snippet = page.locator('#snippet')
+    expect(snippet).to_contain_text('cui_numeric_part_id(id, 2)')
+    a.configure('disabled', True)
+    cursor('default')
+    a.configure('disabled', False)
+    cursor('crosshair')
+    selector.select_option('-1')
+    cursor('pointer')
+
+    a.route('DatePicker')
+    a.configure('date-locale', 0)
+    selector.select_option('13')
+    opener = page.locator('#accessible button[aria-haspopup="dialog"]')
+
+    def open_target():
+        return hover(opener.get_attribute('aria-label'))
+
+    def click(label):
+        point = hover(label)
+        page.mouse.click(point['x'], point['y'])
+
+    def check_date_usage(count):
+        page.wait_for_function('count => document.querySelector("#snippet").textContent'
+                               '.split("CUI_CURSOR_HELP").length === count+1', arg=count)
+        if compile_usage:
+            from test_questionnaire_progress_gallery import compile_usage as check_c
+            check_c(snippet.inner_text())
+
+    point = open_target()
+    cursor('help')
+    check_date_usage(1)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+    hover('Choose year')
+    cursor('default')
+    page.keyboard.press('Escape')
+    page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+
+    for mode, mode_stat, clear_stat in (('Date-only actions', 7, 8), ('Date + time', 9, 13)):
+        click(mode)
+        page.wait_for_function('stat => cuiGallery.exports.gallery_control_stats(stat) === 1',
+                               arg=mode_stat)
+        click('Clear button and Delete')
+        page.wait_for_function('stat => cuiGallery.exports.gallery_control_stats(stat) === 1',
+                               arg=clear_stat)
+        open_target()
+        cursor('help')
+        hover('Clear date')
+        cursor('help')
+        check_date_usage(2)
+    a.configure('disabled', True)
+    cursor('default')
+    a.configure('disabled', False)
+    cursor('help')
+    selector.select_option('-1')
 
     page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
     for story, trigger, item in (('Select', 'Delivery', 'Priority'),

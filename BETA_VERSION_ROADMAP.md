@@ -210,6 +210,10 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   actions, and unchanged activation on release. The WASM gallery check
   samples all three fills from the rendered canvas.
   [Editing cursors](docs/FORMS.md#set-cursors-for-the-field-and-actions)
+  NumberInput applies the shared cursor setter to its field and both step
+  buttons. DatePicker and DateTimePicker apply it to the trigger and Clear.
+  The WASM previews expose the same options for both families.
+  [Cursor guide](docs/INTERACTION.md#customize-a-control-cursor-in-c)
   Textarea, ordinary NumberInput, InputGroup and its Item actions share
   conditional ROOT shadows. Headless checks cover the full NumberInput
   frame, independent resetting and live omission inside Notifications.

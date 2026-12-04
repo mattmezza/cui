@@ -620,6 +620,145 @@ static inline void cui_picker_popup_deliver(cui_date_picker_popup_result *result
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Validate all of the source and borrow only the bytes before its first break. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line);
+bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Preferred line width and longest unbreakable width for untracked text.
+ * Either output may be omitted. */
+bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
+                                  cui_text_style, float *preferred, float *minimum);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+/* Flow height of ordinary untracked text in a fitting box with this width as
+ * its available space. Preserves legacy word minima and hard-line behavior. */
+bool cui_core_measure_fitting_text_height(cui_context *, cui_str, float size, float line_height,
+                                          cui_text_style, float width, float *height);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
+/* Height at a definite positive width, using the paragraph painter's exact
+ * hard breaks, row metrics and wrap decisions. Does not submit elements. */
+bool cui_core_measure_paragraph_height(cui_context *, cui_str, float size, float line_height,
+                                       cui_text_style, cui_text_wrap_mode, float width,
+                                       float *height);
+
+/* The matching definite-width preview height, without submitting a box. */
+bool cui_core_measure_clamped_height(cui_context *, cui_str, cui_text_clamp_options, float *);
+
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
+static inline bool cui_core_measure_wrapped_text_height(cui_context *ui, cui_str text, float size,
+                                                        float line_height, cui_text_style style,
+                                                        float width, float *height) {
+    return style.letter_spacing != 0
+               ? cui_core_measure_paragraph_height(ui, text, size, line_height, style,
+                                                   CUI_TEXT_WRAP_WORDS, width, height)
+               : cui_core_measure_fitting_text_height(ui, text, size, line_height, style, width,
+                                                      height);
+}
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
 
@@ -662,6 +801,7 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
                                                       cui_input_options *,
                                                       cui_component_text_handler, const size_t *);
 #endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
@@ -707,6 +847,8 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
                                    bool track_anchor, cui_picker_popup_view,
                                    cui_picker_popup_trace *);
+cui_str cui_picker_date_caption(cui_date_selection, cui_date_picker_options, cui_str formatted,
+                                char text[200]);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
@@ -742,6 +884,8 @@ typedef struct {
     uint64_t last_frame;
     cui_date_entry_submission validation;
 } cui_date_entry_draft;
+
+static const cui_id cui_date_entry_namespace = UINT64_C(0x57607909202bc8ee);
 
 typedef struct {
     cui_calendar_options calendar;
@@ -780,6 +924,81 @@ static void cui_date_entry_format(char *text, size_t capacity, cui_date_selectio
     memcpy(text + bytes, CUI_DATE_RANGE_NUMERIC_SEPARATOR, join_size);
     bytes += join_size;
     cui_date_format_locale(value.end, locale, text + bytes, capacity - bytes);
+}
+
+static void cui_date_entry_example(char format[CUI_DATE_RANGE_NUMERIC_CAPACITY], bool range,
+                                   const cui_date_locale *locale) {
+    const size_t capacity = range ? CUI_DATE_RANGE_NUMERIC_CAPACITY : CUI_DATE_NUMERIC_CAPACITY;
+    const cui_date_selection example =
+        range ? (cui_date_selection){.start = {2000, 12, 1}, .end = {2000, 12, 31}}
+              : (cui_date_selection){.start = {2000, 12, 31}};
+    cui_date_entry_format(format, capacity, example, locale);
+}
+
+enum {
+    CUI_DATE_ENTRY_MESSAGE_CAPACITY = CUI_DATE_RANGE_NUMERIC_CAPACITY +
+    sizeof("Enter a range like ")
+};
+
+static cui_str cui_date_entry_message(cui_date_entry_submission validation, bool range,
+                                      const char *format, cui_date_entry_options options,
+                                      char text[CUI_DATE_ENTRY_MESSAGE_CAPACITY]) {
+    if (validation == CUI_DATE_ENTRY_NONE)
+        return (cui_str){0};
+    if (validation != CUI_DATE_ENTRY_INVALID) {
+        if (options.unavailable_message.length)
+            return options.unavailable_message;
+        return cui_string(range ? "The start or end date is unavailable"
+                                : "This date is unavailable");
+    }
+    if (options.invalid_message.length)
+        return options.invalid_message;
+    snprintf(text, CUI_DATE_ENTRY_MESSAGE_CAPACITY,
+             range ? "Enter a range like %s" : "Enter a date like %s", format);
+    return cui_string(text);
+}
+
+static cui_input_options cui_date_entry_input(cui_date_entry_options options) {
+    return (cui_input_options){.width = options.width,
+                               .design_size = options.design_size,
+                               .disabled = options.calendar.disabled,
+                               .clipboard = options.clipboard};
+}
+
+bool cui_picker_date_entry_height(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_date_selection value, bool range,
+                                  cui_date_entry_options options, bool submitted, float *height) {
+    cui_input_metrics metrics;
+    if (!cui_input_measure(cui_date_entry_input(options), theme->font_size, &metrics) ||
+        options.width < 0)
+        return false;
+    *height = metrics.height;
+    const cui_date_entry_draft *draft = cui_resource_find(ui, id, cui_date_entry_namespace);
+    if (!draft || !draft->edit || draft->validation == CUI_DATE_ENTRY_NONE)
+        return true;
+    const uint64_t frame = cui_frame_sequence(ui);
+    if (submitted) {
+        if (draft->last_frame != frame)
+            return true;
+    } else {
+        if (!frame || draft->last_frame != frame - 1 || draft->range != range ||
+            cui_date_entry_changed(draft->last_value, value))
+            return true;
+        char format[CUI_DATE_RANGE_NUMERIC_CAPACITY];
+        cui_date_entry_example(format, range, options.calendar.locale);
+        if (strcmp(draft->format, format))
+            return true;
+    }
+    char text[CUI_DATE_ENTRY_MESSAGE_CAPACITY];
+    const cui_str message =
+        cui_date_entry_message(draft->validation, range, draft->format, options, text);
+    const float width = options.width > 0 ? options.width : 280;
+    float message_height;
+    if (!cui_core_measure_paragraph_height(ui, message, theme->font_size, 0, (cui_text_style){0},
+                                           CUI_TEXT_WRAP_WORDS, width, &message_height))
+        return false;
+    *height += truncf(fminf(theme->gap, 65535)) + message_height;
+    return true;
 }
 
 static void cui_date_entry_observe(void *user, const cui_component_text_event *event) {
@@ -831,10 +1050,7 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
     cui_calendar_options calendar = options.calendar;
     cui_str separator;
     cui_input_metrics metrics;
-    cui_input_options input = {.width = options.width,
-                               .design_size = options.design_size,
-                               .disabled = calendar.disabled,
-                               .clipboard = options.clipboard};
+    cui_input_options input = cui_date_entry_input(options);
     if (!isfinite(options.width) || !isfinite(theme->gap) || theme->gap < 0 ||
         !cui_input_measure(input, theme->font_size, &metrics) ||
         !cui_date_entry_date_or_empty(previous.start) ||
@@ -850,12 +1066,9 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
         !cui_date_entry_message_valid(options.unavailable_message))
         return (cui_date_entry_result){.error = CUI_EDIT_INVALID_ARGUMENT};
     char format[CUI_DATE_RANGE_NUMERIC_CAPACITY];
-    cui_date_selection example = {.start = {2000, 12, 31}};
-    if (range)
-        example = (cui_date_selection){.start = {2000, 12, 1}, .end = {2000, 12, 31}};
-    cui_date_entry_format(format, capacity, example, calendar.locale);
-    cui_date_entry_draft *draft = cui_resource_get(ui, id, UINT64_C(0x57607909202bc8ee),
-                                                   sizeof(*draft), NULL, cui_date_entry_destroy);
+    cui_date_entry_example(format, range, calendar.locale);
+    cui_date_entry_draft *draft = cui_resource_get(ui, id, cui_date_entry_namespace, sizeof(*draft),
+                                                   NULL, cui_date_entry_destroy);
     uint64_t frame = cui_frame_sequence(ui);
     if (!draft)
         return (cui_date_entry_result){.error = CUI_EDIT_CAPACITY};
@@ -895,20 +1108,10 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
             NULL)
             .control.error;
     draft->validation = observation.validation;
-    char error[CUI_DATE_RANGE_NUMERIC_CAPACITY + sizeof("Enter a range like ")];
-    cui_str message = {0};
-    if (draft->validation != CUI_DATE_ENTRY_NONE) {
-        message = options.unavailable_message;
-        if (draft->validation == CUI_DATE_ENTRY_INVALID) {
-            message = options.invalid_message;
-            if (!message.length) {
-                snprintf(error, sizeof error,
-                         range ? "Enter a range like %s" : "Enter a date like %s", format);
-                message = cui_string(error);
-            }
-        } else if (!message.length)
-            message = cui_string(range ? "The start or end date is unavailable"
-                                       : "This date is unavailable");
+    char error[CUI_DATE_ENTRY_MESSAGE_CAPACITY];
+    const cui_str message =
+        cui_date_entry_message(draft->validation, range, format, options, error);
+    if (message.length) {
         input.invalid = true;
         /* This is an ordinary single-line textbox with no password or readonly policy. */
         cui_set_semantic_details(ui, id,

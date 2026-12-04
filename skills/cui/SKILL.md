@@ -1629,8 +1629,12 @@ and preset rows with this scope. See
 `docs/DATE_TIME_PICKER.md#share-typography-across-the-calendar-and-time-controls`.
 Place a calendar control beside a growing retained TextView using
 `docs/CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane`.
-A cleanable DatePicker or DateTimePicker reserves the Clear button's space
+A cleanable DatePicker or DateTimePicker reserves the Clear button's width
 in ordinary Rows and fitting Columns, including while its value is empty.
+In a definite Column beside a filling viewport, it reserves height for the
+trigger and visible Clear. Numeric date entry adds its field and wrapped
+validation message. See
+`docs/CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport`.
 Give Styled DatePicker and DateTimePicker a meaningful accessible name. It
 labels the mounted dialog as well as the trigger's purpose. The trigger
 publishes the Dialog popup marker automatically. See

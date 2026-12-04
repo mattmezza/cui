@@ -363,6 +363,10 @@ pixels at zero. This includes DatePicker with its optional numeric date entry.
 A cleanable DatePicker or DateTimePicker reserves a stable width in ordinary
 Rows and fitting Columns. Clear is only visible while a date is selected.
 [Calendar and picker layout](CALENDAR_PRESENTATION.md#reserve-room-beside-a-reading-pane)
+In a definite Column with a filling viewport, DatePicker and DateTimePicker
+reserve their trigger and visible Clear height. Optional numeric date entry
+also reserves its field and wrapped validation text.
+[Vertical picker layout](CALENDAR_PRESENTATION.md#place-date-controls-beside-a-filling-viewport)
 An ordinary ColorPicker contributes its inline control width with theme
 padding, or just its trigger width in palette mode. The floating palette
 leaves room for the neighboring document at the same width while open.

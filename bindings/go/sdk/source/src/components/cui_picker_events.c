@@ -2,7 +2,9 @@
 #include "cui/cui_picker_events.h"
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui_input_private.h"
+#include "cui_picker_events_internal.h"
 #include "cui_picker_paint_internal.h"
 #include <math.h>
 #include <stdio.h>
@@ -17,6 +19,8 @@ typedef struct {
     uint64_t last_frame;
     cui_date_entry_submission validation;
 } cui_date_entry_draft;
+
+static const cui_id cui_date_entry_namespace = UINT64_C(0x57607909202bc8ee);
 
 typedef struct {
     cui_calendar_options calendar;
@@ -55,6 +59,81 @@ static void cui_date_entry_format(char *text, size_t capacity, cui_date_selectio
     memcpy(text + bytes, CUI_DATE_RANGE_NUMERIC_SEPARATOR, join_size);
     bytes += join_size;
     cui_date_format_locale(value.end, locale, text + bytes, capacity - bytes);
+}
+
+static void cui_date_entry_example(char format[CUI_DATE_RANGE_NUMERIC_CAPACITY], bool range,
+                                   const cui_date_locale *locale) {
+    const size_t capacity = range ? CUI_DATE_RANGE_NUMERIC_CAPACITY : CUI_DATE_NUMERIC_CAPACITY;
+    const cui_date_selection example =
+        range ? (cui_date_selection){.start = {2000, 12, 1}, .end = {2000, 12, 31}}
+              : (cui_date_selection){.start = {2000, 12, 31}};
+    cui_date_entry_format(format, capacity, example, locale);
+}
+
+enum {
+    CUI_DATE_ENTRY_MESSAGE_CAPACITY = CUI_DATE_RANGE_NUMERIC_CAPACITY +
+    sizeof("Enter a range like ")
+};
+
+static cui_str cui_date_entry_message(cui_date_entry_submission validation, bool range,
+                                      const char *format, cui_date_entry_options options,
+                                      char text[CUI_DATE_ENTRY_MESSAGE_CAPACITY]) {
+    if (validation == CUI_DATE_ENTRY_NONE)
+        return (cui_str){0};
+    if (validation != CUI_DATE_ENTRY_INVALID) {
+        if (options.unavailable_message.length)
+            return options.unavailable_message;
+        return cui_string(range ? "The start or end date is unavailable"
+                                : "This date is unavailable");
+    }
+    if (options.invalid_message.length)
+        return options.invalid_message;
+    snprintf(text, CUI_DATE_ENTRY_MESSAGE_CAPACITY,
+             range ? "Enter a range like %s" : "Enter a date like %s", format);
+    return cui_string(text);
+}
+
+static cui_input_options cui_date_entry_input(cui_date_entry_options options) {
+    return (cui_input_options){.width = options.width,
+                               .design_size = options.design_size,
+                               .disabled = options.calendar.disabled,
+                               .clipboard = options.clipboard};
+}
+
+bool cui_picker_date_entry_height(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_date_selection value, bool range,
+                                  cui_date_entry_options options, bool submitted, float *height) {
+    cui_input_metrics metrics;
+    if (!cui_input_measure(cui_date_entry_input(options), theme->font_size, &metrics) ||
+        options.width < 0)
+        return false;
+    *height = metrics.height;
+    const cui_date_entry_draft *draft = cui_resource_find(ui, id, cui_date_entry_namespace);
+    if (!draft || !draft->edit || draft->validation == CUI_DATE_ENTRY_NONE)
+        return true;
+    const uint64_t frame = cui_frame_sequence(ui);
+    if (submitted) {
+        if (draft->last_frame != frame)
+            return true;
+    } else {
+        if (!frame || draft->last_frame != frame - 1 || draft->range != range ||
+            cui_date_entry_changed(draft->last_value, value))
+            return true;
+        char format[CUI_DATE_RANGE_NUMERIC_CAPACITY];
+        cui_date_entry_example(format, range, options.calendar.locale);
+        if (strcmp(draft->format, format))
+            return true;
+    }
+    char text[CUI_DATE_ENTRY_MESSAGE_CAPACITY];
+    const cui_str message =
+        cui_date_entry_message(draft->validation, range, draft->format, options, text);
+    const float width = options.width > 0 ? options.width : 280;
+    float message_height;
+    if (!cui_core_measure_paragraph_height(ui, message, theme->font_size, 0, (cui_text_style){0},
+                                           CUI_TEXT_WRAP_WORDS, width, &message_height))
+        return false;
+    *height += truncf(fminf(theme->gap, 65535)) + message_height;
+    return true;
 }
 
 static void cui_date_entry_observe(void *user, const cui_component_text_event *event) {
@@ -106,10 +185,7 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
     cui_calendar_options calendar = options.calendar;
     cui_str separator;
     cui_input_metrics metrics;
-    cui_input_options input = {.width = options.width,
-                               .design_size = options.design_size,
-                               .disabled = calendar.disabled,
-                               .clipboard = options.clipboard};
+    cui_input_options input = cui_date_entry_input(options);
     if (!isfinite(options.width) || !isfinite(theme->gap) || theme->gap < 0 ||
         !cui_input_measure(input, theme->font_size, &metrics) ||
         !cui_date_entry_date_or_empty(previous.start) ||
@@ -125,12 +201,9 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
         !cui_date_entry_message_valid(options.unavailable_message))
         return (cui_date_entry_result){.error = CUI_EDIT_INVALID_ARGUMENT};
     char format[CUI_DATE_RANGE_NUMERIC_CAPACITY];
-    cui_date_selection example = {.start = {2000, 12, 31}};
-    if (range)
-        example = (cui_date_selection){.start = {2000, 12, 1}, .end = {2000, 12, 31}};
-    cui_date_entry_format(format, capacity, example, calendar.locale);
-    cui_date_entry_draft *draft = cui_resource_get(ui, id, UINT64_C(0x57607909202bc8ee),
-                                                   sizeof(*draft), NULL, cui_date_entry_destroy);
+    cui_date_entry_example(format, range, calendar.locale);
+    cui_date_entry_draft *draft = cui_resource_get(ui, id, cui_date_entry_namespace, sizeof(*draft),
+                                                   NULL, cui_date_entry_destroy);
     uint64_t frame = cui_frame_sequence(ui);
     if (!draft)
         return (cui_date_entry_result){.error = CUI_EDIT_CAPACITY};
@@ -170,20 +243,10 @@ static cui_date_entry_result cui_date_entry_common(cui_context *ui, cui_id id,
             NULL)
             .control.error;
     draft->validation = observation.validation;
-    char error[CUI_DATE_RANGE_NUMERIC_CAPACITY + sizeof("Enter a range like ")];
-    cui_str message = {0};
-    if (draft->validation != CUI_DATE_ENTRY_NONE) {
-        message = options.unavailable_message;
-        if (draft->validation == CUI_DATE_ENTRY_INVALID) {
-            message = options.invalid_message;
-            if (!message.length) {
-                snprintf(error, sizeof error,
-                         range ? "Enter a range like %s" : "Enter a date like %s", format);
-                message = cui_string(error);
-            }
-        } else if (!message.length)
-            message = cui_string(range ? "The start or end date is unavailable"
-                                       : "This date is unavailable");
+    char error[CUI_DATE_ENTRY_MESSAGE_CAPACITY];
+    const cui_str message =
+        cui_date_entry_message(draft->validation, range, format, options, error);
+    if (message.length) {
         input.invalid = true;
         /* This is an ordinary single-line textbox with no password or readonly policy. */
         cui_set_semantic_details(ui, id,

@@ -99,3 +99,25 @@ reserved width. Numeric date entry keeps both controls in its own fixed box.
 Picker slots in table cells, Dock toolbars, descriptions and notifications
 use their own sizing rules.
 [Definite Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+
+### Place date controls beside a filling viewport
+
+Use a definite Column with the DatePicker or DateTimePicker and a TextView
+whose height is `-1`. The controls can be direct siblings of that TextView
+or sit in an ordinary definite-width Row with automatic height. Set the
+picker's design size or the containing Row or Column's text defaults to
+change its reserved trigger height.
+
+```c
+cui_bridge_set_gap(app, column, 8);
+cui_bridge_set_visual_size(app, notes, -1, -1);
+cui_bridge_set_visual_size(app, date_picker, 240, 0);
+```
+
+Clear consumes height while it is visible. Numeric date entry reserves
+space for the field and its wrapped validation message. The calendar popup
+floats outside the layout. When an interaction changes a picker before a
+filling viewport, the viewport uses the new height in that step. A picker
+submitted later schedules another frame if its measured height changes.
+The retained date example uses a filling summary above the picker.
+[Date example](../bindings/bridge/examples/date_picker_popup.c)

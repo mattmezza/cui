@@ -43,6 +43,8 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
                                    bool track_anchor, cui_picker_popup_view,
                                    cui_picker_popup_trace *);
+cui_str cui_picker_date_caption(cui_date_selection, cui_date_picker_options, cui_str formatted,
+                                char text[200]);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);

@@ -20,6 +20,29 @@ cui_date_time_picker_event_result cui_datetime_notify_change(cui_date_time_picke
                                                              cui_id, cui_date_time_value,
                                                              const cui_date_time_value *);
 
+cui_str cui_picker_date_time_caption(cui_date_time_value value, cui_date_time_picker_options o,
+                                     cui_str formatted, char text[240]) {
+    if (formatted.length)
+        return formatted;
+    if (!cui_date_valid(value.date))
+        return o.picker.placeholder.length ? o.picker.placeholder : cui_string("Select date/time");
+    char date[200], time_text[16];
+    cui_date_format_locale(value.date, o.picker.calendar.locale, date, sizeof date);
+    if (o.twelve_hour) {
+        const unsigned hour = value.time.hour % 12 ? value.time.hour % 12 : 12;
+        const char *period = value.time.hour >= 12 ? "PM" : "AM";
+        if (o.precision == CUI_DATE_TIME_SECOND)
+            snprintf(time_text, sizeof time_text, "%02u:%02u:%02u %s", hour, value.time.minute,
+                     value.time.second, period);
+        else
+            snprintf(time_text, sizeof time_text, "%02u:%02u %s", hour, value.time.minute, period);
+    } else
+        cui_time_format(value.time, o.precision == CUI_DATE_TIME_SECOND, time_text,
+                        sizeof time_text);
+    snprintf(text, 240, "%s %s", date, time_text);
+    return cui_string(text);
+}
+
 static cui_date_time_picker_result
 cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
                     cui_date_time_picker_state *s, cui_date_time_value *v,
@@ -76,27 +99,10 @@ cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str
             return r;
         cui_picker_popup_viewport_reason(popup, viewport_disabled);
     }
-    char text[240], date[200], time_text[16];
-    cui_str label = cui_picker_trigger_text(format);
-    if (!label.length && cui_date_valid(v->date)) {
-        cui_date_format_locale(v->date, o.picker.calendar.locale, date, sizeof date);
-        if (o.twelve_hour) {
-            unsigned hour = v->time.hour % 12 ? v->time.hour % 12 : 12;
-            if (o.precision == CUI_DATE_TIME_SECOND)
-                snprintf(time_text, sizeof time_text, "%02u:%02u:%02u %s", hour, v->time.minute,
-                         v->time.second, v->time.hour >= 12 ? "PM" : "AM");
-            else
-                snprintf(time_text, sizeof time_text, "%02u:%02u %s", hour, v->time.minute,
-                         v->time.hour >= 12 ? "PM" : "AM");
-        } else
-            cui_time_format(v->time, o.precision == CUI_DATE_TIME_SECOND, time_text,
-                            sizeof time_text);
-        snprintf(text, sizeof text, "%s %s", date, time_text);
-        label = cui_string(text);
-    } else if (!label.length)
-        label = o.picker.placeholder.length ? o.picker.placeholder : cui_string("Select date/time");
-    if (!passive && view.responsive && !cui_picker_trigger_text(format).length &&
-        cui_date_valid(v->date))
+    char text[240];
+    const cui_str formatted = cui_picker_trigger_text(format);
+    const cui_str label = cui_picker_date_time_caption(*v, o, formatted, text);
+    if (!passive && view.responsive && !formatted.length && cui_date_valid(v->date))
         cui_set_semantic_details(ui, trigger,
                                  (cui_semantic_details){.description = label,
                                                         .expanded = s->actions.picker.overlay.open,

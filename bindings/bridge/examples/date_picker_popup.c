@@ -132,8 +132,11 @@ int main(int argc, char **argv) {
     cui_bridge_node root;
     CHECK(cui_bridge_node_create(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "appointment",
                                  &root) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "summary", &view.date_label) ==
-          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_node_create(view.app, root,
+                                 short_window ? CUI_BRIDGE_LABEL : CUI_BRIDGE_TEXT_VIEW, "summary",
+                                 &view.date_label) == CUI_BRIDGE_OK);
+    if (!short_window)
+        CHECK(cui_bridge_set_visual_size(view.app, view.date_label, -1, -1) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_DATE_PICKER, "date", &view.picker) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "status", &view.popup_label) ==

@@ -2371,6 +2371,8 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
                                    bool track_anchor, cui_picker_popup_view,
                                    cui_picker_popup_trace *);
+cui_str cui_picker_date_caption(cui_date_selection, cui_date_picker_options, cui_str formatted,
+                                char text[200]);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
@@ -3105,6 +3107,22 @@ void cui_picker_popup_viewport_reason(cui_picker_popup_trace *trace, bool disabl
         trace->reason = CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT;
 }
 
+cui_str cui_picker_date_caption(cui_date_selection selection, cui_date_picker_options options,
+                                cui_str formatted, char text[200]) {
+    if (formatted.length)
+        return formatted;
+    if (!cui_date_valid(selection.start))
+        return options.placeholder.length ? options.placeholder : cui_string("Select date");
+    cui_date_format_locale(selection.start, options.calendar.locale, text, 200);
+    if (options.calendar.range && cui_date_valid(selection.end)) {
+        char end[96];
+        cui_date_format_locale(selection.end, options.calendar.locale, end, sizeof end);
+        const size_t length = strlen(text);
+        snprintf(text + length, 200 - length, " / %s", end);
+    }
+    return cui_string(text);
+}
+
 bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                    cui_date_picker_state *s, cui_date_selection *selection,
                                    cui_date_picker_options o,
@@ -3122,19 +3140,9 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
     cui_calendar_result result = cui_picker_date_reduce_present(
         ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format, popup);
     cui_picker_popup_viewport_reason(popup, viewport_disabled);
-    char value[200], end_value[96];
+    char value[200];
     cui_str description = cui_picker_trigger_text(format);
-    cui_str label = description;
-    if (!label.length && cui_date_valid(selection->start)) {
-        cui_date_format_locale(selection->start, o.calendar.locale, value, sizeof value);
-        if (o.calendar.range && cui_date_valid(selection->end)) {
-            cui_date_format_locale(selection->end, o.calendar.locale, end_value, sizeof end_value);
-            size_t used = strlen(value);
-            snprintf(value + used, sizeof value - used, " / %s", end_value);
-        }
-        label = cui_string(value);
-    } else if (!label.length)
-        label = o.placeholder.length ? o.placeholder : cui_string("Select date");
+    cui_str label = cui_picker_date_caption(*selection, o, description, value);
     cui_picker_paint_date_button(ui, id, t, label, isfinite(o.width) && o.width > 0 ? o.width : 240,
                                  o.disabled, false, presentation);
     if (s->overlay.open &&

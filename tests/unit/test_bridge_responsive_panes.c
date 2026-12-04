@@ -6338,6 +6338,175 @@ static void color_picker_reserves_preview_height(bool in_row, bool trailing) {
     cui_bridge_destroy(app);
 }
 
+static void replace_numeric_date(cui_bridge_app *app, cui_id entry, const char *text) {
+    cui_focus(app->ui, entry);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, text) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+}
+
+static void date_picker_reserves_preview_height(cui_bridge_kind kind, bool in_row, bool trailing,
+                                                bool numeric) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 740,
+                                        .height = 520};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.gap = 7.5f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Schedule");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node tools = in_row ? add(app, root, CUI_BRIDGE_ROW, "Dates") : root;
+    const cui_bridge_node picker = add(app, tools, kind, "Publication");
+    if (!trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, tools, 8) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "## Release preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, picker, "Choose a release date") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, picker, 178, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *node = bridge_node(app, picker);
+    const bool date_time = kind == CUI_BRIDGE_DATE_TIME_PICKER;
+    cui_id clear_id;
+    if (date_time) {
+        const cui_bridge_date_time_picker_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1,
+            .flags = CUI_BRIDGE_DATE_TIME_CLEANABLE_V1 | CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1,
+        };
+        const cui_bridge_date_time_v1 value = {.date = {2026, 7, 15}, .time = {16, 30, 0}};
+        assert(cui_bridge_date_time_picker_configure_v1(app, picker, &config, NULL) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_date_time_picker_set_value_v1(app, picker, &value) == CUI_BRIDGE_OK);
+        clear_id = node->date_time->clear_id;
+    } else {
+        const cui_bridge_date_picker_actions_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+            .cleanable = 1,
+        };
+        const cui_bridge_date_presentation_v1 display = {
+            .struct_size = sizeof display,
+            .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+            .locale = CUI_BRIDGE_DATE_LOCALE_DE_V1,
+            .pattern = "%d %B %Y",
+            .pattern_length = sizeof "%d %B %Y" - 1,
+        };
+        assert(cui_bridge_set_date_presentation_v1(app, picker, &display) == CUI_BRIDGE_OK);
+        assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, NULL) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2026, 7, 15}) == CUI_BRIDGE_OK);
+        clear_id = node->date_actions->clear_id;
+    }
+    if (numeric) {
+        const cui_bridge_date_picker_entry_config_v1 entry = {
+            .struct_size = sizeof entry,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1,
+            .invalid_message = "Enter a calendar date with a valid day, month and year.",
+            .invalid_message_length =
+                sizeof "Enter a calendar date with a valid day, month and year." - 1,
+        };
+        assert(cui_bridge_date_picker_set_entry_v1(app, picker, &entry) == CUI_BRIDGE_OK);
+    }
+    const cui_id entry_id = numeric ? bridge_date_entry_id(node) : 0;
+    float valid_span = 0;
+    for (unsigned frame = 0; frame < (numeric ? 6u : 4u); ++frame) {
+        if (frame == 1) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .line_height = 49,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, tools, &type) == CUI_BRIDGE_OK);
+        } else if (frame == 2 && !numeric) {
+            const cui_rect hit = cui_bounds(app->ui, clear_id);
+            const float x = hit.x + hit.w / 2, y = hit.y + hit.h / 2;
+            assert(hit.w > 0 && hit.h > 0);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        } else if (frame == 2 || frame == 4) {
+            replace_numeric_date(app, entry_id, frame == 2 ? "31.02.2026" : "20.07.2026");
+        } else if (numeric && frame == 3) {
+            assert(cui_bridge_set_visual_size(app, picker, 124, 0) == CUI_BRIDGE_OK);
+        }
+        app->height = 520 - 5 * frame;
+        step_width(app, 740 - 13 * frame);
+        const cui_bridge_rect trigger = bounds(app, picker), view = bounds(app, preview),
+                              bottom = bounds(app, footer);
+        const cui_rect clear = cui_bounds(app->ui, clear_id);
+        const cui_rect entry = numeric ? cui_bounds(app->ui, entry_id) : (cui_rect){0};
+        const float first = numeric ? entry.y : trigger.y;
+        const float last = clear.h > 0 ? fmaxf(clear.y + clear.h, trigger.y + trigger.height)
+                                       : trigger.y + trigger.height;
+        const float occupied = in_row ? bounds(app, tools).height : last - first;
+        /* A trailing control that changed its content schedules a fresh frame. */
+        if (!trailing || (frame != 2 && frame != 4)) {
+            if (fabsf(view.height + occupied + bottom.height + 16 - (app->height - 32)) >= .02f)
+                fprintf(stderr,
+                        "Date picker %d frame %u, row %d, trailing %d, numeric %d: "
+                        "picker %.2f, pane %.2f\n",
+                        kind, frame, in_row, trailing, numeric, occupied, view.height);
+            assert(view.height > 0);
+            assert(fabsf(view.height + occupied + bottom.height + 16 - (app->height - 32)) < .02f);
+            assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+        }
+        if (frame == 1)
+            valid_span = trigger.y - first;
+        if (frame)
+            assert(trigger.height >= 49);
+        if (numeric && (frame == 2 || frame == 3))
+            assert(trigger.y - first > valid_span + 24);
+        if (numeric && frame >= 4)
+            assert(fabsf(trigger.y - first - valid_span) < .02f);
+        if (!numeric)
+            assert((clear.w > 0) == (frame < 2));
+        if ((!numeric && frame == 2) || (numeric && frame == 4)) {
+            cui_bridge_notification_v1 notice;
+            char data[64];
+            uint32_t needed;
+            assert(cui_bridge_poll_value_notification_v1(
+                       app, sizeof notice,
+                       date_time ? CUI_BRIDGE_VALUE_DATE_TIME_V1 : CUI_BRIDGE_VALUE_DATE_V1,
+                       &notice, data, sizeof data, &needed) == CUI_BRIDGE_OK);
+            assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE && notice.node.slot == picker.slot);
+            if (date_time)
+                assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_TIME &&
+                       !notice.payload.date_time.date.year);
+            else
+                assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATE &&
+                       notice.payload.date.day == (numeric ? 20 : 0));
+        }
+        empty(app);
+    }
+    const cui_bridge_rect closed = bounds(app, picker);
+    const float view_height = bounds(app, preview).height;
+    const float x = closed.x + closed.width / 2, y = closed.y + closed.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, app->width);
+    assert(bridge_popup_overlay(bridge_node(app, picker))->open);
+    assert(bounds(app, preview).height == view_height &&
+           bounds(app, picker).height == closed.height);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void media_header_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -8216,6 +8385,12 @@ int main(void) {
     color_picker_reserves_preview_height(false, true);
     color_picker_reserves_preview_height(true, false);
     color_picker_reserves_preview_height(true, true);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, false, false, false);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, true, true, false);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_TIME_PICKER, false, true, false);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_TIME_PICKER, true, false, false);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, false, false, true);
+    date_picker_reserves_preview_height(CUI_BRIDGE_DATE_PICKER, true, true, true);
     media_header_reserves_preview_height(false, false);
     media_header_reserves_preview_height(false, true);
     media_header_reserves_preview_height(true, false);

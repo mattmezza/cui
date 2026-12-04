@@ -921,6 +921,8 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
                                    bool track_anchor, cui_picker_popup_view,
                                    cui_picker_popup_trace *);
+cui_str cui_picker_date_caption(cui_date_selection, cui_date_picker_options, cui_str formatted,
+                                char text[200]);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
@@ -996,6 +998,8 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
                                    bool track_anchor, cui_picker_popup_view,
                                    cui_picker_popup_trace *);
+cui_str cui_picker_date_caption(cui_date_selection, cui_date_picker_options, cui_str formatted,
+                                char text[200]);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
@@ -1019,8 +1023,6 @@ void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_cale
 #endif
 
 #include <math.h>
-#include <stdio.h>
-#include <string.h>
 cui_date_picker_actions_result
 cui_date_actions_reduce(cui_context *, cui_id, cui_id, cui_str, cui_date_picker_actions_state *,
                         cui_date_picker_value *, cui_date_picker_actions_options,
@@ -1060,18 +1062,11 @@ cui_picker_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme 
             return r;
         cui_picker_popup_viewport_reason(popup, viewport_disabled);
     }
-    char text[200], end[96];
-    cui_str label = cui_picker_trigger_text(format);
-    if (!label.length && cui_date_valid(v->dates.start)) {
-        cui_date_format_locale(v->dates.start, o.picker.calendar.locale, text, sizeof text);
-        if (v->shape == CUI_DATE_PICKER_RANGE && cui_date_valid(v->dates.end)) {
-            cui_date_format_locale(v->dates.end, o.picker.calendar.locale, end, sizeof end);
-            size_t n = strlen(text);
-            snprintf(text + n, sizeof text - n, " / %s", end);
-        }
-        label = cui_string(text);
-    } else if (!label.length)
-        label = o.picker.placeholder.length ? o.picker.placeholder : cui_string("Select date");
+    char text[200];
+    cui_date_picker_options caption = o.picker;
+    caption.calendar.range = v->shape == CUI_DATE_PICKER_RANGE;
+    cui_str label =
+        cui_picker_date_caption(v->dates, caption, cui_picker_trigger_text(format), text);
     cui_picker_paint_date_button(ui, trigger, t, label, o.picker.width > 0 ? o.picker.width : 240,
                                  o.picker.disabled, false, presentation);
     if (o.cleanable && cui_date_valid(v->dates.start))

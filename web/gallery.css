@@ -34,6 +34,7 @@
 /* CUI editorial system: self-hosted Geist, clear hierarchy, quiet surfaces. */
 @font-face{font-family:Geist;src:url('./assets/fonts/geist.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 @font-face{font-family:'Geist Mono';src:url('./assets/fonts/geist-mono.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+@font-face{font-family:'Noto Sans Width Demo';src:url('./assets/fonts/noto-sans-variable.woff2') format('woff2');font-style:normal;font-weight:100 900;font-stretch:62.5% 100%;font-display:swap}
 :root{--bg:#f7f8f4;--surface:#fff;--text:#202824;--muted:#626d65;--line:#dfe4dc;--accent:#226349;--soft:#eaf1e9;--code:#f1f3ed;--mono:'Geist Mono',monospace}
 body{font-family:Geist,system-ui,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased}
 body.dark{--bg:#131a17;--surface:#1a231e;--text:#eff3ea;--muted:#a6b3a9;--line:#344139;--accent:#b0d8b8;--soft:#273b2f;--code:#1d2b22}

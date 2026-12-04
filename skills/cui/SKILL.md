@@ -939,6 +939,10 @@ See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 The Theme gallery demonstrates the bundled Geist and Geist Mono faces. Map
 family IDs in its copied samples to the IDs registered in your own text
 provider. See `docs/TYPOGRAPHY.md#try-font-families-in-the-browser`.
+Its Noto Sans choices compare the width axis on the same variable font.
+Register separate native family IDs with `cui_font_register_style_with_axes`
+and `wdth` coordinates of 100 and 75 to reproduce the comparison.
+See `docs/TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c`.
 The Theme paragraph preview copies the selected wrap mode and line height into
 the C example. A line height of 2× at size 24 becomes 48 logical units.
 Native Sokol GLCORE and SDL_GPU support tracking with Bidi enabled. Configure

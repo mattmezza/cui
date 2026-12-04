@@ -610,6 +610,10 @@ The Theme preview offers the site's bundled Geist and Geist Mono faces.
 The gallery waits until each face is loaded before using it for measurement
 or paint. Copyable C reflects the selected family, weight, size, italic and
 paint mode. [Browser font preview](docs/TYPOGRAPHY.md#try-font-families-in-the-browser)
+Noto Sans and its condensed instance compare the same variable face at widths
+100 and 75. The preview loads the font on demand and uses the selected width
+for both wrapping and solid or gradient paint. The C guide reproduces the
+setup with two family IDs. [Condensed preview](docs/TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c)
 Canvas paragraph reflow measures the full line before choosing to wrap, then
 uses each emitted row's measured advance for placement and gradients. Headless
 Chromium verifies centered Geist runs that measure narrower or wider than the

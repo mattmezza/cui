@@ -7,3 +7,14 @@ Unmodified variable webfonts and license from the package:
 geist.woff2      dist/fonts/geist-sans/Geist-Variable.woff2
 geist-mono.woff2 dist/fonts/geist-mono/GeistMono-Variable.woff2
 OFL.txt          LICENSE.txt
+
+Noto Sans from Fontsource package @fontsource-variable/noto-sans 5.3.0.
+Upstream https://github.com/notofonts/latin-greek-cyrillic
+Package https://registry.npmjs.org/@fontsource-variable/noto-sans/-/noto-sans-5.3.0.tgz
+Package integrity sha512-e3ZuxzY9AL2psXPZlhwhnYrHUHv6PMoyK9MQ7croF0CUgURLqu9EMjW7q2FgVLwij1tjLsIHQrnwQ8aUcg4BiA==
+
+Unmodified Latin webfont with weight and width axes and its license:
+noto-sans-variable.woff2    files/noto-sans-latin-standard-normal.woff2
+OFL-NotoSans.txt            LICENSE
+Webfont SHA-256 df8c8215937ab2a4270c0cd997101b3fb8cdd444c9903d342200d6179ebcc097
+License SHA-256 54ec7b5a35310ad66f9f3091426f7028484cbf9ae1ab5da30122ee412a3009e1

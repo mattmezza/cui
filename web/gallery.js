@@ -14,7 +14,7 @@ import {controlShadowUsage} from "./modules/cui_control_shadow_usage.js";
 import {sliderUsage} from "./modules/slider_usage.js";
 import {hoverCardAnchors,hoverCardUsage,tooltipUsage} from "./modules/cui_hover_card_usage.js";
 import {dialogUsage} from "./modules/cui_dialog_usage.js";
-import {themeTypographySnippet} from "./modules/cui_typography_usage.js";
+import {themeTypographySnippet,notoSansFamily,notoSansCondensedFamily} from "./modules/cui_typography_usage.js";
 
 const galleryAsset = name => new URL(name, import.meta.url);
 let shadowRenderer;
@@ -789,6 +789,7 @@ const textWeights = [
 ];
 const textFamilyControl=$('text-family');
 const bundledTextFamilies={4:'Geist',5:'Geist Mono'};
+const notoSansFace='Noto Sans Width Demo';
 const loadedBundledTextFamilies=new Set();
 const monoFallback='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const canvasFamilies={
@@ -797,16 +798,41 @@ const canvasFamilies={
  3:monoFallback,
  4:`"${bundledTextFamilies[4]}", system-ui, sans-serif`,
  5:`"${bundledTextFamilies[5]}", ${monoFallback}`,
+ [notoSansFamily]:`"${notoSansFace}", system-ui, sans-serif`,
+ [notoSansCondensedFamily]:`"${notoSansFace}", system-ui, sans-serif`,
 };
-for(const [id,name] of Object.entries(bundledTextFamilies)){
+function addTextFamily(id,name){
  const option=document.createElement('option');
  option.value=id;option.textContent=name;option.disabled=true;textFamilyControl.append(option);
+ return option;
+}
+for(const [id,name] of Object.entries(bundledTextFamilies)){
+ const option=addTextFamily(id,name);
  // Admit the family only after its actual face is loaded so Core never caches fallback widths.
  document.fonts?.load(`16px "${name}"`).then(faces=>{
   if(!faces.some(face=>face.status==='loaded'))return;
   option.disabled=false;
   loadedBundledTextFamilies.add(Number(id));
   if(id==='5'&&selected?.name==='TextView'&&$('text-view-reading-type').checked)requestFrame();
+ },()=>{});
+}
+function loadWidthDemoFont(){
+ if(textFamilyControl.querySelector(`option[value="${notoSansFamily}"]`))return;
+ const regular=addTextFamily(notoSansFamily,'Noto Sans');
+ const condensed=addTextFamily(notoSansCondensedFamily,'Noto Sans Condensed');
+ document.fonts?.load(`16px "${notoSansFace}"`).then(faces=>{
+  if(!faces.some(face=>face.status==='loaded'))return;
+  regular.disabled=false;
+  // Require real width variation on both the visible and gradient-mask contexts.
+  const measure=(target,family)=>{
+   setCanvasFont(target,32,0,false,false,family);
+   return target.measureText('WiiW: Build with CUI').width;
+  };
+  const drawing=document.createElement('canvas').getContext('2d');
+  const mask=typeof OffscreenCanvas==='function'?new OffscreenCanvas(1,1).getContext('2d'):null;
+  if([drawing,mask].every(target=>target&&measure(target,notoSansCondensedFamily)<
+                                           measure(target,notoSansFamily)))
+   condensed.disabled=false;
  },()=>{});
 }
 function typographyUsage(){
@@ -821,13 +847,15 @@ function typographyUsage(){
 const decoder = new TextDecoder(), encoder = new TextEncoder();
 const publicTextDecoder = new TextDecoder('utf-8',{ignoreBOM:true});
 const textBaselineOffsets=new Map();
-function canvasFont(size,weight=0,italic=false,monospace=false,familyId=0){
+function setCanvasFont(target,size,weight=0,italic=false,monospace=false,familyId=0){
  const family=canvasFamilies[familyId]||(monospace?monoFallback:'system-ui');
- return `${italic?'italic ':''}${textWeights[weight]?.[0]??400} ${size}px ${family}`;
+ target.font=`${italic?'italic ':''}${textWeights[weight]?.[0]??400} ${size}px ${family}`;
+ const stretch=familyId===notoSansCondensedFamily?'condensed':'normal';
+ if(target.fontStretch!==undefined&&target.fontStretch!==stretch)target.fontStretch=stretch;
 }
 function canvasFontMetrics(size,weight=0,italic=false,monospace=false,familyId=0){
  if(!Number.isFinite(size)||size<=0)return null;
- ctx.font=canvasFont(size,weight,italic,monospace,familyId);
+ setCanvasFont(ctx,size,weight,italic,monospace,familyId);
  const metrics=ctx.measureText('');
  const ascent=metrics.fontBoundingBoxAscent,descent=metrics.fontBoundingBoxDescent,lineHeight=size*1.25;
  if(!Number.isFinite(ascent)||!Number.isFinite(descent)||!Number.isFinite(lineHeight)||ascent<0||descent<0||ascent+descent<=0||lineHeight<=0)return null;
@@ -1717,9 +1745,9 @@ function descriptionPreviewHeight(width, scale, density){
  const px=bordered?paddings[scale]*density:0;
  const py=bordered?(heights[scale]-lines[scale])*density/2:0;
  // Match the WASM preview's column and orientation decisions at the current font metrics.
- ctx.font=canvasFont(labelFont);
+ setCanvasFont(ctx,labelFont);
  const labelNeed=ctx.measureText('Created').width+2*px+4;
- ctx.font=canvasFont(font);
+ setCanvasFont(ctx,font);
  const valueNeed=Math.max(ctx.measureText('October').width,ctx.measureText('Lovelace').width)+2*px;
  const contentWidth=Math.max(width,Math.max(labelNeed,valueNeed)+50)-48-(bordered?2:0);
  const horizontalCell=Math.max(2*labelNeed,Math.min(2*valueNeed,120+valueNeed));
@@ -1730,7 +1758,7 @@ function descriptionPreviewHeight(width, scale, density){
  const cell=contentWidth/Math.min(columns,2);
  const labelWidth=vertical?cell:Math.min(120,cell/2);
  const lineCount=(value,size,space)=>{
-  ctx.font=canvasFont(size);
+  setCanvasFont(ctx,size);
   let lines=1,run='';
   for(const word of value.split(' ')){
    const next=run?`${run} ${word}`:word;
@@ -2236,7 +2264,7 @@ cui_end_box(ui);`:content;
   paint.fillStyle=paint.strokeStyle=`rgba(${f(5)},${f(6)},${f(7)},${f(8)/255})`;
   if(type===2){
    const size=f(11),weight=f(22),italic=!!f(23),monospace=!!f(24),familyId=wasm.gallery_command_family(i)>>>0;
-   paint.font=canvasFont(size,weight,italic,monospace,familyId);
+   setCanvasFont(paint,size,weight,italic,monospace,familyId);
    const baseline=textBaselineOffset(size,weight,italic,monospace,familyId);
    paint.textBaseline=baseline===null?'top':'alphabetic';
    const start=wasm.gallery_command_text(i),length=wasm.gallery_command_length(i),text=stringAt(start,length);
@@ -2813,6 +2841,7 @@ const exampleDescriptor={name:'Northstar workspace',description:'Try Northstar, 
 
 function selectComponent(){
  let name='Button';try{name=decodeURIComponent(location.hash.slice(1)||document.body.dataset.route)||'Button';}catch{/* Malformed percent escapes select the default component. */}selected=name==='examples/northstar'?exampleDescriptor:[...catalog.components,...(catalog.extensions||[])].find(c=>c.name===name)||catalog.components.find(c=>c.name==='Button');
+ if(selected.name==='Theme')loadWidthDemoFont();
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.start(selected.name);else videoHost.stop();
  document.title=`${selected.name} · CUI`;shareRoute(selected.example?'examples/northstar/':`components/${componentSlug(selected.name)}/`,selected.example?'examples/northstar':encodeURIComponent(selected.name),document.title,selected.description||`Explore CUI ${selected.name}: its C11 API, interactive WebAssembly example, application-owned state and implementation scope. Complete component coverage remains in progress.`); $('name').textContent=selected.name; $('status').textContent=selected.status.replaceAll('_',' ');
  const live=selected.example||selected.name in stories;
@@ -3455,7 +3484,7 @@ window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFr
 try{
  const [response,data,docs,presets]=await Promise.all([fetch(galleryAsset('gallery.wasm')),fetch(galleryAsset('catalog.json'),{cache:'no-cache'}).then(r=>r.json()),fetch(galleryAsset('docs.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch(galleryAsset('themes.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
  const module=await WebAssembly.compile(await response.arrayBuffer());
- const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{ctx.font=canvasFont(size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{ctx.font=canvasFont(size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
+ const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{setCanvasFont(ctx,size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{setCanvasFont(ctx,size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
  const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');
  let saved;try{saved=localStorage.getItem('cui.theme');}catch{}themeChoice=saved==='system'||saved==='high-contrast'||themes.some(theme=>theme.id===saved)?saved:'system';buildPaletteMenu();syncTheme();
  const regexOption=$('input-mode').querySelector('option[value="9"]');regexOption.disabled=!wasm.gallery_regex_available();regexOption.textContent=regexOption.disabled?'Unicode letters · regex (unavailable)':'Unicode letters · regex';

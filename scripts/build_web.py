@@ -92,7 +92,8 @@ def write_gallery_bundle(out, index, javascript):
     """Publish one immutable URL prefix for a self-contained gallery runtime."""
     (out / 'gallery.js').write_text(javascript, encoding='utf-8', newline='\n')
     modules = [path.relative_to(out).as_posix() for path in sorted((out / 'modules').rglob('*.js'))]
-    fonts = ['assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2']
+    fonts = ['assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2',
+             'assets/fonts/noto-sans-variable.woff2']
     names = ['gallery.css', 'gallery.js', 'secure_input.js', 'gallery.wasm',
              *modules, *fonts, *GALLERY_DATA]
     hashes = {name: hashlib.sha256((out / name).read_bytes()).hexdigest() for name in names}
@@ -227,6 +228,7 @@ def main():
     notices += '\n\nGPUI Kit theme presets\n======================\n' + (ROOT / 'third_party/gpui_themes/LICENSE').read_text(encoding='utf-8')
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')
     notices += '\n\nGeist Sans and Geist Mono 1.9.2\n=============================\n' + (ROOT / 'web/assets/fonts/OFL.txt').read_text(encoding='utf-8')
+    notices += '\n\nNoto Sans from Fontsource 5.3.0\n==============================\n' + (ROOT / 'web/assets/fonts/OFL-NotoSans.txt').read_text(encoding='utf-8')
     (out / 'LICENSE.txt').write_text(notices, encoding='utf-8')
     downloads = out / 'downloads'
     downloads.mkdir(exist_ok=True)

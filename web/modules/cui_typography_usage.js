@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT */
+export const notoSansFamily=6,notoSansCondensedFamily=7;
+
 function gradientPaintSnippet(perLine=false){
  return `cui_text_gradient_stop stops[] = {
     {0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}},
@@ -33,6 +35,9 @@ cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .font_size = ${size}, .line_height = ${lineHeight}});
 cui_label(ui, &theme, cui_string("WiiW: Build with CUI"));
 cui_end_box(ui);`;
+ if(family===notoSansFamily||family===notoSansCondensedFamily)return `/* In native font setup, register Noto Sans at wdth=${family===notoSansCondensedFamily?75:100}.
+   Use cui_text_weight_number(${weight}) for wght.
+   Set the application's registered family ID below. See the Typography guide. */\n${example}`;
  return family?`/* Use the family ID registered by your application's text provider. */\n${example}`:example;
 }
 function mixedDirectionSnippet(gradient,size,lineHeight,style,alignment,wrap){

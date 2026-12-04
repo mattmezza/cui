@@ -23,7 +23,7 @@ const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composed
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
 const {dialogUsage} = await load('cui_dialog_usage.js');
-const {themeTypographySnippet} = await load('cui_typography_usage.js');
+const {themeTypographySnippet, notoSansCondensedFamily} = await load('cui_typography_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
@@ -33,7 +33,9 @@ const {stories, snippets} = context.data;
 const inline = {
     Badge: [badgeLabelUsage(), badgeLabelUsage(5)],
     Theme: ['1', '2', '3', '4', '5'].map(paint =>
-        themeTypographySnippet(5, 31, 'CUI_TEXT_WEIGHT_BOLD', true, paint, '4', 1.5, '2')),
+        themeTypographySnippet(5, 31, 'CUI_TEXT_WEIGHT_BOLD', true, paint, '4', 1.5, '2')).concat(
+        ['0', '5'].map(paint => themeTypographySnippet(notoSansCondensedFamily, 30,
+            'CUI_TEXT_WEIGHT_SEMIBOLD', false, paint, '0'))),
     Accordion: [disclosureHeadingUsage(true), disclosureHeadingUsage(true, true), disclosureScopedUsage(true, 3)],
     Collapsible: [disclosureHeadingUsage(false), disclosureHeadingUsage(false, true), disclosureScopedUsage(false, 3)],
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, 1), sheetUsage(1, 1, true, 2)],

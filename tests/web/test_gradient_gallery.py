@@ -29,7 +29,7 @@ OBSERVE_GLYPHS = '''() => {
             if (text.includes('??') || text.includes('workspace') || text.includes('settings') ||
                 text.startsWith('WiiW:'))
                 window.paintedLines.push({text, x, y, direction: this.direction, align: this.textAlign,
-                    font: this.font, baseline: this.textBaseline});
+                    font: this.font, baseline: this.textBaseline, stretch: this.fontStretch});
             return fillText.call(this, text, x, y, ...rest);
         };
     }
@@ -71,6 +71,71 @@ def check_bundled_fonts(page):
     page.wait_for_function('document.querySelector("#snippet").textContent.includes("cui_set_text_defaults_v2")')
     code = page.locator('#snippet').inner_text()
     assert '.family = 5' in code and '.font_size = 36, .line_height = 45' in code, code
+
+
+def check_condensed_fonts(page, viewport, dpr):
+    text = 'WiiW: Build with CUI'
+    family = page.locator('#text-family')
+    size = page.locator('#text-size')
+    paint = page.locator('#text-paint')
+    page.wait_for_function('!document.querySelector(\'#text-family option[value="7"]\').disabled')
+    text_size = 36 if viewport == 1280 else 30
+    size.select_option(str(text_size))
+    page.locator('#text-weight').select_option('2')
+    page.locator('#text-italic').uncheck()
+    paint.select_option('2')
+    snippet = page.locator('#snippet')
+
+    def choice(id, axis, kind=1, mode='2'):
+        page.evaluate('window.paintedLines.length = 0')
+        family.select_option(str(id))
+        paint.select_option(mode)
+        snippet.filter(has_text=f'wdth={axis}').wait_for(state='attached')
+        page.wait_for_function('args => (' + PAINTS + ')().some(row=>row.type===2&&' +
+                               'row.family===args.id&&row.kind===args.kind&&row.size===args.size)',
+                               arg={'id': id, 'kind': kind, 'size': text_size})
+        lines = [row for row in page.evaluate(PAINTS)
+                 if row['type'] == 2 and row['family'] == id and row['kind'] == kind]
+        assert lines and lines[0]['size'] == text_size, lines
+        return lines
+
+    if viewport == 1280:
+        widths = []
+        for id, width, stretch in [(6, 100, 'normal'), (7, 75, 'condensed'), (6, 100, 'normal')]:
+            command, = choice(id, width)
+            assert command['text'] == text, command
+            assert 'CUI_TEXT_WEIGHT_SEMIBOLD' in snippet.inner_text()
+            raster = page.evaluate('''({text, stretch}) => {
+                const observed = paintedLines.findLast(line => line.text === text);
+                const reference = new OffscreenCanvas(1, 1).getContext('2d');
+                reference.font = '600 36px "Noto Sans Width Demo"';
+                reference.fontStretch = stretch;
+                return {observed, width: reference.measureText(text).width};
+            }''', {'text': text, 'stretch': stretch})
+            assert raster['observed']['stretch'] == stretch, raster
+            assert 'Noto Sans Width Demo' in raster['observed']['font'], raster
+            assert abs(raster['width'] - command['rect'][2]) < .1, (raster, command)
+            check_glyph_pixels(page, command, viewport, dpr)
+            widths.append(command['rect'][2])
+        assert widths[0] - widths[1] > 25 and widths[0] == widths[2], widths
+        command, = choice(7, 75, kind=0, mode='0')
+        assert command['text'] == text
+        assert page.evaluate("paintedLines.findLast(line=>line.text.startsWith('WiiW:')).stretch") == 'condensed'
+        page.locator('#copy-snippet').click()
+        page.wait_for_function('window.copiedCode?.includes("wdth=75") && window.copiedCode.includes(".family = 7")')
+        choice(6, 100, kind=0, mode='0')
+        assert page.evaluate("paintedLines.findLast(line=>line.text.startsWith('WiiW:')).stretch") == 'normal'
+    else:
+        regular = choice(6, 100, mode='5')
+        condensed = choice(7, 75, mode='5')
+        assert len(regular) > 1 and len(condensed) == 1, (regular, condensed)
+        assert ' '.join(row['text'].strip() for row in regular) == condensed[0]['text'] == text
+        check_glyph_pixels(page, condensed[0], viewport, dpr)
+
+    family.select_option('0')
+    size.select_option('24')
+    page.locator('#text-weight').select_option('0')
+    paint.select_option('0')
 
 
 def check_mixed_direction(page, width, dpr):
@@ -300,11 +365,14 @@ def main():
     parser.add_argument('--chromium')
     args=parser.parse_args()
     font_requested = threading.Event()
+    width_font_requested = threading.Event()
     release_font = threading.Event()
     class Handler(SimpleHTTPRequestHandler):
         def do_GET(self):
-            if urlsplit(self.path).path.endswith('/assets/fonts/geist-mono.woff2'):
-                font_requested.set()
+            path = urlsplit(self.path).path
+            if path.endswith('/assets/fonts/geist-mono.woff2') or path.endswith('/assets/fonts/noto-sans-variable.woff2'):
+                requested = font_requested if path.endswith('/geist-mono.woff2') else width_font_requested
+                requested.set()
                 if not release_font.wait(timeout=25):
                     self.send_error(503)
                     return
@@ -329,7 +397,10 @@ def main():
                     page.wait_for_function('window.cuiGallery?.renderedComponent==="Theme"')
                     if check_font_loading:
                         assert font_requested.wait(timeout=5)
+                        assert width_font_requested.wait(timeout=5)
                         assert page.locator('#text-family option[value="5"]').is_disabled()
+                        assert page.locator('#text-family option[value="6"]').is_disabled()
+                        assert page.locator('#text-family option[value="7"]').is_disabled()
                         release_font.set()
                     page.locator('#text-size').select_option('48')
                     page.locator('#text-paint').select_option('1')
@@ -362,17 +433,19 @@ def main():
                     check_mixed_direction(page, width, dpr)
                     if width == 390 and dpr == 1:
                         check_large_mixed_text(page)
+                        page.set_viewport_size({'width': width, 'height': 900})
                     page.locator('#text-paint').select_option('0')
                     page.wait_for_function('!('+PAINTS+')().some(c=>c.kind===1)')
                     if width == 1280 and dpr == 1:
                         check_bundled_fonts(page)
+                    check_condensed_fonts(page, width, dpr)
                     assert page.evaluate('cuiGallery.exports.gallery_error()')==0
                     page.locator('#component-guides').get_by_role('link',name='Gradient text',exact=True).click()
                     page.locator('#docs-title').filter(has_text='Gradient text').wait_for(state='visible')
                     assert not errors,errors
                     context.close()
             browser.close()
-        print('PASS WASM gradient line anchors and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, bundled fonts, copied API and guide')
+        print('PASS WASM gradient line anchors and paragraph-direction pixels at DPR 1/2, 128px type at 320px width, bundled and condensed fonts, copied API and guide')
     finally:
         if server:
             release_font.set()

@@ -499,11 +499,47 @@ and drawing, including gradient text. Each family becomes selectable after
 its font loads. Both files provide normal faces across the weight scale. The
 browser synthesizes italic when requested.
 
+Compare **Noto Sans** and **Noto Sans Condensed** at the same size and weight
+to see how the `wdth` axis changes the glyphs and their measured advances.
+The Theme preview loads one Latin subset on demand. It offers the condensed
+choice when both Canvas measuring and gradient painting can use the variable
+width. Other scripts use the browser's font fallback.
+[Noto Sans axes](https://fontsource.org/fonts/noto-sans/about)
+
 Choose **Vertical gradient per line** to restart a downward ramp at each wrapped
 row. The usage panel copies the current family, size, weight, italic setting and
 paint mode into C. The family numbers used in the gallery belong to its host.
 Register the corresponding faces under IDs of your choice for native use and
 use those IDs in the copied code.
+
+### Use a regular and condensed family in C
+
+Register two family IDs against the same variable font at different widths.
+Use the Noto Sans variable font file with `wdth` and `wght` from the
+[Noto Sans project](https://github.com/notofonts/latin-greek-cyrillic).
+This helper registers one face during native font setup.
+
+```c
+#include <cui/cui_text.h>
+
+bool register_noto_width(cui_font *font, cui_text_style face,
+                         const char *path, float width_percent) {
+    const cui_font_axis axes[] = {
+        {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), width_percent},
+        {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), cui_text_weight_number(face.weight)},
+    };
+    return cui_font_register_style_with_axes(
+        font, face, path, axes, sizeof axes / sizeof axes[0]);
+}
+```
+
+With a [configured native font host](TEXT.md), pass a regular
+`cui_text_style` with `.family = 6` and width `100`. Register another with
+`.family = 7` and width `75`. After successful registration on an existing
+context, call `cui_text_metrics_changed(ui)` between frames. Use either style
+with `cui_text_paragraph` or as part of a [scoped typography token](TYPOGRAPHY_TOKENS.md).
+The native font backend shapes and rasterizes the selected face instance.
+Register each weight or italic face the application uses.
 
 ### Select faces and formatting in retained C
 

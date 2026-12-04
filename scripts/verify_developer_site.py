@@ -13,6 +13,8 @@ from urllib.request import urlopen
 
 DATA = {'catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json'}
 FONTS = {'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2'}
+# Older published bundles predate the on-demand typography demo font.
+DEMO_FONTS = {'assets/fonts/noto-sans-variable.woff2'}
 SHELL = {'gallery.css', 'gallery.js'}
 RUNTIME = SHELL | DATA | FONTS | {'gallery.wasm', 'secure_input.js'}
 
@@ -26,7 +28,7 @@ def gallery_bundle(digests):
         if not match or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError('Invalid gallery bundle path or checksum: ' + path)
         version, name = match.groups()
-        if name not in RUNTIME and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
+        if name not in RUNTIME | DEMO_FONTS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
             raise ValueError('Invalid file in gallery bundle: ' + path)
         versions.add(version)
         names[name] = digest
@@ -54,6 +56,9 @@ def verify_gallery_bundle(fetch, home, info):
         if hashlib.sha256(asset).hexdigest() != digest:
             raise ValueError('Published gallery asset differs from build metadata: ' + path)
         assets[name] = asset
+    for name in DEMO_FONTS:
+        if (f"url('./{name}')".encode('ascii') in assets['gallery.css']) != (name in assets):
+            raise ValueError('Gallery typography stylesheet and asset inventory disagree: ' + name)
     script = assets['gallery.js']
     if b'new URL(name, import.meta.url)' not in script:
         raise ValueError('Gallery assets must resolve relative to the gallery entry script')

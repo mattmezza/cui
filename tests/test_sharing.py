@@ -59,7 +59,11 @@ class SharingTests(unittest.TestCase):
                          info['source_revision'])
         self.assertEqual(assets['catalog.json'], (OUTPUT / 'catalog.json').read_bytes())
         self.assertIn('modules/cui_usage.js', names)
-        for bad in ('gallery.wasm', 'api-index.json', 'secure_input.js', 'assets/fonts/geist.woff2'):
+        demo_font = 'assets/fonts/noto-sans-variable.woff2'
+        self.assertIn(demo_font, names)
+        self.assertNotIn(f'"./{prefix}{demo_font}"', home)
+        for bad in ('gallery.wasm', 'api-index.json', 'secure_input.js', 'assets/fonts/geist.woff2',
+                    demo_font):
             with self.subTest(asset=bad), self.assertRaisesRegex(ValueError, 'asset differs'):
                 verify_gallery_bundle(lambda path: b'old' if path == prefix + bad else fetch(path),
                                       home, info)

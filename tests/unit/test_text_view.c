@@ -2603,6 +2603,28 @@ static void test_keyboard_scroll_with_hidden_bar(void) {
     frame(ui, &f, o);
     assert(f.state.scroll.y == limit && !cui_event_consumed(ui, 0));
 
+    const float initial_height = o.height, growth = 40, line_height = 20;
+    o.height += growth;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit - growth - line_height && cui_event_consumed(ui, 0));
+    assert(cui_focused(ui) == 77);
+
+    o.height = initial_height;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0));
+    o.height += growth;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit - growth);
+    assert(!cui_event_consumed(ui, 0) && !cui_event_consumed(ui, 1));
+
+    o.height = initial_height;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    frame(ui, &f, o);
+    assert(f.state.scroll.y == limit && cui_event_consumed(ui, 0));
     o.selectable = true;
     assert(cui_text_view_select(&f.state, 2, 4));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEUP}));

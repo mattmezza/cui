@@ -15724,6 +15724,17 @@
           "scope": "Styled C can reuse a visible rendered byte and its vertical offset during reflow. Headless checks cover repeated widths, wheel and reveal precedence, and stable legacy pixel offsets. Retained C height fill and the scrollable WASM demo use the policy."
         },
         {
+          "name": "keyboard document scrolling through viewport resize",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard"
+          ],
+          "scope": "Headless C checks that scroll keys use the current range on the first resized frame. Immediate C covers edge event consumption and retained C covers height-fill reflow with focus and selection preserved. Chromium exercises Tab, Page Down and Control+Home with hidden bars."
+        },
+        {
           "name": "immediate reading pane collapse and reflow",
           "status": "tested",
           "evidence": [

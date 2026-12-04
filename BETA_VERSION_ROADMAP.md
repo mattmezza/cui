@@ -1574,7 +1574,9 @@ subsets keep their compatibility checks and documented limitations.
    pinned relation patch and its checksum. [Label relationships](docs/NATIVE_ACCESSIBILITY.md#label-relationships)
    An overflowing TextView can receive Tab focus and scroll with hidden bars.
    Headless C and Chromium verify line and page navigation, unchanged selection
-   and return to the start of the document. [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)
+   and return to the start of the document. Headless C also checks a scroll key
+   and viewport resize in the same frame, including edge consumption and focus
+   in retained height-fill layouts. [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)
    Immediate and retained C can opt a Scrollable into Tab focus and keyboard
    navigation with hidden bars. Arrow keys move their own axes. Page and edge
    keys prefer the overflowing vertical axis. Child controls keep their keys.

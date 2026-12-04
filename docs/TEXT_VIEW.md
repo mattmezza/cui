@@ -736,7 +736,10 @@ In a selectable TextView, Control or Command with Home or End jumps to the
 start or end of the viewport's scroll range. Unmodified Home and End keep
 moving the selection cursor, and Shift still extends the selection. In a
 nonselectable TextView, plain Home and End scroll to the edges. A scroll key
-only consumes the event if the offset changes.
+uses the current scroll range, including when a resize and the key arrive in
+the same frame. If resizing brings the document to the bottom, Up still moves
+one line and Down remains unconsumed. A scroll key only consumes the event if
+it changes the offset within that range.
 
 Links remain separate tab stops with their own activation. The document
 itself leaves the Tab order when it fits its viewport, is disabled or is

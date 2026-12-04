@@ -6644,6 +6644,8 @@ static void cui_text_view_scroll_keys(cui_context *ui, cui_id id, cui_text_view_
     const float maximum = s->height - viewport;
     if (!cui_pointer_scope_allowed(ui, id))
         return;
+    /* A resize may have already moved the bottom edge past the previous offset. */
+    s->scroll.y = isfinite(s->scroll.y) ? fminf(maximum, fmaxf(0, s->scroll.y)) : 0;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; ++i) {

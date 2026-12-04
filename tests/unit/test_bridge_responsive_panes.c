@@ -5419,6 +5419,22 @@ static void text_views_fill_a_reading_workspace(bool side_by_side) {
     assert(anchor->valid && anchor->rendered_byte == reading_byte &&
            state->scroll.y == reading_offset);
     empty(app);
+
+    cui_focus(app->ui, record->id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(state->scroll.y == state->height - state->viewport.h);
+    const float line_height = state->workspace.glyphs[0].line_height;
+    app->height += 64;
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(state->viewport.h > reading.height && state->height == content_height);
+    assert(state->scroll.y == content_height - state->viewport.h - line_height);
+    assert(cui_focused(app->ui) == record->id && state->anchor == 0 && state->cursor == 9);
+    assert(cui_event_consumed(app->ui, 0));
+    empty(app);
     cui_bridge_destroy(app);
 }
 

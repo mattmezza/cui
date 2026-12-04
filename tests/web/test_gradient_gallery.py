@@ -83,7 +83,6 @@ def check_condensed_fonts(page, viewport, dpr):
     size.select_option(str(text_size))
     page.locator('#text-weight').select_option('2')
     page.locator('#text-italic').uncheck()
-    paint.select_option('2')
     snippet = page.locator('#snippet')
 
     def choice(id, axis, kind=1, mode='2'):
@@ -91,13 +90,17 @@ def check_condensed_fonts(page, viewport, dpr):
         family.select_option(str(id))
         paint.select_option(mode)
         snippet.filter(has_text=f'wdth={axis}').wait_for(state='attached')
-        page.wait_for_function('args => (' + PAINTS + ')().some(row=>row.type===2&&' +
-                               'row.family===args.id&&row.kind===args.kind&&row.size===args.size)',
-                               arg={'id': id, 'kind': kind, 'size': text_size})
-        lines = [row for row in page.evaluate(PAINTS)
-                 if row['type'] == 2 and row['family'] == id and row['kind'] == kind]
-        assert lines and lines[0]['size'] == text_size, lines
-        return lines
+        # Wait for both properties in the draw list. The heading's horizontal
+        # gradient and the paragraph's vertical gradient share a paint kind.
+        ready = page.wait_for_function('''args => {
+            const rows = (''' + PAINTS + ''')().filter(row => row.type === 2 &&
+                row.family === args.id && row.kind === args.kind && row.size === args.size);
+            return rows.length && rows.every(row =>
+                args.mode === '5' ? row.axis[0] === row.axis[2] && row.axis[1] < row.axis[3] :
+                args.mode === '2' ? row.axis[0] < row.axis[2] && row.axis[1] === row.axis[3] :
+                true) && rows;
+        }''', arg={'id': id, 'kind': kind, 'mode': mode, 'size': text_size})
+        return ready.json_value()
 
     if viewport == 1280:
         widths = []
@@ -129,7 +132,10 @@ def check_condensed_fonts(page, viewport, dpr):
         regular = choice(6, 100, mode='5')
         condensed = choice(7, 75, mode='5')
         assert len(regular) > 1 and len(condensed) == 1, (regular, condensed)
-        assert ' '.join(row['text'].strip() for row in regular) == condensed[0]['text'] == text
+        assert all(row['paragraph'] == text for row in regular), regular
+        assert ''.join(row['text'] for row in regular) == condensed[0]['text'] == text, (
+            regular, condensed
+        )
         check_glyph_pixels(page, condensed[0], viewport, dpr)
 
     family.select_option('0')

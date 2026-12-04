@@ -7,6 +7,7 @@
 #include "cui/cui_components.h"
 #include "cui_scroll_private.h"
 #include "cui_text_defaults_internal.h"
+#include "cui_text_view_private.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1204,11 +1205,10 @@ static cui_str cui_text_view_link_label(const cui_text_view_state *s, size_t beg
 }
 static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_theme *theme,
                                       cui_text_view_state *s, cui_text_view_presentation p,
-                                      cui_text_view_options o, float viewport, size_t begin,
-                                      size_t finish, float origin_x, float origin_y,
+                                      cui_text_view_options o, float scroll, float viewport,
+                                      size_t begin, size_t finish, float origin_x, float origin_y,
                                       bool actions_only, cui_text_view_link_dispatch *dispatch) {
     const cui_text_view_style style = p.style;
-    float scroll = o.scrollable ? s->scroll.y : 0;
     for (size_t i = begin; i < finish; ++i) {
         cui_text_view_block *b = &s->workspace.blocks[i];
         if (actions_only)
@@ -1482,7 +1482,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
 }
 static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_text_view_state *s, cui_text_view_presentation p,
-                                cui_text_view_options o, float viewport,
+                                cui_text_view_options o, float top, float viewport,
                                 cui_text_view_link_dispatch *dispatch) {
     const cui_text_view_style style = p.style;
     for (size_t i = 0; i < s->block_count; ++i) {
@@ -1496,8 +1496,8 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
         cui_text_view_paint_list_prefix(ui, part, block, prefix, block->list_prefix_width, p);
     }
     if (o.table_mode == CUI_TEXT_VIEW_TABLE_WRAP) {
-        cui_text_view_paint_range(ui, id, theme, s, p, o, viewport, 0, s->block_count, 0, 0, false,
-                                  dispatch);
+        cui_text_view_paint_range(ui, id, theme, s, p, o, top, viewport, 0, s->block_count, 0, 0,
+                                  false, dispatch);
         return;
     }
     for (size_t first = 0; first < s->block_count;) {
@@ -1510,8 +1510,8 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
                       : s->workspace.blocks[end].kind != CUI_TEXT_VIEW_TABLE_CELL))
             ++end;
         if (!table) {
-            cui_text_view_paint_range(ui, id, theme, s, p, o, viewport, first, end, 0, 0, false,
-                                      dispatch);
+            cui_text_view_paint_range(ui, id, theme, s, p, o, top, viewport, first, end, 0, 0,
+                                      false, dispatch);
         } else {
             cui_rect frame = block->table_frame;
             cui_id scroll_id = cui_text_view_table_scroll_id(id, first);
@@ -1549,7 +1549,7 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
             if (cui_scrollable_begin(ui, scroll_id, &scroll_theme, &block->table_scroll, scroll)) {
                 cui_text_view_options body = o;
                 body.table_actions = NULL;
-                cui_text_view_paint_range(ui, id, theme, s, p, body, viewport, first, end,
+                cui_text_view_paint_range(ui, id, theme, s, p, body, top, viewport, first, end,
                                           frame.x + 1, frame.y + 1, false, dispatch);
                 cui_base_scrollable_finish(ui, scroll_id, &block->table_scroll, scroll);
                 cui_set_box_scroll_offset(ui, scroll_id ^ UINT64_C(0x75b21b4d3cba0f89),
@@ -1561,7 +1561,7 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
                 cui_scrollable_end(ui, scroll_id, &scroll_theme, &block->table_scroll, scroll);
             }
             cui_end_box(ui);
-            cui_text_view_paint_range(ui, id, theme, s, p, o, viewport, first, end, 0, 0, true,
+            cui_text_view_paint_range(ui, id, theme, s, p, o, top, viewport, first, end, 0, 0, true,
                                       dispatch);
         }
         first = end;
@@ -1581,11 +1581,11 @@ bool cui_text_view_with_code_family_v1(cui_context *ui, cui_id id, const cui_the
                                        uint32_t code_family, cui_text_view_link_handler handler) {
     return cui_text_view_with_scroll_anchor_v1(ui, id, theme, s, o, code_family, NULL, handler);
 }
-bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_theme *theme,
-                                         cui_text_view_state *s, cui_text_view_options o,
-                                         uint32_t code_family,
-                                         cui_text_view_scroll_anchor_v1 *scroll_anchor,
-                                         cui_text_view_link_handler handler) {
+static bool cui_text_view_render(cui_context *ui, cui_id id, const cui_theme *theme,
+                                 cui_text_view_state *s, cui_text_view_options o,
+                                 uint32_t code_family,
+                                 cui_text_view_scroll_anchor_v1 *scroll_anchor,
+                                 cui_text_view_link_handler handler, float height_limit) {
     if (!ui || !id || !theme || !s || !isfinite(o.width) || !isfinite(o.height) ||
         !isfinite(o.dt) || o.dt < 0 || !isfinite(o.code_actions_height) ||
         o.code_actions_height < 0 || !isfinite(o.table_actions_height) ||
@@ -1635,7 +1635,10 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
                                                        .height = viewport,
                                                        .vertical = true,
                                                        .scrollbar_style = o.scrollbar_style});
-    float content_width = o.scrollable ? cui_scroll_layout(body_scroll).viewport.width : width;
+    const bool flowing = height_limit > 0;
+    float content_width = flowing        ? cui_scroll_private_flow_viewport_width(body_scroll)
+                          : o.scrollable ? cui_scroll_layout(body_scroll).viewport.width
+                                         : width;
     s->stream_fade = o.stream_fade;
     s->reduced_motion = o.reduced_motion;
     for (size_t i = 0; i < s->block_count; ++i)
@@ -1850,15 +1853,20 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
             cui_invalidate(ui);
         }
     }
-    const bool focus_ring = keyboard_scroll && cui_interaction_state(ui, id).focus_visible;
+    const bool focus_ring =
+        !flowing && keyboard_scroll && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
                   (cui_box){.width = o.width,
-                            .height = o.scrollable ? o.height : s->height,
+                            .height = flowing        ? -1
+                                      : o.scrollable ? o.height
+                                                     : s->height,
                             .fixed_height = !o.scrollable,
                             .clip = true,
                             .inert = o.disabled,
                             .border = theme->focus,
                             .border_width = focus_ring ? 2 : 0});
+    if (flowing)
+        cui_core_clip_semantic_descendants(ui, id, true);
     (void)cui_track_bounds(ui, id, &s->viewport);
     cui_text_view_link_dispatch links = {.handler = handler};
     bool admit_links = !o.disabled && cui_frame_sequence(ui) && cui_pointer_scope_allowed(ui, id);
@@ -1866,6 +1874,7 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
         links.previous_secondary = s->secondary_link;
     s->secondary_link = 0;
     cui_text_view_link_dispatch *dispatch = admit_links ? &links : NULL;
+    bool projected = true;
     if (o.scrollable) {
         cui_theme scroll_theme = *theme;
         scroll_theme.surface = (cui_color){0};
@@ -1873,13 +1882,25 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
         scroll_theme.scrollbar.reduced_motion |= o.reduced_motion;
         cui_id scroll_id = id ^ UINT64_C(0x891dd9c052ad9f04);
         body_scroll.scrollbar_style = &scroll_theme.scrollbar;
-        if (cui_scroll_private_begin_with_keys(ui, scroll_id, &scroll_theme, &s->scroll,
-                                               body_scroll, scroll_keys)) {
-            cui_text_view_paint(ui, id, theme, s, presentation, o, viewport, dispatch);
+        if (flowing) {
+            cui_scroll_private_begin_flow_y(ui, scroll_id, &scroll_theme, &s->scroll, body_scroll,
+                                            scroll_keys, true);
+            /* A larger viewport can reveal more trailing rows and clamp the
+             * offset back near the end. The largest possible viewport covers
+             * both edges for any final height within the Column. */
+            const float top = fminf(s->scroll.y, fmaxf(0, s->height - height_limit));
+            const float bottom = fminf(s->height, s->scroll.y + height_limit);
+            if (top < bottom)
+                cui_text_view_paint(ui, id, theme, s, presentation, o, top, bottom - top, dispatch);
+            projected = cui_scroll_private_end_flow_y(ui, scroll_id, &scroll_theme, &s->scroll,
+                                                      body_scroll, id, o.selectable);
+        } else if (cui_scroll_private_begin_with_keys(ui, scroll_id, &scroll_theme, &s->scroll,
+                                                      body_scroll, scroll_keys)) {
+            cui_text_view_paint(ui, id, theme, s, presentation, o, s->scroll.y, viewport, dispatch);
             cui_scrollable_end_ex(ui, scroll_id, &scroll_theme, &s->scroll, body_scroll);
         }
     } else
-        cui_text_view_paint(ui, id, theme, s, presentation, o, viewport, dispatch);
+        cui_text_view_paint(ui, id, theme, s, presentation, o, 0, viewport, dispatch);
     if (presentation.colors != local_colors)
         free(presentation.colors);
     s->secondary_link = links.next_secondary;
@@ -1894,5 +1915,25 @@ bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_t
     cui_end_focus_scope(ui);
     if (cui_text_view_advance(s, o.dt))
         cui_invalidate(ui);
-    return true;
+    return projected;
+}
+
+bool cui_text_view_with_scroll_anchor_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                         cui_text_view_state *s, cui_text_view_options o,
+                                         uint32_t code_family,
+                                         cui_text_view_scroll_anchor_v1 *scroll_anchor,
+                                         cui_text_view_link_handler handler) {
+    return cui_text_view_render(ui, id, theme, s, o, code_family, scroll_anchor, handler, 0);
+}
+
+bool cui_text_view_private_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_text_view_state *s, cui_text_view_options o,
+                                  uint32_t code_family,
+                                  cui_text_view_scroll_anchor_v1 *scroll_anchor,
+                                  float height_limit) {
+    if (!o.scrollable || o.table_mode != CUI_TEXT_VIEW_TABLE_WRAP || o.code_actions ||
+        o.table_actions || !isfinite(height_limit) || height_limit <= 0)
+        return false;
+    return cui_text_view_render(ui, id, theme, s, o, code_family, scroll_anchor,
+                                (cui_text_view_link_handler){0}, height_limit);
 }

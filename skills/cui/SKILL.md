@@ -1172,8 +1172,7 @@ Explicit sizes retain their font size. See `docs/NUMERIC.md`. Single-line Input 
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. A definite retained Column sizes a trailing Textarea at its
-current width on resize. Edits that change its height update the earlier
-pane on the next frame. See
+current width on resize. See
 `docs/TEXTAREA.md#reflow-a-retained-textarea`. Growing single-line Input uses
 the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
@@ -1257,10 +1256,10 @@ Place an auto-growing editor in a definite Column. It can be grouped in
 definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
-For same-frame resize from typing in a trailing editor, use one vertical
-Scrollable with visual size `-1, -1` in an ordinary definite Column. Other
-filling panes resize on the next frame. Put the editor first for same-frame
-resize with those panes. See `docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows`.
+For same-frame resize from typing in a trailing editor, use one filling
+TextView or one vertical Scrollable with visual size `-1, -1` in an ordinary
+definite Column. Put the editor first for same-frame resize with other panes.
+See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

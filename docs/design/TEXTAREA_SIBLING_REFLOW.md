@@ -134,17 +134,24 @@ Its content keeps the declared minimum height. After the Column allocates
 height around the edited rows, Core commits the clip, offset, bar and semantic
 range together. The bridge reduces input in declaration order and amends the
 queued scroll Change with the resolved offset. A pane initially omitted at
-zero height can reappear on a following frame. Other viewport families still
-request another frame when the committed height differs from the reservation.
+zero height can reappear on a following frame.
 [Scrollable example](../SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
+
+Retained TextView also uses the projected clip. It submits a bounded interval
+of rows for the largest viewport the Column can allocate. The top of the
+interval accounts for a larger viewport clamping the offset back from the end.
+Final clipping limits both paint and link targets. Wrapped-table TextViews in
+this retained path have no application action slots. The editor and document
+reduce input once, in their existing order. Other viewport families request
+another frame when the committed editor height differs from the reservation.
+[TextView example](../TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)
 
 The existing Core scroll-body constraint is a reference for this order.
 Its V2 API allocates height from completed intrinsic peers and a footer,
 then clamps offsets and projects scrollbar geometry before publishing the
-frame. It uses the stored layout tree without replaying input. A retained
-viewport can follow that approach once its paint can use the final viewport.
-The Core constraint alone does not update visible ranges already chosen by
-TextView or virtual lists. [Scroll-body contract](../SCROLL_LAYOUT.md)
+frame. It uses the stored layout tree without replaying input. A virtualized
+viewport will also need to prepare items that can enter the resolved clip.
+[Scroll-body contract](../SCROLL_LAYOUT.md)
 
 ## Acceptance
 

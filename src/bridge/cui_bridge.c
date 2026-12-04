@@ -42,6 +42,7 @@
 #include "../components/cui_stepper_presentation_internal.h"
 #include "../components/cui_text_defaults_internal.h"
 #include "../components/cui_text_overflow_internal.h"
+#include "../components/cui_text_view_private.h"
 #include "../components/cui_textarea_layout_internal.h"
 #include "../components/cui_toolbar_internal.h"
 #include "../components/cui_tree_paint_internal.h"
@@ -24539,7 +24540,27 @@ static float bridge_settings_editor_width(cui_bridge_app *app, float requested, 
     return requested < 0 ? available : fminf(requested > 0 ? requested : preferred, available);
 }
 
-static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float assigned_height) {
+struct bridge_flow_scroll {
+    bridge_flow_scroll *next;
+    cui_bridge_node_record *node;
+    cui_bridge_event_payload *change;
+    float initial_y;
+    cui_rect previous_document_viewport;
+    bool keep_document_line;
+};
+
+static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
+    snapshot.next = app->flow_scroll;
+    bridge_flow_scroll *record =
+        cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
+    if (record)
+        app->flow_scroll = record;
+    else
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+}
+
+static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float assigned_height,
+                                    float flow_height_limit) {
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool in_card = app->notification_slot_width > 0;
     const uint32_t reflow_policy =
@@ -24574,7 +24595,7 @@ static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float as
     options.width = width;
     options.height = assigned_height > 0 ? assigned_height : bridge_text_view_height(node);
     options.scrollable = true;
-    options.disabled = node->disabled;
+    options.disabled = node->disabled || app->render_disabled;
     if (in_card) {
         options.disabled |= app->notification_slot_ending || !cui_frame_sequence(app->ui);
         if (options.disabled) {
@@ -24585,12 +24606,24 @@ static void bridge_render_text_view(cui_bridge_app *app, uint32_t slot, float as
     cui_text_view_scroll_anchor_v1 *scroll_anchor = &node->text_view->scroll_anchor;
     if (!keep_line)
         scroll_anchor->valid = false;
-    if (!cui_text_view_with_scroll_anchor_v1(
-            app->ui, node->id, &app->theme, state, options, node->text_view->code_family,
-            keep_line ? scroll_anchor : NULL, (cui_text_view_link_handler){0}))
+    const cui_rect previous_viewport = state->viewport;
+    const bool flowing = flow_height_limit > 0;
+    const bool rendered =
+        flowing ? cui_text_view_private_flow_y(app->ui, node->id, &app->theme, state, options,
+                                               node->text_view->code_family,
+                                               keep_line ? scroll_anchor : NULL, flow_height_limit)
+                : cui_text_view_with_scroll_anchor_v1(
+                      app->ui, node->id, &app->theme, state, options, node->text_view->code_family,
+                      keep_line ? scroll_anchor : NULL, (cui_text_view_link_handler){0});
+    if (!rendered)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else if (state->anchor != anchor || state->cursor != cursor)
         bridge_change(app, slot);
+    if (flowing && rendered)
+        bridge_track_flow_scroll(
+            app, (bridge_flow_scroll){.node = node,
+                                      .previous_document_viewport = previous_viewport,
+                                      .keep_document_line = keep_line});
 }
 
 static cui_alert_options bridge_alert_options(const cui_bridge_node_record *node) {
@@ -24613,13 +24646,6 @@ static cui_scalar_slider_options bridge_scalar_slider_options(const cui_bridge_n
                                        .disabled = node->disabled};
 }
 
-struct bridge_flow_scroll {
-    bridge_flow_scroll *next;
-    cui_bridge_node_record *node;
-    cui_bridge_event_payload *change;
-    float initial_y;
-};
-
 static void bridge_finish_flow_scroll(cui_bridge_app *app) {
     bridge_flow_scroll *ordered = NULL;
     while (app->flow_scroll) {
@@ -24630,6 +24656,15 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
     }
     for (bridge_flow_scroll *record = ordered; record; record = record->next) {
         cui_bridge_node_record *node = record->node;
+        if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
+            cui_text_view_state *state = &node->text_view->state;
+            if (state->viewport.h <= 0) {
+                if (record->keep_document_line)
+                    state->viewport = record->previous_document_viewport;
+                cui_text_view_omit_geometry_internal(state, record->keep_document_line);
+            }
+            continue;
+        }
         if (cui_bounds(app->ui, node->id).h <= 0) {
             node->scroll_state.dragging_y = false;
             bridge_retire_surface_descendants(app, node);
@@ -24672,9 +24707,11 @@ static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record
             !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
         .scrollbar_style = node->scrollbar_style};
     const float before_x = node->scroll_state.x, before_y = node->scroll_state.y;
+    const cui_id key_target = node->scroll_keyboard ? node->id : 0;
     if (flowing)
         cui_scroll_private_begin_flow_y(app->ui, node->id, &app->theme, &node->scroll_state,
-                                        options, node->scroll_keyboard);
+                                        options, (cui_scroll_key_route){.target = key_target},
+                                        false);
     const bool began =
         flowing ||
         (node->scroll_keyboard
@@ -24690,7 +24727,7 @@ static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record
         app->scrollable_moved = moved;
         if (flowing) {
             if (!cui_scroll_private_end_flow_y(app->ui, node->id, &app->theme, &node->scroll_state,
-                                               options, node->scroll_keyboard)) {
+                                               options, key_target, false)) {
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
                 return;
             }
@@ -24701,15 +24738,9 @@ static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record
             node->value = node->scroll_state.y;
             change = bridge_change_at(app, node->own_slot, cui_frame_sequence(app->ui), 0, NULL);
         }
-        if (flowing) {
-            const bridge_flow_scroll snapshot = {app->flow_scroll, node, change, before_y};
-            bridge_flow_scroll *record =
-                cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
-            if (record)
-                app->flow_scroll = record;
-            else
-                app->frame_error = CUI_BRIDGE_CAPACITY;
-        }
+        if (flowing)
+            bridge_track_flow_scroll(
+                app, (bridge_flow_scroll){.node = node, .change = change, .initial_y = before_y});
     }
 }
 
@@ -24773,7 +24804,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_RESIZABLE) {
         bridge_render_resizable(app, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
-        bridge_render_text_view(app, slot, assigned_height);
+        bridge_render_text_view(app, slot, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_TREE) {
         bridge_render_tree(app, slot, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {
@@ -26052,7 +26083,7 @@ static bool bridge_measure_button_group_height(const cui_bridge_app *app,
 }
 
 typedef struct {
-    bool submitted, premeasure, has_intrinsic;
+    bool submitted, premeasure, has_intrinsic, growing_textarea;
 } bridge_flow_intrinsics;
 
 static bool bridge_defer_flow_height(bridge_flow_intrinsics *intrinsics, float *height) {
@@ -26246,6 +26277,7 @@ static bool bridge_measure_flow_textarea_height(const cui_bridge_app *app,
     if (intrinsics->submitted)
         return cui_core_submitted_descendant_fixed_height(app->ui, node->id, height);
     intrinsics->has_intrinsic = true;
+    intrinsics->growing_textarea |= layout && (layout->flags & CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1);
     return !intrinsics->premeasure ||
            cui_textarea_intrinsic_height(app->ui, &app->theme, node->edit, &node->textarea_state,
                                          bridge_textarea_options(node), defaults, width, height);
@@ -26588,6 +26620,7 @@ typedef struct {
     float remaining;
     uint32_t growers;
     bool has_intrinsic_height, has_trailing_intrinsics;
+    bool has_trailing_growing_textarea;
 } bridge_column_height_plan;
 
 static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
@@ -26596,6 +26629,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                                                            bool assigned_widths) {
     uint32_t growers = 0, children = 0;
     bool has_text_siblings = false, has_intrinsic_height = false, has_trailing_intrinsics = false;
+    bool has_trailing_growing_textarea = false;
     const cui_text_defaults_v2 defaults =
         cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), column->text_defaults);
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
@@ -26618,6 +26652,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                 pane->flow_height_reservation = height;
                 has_intrinsic_height = true;
                 has_trailing_intrinsics |= growers > 0;
+                has_trailing_growing_textarea |= growers > 0 && intrinsics.growing_textarea;
             }
             remaining -= height;
         } else if (pane->kind == CUI_BRIDGE_SIDEBAR)
@@ -26660,6 +26695,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                 pane->flow_height_reservation = height;
                 has_intrinsic_height = true;
                 has_trailing_intrinsics |= !before_grower;
+                has_trailing_growing_textarea |= !before_grower && intrinsics.growing_textarea;
             }
             remaining -= height;
         }
@@ -26668,7 +26704,9 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
     return (bridge_column_height_plan){.remaining = remaining,
                                        .growers = growers,
                                        .has_intrinsic_height = has_intrinsic_height,
-                                       .has_trailing_intrinsics = has_trailing_intrinsics};
+                                       .has_trailing_intrinsics = has_trailing_intrinsics,
+                                       .has_trailing_growing_textarea =
+                                           has_trailing_growing_textarea};
 }
 
 static void bridge_reconcile_column_height(cui_bridge_app *app, const cui_bridge_node_record *item,
@@ -26842,7 +26880,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
     bridge_apply_text_defaults(app->ui, node);
     uint32_t pane = 0;
-    bool filling_pane_submitted = false, flowing_scroll = false;
+    bool filling_pane_submitted = false, projecting_viewport = false;
     for (uint32_t child = available == 0 || assigned_height == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
@@ -26865,11 +26903,16 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (fills_height && column.growers == 1 && column.has_trailing_intrinsics &&
-                   child_height > 0 && item->kind == CUI_BRIDGE_SCROLLABLE &&
-                   item->visual_width == -1 &&
-                   !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)) {
-            flowing_scroll = true;
-            bridge_render_scrollable(app, item, child_height, true);
+                   child_height > 0 &&
+                   ((item->kind == CUI_BRIDGE_TEXT_VIEW && column.has_trailing_growing_textarea &&
+                     app->notification_slot_width <= 0) ||
+                    (item->kind == CUI_BRIDGE_SCROLLABLE && item->visual_width == -1 &&
+                     !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)))) {
+            projecting_viewport = true;
+            if (item->kind == CUI_BRIDGE_TEXT_VIEW)
+                bridge_render_text_view(app, child, child_height, height);
+            else
+                bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node_at_height(app, child, child_height, measure_child_editors);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||
@@ -26899,7 +26942,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         }
         if (reconcile_height)
             bridge_reconcile_column_height(app, item, column_width, allocated,
-                                           filling_pane_submitted && !flowing_scroll, &column);
+                                           filling_pane_submitted && !projecting_viewport, &column);
         filling_pane_submitted |= fills_height;
     }
     cui_end_box(app->ui);

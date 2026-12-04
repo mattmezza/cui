@@ -7409,17 +7409,13 @@ static void form_reserves_editing_height(bool trailing) {
     assert(notice.node.slot == textarea.slot && notice.type == CUI_BRIDGE_EVENT_CHANGE &&
            !strcmp(text, "Draft with enough new text to fill multiple editing rows."));
     empty(app);
-    if (trailing) {
-        /* The viewport was already submitted when the later editor grew. */
-        assert(bounds(app, viewport).height == original_viewport);
-        assert(cui_get_redraw_schedule(app->ui).immediate);
-        step_width(app, 260);
-        empty(app);
-    }
     const cui_bridge_rect card = bounds(app, form), contents = bounds(app, viewport);
     const cui_bridge_rect bottom = bounds(app, footer);
-    assert(fabsf(contents.height + card.height - original_viewport - original_form) < .01f);
-    assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .01f);
+    assert(contents.height < original_viewport);
+    assert(fabsf(contents.height + card.height - original_viewport - original_form) < .02f);
+    assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+    if (trailing)
+        assert(fabsf(card.y - (contents.y + contents.height + 8)) < .02f);
     cui_bridge_destroy(app);
 }
 
@@ -8661,12 +8657,13 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
     assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
     assert(!strcmp(text + strlen(message), "\nAdd the next steps"));
+    const cui_bridge_rect pane_after_edit = bounds(app, viewport);
+    const cui_bridge_rect draft_after_edit = bounds(app, editor);
+    assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
+    assert(pane_after_edit.y + pane_after_edit.height + 7 == draft_after_edit.y);
     if (kind == CUI_BRIDGE_SCROLLABLE) {
-        const cui_bridge_rect pane = bounds(app, viewport);
-        const cui_bridge_rect draft = bounds(app, editor);
+        const cui_bridge_rect pane = pane_after_edit;
         const cui_id owner = bridge_node(app, viewport)->id;
-        assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
-        assert(pane.y + pane.height + 7 == draft.y);
         assert(fabsf(cui_bounds(app->ui, cui_scrollbar_id(owner, true)).h - pane.height) < .02f);
         size_t count;
         const cui_semantic *nodes = cui_semantics(app->ui, &count);
@@ -8734,6 +8731,145 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
         assert(bounds(app, viewport).height > 0 && cui_focused(app->ui) == editing->id);
         empty(app);
     }
+    cui_bridge_destroy(app);
+}
+
+static void trailing_textarea_repaints_document_links(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 544,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node view = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    const char *reply = "Reply\nFirst note\nSecond note\nThird note";
+    assert(cui_bridge_set_text(app, editor, reply) == CUI_BRIDGE_OK);
+    char markdown[1024] = "";
+    size_t used = 0;
+    for (unsigned i = 0; i < 24; ++i) {
+        const int added =
+            snprintf(markdown + used, sizeof markdown - used, "[Report%02u](/report/%u)\n\n", i, i);
+        assert(added > 0 && (size_t)added < sizeof markdown - used);
+        used += (size_t)added;
+    }
+    assert(cui_bridge_set_text(app, view, markdown) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_view_format(app, view, CUI_TEXT_VIEW_MARKDOWN) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    empty(app);
+
+    const cui_bridge_rect before = bounds(app, view);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    cui_focus(app->ui, edit->id);
+    assert(cui_bridge_queue_scroll(app, before.x + 24, before.y + 24, 0, -100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 1024}};
+    cui_draw_list_v2 draw;
+    assert(cui_bridge_step_draw_v2(app, .016f, &frame, &draw) == CUI_BRIDGE_OK);
+    const cui_bridge_node_record *reading = bridge_node(app, view);
+    const cui_text_view_state *s = &reading->text_view->state;
+    const cui_bridge_rect after = bounds(app, view);
+    const cui_id scroll = reading->id ^ UINT64_C(0x891dd9c052ad9f04);
+    const cui_rect track = cui_bounds(app->ui, cui_scrollbar_id(scroll, true));
+    assert(after.height > before.height && s->viewport.h == after.height);
+    assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
+    assert(fabsf(track.h - after.height) < .02f);
+    assert(fabsf(s->scroll.y - (s->height - after.height)) < .02f);
+    size_t count, visible = 0, newly_visible = 0;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    bool scroll_found = false, document_found = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id == scroll) {
+            assert(nodes[i].details.scroll_y == s->scroll.y);
+            assert(fabsf(nodes[i].details.scroll_max_y - (s->height - after.height)) < .02f);
+            scroll_found = true;
+        }
+        if (nodes[i].id == reading->id) {
+            assert(nodes[i].details.focusable && !nodes[i].tab_stop_disabled);
+            document_found = true;
+        }
+    }
+    assert(scroll_found && document_found);
+    assert(s->block_count == 24);
+    for (size_t j = 0; j < s->block_count; ++j) {
+        const cui_text_view_block *block = &s->workspace.blocks[j];
+        const float bottom = block->bounds.y + block->bounds.h;
+        const bool expected = bottom > s->scroll.y && block->bounds.y < s->scroll.y + after.height;
+        const char *name = s->workspace.rendered + block->text.begin;
+        const size_t length = block->text.end - block->text.begin;
+        assert(length == 8);
+        bool linked = false;
+        for (size_t i = 0; i < count; ++i)
+            if (nodes[i].role == CUI_ROLE_LINK && nodes[i].name.length == length &&
+                !memcmp(nodes[i].name.data, name, length))
+                linked = true;
+        assert(linked == expected);
+        if (!expected)
+            continue;
+        bool painted = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            if (draw.commands[i].kind != CUI_DRAW_TEXT)
+                continue;
+            const cui_str text = draw.commands[i].payload.legacy.text;
+            if (text.length == length && !memcmp(text.data, name, length))
+                painted = true;
+        }
+        assert(painted);
+        visible++;
+        newly_visible += bottom <= s->height - before.height;
+    }
+    assert(newly_visible > 0 && visible > newly_visible && cui_focused(app->ui) == edit->id);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    assert(!strcmp(text, "Reply"));
+    empty(app);
+
+    const float offset = s->scroll.y;
+    assert(cui_bridge_text_view_select(app, view, 0, strlen("Report00")) == CUI_BRIDGE_OK);
+    app->height = 32 + 2 * 7 + 32 + bounds(app, editor).height + 8;
+    assert(cui_bridge_queue_text(app, reply + strlen("Reply")) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, view, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, cui_scrollbar_id(scroll, true)).h == 0);
+    nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        assert(nodes[i].id != scroll && nodes[i].id != reading->id &&
+               nodes[i].role != CUI_ROLE_LINK);
+    assert(s->scroll.y == offset && s->anchor == 0 && s->cursor == strlen("Report00"));
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(text, reply));
+    empty(app);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, view).height > 0 && s->scroll.y == offset &&
+           cui_focused(app->ui) == edit->id);
+    empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -9255,6 +9391,7 @@ int main(void) {
     textarea_reserves_workspace_height(true, true, true);
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_TEXT_VIEW, false);
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
+    trailing_textarea_repaints_document_links();
     stacked_editor_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);

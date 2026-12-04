@@ -391,10 +391,10 @@ children. In a [stacking pane group](RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
 the parent reserves the tallest pane side by side and both heights plus the
 gap when stacked. A trailing Textarea can size to its committed rows at the
 current width during resize, including inside those groups. When input
-changes that height, a [single vertical Scrollable](SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
-in an ordinary definite Column can resize in the same frame. Earlier TextView
-and other filling pane types update on the next frame. Use an explicit
-`layout.height` for a constant reservation.
+changes that height, a single filling vertical Scrollable or TextView in an
+ordinary definite Column can resize in the same frame. Other filling panes
+update on the next frame. Use an explicit `layout.height` for a constant
+reservation. [Scrollable setup](SCROLL.md#resize-a-reading-pane-when-an-editor-grows) · [TextView setup](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)
 
 ```c
 const cui_bridge_textarea_layout_v1 notes_layout = {

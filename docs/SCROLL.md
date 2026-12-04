@@ -277,5 +277,5 @@ the pane's Change. An offset changed by layout alone also queues one Change.
 A pane that collapses during layout withdraws its scrollbar and in-flow
 controls from the interaction tree and preserves its stored offset for restore.
 When the estimate is already zero, the pane waits for the next frame to
-reappear after an edit. Other height-filling viewport kinds continue to use
-the next-frame measurement path for a trailing editor.
+reappear after an edit. You can also use a single filling TextView for the
+reading pane. [TextView reply composer](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)

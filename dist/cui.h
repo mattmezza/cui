@@ -2256,7 +2256,8 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
-    bool in_flow, keyboard, focus_visible;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
     float content_height;
 } cui_scroll_y_projection;
 
@@ -17229,11 +17230,15 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         const float extent = g->in_flow ? g->content_height : content->dimensions.height;
         const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
         if (g->in_flow) {
-            const uint16_t ring =
-                g->keyboard && g->focus_visible && !g->disabled && maximum > 0 ? 2 : 0;
-            owner->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
+            const cui_id focus_root = g->focus_target ? g->focus_target : g->owner;
+            if (g->focus_visible) {
+                Clay_LayoutElement *focus = cui_core_sl_element(ui, focus_root);
+                const uint16_t ring = !g->disabled && maximum > 0 ? 2 : 0;
+                if (focus)
+                    focus->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
+            }
             if (height <= 0) {
-                const size_t root = cui_core_sl_node(ui, g->owner);
+                const size_t root = cui_core_sl_node(ui, focus_root);
                 for (size_t n = root; n < ui->node_count; ++n)
                     if (cui_core_sl_descendant(ui, n, root))
                         ui->nodes[n].inert = true;
@@ -17295,12 +17300,18 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
         if (owner) {
             owner->details.scroll_y = p->visible ? p->applied_offset : 0;
             owner->details.scroll_max_y = p->applied_maximum;
-            if (p->geometry.in_flow) {
-                owner->details.focusable =
-                    p->geometry.keyboard && p->applied_maximum > 0 && !p->geometry.disabled;
-                owner->tab_stop_disabled = !owner->details.focusable;
-                if (!owner->tab_ordered)
-                    owner->tab_index = owner->details.focusable ? 0 : -1;
+        }
+        if (p->geometry.in_flow) {
+            const cui_id target = p->geometry.focus_target;
+            cui_semantic *focus = target && target != p->geometry.owner
+                                      ? cui_core_sl_track_semantic(ui, target)
+                                      : owner;
+            const bool tab = target && p->applied_maximum > 0 && !p->geometry.disabled;
+            if (focus) {
+                focus->details.focusable = tab || p->geometry.selectable;
+                focus->tab_stop_disabled = !tab;
+                if (!focus->tab_ordered)
+                    focus->tab_index = tab ? 0 : -1;
             }
         }
     }

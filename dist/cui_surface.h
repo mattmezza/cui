@@ -501,7 +501,8 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
-    bool in_flow, keyboard, focus_visible;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
     float content_height;
 } cui_scroll_y_projection;
 
@@ -1591,7 +1592,8 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
-    bool in_flow, keyboard, focus_visible;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
     float content_height;
 } cui_scroll_y_projection;
 

@@ -303,7 +303,17 @@ Labels fit their day cells and heading lanes while preserving the date targets.
 
 [Letter spacing](LETTER_SPACING.md) · [Gradient text](TEXT_GRADIENT.md)
 
-The Theme gallery's regular typography sample uses this scope on a Label.
+The Theme gallery's **Solid text** sample uses this scope on a Label.
+Change **Typography line height** to set the line box as a multiple of the font
+size. The copied C uses logical units, so **Loose · 2×** at size 24 writes
+`.line_height = 48`.
+
+The paragraph samples expose **Word wrap**, **Wrap anywhere**, and **No soft
+wrap**. They pass the selected `cui_text_wrap_mode` to
+`cui_text_paragraph`. **No soft wrap** still honors explicit breaks. The
+gallery clips overflowing ink to the sample pane.
+[Paragraph layout and examples](TEXT.md#choose-how-a-paragraph-wraps)
+
 The text-family choices there are mapped by the Canvas host.
 Select **Mixed Arabic and English** or its gradient variant to see a
 left-aligned paragraph with Arabic, English, and punctuation across lines.

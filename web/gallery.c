@@ -257,15 +257,34 @@ static int typography_weight;
 static bool typography_italic;
 static int typography_paint_mode;
 static int typography_alignment = -1;
+static float typography_line_height_ratio;
+static cui_text_wrap_mode typography_wrap;
 static const char typography_title[] = "WiiW: Build with CUI";
 static const char typography_mixed_text[] =
     u8"\u0645\u0631\u0627\u062C\u0639\u0629 CUI release notes and workspace settings"
     u8"\u2028(123) ??\n\u2067\u0645\u0631\u0627\u062C\u0639\u0629\u2069 Release"
     u8"\u2028(456) ??";
+static bool gallery_typography_paragraph(void) {
+    return typography_paint_mode == 1 || typography_paint_mode >= 3;
+}
+static const char *gallery_typography_sample(void) {
+    return typography_paint_mode == 3 || typography_paint_mode == 4 ? typography_mixed_text
+                                                                    : typography_title;
+}
+static float gallery_typography_line_height(void) {
+    const float ratio = typography_paint_mode == 5 ? 1.75f : 1.25f;
+    return typography_size *
+           (typography_line_height_ratio > 0 ? typography_line_height_ratio : ratio);
+}
 void gallery_typography_options(uint32_t family, float size, int weight, int italic, int paint_mode,
-                                int align) {
+                                int align, float line_height_ratio, int wrap) {
     typography_paint_mode = paint_mode >= 0 && paint_mode <= 5 ? paint_mode : 0;
     typography_alignment = align >= CUI_TEXT_ALIGN_LEFT && align <= CUI_TEXT_ALIGN_END ? align : -1;
+    typography_line_height_ratio =
+        line_height_ratio >= 1 && line_height_ratio <= 2.5f ? line_height_ratio : 0;
+    typography_wrap = wrap >= CUI_TEXT_WRAP_WORDS && wrap <= CUI_TEXT_WRAP_ANYWHERE
+                          ? (cui_text_wrap_mode)wrap
+                          : CUI_TEXT_WRAP_WORDS;
     typography_family = family;
     typography_size = isfinite(size) && size >= 8 && size <= 128 ? size : 24;
     typography_weight =
@@ -5338,10 +5357,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         return 0;
     /* Keep every possible sample line in the layout viewport, even at 128px
      * on a phone. The host sizes the actual canvas to the final box bounds. */
-    if (story == 11 && typography_paint_mode >= 3) {
-        const bool line_gradient = typography_paint_mode == 5;
-        height += line_gradient ? sizeof typography_title * typography_size * 1.75f
-                                : sizeof typography_mixed_text * typography_size * 1.25f;
+    if (story == 11) {
+        size_t maximum_lines =
+            gallery_typography_paragraph() ? strlen(gallery_typography_sample()) : 1;
+        height += (float)maximum_lines * gallery_typography_line_height();
     }
     cui_theme t = gallery_selected_theme(theme, compact_density);
     if (design_radius >= CUI_RADIUS_NONE && design_radius <= CUI_RADIUS_FULL)
@@ -7780,19 +7799,21 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_end_box(ui);
         }
         gallery_effect_preview(&t, width);
-        cui_label(ui, &t, cui_string("Typography: host-mapped family, size, weight and italic"));
-        const bool flow_typography = typography_paint_mode >= 3;
+        cui_label(ui, &t, cui_string("Typography"));
+        const bool flow_typography = gallery_typography_paragraph();
         const bool line_gradient = typography_paint_mode == 5;
+        const float line_height = gallery_typography_line_height();
         const cui_text_align align = typography_alignment >= 0
                                          ? (cui_text_align)typography_alignment
                                      : line_gradient ? CUI_TEXT_ALIGN_CENTER
                                                      : CUI_TEXT_ALIGN_LEFT;
-        cui_begin_box(ui, cui_id_from(ui, "typography-sample"),
-                      (cui_box){.width = width - 48,
-                                .height = flow_typography ? 0 : typography_size * 1.5f,
-                                .row = typography_paint_mode == 2,
-                                .gap = 10,
-                                .clip = true});
+        cui_begin_box(
+            ui, cui_id_from(ui, "typography-sample"),
+            (cui_box){.width = width - 48,
+                      .height = flow_typography ? 0 : fmaxf(typography_size * 1.5f, line_height),
+                      .row = typography_paint_mode == 2,
+                      .gap = 10,
+                      .clip = true});
         const cui_text_style typography_style = {.family = typography_family,
                                                  .weight = (cui_text_weight)typography_weight,
                                                  .italic = typography_italic};
@@ -7807,34 +7828,27 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 paint.anchor = CUI_TEXT_ANCHOR_LINE;
             } else if (typography_paint_mode == 3)
                 paint = (cui_text_paint){.color = t.text};
-            cui_text_paragraph(ui,
-                               cui_string(line_gradient ? typography_title : typography_mixed_text),
-                               (cui_text_paragraph_options){
-                                   .font_size = typography_size,
-                                   .line_height = typography_size * (line_gradient ? 1.75f : 1.25f),
-                                   .style = typography_style,
-                                   .wrap = CUI_TEXT_WRAP_WORDS,
-                                   .alignment = align,
-                                   .paint = paint});
-        } else if (typography_paint_mode != 0) {
+            cui_text_paragraph(ui, cui_string(gallery_typography_sample()),
+                               (cui_text_paragraph_options){.font_size = typography_size,
+                                                            .line_height = line_height,
+                                                            .style = typography_style,
+                                                            .wrap = typography_wrap,
+                                                            .alignment = align,
+                                                            .paint = paint});
+        } else if (typography_paint_mode == 2) {
             const cui_str title = cui_string(typography_title);
-            if (typography_paint_mode == 2) {
-                const cui_text_ellipsis_options label = {
-                    .width = -1, .font_size = typography_size, .text_style = typography_style};
-                cui_text_ellipsis_painted(ui, cui_id_from(ui, "gradient-heading"), title, label,
-                                          gradient);
-                cui_begin_box(ui, cui_id_from(ui, "heading-status"),
-                              (cui_box){.width = 64,
-                                        .height = typography_size * 1.25f,
-                                        .fixed_width = true,
-                                        .align_x = CUI_ALIGN_CENTER,
-                                        .align_y = CUI_ALIGN_CENTER});
-                cui_label(ui, &t, cui_string("Draft"));
-                cui_end_box(ui);
-            } else {
-                cui_text_paragraph_painted(ui, title, typography_size, typography_size * 1.25f,
-                                           typography_style, true, CUI_TEXT_ALIGN_LEFT, gradient);
-            }
+            const cui_text_ellipsis_options label = {
+                .width = -1, .font_size = typography_size, .text_style = typography_style};
+            cui_text_ellipsis_painted(ui, cui_id_from(ui, "gradient-heading"), title, label,
+                                      gradient);
+            cui_begin_box(ui, cui_id_from(ui, "heading-status"),
+                          (cui_box){.width = 64,
+                                    .height = typography_size * 1.25f,
+                                    .fixed_width = true,
+                                    .align_x = CUI_ALIGN_CENTER,
+                                    .align_y = CUI_ALIGN_CENTER});
+            cui_label(ui, &t, cui_string("Draft"));
+            cui_end_box(ui);
         } else {
             cui_set_text_defaults_v2(
                 ui, (cui_text_defaults_v2){
@@ -7842,7 +7856,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                   CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
                                   CUI_TEXT_DEFAULT_LINE_HEIGHT,
                         .font_size = typography_size,
-                        .line_height = typography_size * 1.25f,
+                        .line_height = line_height,
                         .style = typography_style});
             cui_label(ui, &t, cui_string(typography_title));
         }

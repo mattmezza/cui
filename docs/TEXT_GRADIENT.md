@@ -197,5 +197,7 @@ compiled gallery, changes the public paint control, checks serialized paint
 stops and resolved coordinates, and reads actual glyph interiors. It exercises
 desktop and 390px viewports at device pixel ratios 1 and 2, heading
 truncation and restoration during resize, copyable code, the return to solid
-paint and guide navigation. The guide must be included in the
-public documentation generator before this integration test runs.
+paint and guide navigation. The mobile preview also checks word wrapping,
+wrapping anywhere, horizontal overflow, and the glyph position and gradient
+axis after changing line height. Canvas bounds the glyph mask to the visible
+viewport and active clips, with the paint axis still in layout coordinates.

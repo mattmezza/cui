@@ -769,7 +769,17 @@ for(const [value,label] of [['-1','Default alignment'],['0','Left'],['1','Center
                             ['2','Right'],['3','Start'],['4','End']]){
  const option=document.createElement('option');option.value=value;option.textContent=label;textAlignmentControl.append(option);
 }
-textPaintControl.after(textAlignmentControl);
+const textWrapControl=document.createElement('select');
+textWrapControl.id='text-wrap';textWrapControl.setAttribute('aria-label','Paragraph wrapping');
+textWrapControl.hidden=true;
+for(const [value,label] of [['0','Word wrap'],['2','Wrap anywhere'],['1','No soft wrap']])
+ textWrapControl.add(new Option(label,value));
+const textLineHeightControl=document.createElement('select');
+textLineHeightControl.id='text-line-height';textLineHeightControl.setAttribute('aria-label','Typography line height');
+textLineHeightControl.hidden=true;
+for(const [value,label] of [['0','Default line height'],['1','Tight · 1×'],['1.5','Relaxed · 1.5×'],['2','Loose · 2×']])
+ textLineHeightControl.add(new Option(label,value));
+textPaintControl.after(textAlignmentControl,textWrapControl,textLineHeightControl);
 // Preserve the C weight IDs when mapping to the browser's numeric scale.
 const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
@@ -801,7 +811,8 @@ function typographyUsage(){
  if(selected?.name!=='Theme')return;
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
  const usage=themeTypographySnippet(Number(textFamilyControl.value),Number($('text-size').value),
-                                    weight,$('text-italic').checked,textPaintControl.value,textAlignmentControl.value);
+                                    weight,$('text-italic').checked,textPaintControl.value,textAlignmentControl.value,
+                                    Number(textLineHeightControl.value),textWrapControl.value);
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }
 
@@ -1965,8 +1976,8 @@ function render(){
   wasm.gallery_rating_options($('rating-shape').value==='1',$('rating-half').checked,$('rating-preview').checked);
  }
  if(designScale>=7&&['DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech'].includes(selected.name))height=Math.max(height,designHeights[designScale]*(selected.name==='Questionnaire'?8:4)+140);
- const flowTypography=selected.name==='Theme'&&Number(textPaintControl.value)>=3;
- if(!flowTypography)canvas.style.height=`${height}px`;
+ const typographyPreview=selected.name==='Theme';
+ if(!typographyPreview)canvas.style.height=`${height}px`;
  ctx.setTransform(dpr,0,0,dpr,0,0);
  wasm.gallery_scrollbar_options(Number($('scrollbar-policy').value),Number($('scrollbar-width').value),Number($('scrollbar-radius').value),Number($('scrollbar-track').checked));
  const indexedTable=selected.name==='DataTable'&&$('table-mode').value==='7';
@@ -2045,9 +2056,12 @@ function render(){
  wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked),Number(textareaLayout.value));
  wasm.gallery_title_options(Number($('title-decoration').value),Number($('title-close').checked),Number($('title-fullscreen').checked));
  const typographyPaint=Number(textPaintControl.value);
- textAlignmentControl.hidden=selected.name!=='Theme'||typographyPaint<3;
+ const paragraphTypography=typographyPaint===1||typographyPaint>=3;
+ textAlignmentControl.hidden=textWrapControl.hidden=!typographyPreview||!paragraphTypography;
+ textLineHeightControl.hidden=!typographyPreview||typographyPaint===2;
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),
-  Number($('text-weight').value),Number($('text-italic').checked),typographyPaint,Number(textAlignmentControl.value));
+  Number($('text-weight').value),Number($('text-italic').checked),typographyPaint,Number(textAlignmentControl.value),
+  textLineHeightControl.hidden?0:Number(textLineHeightControl.value),Number(textWrapControl.value));
  typographyUsage();
  wasm.gallery_effects_options(Number($('effect-angle').value),Number($('effect-opacity').value),Number($('effect-blur').value));
  wasm.gallery_plot_mode(Number($('plot-mode').value),Number($('plot-pan-axes').value),Number($('plot-large-axis').checked));
@@ -2140,7 +2154,7 @@ cui_end_box(ui);`:content;
  ctx.setTransform(scale,0,0,scale,0,0);
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
  if(wasm.gallery_draw_version()!==(backgroundFrame?CUI_DRAW_V2:1))throw Error('Unexpected CUI draw version');
- if(flowTypography){
+ if(typographyPreview){
   height=Math.max(height,Math.ceil(wasm.gallery_typography_bottom()+24));
   canvas.style.height=`${height}px`;
   physicalHeight=Math.round(height*scale);
@@ -2209,7 +2223,7 @@ cui_end_box(ui);`:content;
    }else paint.direction=canvasParagraphDirection(text);
    if(f(25)===1){
     const gradient={x0:f(26),y0:f(27),x1:f(28),y1:f(29),stops:Array.from({length:f(30)},(_,s)=>Array.from({length:5},(_,v)=>f(31+s*5+v)))};
-    paintGradientText(paint,text,x,y+(baseline??0),gradient);
+    paintGradientText(paint,text,x,y+(baseline??0),gradient,clips);
    }else if(f(25)===0)paint.fillText(text,x,y+(baseline??0));
    else throw Error('Unsupported CUI text paint');
   }
@@ -2868,6 +2882,8 @@ function selectComponent(){
  $('time-field-tab-mode').hidden=selected.name!=='TimeField';$('time-field-tab-mode').value='segments';
  for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic-control','text-paint'])$(id).hidden=selected.name!=='Theme';textPaintControl.value='0';$('effect-angle').value='35';$('effect-blur').value='0';$('effect-opacity').value='1';
  textAlignmentControl.hidden=true;textAlignmentControl.value='-1';
+ textWrapControl.hidden=true;textWrapControl.value='0';
+ textLineHeightControl.hidden=true;textLineHeightControl.value='0';
  $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Slider','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel','Clipboard'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
@@ -3365,8 +3381,8 @@ async function copyCode(button,code){
 $('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('install-code').textContent));
 $('choice-typography').addEventListener('change',requestFrame);
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
-textPaintControl.addEventListener('change',requestFrame);
-textAlignmentControl.addEventListener('change',requestFrame);
+for(const control of [textPaintControl,textAlignmentControl,textWrapControl,textLineHeightControl])
+ control.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
 $('theme').addEventListener('change',()=>{const mode=$('theme').value;themeChoice=mode==='3'?'system':mode==='2'?'high-contrast':mode==='1'?darkDefault:lightDefault;syncTheme();});
 $('palette-trigger').addEventListener('click',()=>$('palette-menu').hidden?openPalette():closePalette(true));

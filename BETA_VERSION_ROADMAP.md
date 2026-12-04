@@ -927,6 +927,11 @@ coverage under syntax colors, fade across an appended word, and reduced motion.
 Browser tracking, Canvas color and fade splits, and bidi across styled spans
 and lines remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
+The WASM Theme preview exposes line height and all three paragraph wrap modes.
+Headless Chromium checks line-height and wrap changes on mobile, and gradient
+pixels and copied C on mobile and desktop. Canvas bounds gradient masks to the
+viewport and active clips for long unwrapped lines.
+[Typography preview](docs/TYPOGRAPHY.md)
 TextView shares a baseline across body and code fonts when the host supplies
 exact line baselines. Headless native tests cover FreeType fallback, and
 Chromium checks body and inline Geist Mono layout against Canvas metrics.

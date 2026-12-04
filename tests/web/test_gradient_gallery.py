@@ -168,6 +168,57 @@ def check_large_mixed_text(page):
     page.wait_for_function("document.querySelector('#preview').clientHeight < 1400")
 
 
+def check_layout_controls(page, dpr):
+    page.wait_for_function('!document.querySelector(\'#text-family option[value="5"]\').disabled')
+    page.locator('#text-family').select_option('5')
+    page.locator('#text-size').select_option('48')
+    page.locator('#text-paint').select_option('5')
+    page.locator('#text-line-height').select_option('1')
+
+    def lines():
+        return [c for c in page.evaluate(PAINTS) if c['kind'] == 1]
+
+    def wait_for_line_height(height):
+        page.wait_for_function('h => (' + PAINTS + ')().some(c=>c.kind===1 && c.axis[3]-c.axis[1]===h)',
+                               arg=height)
+
+    wait_for_line_height(48)
+    tight = lines()
+    page.locator('#text-line-height').select_option('2')
+    wait_for_line_height(96)
+    loose = lines()
+    assert len(loose) == len(tight) > 1 and [c['text'] for c in loose] == [c['text'] for c in tight]
+    for i, (a, b) in enumerate(zip(tight, loose)):
+        assert a['rect'][2] == b['rect'][2]
+        assert abs((b['rect'][1] - a['rect'][1]) - (24 + i * 48)) < .05, (a, b)
+    check_glyph_pixels(page, loose[0], 390, dpr)
+
+    page.locator('#text-wrap').select_option('2')
+    page.wait_for_function('() => document.querySelector("#snippet").textContent.includes("CUI_TEXT_WRAP_ANYWHERE")')
+    anywhere = lines()
+    assert ''.join(c['text'] for c in anywhere) == 'WiiW: Build with CUI'
+    assert len(anywhere[0]['text']) > len(loose[0]['text']), (anywhere, loose)
+    page.locator('#text-wrap').select_option('1')
+    page.wait_for_function('() => document.querySelector("#snippet").textContent.includes("CUI_TEXT_WRAP_NONE")')
+    nowrap = lines()
+    assert len(nowrap) == 1 and nowrap[0]['text'] == 'WiiW: Build with CUI', nowrap
+    assert nowrap[0]['rect'][2] > page.locator('#preview').evaluate('(e)=>e.clientWidth') - 48
+    page.locator('#copy-snippet').click()
+    page.wait_for_function('window.copiedCode?.includes("CUI_TEXT_WRAP_NONE")')
+    assert '.line_height = 96' in page.evaluate('window.copiedCode')
+    if dpr == 2:
+        page.locator('#text-paint').select_option('4')
+        page.locator('#text-size').select_option('128')
+        page.wait_for_function('() => (' + PAINTS +
+                               ')().some(c=>c.kind===1 && c.size===128 && c.text==="(456) ??")')
+        mixed = lines()
+        assert len(mixed) == 4 and mixed[0]['rect'][2] > 2000, mixed
+        assert page.locator('#preview').is_visible()
+    page.locator('#text-family').select_option('0')
+    page.locator('#text-wrap').select_option('0')
+    page.locator('#text-line-height').select_option('0')
+
+
 def check_glyph_pixels(page, paint, width, dpr):
     # Read glyph interiors whose colors match the spatial field.
     result = page.evaluate('''c => {
@@ -288,7 +339,7 @@ def main():
                     assert all(c['stops']==[[0,244,40,90,255],[1,30,90,250,255]] for c in paints)
                     assert all(c['axis'][2]>c['axis'][0] for c in paints)
                     check_glyph_pixels(page, paints[0], width, dpr)
-                    assert 'cui_text_paragraph_painted' in page.locator('#snippet').inner_text()
+                    assert 'cui_text_paragraph(' in page.locator('#snippet').inner_text()
                     page.evaluate('''()=>{window.copiedCode=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedCode=text;}}});}''')
                     page.locator('#copy-snippet').click()
                     page.wait_for_function('window.copiedCode?.includes("cui_text_gradient_stop")')
@@ -306,6 +357,8 @@ def main():
                                 arg=target == 390)
                             check_heading(page, target, dpr)
                     check_vertical_lines(page, width, dpr)
+                    if width == 390:
+                        check_layout_controls(page, dpr)
                     check_mixed_direction(page, width, dpr)
                     if width == 390 and dpr == 1:
                         check_large_mixed_text(page)

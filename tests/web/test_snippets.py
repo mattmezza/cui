@@ -32,8 +32,8 @@ runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={storie
 const {stories, snippets} = context.data;
 const inline = {
     Badge: [badgeLabelUsage(), badgeLabelUsage(5)],
-    Theme: ['1', '2', '3', '4'].map(paint =>
-        themeTypographySnippet(5, 31, 'CUI_TEXT_WEIGHT_BOLD', true, paint)),
+    Theme: ['1', '2', '3', '4', '5'].map(paint =>
+        themeTypographySnippet(5, 31, 'CUI_TEXT_WEIGHT_BOLD', true, paint, '4', 1.5, '2')),
     Accordion: [disclosureHeadingUsage(true), disclosureHeadingUsage(true, true), disclosureScopedUsage(true, 3)],
     Collapsible: [disclosureHeadingUsage(false), disclosureHeadingUsage(false, true), disclosureScopedUsage(false, 3)],
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, 1), sheetUsage(1, 1, true, 2)],

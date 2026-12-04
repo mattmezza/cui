@@ -114,11 +114,12 @@ with `cui_invalidate`; respect `cui_reduced_motion(ui)` in the host's motion pol
 
 ## Font families and text styles
 
-The Theme gallery includes an interactive typography specimen with system,
-sans-serif, serif and monospace families, four weights, italic and xs–9xl sizes.
-These browser families are host mappings of `cui_text_style.family`; they are not
-font files bundled with CUI. A native application registers its own faces and
-uses the same family ID for measurement and rendering. See
+The Theme gallery includes system, sans-serif, serif, monospace, Geist and
+Geist Mono family choices alongside nine weights, italic, size, and line
+height. Its paragraph examples let you change wrapping and copy the resulting
+C options. The website ships Geist and Geist Mono as web assets. A native
+application registers its own faces and uses the same family ID for measurement
+and rendering. See
 [TYPOGRAPHY.md](TYPOGRAPHY.md) for a complete native program and fallback rules.
 
 ## Motion examples

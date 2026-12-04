@@ -888,6 +888,8 @@ See `docs/TYPOGRAPHY_TOKENS.md` at the matching revision.
 The Theme gallery demonstrates the bundled Geist and Geist Mono faces. Map
 family IDs in its copied samples to the IDs registered in your own text
 provider. See `docs/TYPOGRAPHY.md#try-font-families-in-the-browser`.
+The Theme paragraph preview copies the selected wrap mode and line height into
+the C example. A line height of 2× at size 24 becomes 48 logical units.
 Native Sokol GLCORE and SDL_GPU support tracking with Bidi enabled. Configure
 Core and the renderer with the same font. Both use physical glyph coverage for
 solid text and color spans at uniform densities through 16× and support linear

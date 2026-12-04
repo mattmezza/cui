@@ -12599,7 +12599,7 @@
             "tests/web/test_gradient_gallery.py",
             "docs/TEXT_GRADIENT.md"
           ],
-          "scope": "CUI extension. Per-line paint uses the aligned layout row and includes extra leading. Headless C covers automatic, integer and fractional heights, blank rows and wrapping. Headless Chromium checks the Theme preview with default and Geist fonts at DPR 1 and 2 and copies the matching C usage."
+          "scope": "CUI extension. Per-line paint uses the aligned layout row and includes extra leading. Headless C covers automatic, integer and fractional heights, blank rows and wrapping. Headless Chromium checks default and Geist fonts at DPR 1 and 2, live line height and wrap controls, and matching copied C. Long unwrapped ramps retain their layout coordinates while Canvas masks only visible ink."
         },
         {
           "name": "Canvas paragraph direction in solid and gradient text",

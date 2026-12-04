@@ -49,6 +49,30 @@ def main():
               const expected=ctx.getImageData(0,0,canvas.width,canvas.height).data;
               let differences=0;for(let i=3;i<actual.length;i+=4)differences+=Math.abs(actual[i]-expected[i])>2;
               if(differences>20)throw Error('mask lost contextual coverage '+differences);
+              // A long unwrapped line must keep its full shaping and paint
+              // coordinates without allocating a mask for invisible glyphs.
+              ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
+              ctx.setTransform(scale,0,0,scale,7.25,2.125);
+              ctx.font='96px monospace';
+              const clips=[[12.5,8.25,215.75,135.5],[28.25,19.5,128.125,90.75]];
+              const croppedPaint={x0:10,y0:0,x1:180,y1:0,stops};
+              function renderClipped(text,bounds){
+               ctx.clearRect(0,0,320,180);ctx.save();
+               for(const rect of clips){ctx.beginPath();ctx.rect(...rect);ctx.clip();}
+               paintGradientText(ctx,text,10,110,croppedPaint,bounds);
+               ctx.restore();
+               return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+              }
+              const cropped=renderClipped('M'.repeat(512),clips);
+              const croppedReference=renderClipped('MMMMM',[]);
+              let ink=0;
+              for(let i=0;i<cropped.length;i+=4){
+               ink+=cropped[i+3]>200;
+               if(Math.abs(cropped[i+3]-croppedReference[i+3])>2||
+                  (cropped[i+3]>200&&[0,1,2].some(c=>Math.abs(cropped[i+c]-croppedReference[i+c])>2)))
+                throw Error(`bounded mask changed visible gradient at scale ${scale}, pixel ${i/4}`);
+              }
+              if(ink<20)throw Error('bounded mask painted no visible ink');
               results.push({scale,red,blue,differences});
              }
              // Two separately shaped rows share a block-anchored vertical field.

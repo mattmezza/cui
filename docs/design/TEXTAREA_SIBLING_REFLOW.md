@@ -193,6 +193,17 @@ committed editor height already leaves zero space, input from the previous
 Sidebar scope is discarded before composing a potential reopen.
 [Sidebar setup](../SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 
+A filling retained Settings pane uses the current Column allocation.
+The compact stack caps the percentage assigned to navigation before
+allocating the rest to its page. On wide layouts the splitter and both
+panes share the allocated height. The page scroller fits below its
+current wrapped heading. Virtual groups mount a bounded interval that
+covers changes to the viewport and end clamp. If the whole pane loses its
+height, its targets and popup paint are omitted. The bridge closes the
+popups and retains the values. If the committed editor height already
+leaves zero space, input from the previous Settings scope is discarded.
+[Settings setup](../SETTINGS.md#keep-preferences-aligned-with-a-growing-notes-field)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

@@ -1261,11 +1261,12 @@ its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
 For same-frame resize from typing in a trailing editor, use a single filling
 TextView, vertical Scrollable, vertical VirtualList, DataTable, Tree,
-MessageScroller or Sidebar with visual height `-1` in an ordinary definite
+MessageScroller, Sidebar or Settings with visual height `-1` in an ordinary definite
 Column. DataTable resolves current data requests, Tree aligns visible Item
 reveals, and MessageScroller keeps the tail or reading position within the
 new scroll limits. Sidebar keeps its header above the clipped body and moves
-the account footer with the rail. Put
+the account footer with the rail. Settings fits its page and navigation
+in the splitter or compact stack. Put
 the editor first for same-frame resize with other panes. See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`
 and `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 See `docs/TEXTAREA.md` for examples and provider compatibility.

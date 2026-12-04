@@ -1953,6 +1953,8 @@ float cui_core_definite_column_inner_width(cui_context *);
 bool cui_core_query_column_inner_width(cui_context *, float *width);
 /* Cap the open in-flow percentage box's width during horizontal allocation. */
 void cui_core_cap_percent_width(cui_context *, float cap);
+/* Cap the open in-flow percentage box during vertical allocation. */
+void cui_core_cap_percent_height(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
@@ -4360,7 +4362,7 @@ size_t cui_core_dispatch_capacity(void);
 #define CLAY_CUSTOM_TEXT_WRAP cui_core_custom_text_wrap
 #define CLAY_CUSTOM_LAYOUT_X cui_core_custom_layout_x
 #define CLAY_CUSTOM_LAYOUT_Y cui_core_custom_layout_y
-#define CLAY_ENABLE_PERCENT_WIDTH_CAP
+#define CLAY_ENABLE_PERCENT_CAP
 // VERSION: 0.14
 
 /*
@@ -5583,8 +5585,8 @@ typedef struct Clay_LayoutElement {
             Clay__TextElementData textElementData;
         };
     };
-#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
-    float percentWidthCap;
+#ifdef CLAY_ENABLE_PERCENT_CAP
+    Clay_Dimensions percentCap;
 #endif
     uint32_t id;
     uint16_t floatingChildrenCount;
@@ -6783,9 +6785,10 @@ void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArr
                 if (childSizing.type == CLAY__SIZING_TYPE_PERCENT) {
                     // Padding and gaps can exceed a constrained parent's extent.
                     *childSize = CLAY__MAX(0.0f, parentSize - totalPaddingAndChildGaps) * childSizing.size.percent;
-#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
-                    if (xAxis && childElement->percentWidthCap > 0) {
-                        *childSize = CLAY__MIN(*childSize, childElement->percentWidthCap);
+#ifdef CLAY_ENABLE_PERCENT_CAP
+                    const float cap = xAxis ? childElement->percentCap.width : childElement->percentCap.height;
+                    if (cap > 0) {
+                        *childSize = CLAY__MIN(*childSize, cap);
                     }
 #endif
                     if (sizingAlongAxis) {
@@ -9489,7 +9492,7 @@ freely, subject to the following restrictions:
     distribution.
 */
 
-#undef CLAY_ENABLE_PERCENT_WIDTH_CAP
+#undef CLAY_ENABLE_PERCENT_CAP
 #undef CLAY_CUSTOM_LAYOUT_X
 #undef CLAY_CUSTOM_LAYOUT_Y
 #undef CLAY_CUSTOM_TEXT_MIN_WIDTH
@@ -12552,7 +12555,8 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         if (row && layout->childGap && inner > 0)
             return -1;
         const float fraction = inner * width.size.percent;
-        return element->percentWidthCap > 0 ? fminf(fraction, element->percentWidthCap) : fraction;
+        return element->percentCap.width > 0 ? fminf(fraction, element->percentCap.width)
+                                             : fraction;
     }
 
     /* Column children grow across the layout axis. A fitting cap wins over
@@ -12577,7 +12581,18 @@ void cui_core_cap_percent_width(cui_context *ui, float cap) {
     Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
     if (element->config.floating.attachTo == CLAY_ATTACH_TO_NONE &&
         element->config.layout.sizing.width.type == CLAY__SIZING_TYPE_PERCENT)
-        element->percentWidthCap = cap;
+        element->percentCap.width = cap;
+}
+void cui_core_cap_percent_height(cui_context *ui, float cap) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded ||
+        !isfinite(cap) || cap <= 0)
+        return;
+    cui_core_select_context(ui);
+    Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
+    if (element->config.floating.attachTo == CLAY_ATTACH_TO_NONE &&
+        element->config.layout.sizing.height.type == CLAY__SIZING_TYPE_PERCENT)
+        element->percentCap.height = cap;
 }
 void cui_core_set_grow_min_height(cui_context *ui, float height) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
@@ -16119,8 +16134,12 @@ static Clay_LayoutElement *cui_core_sl_element_node(cui_context *ui, size_t node
     Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(ui->nodes[node].clay_id);
     Clay_LayoutElement *e =
         item == &Clay_LayoutElementHashMapItem_DEFAULT ? NULL : item->layoutElement;
-    if (!e || e->isTextElement || e->id != ui->nodes[node].clay_id || e->exiting ||
-        e->config.userData != (ui->nodes[node].layout_only ? (void *)ui : &ui->nodes[node]))
+    if (!e || e->isTextElement || e->id != ui->nodes[node].clay_id || e->exiting)
+        return NULL;
+    /* Late viewport omission can mark a submitted box layout-only. Clay
+     * still carries the original owner when it resolves a nested projection. */
+    if (e->config.userData != &ui->nodes[node] &&
+        (!ui->nodes[node].layout_only || e->config.userData != ui))
         return NULL;
     return e;
 }

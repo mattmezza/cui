@@ -4059,6 +4059,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * a definite Column with measurable siblings. Zero or unresolved height uses
  * the window height minus the standard root insets. A definite zero allocation
  * omits the pane and dismisses its popups, preserving fields, selection and scroll.
+ * A single filling Settings pane before an auto-growing Textarea in an ordinary
+ * definite Column fits its navigation, page and scrollbars on the edit frame.
  * Form width -1 uses the current definite column or Row allocation, or its
  * 480-pixel default if unresolved. A definite zero width omits that frame.
  * InputGroup width -1 fits the current definite column or Row allocation.

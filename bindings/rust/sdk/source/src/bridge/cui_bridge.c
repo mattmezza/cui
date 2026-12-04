@@ -22809,7 +22809,8 @@ static void bridge_omit_settings(cui_bridge_app *app, cui_bridge_node_record *no
 }
 
 static void bridge_render_settings(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
-                                   float assigned_height) {
+                                   float assigned_height, float height_limit) {
+    const bool fitting = height_limit > 0;
     const bool root_fill = node->visual_width == -1 && node->parent == app->root &&
                            app->nodes[app->root].kind == CUI_BRIDGE_COLUMN;
     const float width = node->visual_width != 0 ? node->visual_width
@@ -22818,7 +22819,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot, cui_bridg
     const float height = assigned_height >= 0 ? assigned_height : bridge_settings_height(app, node);
     bridge_settings_owned *owned = node->settings;
     const bool was_visible = owned->last_frame && owned->last_frame == app->last_core_frame - 1;
-    if (available_width == 0 || height <= 0) {
+    if (available_width == 0 || (!fitting && height <= 0)) {
         if (was_visible)
             bridge_omit_settings(app, node);
         if (available_width > 0) {
@@ -22969,15 +22970,33 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot, cui_bridg
     options.height = height;
     options.query = cui_string(owned->query);
     options.design_size = (cui_design_size)node->size;
-    /* The viewport gives the root Column a definite allocation. Keep Settings in grow mode. */
+    if (fitting) {
+        if (!cui_begin_focus_scope_v1(app->ui, node->id,
+                                      (cui_focus_scope_options_v1){.pass_escape = true})) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            return;
+        }
+        if (height < 1 && was_visible) {
+            (void)cui_discard_previous_scope_input(app->ui, node->id);
+            bridge_omit_settings(app, node);
+        }
+    }
+    /* The viewport gives the root Column a definite width. The fitting wrapper
+     * shares the pane's grow-height policy with the rest of its Column. */
     if (root_fill)
-        cui_begin_box(app->ui, 0, (cui_box){.width = available_width, .fixed_width = true});
+        cui_begin_box(
+            app->ui, 0,
+            (cui_box){.width = available_width, .height = fitting ? -1 : 0, .fixed_width = true});
     cui_settings_virtual_result viewport = cui_settings_virtualized_appearance_internal(
         app->ui, node->id, &app->theme, owned->pages, owned->page_count, &owned->state, options,
         owned->workspace, (cui_settings_content){.user = owned}, (cui_settings_handler){0},
-        bridge_settings_backgrounds, bridge_render_settings_description);
+        bridge_settings_backgrounds, bridge_render_settings_description, height_limit);
     if (root_fill)
         cui_end_box(app->ui);
+    if (fitting) {
+        cui_end_focus_scope(app->ui);
+        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node});
+    }
     cui_settings_result result = viewport.events.result;
     if (result.invalid || result.edit_error != CUI_EDIT_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
@@ -24930,6 +24949,13 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                 bridge_retire_surface_descendants(app, node);
             continue;
         }
+        if (node->kind == CUI_BRIDGE_SETTINGS) {
+            if (app->frame_error == CUI_BRIDGE_OK && cui_bounds(app->ui, node->id).h < 1) {
+                bridge_omit_settings(app, node);
+                node->settings->last_frame = 0;
+            }
+            continue;
+        }
         if (node->kind == CUI_BRIDGE_MESSAGE_SCROLLER)
             continue;
         if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
@@ -25067,7 +25093,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_DOCK) {
         bridge_render_dock(app, slot, node, assigned_height);
     } else if (node->kind == CUI_BRIDGE_SETTINGS) {
-        bridge_render_settings(app, slot, node, assigned_height);
+        bridge_render_settings(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_QUESTIONNAIRE) {
         bridge_render_questionnaire(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_SPEECH) {
@@ -27197,7 +27223,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const bool fitted_rows =
             column.has_trailing_growing_textarea &&
             (item->kind == CUI_BRIDGE_DATA_TABLE || item->kind == CUI_BRIDGE_TREE ||
-             item->kind == CUI_BRIDGE_MESSAGE_SCROLLER || item->kind == CUI_BRIDGE_SIDEBAR);
+             item->kind == CUI_BRIDGE_MESSAGE_SCROLLER || item->kind == CUI_BRIDGE_SIDEBAR ||
+             item->kind == CUI_BRIDGE_SETTINGS);
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
         } else if (allocated) {
@@ -27231,6 +27258,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_message_scroller(app, item, child_height, height);
             else if (item->kind == CUI_BRIDGE_SIDEBAR)
                 bridge_render_sidebar(app, item, child_height, height);
+            else if (item->kind == CUI_BRIDGE_SETTINGS)
+                bridge_render_settings(app, child, item, child_height, height);
             else
                 bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

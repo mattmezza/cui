@@ -5810,6 +5810,166 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void settings_resizes_with_a_trailing_editor(bool compact, bool windowed) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = compact ? 386 : 760,
+                                        .height = 700};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
+    const cui_bridge_node actions = add(app, root, CUI_BRIDGE_ROW, "Page actions");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, actions, -1, 32) == CUI_BRIDGE_OK);
+    if (windowed)
+        assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+
+    const cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
+    const cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Formatting");
+    const cui_bridge_node choice = add(app, group, CUI_BRIDGE_SELECT, "Indentation");
+    const cui_bridge_node saved = add(app, choice, CUI_BRIDGE_ITEM, "Spaces");
+    add(app, choice, CUI_BRIDGE_ITEM, "Tabs");
+    assert(cui_bridge_set_selected(app, choice, saved) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 20; ++i) {
+        char name[32];
+        snprintf(name, sizeof name, "Editor section %u", i);
+        const cui_bridge_node section = add(app, page, CUI_BRIDGE_ITEM, name);
+        snprintf(name, sizeof name, "Enabled %u", i);
+        add(app, section, CUI_BRIDGE_CHECKBOX, name);
+    }
+    step_width(app, options.width);
+    step_width(app, options.width);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    bridge_settings_owned *owned = bridge_node(app, settings)->settings;
+    const cui_id id = app->nodes[settings.slot].id;
+    const cui_id nav = cui_settings_part_id(id, 0, 0, 0, 40);
+    const cui_id nav_scroll = cui_settings_part_id(id, 0, 0, 0, 51);
+    const cui_id content = cui_settings_part_id(id, 0, 0, 0, 41);
+    const cui_id bar = cui_scrollbar_id(cui_settings_part_id(id, 0, 0, 0, 35), true);
+    const cui_settings_page_state *state = &owned->state.pages[0];
+    assert(state->viewport.h > 250 && state->maximum > 0);
+    assert(cui_bridge_queue_scroll(app, state->viewport.x + 30, state->viewport.y + 30, 0, -4) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float offset = state->scroll;
+    const float previous_editor = bounds(app, editor).height;
+    const cui_bridge_rect previous_settings = bounds(app, settings);
+    const cui_rect previous_viewport = state->viewport;
+    const float previous_maximum = state->maximum;
+    assert(offset > 0);
+    assert(cui_bounds(app->ui, nav).h == (compact ? 220 : previous_settings.height));
+
+    const char notes[] = "Notes\nDesign\nChanges\nReview\nSign off\nRelease";
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float delta = bounds(app, editor).height - previous_editor;
+    const cui_bridge_rect pane = bounds(app, settings);
+    const float nav_height = compact ? fminf(pane.height * .4f, 220) : pane.height;
+    const float viewport_delta = delta - (compact ? 220 - nav_height : 0);
+    assert(delta > 0 && fabsf(pane.height - previous_settings.height + delta) < .02f);
+    assert(fabsf(cui_bounds(app->ui, nav).h - nav_height) < .02f);
+    assert(fabsf(cui_bounds(app->ui, content).h -
+                 (compact ? pane.height - nav_height : pane.height)) < .02f);
+    assert(fabsf(state->viewport.h - previous_viewport.h + viewport_delta) < .02f &&
+           cui_bounds(app->ui, bar).h == state->viewport.h && state->scroll == offset);
+    assert(state->maximum > previous_maximum);
+    if (windowed) {
+        const cui_rect viewport = cui_bounds(app->ui, nav_scroll);
+        assert(fabsf(viewport.h - (nav_height - 16)) < .02f);
+        assert(cui_bounds(app->ui, cui_scrollbar_id(nav_scroll, true)).h == viewport.h);
+    }
+    assert(bounds(app, actions).y == app->height - 48 && cui_focused(app->ui) == edit->id);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+
+    /* Height withdrawn and restored without a committed change to the page offset. */
+    const float collapsed_height = options.height - pane.height - 1;
+    app->height = collapsed_height;
+    step_width(app, options.width);
+    cui_bridge_rect missing;
+    assert(cui_bridge_node_bounds(app, settings, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, bar).h == 0 && state->scroll == offset);
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &missing) ==
+           CUI_BRIDGE_INVALID_STATE);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(fabsf(bounds(app, settings).height - pane.height) < .02f && state->scroll == offset);
+
+    /* An open choice closes when the entire pane is withdrawn. */
+    assert(cui_bridge_queue_scroll(app, state->viewport.x + 25, state->viewport.y + 25, 0, 500) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect trigger;
+    assert(state->scroll == 0);
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &trigger) == CUI_BRIDGE_OK);
+    const float x = trigger.x + trigger.width / 2, y = trigger.y + trigger.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(owned->selects[0]->dropdown.menu.overlay.open);
+    app->height = collapsed_height;
+    step_width(app, options.width);
+    assert(!owned->selects[0]->dropdown.menu.overlay.open);
+    assert(cui_bridge_settings_field_bounds(app, settings, choice, &missing) ==
+           CUI_BRIDGE_INVALID_STATE);
+    uint32_t virtualized, mounted;
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &virtualized, &mounted) ==
+           CUI_BRIDGE_INVALID_STATE);
+    app->height = options.height;
+    step_width(app, options.width);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, choice, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == saved.slot && selected.generation == saved.generation);
+    empty(app);
+
+    /* Consume the whole pane with the text edit itself, then free space again. */
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    app->height = collapsed_height;
+    step_width(app, options.width);
+    assert(bounds(app, settings).height > 0);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_node_bounds(app, settings, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    assert(cui_edit_select(edit->edit, 5, strlen(notes)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DELETE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, settings).height > 0 && bounds(app, actions).y == app->height - 48);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Notes"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void sidebar_resizes_with_a_trailing_editor(bool compact) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -10263,6 +10423,10 @@ int main(void) {
     tree_and_conversation_fill_height(true);
     settings_fills_the_workspace(false);
     settings_fills_the_workspace(true);
+    settings_resizes_with_a_trailing_editor(false, false);
+    settings_resizes_with_a_trailing_editor(false, true);
+    settings_resizes_with_a_trailing_editor(true, false);
+    settings_resizes_with_a_trailing_editor(true, true);
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();

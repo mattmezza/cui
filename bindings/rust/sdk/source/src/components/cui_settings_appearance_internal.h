@@ -32,5 +32,5 @@ cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
     cui_settings_handler, cui_settings_backgrounds_fn_internal,
-    cui_settings_description_fn_internal);
+    cui_settings_description_fn_internal, float height_limit);
 #endif

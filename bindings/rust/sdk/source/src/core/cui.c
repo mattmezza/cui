@@ -45,9 +45,9 @@
 #define CLAY_CUSTOM_TEXT_WRAP cui_core_custom_text_wrap
 #define CLAY_CUSTOM_LAYOUT_X cui_core_custom_layout_x
 #define CLAY_CUSTOM_LAYOUT_Y cui_core_custom_layout_y
-#define CLAY_ENABLE_PERCENT_WIDTH_CAP
+#define CLAY_ENABLE_PERCENT_CAP
 #include "clay.h"
-#undef CLAY_ENABLE_PERCENT_WIDTH_CAP
+#undef CLAY_ENABLE_PERCENT_CAP
 #undef CLAY_CUSTOM_LAYOUT_X
 #undef CLAY_CUSTOM_LAYOUT_Y
 #undef CLAY_CUSTOM_TEXT_MIN_WIDTH
@@ -2854,7 +2854,8 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         if (row && layout->childGap && inner > 0)
             return -1;
         const float fraction = inner * width.size.percent;
-        return element->percentWidthCap > 0 ? fminf(fraction, element->percentWidthCap) : fraction;
+        return element->percentCap.width > 0 ? fminf(fraction, element->percentCap.width)
+                                             : fraction;
     }
 
     /* Column children grow across the layout axis. A fitting cap wins over
@@ -2879,7 +2880,18 @@ void cui_core_cap_percent_width(cui_context *ui, float cap) {
     Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
     if (element->config.floating.attachTo == CLAY_ATTACH_TO_NONE &&
         element->config.layout.sizing.width.type == CLAY__SIZING_TYPE_PERCENT)
-        element->percentWidthCap = cap;
+        element->percentCap.width = cap;
+}
+void cui_core_cap_percent_height(cui_context *ui, float cap) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded ||
+        !isfinite(cap) || cap <= 0)
+        return;
+    cui_core_select_context(ui);
+    Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
+    if (element->config.floating.attachTo == CLAY_ATTACH_TO_NONE &&
+        element->config.layout.sizing.height.type == CLAY__SIZING_TYPE_PERCENT)
+        element->percentCap.height = cap;
 }
 void cui_core_set_grow_min_height(cui_context *ui, float height) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||

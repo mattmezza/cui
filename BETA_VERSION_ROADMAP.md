@@ -736,6 +736,11 @@ editor header reserves the taller pane side by side and both panes when
 stacked. The test switches across the breakpoint during an edit, keeps the
 footer anchored and delivers one Change while preserving focus.
 [Retained Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea)
+A retained Settings pane before the editor fits its page and navigation
+when the edit takes more space. Headless C covers both stacked and splitter
+layouts with ordinary and virtual groups, scrollbar geometry, pane collapse,
+choice dismissal and selection recovery.
+[Settings and a growing editor](docs/SETTINGS.md#keep-preferences-aligned-with-a-growing-notes-field)
 Immediate C paragraphs and retained Labels offer word wrapping, explicit
 line breaks only, or wrapping anywhere at grapheme or shaped-cluster
 boundaries. The gallery compares word and cluster wrapping at the same

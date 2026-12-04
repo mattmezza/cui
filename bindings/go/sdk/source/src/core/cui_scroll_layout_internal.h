@@ -366,8 +366,12 @@ static Clay_LayoutElement *cui_core_sl_element_node(cui_context *ui, size_t node
     Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(ui->nodes[node].clay_id);
     Clay_LayoutElement *e =
         item == &Clay_LayoutElementHashMapItem_DEFAULT ? NULL : item->layoutElement;
-    if (!e || e->isTextElement || e->id != ui->nodes[node].clay_id || e->exiting ||
-        e->config.userData != (ui->nodes[node].layout_only ? (void *)ui : &ui->nodes[node]))
+    if (!e || e->isTextElement || e->id != ui->nodes[node].clay_id || e->exiting)
+        return NULL;
+    /* Late viewport omission can mark a submitted box layout-only. Clay
+     * still carries the original owner when it resolves a nested projection. */
+    if (e->config.userData != &ui->nodes[node] &&
+        (!ui->nodes[node].layout_only || e->config.userData != ui))
         return NULL;
     return e;
 }

@@ -94,6 +94,34 @@ the window height minus the two standard 16-unit insets. Run the retained
 preferences example to try the growing pane with a fixed status row.
 [Example source](../bindings/bridge/examples/settings_choices.c)
 
+### Keep preferences aligned with a growing notes field
+
+Give Settings width and height `-1` and place it before an auto-growing
+Textarea in an ordinary definite retained Column. A fixed actions row can
+follow the editor. Wide layouts keep the splitter full height. Narrow layouts
+reserve up to 40 percent of the pane for navigation, capped at 220 logical
+pixels at the default font size. Both layouts resize the active page and its
+scrollbar on the edit frame.
+
+```c
+check(cui_bridge_set_visual_size(app, preferences, -1, -1));
+const cui_bridge_textarea_layout_v1 notes_layout = {
+    .struct_size = sizeof notes_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 1,
+    .max_rows = 6,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+check(cui_bridge_textarea_configure_layout_v1(app, notes, &notes_layout));
+check(cui_bridge_set_visual_size(app, actions, -1, 32));
+```
+
+This works with both ordinary and virtual groups. Virtual navigation also
+fits its scrollbar to the resolved height. The active page keeps its scroll
+position within the new range. If the entire pane loses its allocation, open
+choices close and the pane keeps its field values for the next visible frame.
+
 ## Mount Settings in a dialog
 
 Create a named Body slot on a composed retained Dialog and use that slot as the

@@ -591,7 +591,9 @@ TextView in the workspace Row to keep it between the toolbar and status bar.
 [Sidebar account rail](SIDEBAR.md#lay-out-an-account-rail-beside-the-main-pane)
 [DataTable sizing](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
 [TextView sizing](TEXT_VIEW.md#fill-the-viewport-below-a-page-header)
-[Settings sizing](SETTINGS.md#fit-settings-to-a-parent-layout)
+A single filling Settings pane before an auto-growing Textarea in an
+ordinary definite Column resizes its navigation, page and scrollbars on the
+edit frame. [Preferences and notes example](SETTINGS.md#keep-preferences-aligned-with-a-growing-notes-field)
 
 If fixed content takes all the available height, a growing container keeps
 its zero-height position and omits its contents until space returns. If a

@@ -1718,6 +1718,8 @@ float cui_core_definite_column_inner_width(cui_context *);
 bool cui_core_query_column_inner_width(cui_context *, float *width);
 /* Cap the open in-flow percentage box's width during horizontal allocation. */
 void cui_core_cap_percent_width(cui_context *, float cap);
+/* Cap the open in-flow percentage box during vertical allocation. */
+void cui_core_cap_percent_height(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
@@ -2032,14 +2034,14 @@ void cui_scroll_private_begin_flow_shell_y(cui_context *, cui_id, const cui_them
  * A selectable owner can keep pointer focus when it has nothing to scroll. */
 bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                    cui_scroll_options, cui_scroll_y_projection);
-/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+/* Vertical viewport whose actual height follows the remaining space in a Column.
  * Input uses the supplied estimate and the previous target map. The scroll range,
  * painted offset and track are resolved from the current layout. */
 void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
-                                       cui_scroll_options);
+                                       cui_scroll_options, bool reserve_track);
 bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
-                                     cui_scroll_options, cui_id panel, cui_id header,
-                                     bool virtualized, float *offset, float *maximum);
+                                     cui_scroll_options, bool align_virtual_end,
+                                     cui_scroll_y_projection);
 /* Submit and register current-frame vertical geometry while the owner is open. */
 bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
                                   cui_scroll_options, cui_scroll_y_projection);
@@ -2082,7 +2084,7 @@ cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
     cui_settings_handler, cui_settings_backgrounds_fn_internal,
-    cui_settings_description_fn_internal);
+    cui_settings_description_fn_internal, float height_limit);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -2272,7 +2274,8 @@ typedef struct {
     cui_settings_options options;
     cui_settings_result *result;
     cui_str query;
-    float content_width, height;
+    float content_width, height, height_limit;
+    size_t first_box;
     const cui_theme *control_theme;
     cui_text_defaults_v2 text_defaults;
     cui_control_label_type title_type, label_type, description_type;
@@ -2578,11 +2581,16 @@ static void navigate(void *user) {
 }
 static void sidebar(cui_context *ui, void *user) {
     settings_frame *f = user;
-    float padding = 8 * density(f);
-    cui_begin_box(
-        ui, part(f, 0, 0, 0, 1),
-        (cui_box){
-            .width = -1, .height = f->height, .padding = padding, .gap = padding, .clip = true});
+    const float padding = 8 * density(f);
+    const bool fitting = f->height_limit > 0;
+    const bool fit_scroll = fitting && f->workspace;
+    const cui_id panel = part(f, 0, 0, 0, 1);
+    cui_begin_box(ui, panel,
+                  (cui_box){.width = -1,
+                            .height = fitting ? -1 : f->height,
+                            .padding = padding,
+                            .gap = fit_scroll && !f->state->search ? 0 : padding,
+                            .clip = true});
     cui_id search_id = part(f, 0, 0, 0, 2);
     if (f->state->search) {
         cui_begin_box(
@@ -2605,6 +2613,10 @@ static void sidebar(cui_context *ui, void *user) {
         f->result->visible_pages = filter.visible_pages;
         f->result->visible_groups = filter.visible_groups;
         f->result->visible_items = filter.visible_items;
+    } else if (fit_scroll) {
+        /* The fitted scroll pane expects a header followed by its viewport. */
+        cui_begin_box(ui, search_id, (cui_box){.fixed_height = true});
+        cui_end_box(ui);
     }
     cui_id scroll_id = part(f, 0, 0, 0, 51), menu_id = part(f, 0, 0, 0, 52);
     cui_scroll_options scroll = {0};
@@ -2618,6 +2630,9 @@ static void sidebar(cui_context *ui, void *user) {
             float measured = cui_bounds(ui, search_id).h;
             height -= padding + (measured > 0 ? measured : f->theme->control_height);
         }
+        const float previous_height = cui_bounds(ui, scroll_id).h;
+        if (fit_scroll && previous_height > 0)
+            height = previous_height;
         scroll = (cui_scroll_options){.width = fmaxf(1, width),
                                       .height = fmaxf(1, height),
                                       .gap = padding,
@@ -2634,7 +2649,13 @@ static void sidebar(cui_context *ui, void *user) {
         }
         if (cui_bounds(ui, scroll_id).h <= 0)
             cui_invalidate(ui);
-        scrolling = cui_scroll_private_begin_vertical_grow(ui, scroll_id, f->theme, state, scroll);
+        if (fit_scroll) {
+            cui_scroll_private_begin_fitted_y(ui, scroll_id, f->theme, state, scroll, true);
+            scrolling = true;
+        } else {
+            scrolling =
+                cui_scroll_private_begin_vertical_grow(ui, scroll_id, f->theme, state, scroll);
+        }
         if (scrolling)
             cui_begin_box(ui, menu_id, (cui_box){.width = -1, .gap = padding});
     }
@@ -2680,7 +2701,16 @@ static void sidebar(cui_context *ui, void *user) {
     }
     if (scrolling) {
         cui_end_box(ui);
-        cui_scrollable_end_ex(ui, scroll_id, f->theme, &f->workspace->sidebar_scroll, scroll);
+        if (fit_scroll) {
+            if (!cui_scroll_private_end_fitted_y(
+                    ui, scroll_id, f->theme, &f->workspace->sidebar_scroll, scroll, false,
+                    (cui_scroll_y_projection){.panel = panel,
+                                              .header = search_id,
+                                              .offset = &f->workspace->sidebar_scroll.y}))
+                f->result->invalid = true;
+        } else {
+            cui_scrollable_end_ex(ui, scroll_id, f->theme, &f->workspace->sidebar_scroll, scroll);
+        }
     }
     cui_end_box(ui);
 }
@@ -3185,7 +3215,9 @@ static void content(cui_context *ui, void *user) {
     }
     float d = density(f);
     const cui_id panel_id = part(f, p, 0, 0, 30), header_id = part(f, p, 0, 0, 31);
-    cui_begin_box(ui, panel_id, (cui_box){.width = -1, .height = f->height, .clip = true});
+    const bool fitting = f->height_limit > 0;
+    cui_begin_box(ui, panel_id,
+                  (cui_box){.width = -1, .height = fitting ? -1 : f->height, .clip = true});
     cui_begin_box(ui, header_id,
                   (cui_box){.width = -1,
                             .padding = 16 * d,
@@ -3235,6 +3267,8 @@ static void content(cui_context *ui, void *user) {
     cui_rect header = cui_bounds(ui, header_id);
     float available = fmaxf(1, f->height - (header.h > 0 ? header.h : 52 * d));
     cui_settings_page_state *state = &f->state->pages[p];
+    if (fitting && state->viewport.h > 0)
+        available = state->viewport.h;
     uint64_t hash = UINT64_C(1469598103934665603);
     for (size_t i = 0; i < f->query.length; i++)
         hash = (hash ^ (unsigned char)f->query.data[i]) * UINT64_C(1099511628211);
@@ -3268,18 +3302,20 @@ static void content(cui_context *ui, void *user) {
         f->virtual_result->mounted_groups = 0;
     }
     const cui_virtual_list *list = virtualized ? f->workspace->pages[p].list : NULL;
+    const float content_height = virtualized ? (float)cui_virtual_total(list) : state->content.h;
     cui_scroll_options options = {
         .width = f->content_width,
         .height = available,
         .content_width = f->content_width,
         .content_height =
-            fmaxf(available, virtualized ? (float)cui_virtual_total(list) : state->content.h),
+            fmaxf(fitting && state->viewport.h <= 0 ? available + state->scroll : available,
+                  content_height),
         .vertical = true,
         .wheel_step = 20 * d,
         .bar_thickness = 8 * d};
     float previous = state->scroll;
     cui_id scroller = part(f, p, 0, 0, 35);
-    cui_scroll_private_begin_fitted_y(ui, scroller, f->theme, &scroll, options);
+    cui_scroll_private_begin_fitted_y(ui, scroller, f->theme, &scroll, options, fitting);
     cui_virtual_view mounted = {0};
     if (f->internal_description) {
         const cui_rect previous_viewport = state->viewport;
@@ -3301,8 +3337,9 @@ static void content(cui_context *ui, void *user) {
     if (virtualized) {
         /* The wrapped header can shrink on this frame. Mount enough for
          * the largest possible viewport and its earlier bottom clamp. */
-        const float start = fminf(scroll.y, fmaxf(0, (float)cui_virtual_total(list) - f->height));
-        mounted = settings_render_window(f, p, start, scroll.y - start + f->height, stacked);
+        const float height_limit = fitting ? f->height_limit : f->height;
+        const float start = fminf(scroll.y, fmaxf(0, content_height - height_limit));
+        mounted = settings_render_window(f, p, start, scroll.y - start + height_limit, stacked);
     } else {
         for (size_t g = 0; g < page->count; g++)
             if (cui_setting_group_matches(&page->groups[g], f->query)) {
@@ -3315,8 +3352,17 @@ static void content(cui_context *ui, void *user) {
     cui_begin_box(ui, part(f, p, 0, 0, 48), (cui_box){.width = 16 * d});
     cui_end_box(ui);
     cui_end_box(ui);
-    if (!cui_scroll_private_end_fitted_y(ui, scroller, f->theme, &scroll, options, panel_id,
-                                         header_id, virtualized, &state->scroll, &state->maximum))
+    cui_scroll_y_projection projection = {.panel = panel_id,
+                                          .header = header_id,
+                                          .offset = &state->scroll,
+                                          .maximum = &state->maximum};
+    if (fitting) {
+        projection.omit_container = f->id;
+        projection.omit_first_box = f->first_box;
+        projection.omit_past_box = cui_core_scroll_window_cursor(ui);
+    }
+    if (!cui_scroll_private_end_fitted_y(ui, scroller, f->theme, &scroll, options, virtualized,
+                                         projection))
         f->result->invalid = true;
     if (virtualized) {
         cui_virtual_view updated =
@@ -3335,7 +3381,7 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
                 cui_settings_content content_options, cui_settings_virtual *workspace,
                 cui_settings_virtual_result *virtual_result,
                 cui_settings_backgrounds_fn_internal backgrounds,
-                cui_settings_description_fn_internal internal_description) {
+                cui_settings_description_fn_internal internal_description, float height_limit) {
     if (!ui || !id || !theme || !state || !cui_design_valid(options.design_size) ||
         !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(options.width) ||
         !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
@@ -3368,7 +3414,8 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
     float width = grow ? cui_core_definite_column_inner_width(ui) : options.width;
     if (width <= 0)
         width = state->bounds.w > 0 ? state->bounds.w : 800;
-    float height = options.height > 0 ? options.height : 500;
+    const bool fitting = height_limit > 0;
+    float height = fitting || options.height > 0 ? options.height : 500;
     if (!state->resize.slots)
         cui_resizable_state_init(&state->resize, state->resize_slots, 2);
     float minimum = options.sidebar_minimum > 0 ? options.sidebar_minimum : 160;
@@ -3397,6 +3444,8 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
         .query = state->search ? cui_edit_get_text(state->search) : options.query,
         .content_width = fmaxf(1, width - state->sidebar_width),
         .height = height,
+        .height_limit = height_limit,
+        .first_box = fitting ? cui_core_scroll_window_cursor(ui) : 0,
         .control_theme = control_theme,
         .text_defaults = defaults,
         .title_type = cui_control_label_typography(ui, defaults, title_size, line_height, false),
@@ -3419,20 +3468,29 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
     bool compact = width < minimum + fmaxf(240, theme->font_size * 12);
     /* The grow owner must be able to shrink while children use the measured width. */
     cui_begin_box(ui, id,
-                  (cui_box){.width = grow ? -1 : width, .height = height, .clip = grow || compact});
+                  (cui_box){.width = grow ? -1 : width,
+                            .height = fitting ? -1 : height,
+                            .clip = grow || compact || fitting});
     cui_track_bounds(ui, id, &state->bounds);
     if (compact) {
-        float sidebar_height = fminf(height * .4f, 220 * theme->font_size / 16);
+        const float sidebar_cap = 220 * density(&frame);
+        const float sidebar_height = fminf(height * .4f, sidebar_cap);
         frame.stacked = true;
         frame.content_width = width;
         frame.height = sidebar_height;
         cui_begin_box(ui, part(&frame, 0, 0, 0, 40),
-                      (cui_box){.width = width, .height = sidebar_height, .clip = true});
+                      (cui_box){.width = width,
+                                .height = fitting ? .4f : sidebar_height,
+                                .height_percent = fitting,
+                                .clip = true});
+        if (fitting)
+            cui_core_cap_percent_height(ui, sidebar_cap);
         sidebar(ui, &frame);
         cui_end_box(ui);
         frame.height = fmaxf(1, height - sidebar_height);
-        cui_begin_box(ui, part(&frame, 0, 0, 0, 41),
-                      (cui_box){.width = width, .height = frame.height, .clip = true});
+        cui_begin_box(
+            ui, part(&frame, 0, 0, 0, 41),
+            (cui_box){.width = width, .height = fitting ? -1 : frame.height, .clip = true});
         content(ui, &frame);
         cui_end_box(ui);
         cui_end_box(ui);
@@ -3452,7 +3510,7 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
     cui_resizable_error error =
         cui_resizable(ui, part(&frame, 0, 0, 0, 42), theme, &state->resize, panels, 2,
                       (cui_resizable_options){.extent = width,
-                                              .cross_size = height,
+                                              .cross_size = fitting ? 0 : height,
                                               .now_seconds = cui_frame_time(ui),
                                               .key_step = 10});
     state->sidebar_width = state->resize.slots[0].size;
@@ -3466,7 +3524,7 @@ cui_settings_result cui_settings(cui_context *ui, cui_id id, const cui_theme *th
                                  const cui_setting_page *pages, size_t count,
                                  cui_settings_state *state, cui_settings_options options) {
     return settings_common(ui, id, theme, pages, count, state, options, (cui_settings_handler){0},
-                           NULL, (cui_settings_content){0}, NULL, NULL, NULL, NULL);
+                           NULL, (cui_settings_content){0}, NULL, NULL, NULL, NULL, 0);
 }
 cui_settings_event_result cui_settings_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               const cui_setting_page *pages, size_t count,
@@ -3488,7 +3546,7 @@ cui_settings_with_content(cui_context *ui, cui_id id, const cui_theme *theme,
         return out;
     }
     out.result = settings_common(ui, id, theme, pages, count, state, options, handler, &out,
-                                 content_options, NULL, NULL, NULL, NULL);
+                                 content_options, NULL, NULL, NULL, NULL, 0);
     return out;
 }
 
@@ -3499,7 +3557,7 @@ cui_settings_virtualized(cui_context *ui, cui_id id, const cui_theme *theme,
                          cui_settings_content content_options, cui_settings_handler handler) {
     return cui_settings_virtualized_appearance_internal(ui, id, theme, pages, count, state, options,
                                                         workspace, content_options, handler, NULL,
-                                                        NULL);
+                                                        NULL, 0);
 }
 
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
@@ -3507,11 +3565,11 @@ cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_settings_state *state, cui_settings_options options, cui_settings_virtual *workspace,
     cui_settings_content content_options, cui_settings_handler handler,
     cui_settings_backgrounds_fn_internal backgrounds,
-    cui_settings_description_fn_internal internal_description) {
+    cui_settings_description_fn_internal internal_description, float height_limit) {
     cui_settings_virtual_result out = {0};
-    out.events.result =
-        settings_common(ui, id, theme, pages, count, state, options, handler, &out.events,
-                        content_options, workspace, &out, backgrounds, internal_description);
+    out.events.result = settings_common(ui, id, theme, pages, count, state, options, handler,
+                                        &out.events, content_options, workspace, &out, backgrounds,
+                                        internal_description, height_limit);
     return out;
 }
 

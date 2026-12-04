@@ -1220,8 +1220,8 @@ typedef struct Clay_LayoutElement {
             Clay__TextElementData textElementData;
         };
     };
-#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
-    float percentWidthCap;
+#ifdef CLAY_ENABLE_PERCENT_CAP
+    Clay_Dimensions percentCap;
 #endif
     uint32_t id;
     uint16_t floatingChildrenCount;
@@ -2420,9 +2420,10 @@ void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArr
                 if (childSizing.type == CLAY__SIZING_TYPE_PERCENT) {
                     // Padding and gaps can exceed a constrained parent's extent.
                     *childSize = CLAY__MAX(0.0f, parentSize - totalPaddingAndChildGaps) * childSizing.size.percent;
-#ifdef CLAY_ENABLE_PERCENT_WIDTH_CAP
-                    if (xAxis && childElement->percentWidthCap > 0) {
-                        *childSize = CLAY__MIN(*childSize, childElement->percentWidthCap);
+#ifdef CLAY_ENABLE_PERCENT_CAP
+                    const float cap = xAxis ? childElement->percentCap.width : childElement->percentCap.height;
+                    if (cap > 0) {
+                        *childSize = CLAY__MIN(*childSize, cap);
                     }
 #endif
                     if (sizingAlongAxis) {

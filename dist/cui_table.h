@@ -3124,14 +3124,14 @@ void cui_scroll_private_begin_flow_shell_y(cui_context *, cui_id, const cui_them
  * A selectable owner can keep pointer focus when it has nothing to scroll. */
 bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                    cui_scroll_options, cui_scroll_y_projection);
-/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+/* Vertical viewport whose actual height follows the remaining space in a Column.
  * Input uses the supplied estimate and the previous target map. The scroll range,
  * painted offset and track are resolved from the current layout. */
 void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
-                                       cui_scroll_options);
+                                       cui_scroll_options, bool reserve_track);
 bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
-                                     cui_scroll_options, cui_id panel, cui_id header,
-                                     bool virtualized, float *offset, float *maximum);
+                                     cui_scroll_options, bool align_virtual_end,
+                                     cui_scroll_y_projection);
 /* Submit and register current-frame vertical geometry while the owner is open. */
 bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
                                   cui_scroll_options, cui_scroll_y_projection);

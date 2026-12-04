@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_scroll_events.h"
 #include "cui_scroll_private.h"
@@ -208,10 +209,11 @@ bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *
 }
 
 void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
-                                       cui_scroll_state *state, cui_scroll_options options) {
-    options = cui_scroll_resolve(theme, options);
+                                       cui_scroll_state *state, cui_scroll_options options,
+                                       bool reserve_track) {
+    options = cui_scroll_measured(ui, id, cui_scroll_resolve(theme, options));
     cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
-    cui_base_scrollable(ui, id, state, options);
+    cui_base_scrollable_internal(ui, id, state, options, (cui_scroll_key_route){0}, reserve_track);
     /* Keep the viewport out of intrinsic height calculation. The current
      * header and column set its height after wrapping. */
     cui_begin_box(ui, id,
@@ -225,19 +227,20 @@ void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_the
         (cui_box){.width = -1, .fixed_height = true, .clip = true, .offset_y = -state->y});
     if (!options.disabled)
         cui_core_mark_scroll_reveal_viewport(ui, id, true);
-    cui_begin_box(ui, cui_scroll_content_id(id), (cui_box){.width = -1});
+    if (reserve_track)
+        cui_core_clip_semantic_descendants(ui, cui_scroll_viewport_id(id), true);
+    cui_begin_box(ui, cui_scroll_content_id(id), (cui_box){.width = -1, .gap = options.gap});
 }
 
 bool cui_scroll_private_end_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
                                      cui_scroll_state *state, cui_scroll_options options,
-                                     cui_id panel, cui_id header, bool virtualized, float *offset,
-                                     float *maximum) {
-    options = cui_scroll_resolve(theme, options);
-    if (virtualized)
+                                     bool align_virtual_end, cui_scroll_y_projection geometry) {
+    options = cui_scroll_measured(ui, id, cui_scroll_resolve(theme, options));
+    if (align_virtual_end || options.auto_measure_content)
         cui_base_scrollable_finish(ui, id, state, options);
     /* A measured final group can shift the end relative to the virtual model. */
     const float estimated_range = options.content_height - options.height;
-    const bool align_end = virtualized && estimated_range > 0 && state->y >= estimated_range;
+    geometry.align_end = align_virtual_end && estimated_range > 0 && state->y >= estimated_range;
     cui_end_box(ui);
     cui_end_box(ui);
     if (!options.hide_scrollbars) {
@@ -245,16 +248,10 @@ bool cui_scroll_private_end_fitted_y(cui_context *ui, cui_id id, const cui_theme
         cui_begin_box(ui, 0, (cui_box){.width = thickness});
         cui_end_box(ui);
     }
-    const bool ok = cui_scroll_private_project_y(
-        ui, theme, state, options,
-        (cui_scroll_y_projection){.panel = panel,
-                                  .header = header,
-                                  .owner = id,
-                                  .viewport = cui_scroll_viewport_id(id),
-                                  .content = cui_scroll_content_id(id),
-                                  .align_end = align_end,
-                                  .offset = offset,
-                                  .maximum = maximum});
+    geometry.owner = id;
+    geometry.viewport = cui_scroll_viewport_id(id);
+    geometry.content = cui_scroll_content_id(id);
+    const bool ok = cui_scroll_private_project_y(ui, theme, state, options, geometry);
     cui_end_box(ui);
     return ok;
 }

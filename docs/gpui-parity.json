@@ -11911,6 +11911,19 @@
           ]
         },
         {
+          "name": "same-frame retained Settings height beside a growing editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SETTINGS.md",
+            "docs/design/TEXTAREA_SIBLING_REFLOW.md"
+          ],
+          "scope": "Headless retained C verifies same-frame layout and scrollbars in compact and resizable Settings, including virtual and ordinary groups. Tests cover editing, stable scroll offset, omission at zero height, popup dismissal and resuming the prior selection.",
+          "limitations": [
+            "This edit-frame height path requires a single filling Settings pane before a trailing auto-growing Textarea in an ordinary definite Column."
+          ]
+        },
+        {
           "name": "sized Settings in a composed Dialog Body",
           "status": "tested",
           "evidence": [

@@ -595,6 +595,21 @@ cmake --build build --target bridge_typography_example
 ./build/bridge_typography_example --native third_party/inter/Inter-Regular.otf third_party/inter/Inter-Bold.otf
 ```
 
+To compare variable font widths in a native window, download
+`NotoSans[wdth,wght].ttf` and pass its path after the body font.
+[Google Fonts Noto Sans files](https://github.com/google/fonts/tree/main/ofl/notosans)
+
+```sh
+./build/bridge_typography_example --native-width third_party/inter/Inter-Regular.otf '/path/to/NotoSans[wdth,wght].ttf'
+```
+
+Use **Use condensed heading** to change the width axis from 100 to 75 while
+keeping the size and weight. Resize the window to see the heading wrap in the
+available width. The heading can use up to three visual rows. Changing the
+size or face preserves edits in the note. The example registers two family IDs
+with `cui_bridge_register_font_face_with_axes_v1` and uses the body face as a
+glyph fallback.
+
 Run the executable without arguments for a headless layout and click check.
 Python, JavaScript, TypeScript, Go and Rust currently expose the V1 size and
 foreground subset. Registration and V2 authoring are available to C callers.

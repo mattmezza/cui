@@ -172,10 +172,14 @@ if(TARGET cui_sdl3)
  add_test(NAME bridge_typography_axes COMMAND bridge_typography_example --check-axes
   ${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf
   ${CUI_BRIDGE_ROOT}/tests/fixtures/text_variations/CuiTestVariable.ttf)
+ add_test(NAME bridge_typography_width COMMAND bridge_typography_example --check-width
+  ${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf
+  ${CUI_BRIDGE_ROOT}/tests/fixtures/text_variations/CuiTestVariable.ttf)
  add_test(NAME bridge_typography_collection COMMAND bridge_typography_example --check-collection
   ${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf
   ${CUI_BRIDGE_ROOT}/tests/fixtures/text_variations/CuiTestCollection.ttc)
- set_tests_properties(bridge_typography_native bridge_typography_axes bridge_typography_collection
+ set_tests_properties(bridge_typography_native bridge_typography_axes bridge_typography_width
+  bridge_typography_collection
   PROPERTIES TIMEOUT 20
   ENVIRONMENT "SDL_RENDER_DRIVER=software")
  if(TARGET cui_bidi)

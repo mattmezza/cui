@@ -613,7 +613,11 @@ paint mode. [Browser font preview](docs/TYPOGRAPHY.md#try-font-families-in-the-b
 Noto Sans and its condensed instance compare the same variable face at widths
 100 and 75. The preview loads the font on demand and uses the selected width
 for both wrapping and solid or gradient paint. The C guide reproduces the
-setup with two family IDs. [Condensed preview](docs/TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c)
+setup with two family IDs. The retained SDL workspace demonstrates switching
+between the two widths while preserving an editable note. An isolated native
+check exercises reflow and both Button activations.
+[Condensed preview](docs/TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c)
+[Native workspace](docs/TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
 Canvas paragraph reflow measures the full line before choosing to wrap, then
 uses each emitted row's measured advance for placement and gradients. Headless
 Chromium verifies centered Geist runs that measure narrower or wider than the

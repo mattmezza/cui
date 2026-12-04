@@ -144,6 +144,20 @@ These widths contribute to ordinary Rows and fitting Columns, so a neighboring
 growing TextView wraps at its updated width during resize. Opening the palette
 leaves the trigger's layout width unchanged.
 
+A definite Column can place a ColorPicker above or below a TextView with
+height `-1`. The inline control reserves its full height, including the
+HSV plane, channels, hex preview and theme spacing. Palette mode reserves
+the trigger height at the current design size and scoped typography. The
+floating palette stays outside the flow when open. For a toolbar in that
+Column, put the picker in an ordinary Row with definite width and automatic
+height. The appearance preferences example puts a palette trigger below a
+filling preview.
+
+If input changes the measured caption height after the filling TextView has
+already been submitted, the host requests a fresh frame with the updated
+reservation. Controls before the TextView update its reservation in the same
+step.
+
 ### Read and replace the retained value
 
 The owner can call `cui_bridge_get_color_rgba` for the live packed value and

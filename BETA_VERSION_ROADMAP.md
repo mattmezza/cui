@@ -1053,8 +1053,9 @@ including a padded fitting Column, custom action-slot width and Remove overhang.
 Headless C checks the first narrow frame and one typed Open during resize.
 [Attachment layout](docs/MEDIA.md#place-a-file-card-beside-a-growing-document)
 Inline and palette ColorPicker widths also participate in Rows and fitting
-Columns. Headless C checks TextView wrapping and a single color change or
-popup-open notice during resize.
+Columns. Both modes reserve height above or below a filling document in a
+definite Column. Headless C checks wrapping, a single color change during
+resize, and a steady trigger footprint during popup open and dismissal.
 [ColorPicker layout](docs/COLOR_PICKER_POPUP.md#place-a-colorpicker-beside-a-document)
 A retained Sidebar reserves its current expanded or collapsed width in an
 ordinary Row and inside a fitting Column. Headless C verifies same-frame

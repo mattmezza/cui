@@ -6298,6 +6298,16 @@
           "scope": "Ordinary retained inline and palette ColorPicker reserve their current width before a growing TextView wraps, including inside a fitting padded Column. Headless C verifies a keyboard channel change and pointer popup open during resize. Table, Dock, Settings and notification slots retain their own sizing."
         },
         {
+          "name": "retained color controls beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "bindings/bridge/examples/color_picker_preferences.c",
+            "docs/COLOR_PICKER_POPUP.md"
+          ],
+          "scope": "An inline or palette ColorPicker reserves its current height in a definite Column, directly or inside a definite-width Row. Headless C checks both sibling orders, font and width changes, a single keyboard color change during resize, and stable palette height during open and dismissal."
+        },
+        {
           "name": "retained typed change callbacks",
           "status": "tested",
           "evidence": [

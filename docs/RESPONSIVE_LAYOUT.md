@@ -366,6 +366,8 @@ Rows and fitting Columns. Clear is only visible while a date is selected.
 An ordinary ColorPicker contributes its inline control width with theme
 padding, or just its trigger width in palette mode. The floating palette
 leaves room for the neighboring document at the same width while open.
+Both modes also reserve their in-flow height above or below a filling
+viewport in a definite Column, including inside an ordinary definite-width Row.
 [ColorPicker layout](COLOR_PICKER_POPUP.md#place-a-colorpicker-beside-a-document)
 A retained Sidebar contributes its configured width in the expanded state,
 or 255 logical pixels at zero. Its collapsed icon rail contributes 48 pixels.

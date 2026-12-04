@@ -4,6 +4,7 @@
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_scroll_focus_internal.h"
 #include "cui/cui_choice.h"
+#include "cui_button_paint_internal.h"
 #include "cui_color_picker_popup_internal.h"
 #include "cui_input_private.h"
 #include <math.h>
@@ -33,17 +34,36 @@ static void cui_color_popup_chip(cui_context *ui, void *user) {
     cui_end_box(ui);
 }
 
+static cui_str cui_color_popup_trigger_label(cui_str name, cui_str placeholder,
+                                             cui_color_hsla_value value, bool round_bytes,
+                                             char hex[10], cui_color *fill) {
+    if (value.present && cui_color_hsla_entry_private_format(value.color, round_bytes, hex)) {
+        if (fill)
+            *fill = cui_color_hsla_entry_private_color(value.color, round_bytes);
+        return cui_string(hex);
+    }
+    return placeholder.length ? placeholder : name;
+}
+
+bool cui_color_picker_popup_preferred_height(cui_context *ui, const cui_theme *theme, cui_str name,
+                                             cui_color_hsla_value value,
+                                             cui_color_picker_popup_options options,
+                                             bool round_bytes, cui_text_defaults_v2 defaults,
+                                             float *height) {
+    char hex[10];
+    const cui_str label =
+        cui_color_popup_trigger_label(name, options.placeholder, value, round_bytes, hex, NULL);
+    return cui_button_preferred_height(ui, theme, label, options.design_size, defaults, height);
+}
+
 static void cui_color_popup_trigger(cui_context *ui, cui_id id, const cui_theme *theme,
                                     cui_str name, cui_color_hsla_value value,
                                     cui_color_picker_popup_options options, bool open,
                                     bool round_bytes) {
     char hex[10];
-    cui_str label = options.placeholder.length ? options.placeholder : name;
     cui_color fill = {0};
-    if (value.present && cui_color_hsla_entry_private_format(value.color, round_bytes, hex)) {
-        label = cui_string(hex);
-        fill = cui_color_hsla_entry_private_color(value.color, round_bytes);
-    }
+    const cui_str label =
+        cui_color_popup_trigger_label(name, options.placeholder, value, round_bytes, hex, &fill);
     cui_button_paint(ui, id, theme, label,
                      (cui_button_options){.variant = CUI_BUTTON_OUTLINE,
                                           .disabled = options.disabled,

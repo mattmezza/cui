@@ -557,7 +557,9 @@ Their heights also contribute beside a filling viewport, directly in a
 definite Column or in a definite-width content-sized Row. See
 `docs/RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport`.
 An ordinary retained ColorPicker reserves its inline width and theme padding,
-or its palette trigger width. Its floating popup preserves that reservation.
+or its palette trigger width. In a definite Column it also reserves the inline
+or trigger height beside a viewport with height `-1`. The floating popup
+preserves the trigger footprint.
 A retained Sidebar reserves its configured or default 255-pixel expanded
 width and a 48-pixel collapsed width before its neighbor wraps. Set Sidebar
 height to `-1` to fill the workspace Row and move the pinned account footer

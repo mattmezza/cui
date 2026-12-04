@@ -800,6 +800,36 @@ bool cui_time_field(cui_context *ui, cui_id id, const cui_theme *t, cui_str name
 float cui_picker_color_content_width(float requested) {
     return isfinite(requested) && requested >= 120 ? fminf(requested, 1000) : 240;
 }
+
+enum { CUI_COLOR_TRACK_HEIGHT = 20, CUI_COLOR_CHANNEL_HEIGHT = 40, CUI_COLOR_SWATCH_SIZE = 24 };
+
+static float cui_picker_color_plane_height(float width) {
+    return width * .6f;
+}
+
+static float cui_picker_layout_spacing(float value) {
+    return isfinite(value) ? truncf(fminf(fmaxf(value, 0), 65535)) : 0;
+}
+
+bool cui_picker_color_preferred_height(cui_context *ui, const cui_theme *t, cui_color color,
+                                       cui_color_picker_options options, float *height) {
+    char hex[10];
+    cui_color_format_hex(color, options.alpha, hex, sizeof hex);
+    const float width = cui_picker_color_content_width(options.width);
+    float label_height;
+    if (!cui_core_measure_fitting_text_height(ui, cui_string(hex), t->font_size, 0,
+                                              (cui_text_style){0}, width, &label_height))
+        return false;
+    const unsigned tracks = options.alpha ? 2 : 1;
+    const unsigned channels = options.alpha ? 4 : 3;
+    const unsigned gaps = 1 + tracks + channels + (options.palette_count > 0);
+    *height = cui_picker_color_plane_height(width) + tracks * CUI_COLOR_TRACK_HEIGHT +
+              channels * CUI_COLOR_CHANNEL_HEIGHT + fmaxf(CUI_COLOR_SWATCH_SIZE, label_height) +
+              (options.palette_count ? CUI_COLOR_SWATCH_SIZE : 0) +
+              gaps * cui_picker_layout_spacing(t->gap) + 2 * cui_picker_layout_spacing(t->padding);
+    return isfinite(*height);
+}
+
 bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_state *state,
                       cui_color *color, cui_color_picker_options options) {
     if (!t || !state || !color || (!options.palette && options.palette_count) ||
@@ -807,21 +837,22 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
         return false;
     bool changed = cui_base_color_picker(ui, id, state, color, options);
     const float width = cui_picker_color_content_width(options.width);
+    const float plane_height = cui_picker_color_plane_height(width);
     cui_begin_box(
         ui, id,
         (cui_box){
             .gap = t->gap, .padding = t->padding, .radius = t->radius, .background = t->surface});
-    cui_begin_box(ui, cui_color_part_id(id, 2), (cui_box){.width = width, .height = width * .6f});
+    cui_begin_box(ui, cui_color_part_id(id, 2), (cui_box){.width = width, .height = plane_height});
     for (unsigned y = 0; y < 8; ++y) {
         cui_begin_box(ui, cui_picker_style_id(id, 1000 + y),
-                      (cui_box){.row = true, .height = width * .6f / 8});
+                      (cui_box){.row = true, .height = plane_height / 8});
         for (unsigned x = 0; x < 12; ++x) {
             cui_hsv hsv = {state->hsv.hue, x / 11.f, 1 - y / 7.f, 1};
             bool marker = (unsigned)lroundf(state->hsv.saturation * 11) == x &&
                           (unsigned)lroundf((1 - state->hsv.value) * 7) == y;
             cui_begin_box(ui, cui_picker_style_id(id, 1100 + y * 12 + x),
                           (cui_box){.width = width / 12,
-                                    .height = width * .6f / 8,
+                                    .height = plane_height / 8,
                                     .background = cui_color_from_hsv(hsv),
                                     .border = marker ? t->focus : (cui_color){0},
                                     .border_width = marker ? 2 : 0});
@@ -831,24 +862,27 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
     }
     cui_end_box(ui);
     cui_begin_box(ui, cui_color_part_id(id, 1),
-                  (cui_box){.row = true, .width = width, .height = 20});
+                  (cui_box){.row = true, .width = width, .height = CUI_COLOR_TRACK_HEIGHT});
     for (unsigned x = 0; x < 24; ++x) {
         cui_begin_box(ui, cui_picker_style_id(id, 1300 + x),
                       (cui_box){.width = width / 24,
-                                .height = 20,
+                                .height = CUI_COLOR_TRACK_HEIGHT,
                                 .background = cui_color_from_hsv((cui_hsv){x * 15.f, 1, 1, 1})});
         cui_end_box(ui);
     }
     cui_end_box(ui);
     if (options.alpha) {
-        cui_begin_box(
-            ui, cui_color_part_id(id, 3),
-            (cui_box){.row = true, .width = width, .height = 20, .background = t->border});
+        cui_begin_box(ui, cui_color_part_id(id, 3),
+                      (cui_box){.row = true,
+                                .width = width,
+                                .height = CUI_COLOR_TRACK_HEIGHT,
+                                .background = t->border});
         for (unsigned x = 0; x < 16; ++x) {
             cui_color c = *color;
             c.a = (uint8_t)(x * 17);
-            cui_begin_box(ui, cui_picker_style_id(id, 1400 + x),
-                          (cui_box){.width = width / 16, .height = 20, .background = c});
+            cui_begin_box(
+                ui, cui_picker_style_id(id, 1400 + x),
+                (cui_box){.width = width / 16, .height = CUI_COLOR_TRACK_HEIGHT, .background = c});
             cui_end_box(ui);
         }
         cui_end_box(ui);
@@ -861,7 +895,7 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
         cui_id part = cui_color_part_id(id, 20 + i);
         cui_begin_box(ui, part,
                       (cui_box){.width = width,
-                                .height = 40,
+                                .height = CUI_COLOR_CHANNEL_HEIGHT,
                                 .gap = 4,
                                 .radius = t->radius,
                                 .border = cui_focused(ui) == part ? t->focus : t->border,
@@ -881,8 +915,8 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
     cui_begin_box(ui, cui_picker_style_id(id, 1600),
                   (cui_box){.row = true, .gap = t->gap, .width = width, .clip = true});
     cui_begin_box(ui, cui_picker_style_id(id, 1601),
-                  (cui_box){.width = 24,
-                            .height = 24,
+                  (cui_box){.width = CUI_COLOR_SWATCH_SIZE,
+                            .height = CUI_COLOR_SWATCH_SIZE,
                             .background = *color,
                             .border = t->border,
                             .border_width = 1});
@@ -893,8 +927,8 @@ bool cui_color_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_color_
         cui_begin_box(ui, cui_picker_style_id(id, 1700), (cui_box){.row = true, .gap = 4});
         for (size_t i = 0; i < options.palette_count; ++i) {
             cui_begin_box(ui, cui_color_part_id(id, 100 + (unsigned)i),
-                          (cui_box){.width = 24,
-                                    .height = 24,
+                          (cui_box){.width = CUI_COLOR_SWATCH_SIZE,
+                                    .height = CUI_COLOR_SWATCH_SIZE,
                                     .background = options.palette[i],
                                     .border = t->border,
                                     .border_width = 1,

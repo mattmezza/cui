@@ -6234,6 +6234,110 @@ static void popup_triggers_reserve_preview_height(bool in_row, bool trailing) {
     cui_bridge_destroy(app);
 }
 
+static void color_picker_reserves_preview_height(bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 560};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.padding = 9.75f;
+    app->theme.gap = 7.5f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Appearance");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node tools = in_row ? add(app, root, CUI_BRIDGE_ROW, "Colors") : root;
+    const cui_bridge_node picker = add(app, tools, CUI_BRIDGE_COLOR_PICKER, "Accent");
+    if (!trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    if (in_row)
+        assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "## Theme preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_color_rgba(app, picker, UINT32_C(0x158a72ff)) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 56,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, tools, &type) == CUI_BRIDGE_OK);
+    const float heights[] = {560, 540, 520, 520, 520, 560};
+    const cui_id red = cui_color_part_id(bridge_node(app, picker)->id, 20);
+    float trigger_height = 0, inline_height = 0;
+    for (unsigned frame = 0; frame < sizeof heights / sizeof *heights; ++frame) {
+        if (frame == 1) {
+            assert(cui_bridge_set_visual_size(app, picker, 187.5f, 0) == CUI_BRIDGE_OK);
+            app->theme.font_size = 48;
+            cui_focus(app->ui, red);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        } else if (frame == 2) {
+            const cui_bridge_color_picker_popup_config_v1 popup = {.struct_size = sizeof popup};
+            assert(cui_bridge_color_picker_set_popup_v1(app, picker, &popup) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, picker, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+        } else if (frame == 3) {
+            const cui_bridge_rect hit = bounds(app, picker);
+            const float x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        } else if (frame == 4) {
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        } else if (frame == 5) {
+            assert(cui_bridge_color_picker_set_popup_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+        }
+        app->height = heights[frame];
+        step_width(app, 760 - 9 * frame);
+        const cui_bridge_rect color = bounds(app, picker), view = bounds(app, preview),
+                              bottom = bounds(app, footer);
+        const cui_bridge_rect occupied = in_row ? bounds(app, tools) : color;
+        if (fabsf(view.height + occupied.height + bottom.height + 16 - (app->height - 32)) >= .02f)
+            fprintf(stderr, "ColorPicker frame %u, row %d, trailing %d: picker %.2f, pane %.2f\n",
+                    frame, in_row, trailing, occupied.height, view.height);
+        assert(view.height > 0);
+        assert(fabsf(view.height + occupied.height + bottom.height + 16 - (app->height - 32)) <
+               .02f);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+        if (trailing)
+            assert(fabsf(occupied.y - (view.y + view.height + 8)) < .02f);
+        else
+            assert(fabsf(view.y - (occupied.y + occupied.height + 8)) < .02f);
+        if (frame == 1) {
+            inline_height = color.height;
+            cui_bridge_notification_v1 notice;
+            char data[16];
+            uint32_t needed;
+            assert(cui_bridge_poll_value_notification_v1(
+                       app, sizeof notice, CUI_BRIDGE_VALUE_COLOR_RGBA_V1, &notice, data,
+                       sizeof data, &needed) == CUI_BRIDGE_OK);
+            assert(notice.node.slot == picker.slot && notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+                   notice.payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_RGBA &&
+                   notice.payload.color_rgba == UINT32_C(0x168a72ff));
+        }
+        if (frame == 2) {
+            assert(color.height >= 56 && color.height < inline_height);
+            trigger_height = color.height;
+        }
+        if (frame == 3 || frame == 4) {
+            assert(color.height == trigger_height);
+            assert(bridge_node(app, picker)->color_popup->state.overlay.open == (frame == 3));
+        }
+        if (frame == 5)
+            assert(color.height == inline_height);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void media_header_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -8108,6 +8212,10 @@ int main(void) {
     popup_triggers_reserve_preview_height(false, true);
     popup_triggers_reserve_preview_height(true, false);
     popup_triggers_reserve_preview_height(true, true);
+    color_picker_reserves_preview_height(false, false);
+    color_picker_reserves_preview_height(false, true);
+    color_picker_reserves_preview_height(true, false);
+    color_picker_reserves_preview_height(true, true);
     media_header_reserves_preview_height(false, false);
     media_header_reserves_preview_height(false, true);
     media_header_reserves_preview_height(true, false);

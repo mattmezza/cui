@@ -96,8 +96,11 @@ int main(int argc, char **argv) {
     cui_bridge_node root;
     CHECK(cui_bridge_node_create(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "appearance",
                                  &root) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "preview", &view.preview) ==
-          CUI_BRIDGE_OK);
+    CHECK(cui_bridge_node_create(
+              view.app, root, notification || data_table ? CUI_BRIDGE_LABEL : CUI_BRIDGE_TEXT_VIEW,
+              "preview", &view.preview) == CUI_BRIDGE_OK);
+    if (!notification && !data_table)
+        CHECK(cui_bridge_set_visual_size(view.app, view.preview, -1, -1) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.preview, "Preview accent #228866FF") == CUI_BRIDGE_OK);
     cui_bridge_node picker_parent = root, card = {0}, table = {0};
     const uint32_t rows[] = {101, 202};

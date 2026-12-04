@@ -2465,7 +2465,7 @@
       ],
       "state_ownership": "Caller owns item descriptors/content; no separate list model.",
       "interaction": "cui_description_render_fn composes custom values; child controls provide actions.",
-      "usage": "Submit label/value descriptors each frame. Default horizontal labels use half their allocated cell width, up to 120 logical pixels, including in a growing Row pane. Built-in text inherits scoped typography. In retained C, use cui_bridge_set_visual_size for fixed or growing width with intrinsic height, and cui_bridge_set_design_size for a named size.",
+      "usage": "Submit label/value descriptors each frame. Default horizontal labels use half their allocated cell width, up to 120 logical pixels, including in a growing Row pane. Built-in text inherits scoped typography. In retained C, use cui_bridge_set_visual_size for fixed or growing width with intrinsic height, and cui_bridge_set_design_size for a named size. In a definite Column the list can reserve its wrapped height beside a filling viewport, including inside a definite Row with an action.",
       "docs": [
         "docs/DESCRIPTION_LIST.md",
         "docs/DESIGN_SIZES.md"

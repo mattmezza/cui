@@ -61,6 +61,24 @@ navigation moves above it. The details share the Row with a project Table.
 The [preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 shows named sizes.
 
+## Reserve details height beside a filling viewport
+
+In a definite retained Column, a DescriptionList reserves the current
+height of its wrapped rows before the remaining space goes to a filling
+viewport. Place the details above or below the viewport. The Column can
+also contain a definite Row where the details share space with an action.
+
+```c
+cui_bridge_set_gap(app, project_column, 8);
+cui_bridge_set_visual_size(app, details, -1, 0);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+The allocation follows changes to the list's width, text, named size and
+inherited line height on the current frame. Width zero also fits a definite
+Column. Use a positive width to keep the list's lane fixed while the viewport
+resizes. Very narrow cells without a measurable text lane use ordinary layout.
+
 `tests/unit/test_description.c` covers grouping, oversized spans, separators,
 first-frame and resized fractions, all four themes/sizes/layouts/border modes,
 custom content, wrapped row height, percentage labels, and invalid IDs.

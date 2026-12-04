@@ -960,7 +960,7 @@ Retained API `cui_bridge_carousel_adjacent_v1`, `cui_bridge_carousel_step_v1`, `
 
 **Interaction:** cui_description_render_fn composes custom values; child controls provide actions.
 
-**Usage:** Submit label/value descriptors each frame. Default horizontal labels use half their allocated cell width, up to 120 logical pixels, including in a growing Row pane. Built-in text inherits scoped typography. In retained C, use cui_bridge_set_visual_size for fixed or growing width with intrinsic height, and cui_bridge_set_design_size for a named size.
+**Usage:** Submit label/value descriptors each frame. Default horizontal labels use half their allocated cell width, up to 120 logical pixels, including in a growing Row pane. Built-in text inherits scoped typography. In retained C, use cui_bridge_set_visual_size for fixed or growing width with intrinsic height, and cui_bridge_set_design_size for a named size. In a definite Column the list can reserve its wrapped height beside a filling viewport, including inside a definite Row with an action.
 
 API: `cui_description_list`, `cui_bridge_set_visual_size`, `cui_bridge_set_text_defaults_v2`, `cui_bridge_set_design_size`. [Public header](../include/cui/cui_description.h); [guide](DESCRIPTION_LIST.md).
 

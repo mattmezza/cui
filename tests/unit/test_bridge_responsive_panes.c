@@ -3626,6 +3626,93 @@ static void responsive_project_details(void) {
     cui_bridge_destroy(app);
 }
 
+static void description_reserves_viewport(bool trailing, bool in_row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 740,
+                                        .height = 880};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Project");
+    cui_bridge_node viewport;
+    if (trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Overview");
+    const cui_bridge_node panel = in_row ? add(app, page, CUI_BRIDGE_ROW, "Project details") : page;
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, panel, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, panel, 8) == CUI_BRIDGE_OK);
+        const cui_bridge_node edit = add(app, panel, CUI_BRIDGE_BUTTON, "Edit");
+        assert(cui_bridge_set_text(app, edit, "Edit") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node list = add(app, panel, CUI_BRIDGE_DESCRIPTION_LIST, "Metadata");
+    const cui_bridge_node area = add(app, list, CUI_BRIDGE_ITEM, "Region");
+    const char *summary = "Southwest and nearby cities";
+    const char *updated = "Coastal communities after the latest regional review";
+    assert(cui_bridge_set_text(app, area, "Area") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, area, summary) == CUI_BRIDGE_OK);
+    const char *const labels[] = {"Owner", "Team", "Status"};
+    for (size_t i = 0; i < sizeof labels / sizeof labels[0]; ++i) {
+        const cui_bridge_node item = add(app, list, CUI_BRIDGE_ITEM, labels[i]);
+        assert(cui_bridge_set_text(app, item, labels[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_detail_text(app, item, i ? "Core" : "") == CUI_BRIDGE_OK);
+    }
+    if (!trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Overview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 18,
+        .line_height = 26,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, list, in_row ? -1 : 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "Project overview") == CUI_BRIDGE_OK);
+    const float widths[] = {740, 445, 445, 740};
+    cui_id value_id = 0;
+    float wide_height = 0, narrow_height = 0;
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        if (i == 2) {
+            assert(cui_bridge_set_detail_text(app, area, updated) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, list, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+        }
+        if (i == 3)
+            assert(cui_bridge_set_visual_size(app, list, 390, 0) == CUI_BRIDGE_OK);
+        step_width(app, widths[i]);
+        const cui_bridge_rect list_box = bounds(app, list), doc = bounds(app, viewport);
+        const cui_bridge_rect section = in_row ? bounds(app, panel) : list_box;
+        const cui_bridge_rect bottom = bounds(app, footer);
+        const cui_bridge_rect first = trailing ? doc : section;
+        const cui_bridge_rect second = trailing ? section : doc;
+        assert(doc.height > 0 && list_box.height == section.height);
+        assert(fabsf(first.y + first.height + 8 - second.y) < .01f);
+        assert(fabsf(second.y + second.height + 8 - bottom.y) < .01f);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .01f);
+        const cui_semantic value = description_label(app, i < 2 ? summary : updated);
+        if (!i) {
+            value_id = value.id;
+            wide_height = list_box.height;
+        }
+        assert(value_id && value.id == value_id && value.tab_index < 0);
+        if (i == 1) {
+            narrow_height = list_box.height;
+            assert(narrow_height > wide_height);
+        }
+        if (i == 2)
+            assert(list_box.height > narrow_height);
+        if (i == 3)
+            assert(list_box.width == 390);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void progress_fits_shared_row(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7559,6 +7646,8 @@ int main(void) {
     automatic_number_reserves_its_current_row_width();
     progress_fits_shared_row();
     responsive_project_details();
+    description_reserves_viewport(false, false);
+    description_reserves_viewport(true, true);
     workspace(true);
     workspace(false);
     panes_fit_current_content();

@@ -9932,6 +9932,16 @@
           "scope": "The retained workspace gives the list and a Table equal shares of a definite Row. The runnable wide and stacked layouts check both allocations."
         },
         {
+          "name": "retained height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_description.c",
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/DESCRIPTION_LIST.md#reserve-details-height-beside-a-filling-viewport"
+          ],
+          "scope": "Built-in text contributes the current row heights in a definite Column, including a DescriptionList that shares a Row with an action. Tests check width, value and design size changes, scoped text, and passive semantic identity."
+        },
+        {
           "name": "list semantics",
           "status": "tested",
           "evidence": [

@@ -21,6 +21,7 @@
 #include "../components/cui_control_width_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_date_time_picker_internal.h"
+#include "../components/cui_description_layout_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_dock_close_internal.h"
 #include "../components/cui_form_layout_internal.h"
@@ -22127,24 +22128,31 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
     if (!cui_sidebar(app->ui, node->id, &app->theme, &node->sidebar_state, entries, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
-static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_record *node) {
-    cui_description_item items[64];
+static size_t bridge_description_items(const cui_bridge_app *app,
+                                       const cui_bridge_node_record *node,
+                                       cui_description_item items[64]) {
     size_t count = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
-        cui_bridge_node_record *item = &app->nodes[child];
+        const cui_bridge_node_record *item = &app->nodes[child];
         items[count++] = (cui_description_item){
             .id = item->id, .label = cui_string(item->text), .value = cui_string(item->detail)};
     }
+    return count;
+}
+static cui_description_options bridge_description_options(const cui_bridge_node_record *node,
+                                                          float available) {
     cui_description_options options = cui_description_options_default();
-    options.width = node->visual_width;
-    if (options.width <= 0) {
-        const float width = bridge_layout_parent_width(app, node);
-        if (width == 0)
-            return;
-        if (width > 0)
-            options.width = width;
-    }
+    options.width = node->visual_width > 0 || available < 0 ? node->visual_width : available;
     options.design_size = (cui_design_size)node->size;
+    return options;
+}
+static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_record *node) {
+    const float available = node->visual_width <= 0 ? bridge_layout_parent_width(app, node) : -1;
+    if (available == 0)
+        return;
+    cui_description_item items[64];
+    const size_t count = bridge_description_items(app, node, items);
+    const cui_description_options options = bridge_description_options(node, available);
     if (!cui_description_list(app->ui, node->id, &app->theme, items, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
@@ -25869,6 +25877,13 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_button_group_height(app, child, defaults, width, height);
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
         return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
+    if (child->kind == CUI_BRIDGE_DESCRIPTION_LIST) {
+        cui_description_item items[64];
+        const size_t count = bridge_description_items(app, child, items);
+        const cui_description_options options = bridge_description_options(child, width);
+        return cui_description_measure_height(app->ui, &app->theme, items, count, options, defaults,
+                                              height);
+    }
     return bridge_measure_inline_control_height(app, child, defaults, height);
 }
 
@@ -25967,7 +25982,8 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                                                      &taken))
                 return false;
         } else {
-            if (child->kind == CUI_BRIDGE_INPUT && growing && available == 0)
+            if ((child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST) &&
+                growing && available == 0)
                 continue;
             if (!bridge_measure_flow_control_height(app, child, type, available, &taken))
                 return false;
@@ -26198,6 +26214,14 @@ static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
     return pane->kind == CUI_BRIDGE_GROUP_BOX || pane->kind == CUI_BRIDGE_FORM ||
            (pane->visual_height == 0 && bridge_responsive_container(pane));
 }
+static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane, float width) {
+    return pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
+           pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
+           pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+           ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
+           bridge_measures_flow_height(pane) ||
+           (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);
+}
 
 typedef struct {
     float remaining;
@@ -26221,13 +26245,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
         ++children;
         if (bridge_fills_layout_height(pane))
             ++growers;
-        else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
-                 pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
-                 pane->kind == CUI_BRIDGE_BUTTON_GROUP ||
-                 ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) &&
-                  width > 0) ||
-                 bridge_measures_flow_height(pane) ||
-                 (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
+        else if (bridge_column_premeasures_height(pane, width))
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
             float height;
@@ -26268,69 +26286,18 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                 before_grower = false;
                 continue;
             }
-            if (pane->kind == CUI_BRIDGE_INPUT) {
-                float height;
-                if (!bridge_measure_input_height(app, pane, defaults, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
+            if (!bridge_column_premeasures_height(pane, width))
                 continue;
-            }
-            if (pane->kind == CUI_BRIDGE_TOOLBAR) {
-                float height;
-                if (!bridge_measure_toolbar_height(app, pane, defaults, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
-                continue;
-            }
-            if (pane->kind == CUI_BRIDGE_BUTTON_GROUP) {
-                float height;
-                if (!bridge_measure_button_group_height(app, pane, defaults, width, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
-                continue;
-            }
-            if (bridge_measures_flow_height(pane)) {
-                float height;
-                /* Reserve later editors at their current widths before mounting a filling pane. */
-                bridge_flow_textareas textareas = {.premeasure = !before_grower};
-                if (!bridge_measure_flow_container_height(app, pane, defaults, width,
-                                                          assigned_widths, &textareas, &height))
-                    return (bridge_column_height_plan){0};
-                if (textareas.has_intrinsic) {
-                    pane->flow_height_reservation = height;
-                    has_intrinsic_textarea = true;
-                }
-                remaining -= height;
-                continue;
-            }
-            if (pane->kind == CUI_BRIDGE_ALERT) {
-                float height;
-                if (!cui_alert_measure_text(app->ui, &app->theme, bridge_alert_options(pane),
-                                            defaults, width, NULL, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
-                continue;
-            }
-            if (pane->kind == CUI_BRIDGE_STATUS_BAR) {
-                float height;
-                if (!bridge_measure_status_bar_height(app, pane, defaults, width, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
-                continue;
-            }
-            if (pane->kind == CUI_BRIDGE_INPUT_GROUP || pane->kind == CUI_BRIDGE_NUMBER_INPUT) {
-                float height;
-                if (!bridge_measure_grouped_editor_height(app, pane, defaults, width, &height))
-                    return (bridge_column_height_plan){0};
-                remaining -= height;
-                continue;
-            }
-            if (pane->kind != CUI_BRIDGE_LABEL)
-                continue;
-            const float available = bridge_column_label_width(pane, width);
             float height;
-            if (!bridge_measure_label_height(app, pane, defaults, available, &height))
+            /* Reserve later editors at their current widths before mounting a filling pane. */
+            bridge_flow_textareas textareas = {.premeasure = !before_grower};
+            if (!bridge_measure_flow_child_height(app, pane, defaults, width, assigned_widths,
+                                                  &textareas, &height))
                 return (bridge_column_height_plan){0};
+            if (textareas.has_intrinsic) {
+                pane->flow_height_reservation = height;
+                has_intrinsic_textarea = true;
+            }
             remaining -= height;
         }
     }

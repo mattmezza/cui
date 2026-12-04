@@ -522,6 +522,9 @@ A retained Form with measurable controls contributes the field heights,
 wrapped labels and help text, and gaps at its current width. The same
 allocation works above or below the viewport as labels switch between
 inline and stacked. [Form and a growing viewport](FORMS.md#reserve-form-height-beside-a-growing-viewport)
+A retained DescriptionList reserves its wrapped rows at the current width.
+It can sit before or after the viewport, directly in the Column or inside
+a definite Row. [DescriptionList and a filling viewport](DESCRIPTION_LIST.md#reserve-details-height-beside-a-filling-viewport)
 An ordinary retained Label also contributes its current wrapped height. To
 choose alignment, clipping or a wrap policy, configure the Label with
 `cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting

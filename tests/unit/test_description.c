@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../src/components/cui_description_layout_internal.h"
 #include "cui/cui_description.h"
 #include <assert.h>
 #include <math.h>
@@ -341,7 +342,46 @@ static void pane_typography(void) {
     cui_destroy(ui);
 }
 
+static void measure_built_in_rows(void) {
+    cui_context *ui = cui_create((cui_config){.width = 900, .height = 1400});
+    const cui_theme theme = cui_theme_dark();
+    const cui_description_item items[] = {
+        {.id = 100, .label = {"Release", 7}, .value = cui_string("After the final quality review")},
+        {.id = 200, .label = {"Assigned to", 11}, .value = cui_string("Core"), .span = 2},
+        {.id = 300, .separator = true},
+        {.id = 400, .label = cui_string("Area\nOwner"), .value = cui_string(""), .span = 6},
+    };
+    const cui_text_defaults_v2 type = {
+        .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 27.5f,
+    };
+    assert(ui);
+    for (unsigned variant = 0; variant < 12; ++variant) {
+        cui_description_options o = cui_description_options_default();
+        o.width = variant % 3 == 0 ? 360 : 610;
+        o.vertical = (variant & 1) != 0;
+        o.unbordered = (variant & 2) != 0;
+        o.design_size = variant & 4 ? CUI_DESIGN_XL : CUI_DESIGN_INHERIT;
+        o.custom_label_width = variant >= 4;
+        o.label_width_percent = variant >= 8;
+        o.label_width = o.label_width_percent ? .35f : 64;
+        assert(cui_begin_frame(ui, 900, 1400, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = o.width});
+        const cui_text_defaults_v2 defaults = variant & 1 ? type : (cui_text_defaults_v2){0};
+        assert(cui_set_text_defaults_v2(ui, defaults));
+        float predicted;
+        assert(cui_description_measure_height(ui, &theme, items, 4, o, defaults, &predicted));
+        assert(cui_description_list(ui, 20, &theme, items, 4, o));
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        near(cui_bounds(ui, 20).h, predicted);
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
+    measure_built_in_rows();
     sibling_allocated_labels();
     pane_typography();
     narrow_default_label();

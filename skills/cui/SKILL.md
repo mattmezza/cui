@@ -1803,6 +1803,10 @@ beside a fixed sibling. Built-in text inherits the pane's typography.
 In retained C, call `cui_bridge_set_visual_size(app, details, -1, 0)` to
 fill a Column or share a definite Row with intrinsic height.
 See `docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane`.
+In a definite Column, put retained details before or after a filling
+viewport. Wrapped rows reserve their height on the current frame, including
+inside a definite Row beside an action. See
+`docs/DESCRIPTION_LIST.md#reserve-details-height-beside-a-filling-viewport`.
 
 Stepper captions and status labels share box typography in immediate and
 retained C. Inherit uses the scope's font size. A named size chooses the

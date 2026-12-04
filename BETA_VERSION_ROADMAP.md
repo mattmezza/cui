@@ -787,6 +787,10 @@ logical pixels. Headless C verifies first-frame sizing beside a fixed sibling,
 authored label widths, stable label identity, and intrinsic height on resize.
 The responsive workspace includes retained project details.
 [DescriptionList guide](docs/DESCRIPTION_LIST.md#fit-project-details-to-a-pane)
+Retained DescriptionList also reserves its wrapped height beside a filling
+viewport, including a definite Row with a sibling action. Headless C checks
+both orders, scoped text, fixed and growing widths, and content changes.
+[DescriptionList height](docs/DESCRIPTION_LIST.md#reserve-details-height-beside-a-filling-viewport)
 Stepper titles, descriptions and status labels share box typography in
 immediate and retained C. Centered and Wrapped Fill measure captions with that
 scope at the current lane width. The WASM preview has a scoped serif example

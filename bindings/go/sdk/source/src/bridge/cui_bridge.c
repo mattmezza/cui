@@ -16,6 +16,7 @@
 #include "../components/cui_button_paint_internal.h"
 #include "../components/cui_chart_focus_internal.h"
 #include "../components/cui_choice_internal.h"
+#include "../components/cui_chrome_layout_internal.h"
 #include "../components/cui_color_picker_popup_internal.h"
 #include "../components/cui_control_width_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
@@ -15708,26 +15709,39 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     }
     free(scratch);
 }
-static void bridge_render_chrome(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
-    (void)slot;
-    cui_chrome_item regions[3][64];
-    size_t counts[3] = {0};
+static void bridge_chrome_regions(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                                  cui_chrome_item items[3][CUI_STATUS_BAR_FIT_REGION_LIMIT],
+                                  cui_chrome_region regions[3]) {
+    for (unsigned r = 0; r < 3; ++r)
+        regions[r] = (cui_chrome_region){.items = items[r]};
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
-        cui_bridge_node_record *item = &app->nodes[child];
+        const cui_bridge_node_record *item = &app->nodes[child];
         unsigned region = node->kind == CUI_BRIDGE_STATUS_BAR ? item->step_status : 0;
-        regions[region][counts[region]++] =
+        items[region][regions[region].count++] =
             (cui_chrome_item){.id = item->id, .text = cui_string(item->text)};
     }
+}
+
+static void bridge_render_chrome(cui_bridge_app *app, cui_bridge_node_record *node, float width) {
+    cui_chrome_item items[3][CUI_STATUS_BAR_FIT_REGION_LIMIT];
+    cui_chrome_region regions[3];
+    bridge_chrome_regions(app, node, items, regions);
+    const cui_str name = cui_string(node->text);
     if (node->kind == CUI_BRIDGE_STATUS_BAR) {
-        if (!cui_status_bar(app->ui, node->id, &app->theme,
-                            (cui_chrome_region){regions[0], counts[0]},
-                            (cui_chrome_region){regions[1], counts[1]},
-                            (cui_chrome_region){regions[2], counts[2]},
-                            (cui_status_bar_options){.name = cui_string(node->text)}))
+        cui_status_bar_fit fit;
+        const bool fitted = width > 0 && cui_status_bar_fit_labels(
+                                             app->ui, &app->theme, regions,
+                                             cui_get_text_defaults_v2(app->ui), width, false, &fit);
+        const bool drawn =
+            fitted ? cui_status_bar_draw_fit(app->ui, node->id, &app->theme, regions, name, &fit)
+                   : cui_status_bar(app->ui, node->id, &app->theme, regions[0], regions[1],
+                                    regions[2], (cui_status_bar_options){.name = name});
+        if (!drawn)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else {
-        (void)cui_title_bar(app->ui, node->id, &app->theme, &node->title_bar_state, regions[0],
-                            counts[0], (cui_title_bar_options){.name = cui_string(node->text)});
+        (void)cui_title_bar(app->ui, node->id, &app->theme, &node->title_bar_state,
+                            regions[0].items, regions[0].count,
+                            (cui_title_bar_options){.name = name});
     }
 }
 static cui_toolbar_options bridge_toolbar_options(const cui_bridge_node_record *node) {
@@ -24411,7 +24425,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             }
         }
     } else if (node->kind == CUI_BRIDGE_STATUS_BAR || node->kind == CUI_BRIDGE_TITLE_BAR) {
-        bridge_render_chrome(app, slot, node);
+        bridge_render_chrome(app, node, -1);
     } else if (node->kind == CUI_BRIDGE_TOOLBAR) {
         bridge_render_toolbar(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_FORM) {
@@ -25577,6 +25591,20 @@ static bool bridge_measure_grouped_editor_height(const cui_bridge_app *app,
                                             height);
 }
 
+static bool bridge_measure_status_bar_height(const cui_bridge_app *app,
+                                             const cui_bridge_node_record *node,
+                                             cui_text_defaults_v2 defaults, float width,
+                                             float *height) {
+    cui_chrome_item items[3][CUI_STATUS_BAR_FIT_REGION_LIMIT];
+    cui_chrome_region regions[3];
+    bridge_chrome_regions(app, node, items, regions);
+    cui_status_bar_fit fit;
+    if (!cui_status_bar_fit_labels(app->ui, &app->theme, regions, defaults, width, true, &fit))
+        return false;
+    *height = fit.height;
+    return true;
+}
+
 typedef struct {
     float remaining;
     uint32_t growers;
@@ -25599,6 +25627,7 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
             ++growers;
         else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
                  pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
+                 (pane->kind == CUI_BRIDGE_STATUS_BAR && width > 0) ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
@@ -25645,6 +25674,13 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
             if (pane->kind == CUI_BRIDGE_TOOLBAR) {
                 float height;
                 if (!bridge_measure_toolbar_height(app, pane, defaults, &height))
+                    return (bridge_column_height_plan){0};
+                remaining -= height;
+                continue;
+            }
+            if (pane->kind == CUI_BRIDGE_STATUS_BAR) {
+                float height;
+                if (!bridge_measure_status_bar_height(app, pane, defaults, width, &height))
                     return (bridge_column_height_plan){0};
                 remaining -= height;
                 continue;
@@ -25801,6 +25837,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (column.growers && item->kind == CUI_BRIDGE_LABEL && item->label_layout &&
                    item->label_layout->width < 0) {
             bridge_render_label(app, item, column_width);
+        } else if (column.growers && item->kind == CUI_BRIDGE_STATUS_BAR) {
+            bridge_render_chrome(app, item, column_width);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node_at_height(app, child, child_height);
             if (column.has_intrinsic_textarea && item->kind == CUI_BRIDGE_TEXTAREA &&

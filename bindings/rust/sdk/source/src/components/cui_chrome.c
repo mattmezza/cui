@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_chrome.h"
+#include "../core/cui_text_paint_internal.h"
+#include "cui_chrome_layout_internal.h"
 #include "cui_text_defaults_internal.h"
 #include <math.h>
 static cui_id cui_chrome_part(cui_id id, unsigned part) {
@@ -35,8 +37,8 @@ typedef struct {
 } cui_chrome_text;
 
 static cui_chrome_text cui_chrome_text_style(cui_context *ui, const cui_theme *theme,
-                                             float line_height, cui_chrome_text_layout scoped) {
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
+                                             cui_text_defaults_v2 defaults, float line_height,
+                                             cui_chrome_text_layout scoped) {
     return (cui_chrome_text){
         .type = cui_control_label_typography(ui, defaults, theme->font_size, line_height, true),
         .color = defaults.fields & CUI_TEXT_DEFAULT_COLOR ? defaults.color : theme->text,
@@ -44,8 +46,9 @@ static cui_chrome_text cui_chrome_text_style(cui_context *ui, const cui_theme *t
 }
 
 static void cui_chrome_item_draw(cui_context *ui, const cui_theme *theme,
-                                 const cui_chrome_item *item, cui_chrome_text text) {
-    cui_begin_box(ui, item->id, (cui_box){0});
+                                 const cui_chrome_item *item, cui_chrome_text text, float width) {
+    const bool fixed = width >= 0;
+    cui_begin_box(ui, item->id, (cui_box){.width = fixed ? width : 0, .fixed_width = fixed});
     if (item->render)
         item->render(ui, theme, item->id, item->user);
     else {
@@ -65,20 +68,122 @@ static void cui_chrome_item_draw(cui_context *ui, const cui_theme *theme,
 
 static void cui_chrome_region_draw(cui_context *ui, cui_id id, const cui_theme *theme,
                                    cui_chrome_region region, float width, cui_align alignment,
-                                   float gap, cui_chrome_text text) {
+                                   float gap, cui_chrome_text text, const float *label_widths) {
     cui_begin_box(ui, id,
                   (cui_box){.width = width,
+                            .fixed_width = label_widths != NULL,
                             .row = true,
                             .align_x = alignment,
                             .align_y = CUI_ALIGN_CENTER,
                             .gap = gap});
     for (size_t i = 0; i < region.count; ++i)
-        cui_chrome_item_draw(ui, theme, &region.items[i], text);
+        cui_chrome_item_draw(ui, theme, &region.items[i], text,
+                             label_widths ? label_widths[i] : -1);
     cui_end_box(ui);
 }
-bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chrome_region left,
-                    cui_chrome_region center, cui_chrome_region right, cui_status_bar_options o) {
-    cui_chrome_region regions[] = {left, center, right};
+
+static cui_theme cui_status_bar_content_theme(const cui_theme *theme) {
+    cui_theme content = *theme;
+    content.font_size *= .75f;
+    content.text = theme->muted;
+    return content;
+}
+
+/* Preserve the narrower preferred widths and cap the widest at a common share
+ * of the space left. Each pass removes at least one width from consideration. */
+static void cui_status_bar_fit_widths(float *widths, size_t count, float available) {
+    float sum = 0;
+    for (size_t i = 0; i < count; ++i)
+        sum += widths[i];
+    if (sum <= available)
+        return;
+    float previous = 0;
+    size_t remaining = count;
+    while (remaining) {
+        const float share = available / remaining;
+        size_t fitted = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (widths[i] >= previous && widths[i] < share) {
+                available -= widths[i];
+                ++fitted;
+            }
+        }
+        if (!fitted) {
+            for (size_t i = 0; i < count; ++i)
+                widths[i] = fminf(widths[i], share);
+            return;
+        }
+        previous = share;
+        remaining -= fitted;
+    }
+}
+
+bool cui_status_bar_fit_labels(cui_context *ui, const cui_theme *theme,
+                               const cui_chrome_region regions[3], cui_text_defaults_v2 defaults,
+                               float width, bool measure_height, cui_status_bar_fit *fit) {
+    if (width <= 0 || !isfinite(width))
+        return false;
+    const cui_theme content = cui_status_bar_content_theme(theme);
+    const cui_chrome_text text = cui_chrome_text_style(
+        ui, &content, defaults, content.font_size * 1.618034f, CUI_CHROME_TEXT_PARAGRAPH);
+    const cui_control_label_type type = text.type;
+    const float density = theme->font_size / 16;
+    size_t outer_gaps = (regions[0].count != 0) + (regions[2].count != 0);
+    size_t gaps = outer_gaps;
+    for (unsigned r = 0; r < 3; ++r) {
+        if (regions[r].count > CUI_STATUS_BAR_FIT_REGION_LIMIT)
+            return false;
+        if (regions[r].count)
+            gaps += regions[r].count - 1;
+    }
+    const float spacing = fminf(8 * density, width / (2 * (gaps + 2)));
+    *fit = (cui_status_bar_fit){.width = width, .inset = spacing, .gap = truncf(spacing)};
+    /* Fit the label widths first, so even unusually narrow allocations leave
+     * room for the actual gaps of each region. */
+    const float available = width - 2 * fit->inset - gaps * fit->gap;
+    for (unsigned r = 0; r < 3; ++r) {
+        for (size_t i = 0; i < regions[r].count; ++i) {
+            const cui_chrome_item *item = &regions[r].items[i];
+            float *wanted = &fit->label_widths[r][i];
+            if (item->render ||
+                !cui_core_preferred_paragraph_width(ui, item->text, type.size, type.line_height,
+                                                    type.style, true, wanted))
+                return false;
+            fit->region_widths[r] += *wanted;
+        }
+    }
+    cui_status_bar_fit_widths(fit->region_widths, 3, available);
+    for (unsigned r = 0; r < 3; ++r) {
+        const size_t count = regions[r].count;
+        cui_status_bar_fit_widths(fit->label_widths[r], count, fit->region_widths[r]);
+        if (count)
+            fit->region_widths[r] += (count - 1) * fit->gap;
+    }
+    /* The middle region gets all surplus so it can align between the ends. */
+    fit->region_widths[1] = fmaxf(0, width - 2 * fit->inset - outer_gaps * fit->gap -
+                                         fit->region_widths[0] - fit->region_widths[2]);
+    if (measure_height) {
+        float tallest = 0;
+        for (unsigned r = 0; r < 3; ++r) {
+            for (size_t i = 0; i < regions[r].count; ++i) {
+                const cui_str label = regions[r].items[i].text;
+                const float pixels = fmaxf(fit->label_widths[r][i], .001f);
+                float height;
+                if (!cui_core_measure_paragraph_height(ui, label, type.size, type.line_height,
+                                                       type.style, CUI_TEXT_WRAP_WORDS, pixels,
+                                                       &height))
+                    return false;
+                tallest = fmaxf(tallest, height);
+            }
+        }
+        fit->height = tallest + 8 * density + 1;
+    }
+    return true;
+}
+
+static bool cui_status_bar_draw(cui_context *ui, cui_id id, const cui_theme *theme,
+                                const cui_chrome_region regions[3], cui_status_bar_options o,
+                                const cui_status_bar_fit *fit) {
     if (!ui || !id || !theme || !isfinite(theme->font_size) || theme->font_size <= 0 ||
         !isfinite(o.width) || o.width < -1 || !cui_chrome_regions_valid(id, regions))
         return false;
@@ -91,6 +196,10 @@ bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chro
                    .clip = true};
     if (o.style)
         box = *o.style;
+    if (fit) {
+        box.width = fit->width;
+        box.fixed_width = true;
+    }
     cui_begin_box(ui, id, box);
     cui_interact(ui, id, CUI_ROLE_GROUP, o.name, false, false, 0);
     cui_set_tab_stop(ui, id, false);
@@ -101,33 +210,49 @@ bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chro
     const bool bounded = box.clip && !box.row && (box.width != 0 || box.fixed_width);
     cui_begin_box(ui, cui_chrome_part(id, 1),
                   (cui_box){.width = bounded ? 1 : -1, .width_percent = bounded, .row = true});
-    cui_begin_box(ui, cui_chrome_part(id, 2), (cui_box){.width = 8 * density});
+    const float inset = fit ? fit->inset : 8 * density;
+    const float gap = fit ? fit->gap : 8 * density;
+    cui_begin_box(ui, cui_chrome_part(id, 2), (cui_box){.width = inset});
     cui_end_box(ui);
-    cui_begin_box(
-        ui, cui_chrome_part(id, 3),
-        (cui_box){.width = -1, .row = true, .align_y = CUI_ALIGN_CENTER, .gap = 8 * density});
-    cui_theme content = *theme;
-    content.font_size *= .75f;
-    content.text = theme->muted;
-    const cui_chrome_text text = cui_chrome_text_style(ui, &content, content.font_size * 1.618034f,
-                                                       CUI_CHROME_TEXT_PARAGRAPH);
-    if (left.count)
-        cui_chrome_region_draw(ui, cui_chrome_part(id, 4), &content, left, 0, CUI_ALIGN_START,
-                               8 * density, text);
-    cui_chrome_region_draw(ui, cui_chrome_part(id, 5), &content, center, -1,
-                           cui_status_bar_center_alignment(left.count != 0, right.count != 0),
-                           8 * density, text);
-    if (right.count)
-        cui_chrome_region_draw(ui, cui_chrome_part(id, 6), &content, right, 0, CUI_ALIGN_START,
-                               8 * density, text);
+    cui_begin_box(ui, cui_chrome_part(id, 3),
+                  (cui_box){.width = -1, .row = true, .align_y = CUI_ALIGN_CENTER, .gap = gap});
+    const cui_theme content = cui_status_bar_content_theme(theme);
+    cui_chrome_text text =
+        cui_chrome_text_style(ui, &content, cui_get_text_defaults_v2(ui),
+                              content.font_size * 1.618034f, CUI_CHROME_TEXT_PARAGRAPH);
+    if (fit)
+        text.layout = CUI_CHROME_TEXT_PARAGRAPH;
+    for (unsigned r = 0; r < 3; ++r) {
+        if (r != 1 && !regions[r].count)
+            continue;
+        const cui_align align =
+            r == 1 ? cui_status_bar_center_alignment(regions[0].count != 0, regions[2].count != 0)
+                   : CUI_ALIGN_START;
+        cui_chrome_region_draw(ui, cui_chrome_part(id, 4 + r), &content, regions[r],
+                               fit      ? fit->region_widths[r]
+                               : r == 1 ? -1
+                                        : 0,
+                               align, gap, text, fit ? fit->label_widths[r] : NULL);
+    }
     cui_end_box(ui);
-    cui_begin_box(ui, cui_chrome_part(id, 7), (cui_box){.width = 8 * density});
+    cui_begin_box(ui, cui_chrome_part(id, 7), (cui_box){.width = inset});
     cui_end_box(ui);
     cui_end_box(ui);
     cui_begin_box(ui, cui_chrome_part(id, 8), (cui_box){.height = 4 * density});
     cui_end_box(ui);
     cui_end_box(ui);
     return true;
+}
+
+bool cui_status_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_chrome_region left,
+                    cui_chrome_region center, cui_chrome_region right, cui_status_bar_options o) {
+    return cui_status_bar_draw(ui, id, theme, (cui_chrome_region[]){left, center, right}, o, NULL);
+}
+
+bool cui_status_bar_draw_fit(cui_context *ui, cui_id id, const cui_theme *theme,
+                             const cui_chrome_region regions[3], cui_str name,
+                             const cui_status_bar_fit *fit) {
+    return cui_status_bar_draw(ui, id, theme, regions, (cui_status_bar_options){.name = name}, fit);
 }
 
 /* A one-pixel-wide immutable strip retains the source vertical gradient while
@@ -223,7 +348,8 @@ bool cui_title_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_title
     float left = info.decoration == CUI_WINDOW_NATIVE_TRAFFIC_LIGHTS ? 80 : 12;
     cui_begin_box(ui, cui_chrome_part(id, 20), (cui_box){.width = left});
     cui_end_box(ui);
-    const cui_chrome_text text = cui_chrome_text_style(ui, theme, 0, CUI_CHROME_TEXT_LINE);
+    const cui_chrome_text text =
+        cui_chrome_text_style(ui, theme, cui_get_text_defaults_v2(ui), 0, CUI_CHROME_TEXT_LINE);
     cui_begin_box(ui, cui_chrome_part(id, 21),
                   (cui_box){.width = -1,
                             .height = -1,
@@ -236,7 +362,7 @@ bool cui_title_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_title
     }
     for (size_t i = 0; i < count; ++i) {
         const cui_chrome_item *item = &items[i];
-        cui_chrome_item_draw(ui, theme, item, text);
+        cui_chrome_item_draw(ui, theme, item, text, -1);
         if (i + 1 < count) {
             cui_begin_box(ui, cui_chrome_part(item->id, 24), (cui_box){.width = -1});
             cui_end_box(ui);

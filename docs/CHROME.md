@@ -58,6 +58,31 @@ Column. Custom item callbacks receive the usual theme and can read the text
 scope through `cui_get_text_defaults_v2`. Try **Shared typography** on
 StatusBar or TitleBar in the gallery.
 
+## Use a StatusBar below a growing viewport
+
+Create the StatusBar and a viewport such as a TextView as direct children of
+a retained Column with a definite width and height. The root Column gets both
+dimensions from the window. A nested Column can fill a definite parent.
+
+```c
+/* viewport is a TextView and status is a StatusBar, created in that order. */
+cui_bridge_set_visual_size(app, viewport, -1, -1);
+cui_bridge_set_gap(app, column, 8);
+
+cui_bridge_node sync;
+if (cui_bridge_node_create(app, status, CUI_BRIDGE_ITEM, "sync", &sync) == CUI_BRIDGE_OK) {
+    cui_bridge_set_text(app, sync, "Syncing pending workspace changes");
+    cui_bridge_set_step_status(app, sync, 1); /* center; 0 is left, 2 is right */
+}
+```
+
+The status labels wrap at their current allocated widths. The Column reserves
+space for the tallest status label before sizing the viewport. Shorter labels
+keep their natural width where space permits, and window resize or a label
+update adjusts both sizes on the same frame. The viewport keeps its handle and
+focus while it has room to render. For custom immediate-mode item callbacks,
+the caller still owns the enclosing layout.
+
 ## Title Bar
 
 `cui_title_bar` uses the source's fixed 34px height, 12px leading inset (80px

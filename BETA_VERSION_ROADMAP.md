@@ -445,6 +445,10 @@ StatusBar and TitleBar labels inherit box typography in immediate C, retained
 C and the gallery. The status row follows the current bar allocation and wraps
 at narrower widths. Scoped window titles clip to the title lane and keep the
 native control slots in place. [Chrome typography](docs/CHROME.md#share-typography-with-window-and-status-chrome)
+A retained StatusBar in a definite Column reserves its current wrapped height
+when a viewport fills the remaining space. Headless C covers root and nested
+Columns, plain and scoped labels, empty and multiline text, and preserved
+viewport focus during resize. [StatusBar footer](docs/CHROME.md#use-a-statusbar-below-a-growing-viewport)
 Dock shares the font scope across grouped tabs, built-in labels beside custom
 titles and single-pane headers in immediate C. Retained C uses the scope in
 its tab strip. A single-pane title shortens during resize and keeps its full
@@ -493,11 +497,11 @@ all 78 gallery routes, navigation, search, clipboard, themes and the starter
 download. The redesign is on `main`. The Pages checks led to a Rating fixture
 that waits for the selected artwork, a Carousel fix for the last fractional
 slide stop, and an Attachment fix that keeps stacked card actions in place
-between frames. Public verification on revision `225519a7` checked versioned
+between frames. Public verification on revision `3be0a8d99` checked versioned
 assets, 78 catalog entries, matching API headers and the native starter
-archive. All three Chromium shards passed. A public browser test also
-verified the independent code font and link activation in TextView, including
-clicking an image inside a link.
+archive. All five Chromium shards passed. A separate public browser test
+opened all 78 gallery routes and checked the redesign's fonts, media, clipboard,
+search, themes and responsive widths.
 The live Pages workflow now runs the same browser checks across five shards.
 The gallery puts its shell, WASM, fonts, modules and JSON dependencies under one
 content-keyed path because the Pages cache can ignore query strings. The Pages
@@ -505,7 +509,7 @@ verifier checks the published runtime against the build receipt. Deployments
 carry the previous bundle for cached pages. Stable JSON export paths remain
 available for direct access.
 [Website verification](docs/validation/website-redesign-2026-12-02.md) ·
-[Pages deployment](https://github.com/mattmezza/cui/actions/runs/46998667250) ·
+[Pages deployment](https://github.com/mattmezza/cui/actions/runs/47301342006) ·
 [Live build metadata](https://matteo.merola.co/cui/build-info.json)
 
 Retained C can allocate a sidebar and content pane from their minimum widths

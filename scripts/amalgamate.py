@@ -219,7 +219,7 @@ def generate(name,sources):
                              'cui_control_width_internal.h', 'cui_time_field_presentation_internal.h',
                              'cui_pagination_paint_internal.h', 'cui_avatar_layout_internal.h',
                              'cui_menu_paint_internal.h', 'cui_kbd_layout_internal.h',
-                             'cui_icon_presentation_internal.h']:
+                             'cui_icon_presentation_internal.h', 'cui_chrome_layout_internal.h']:
             include = f'#include "{private_name}"'
             if include in code:
                 code = code.replace(include,

@@ -505,6 +505,10 @@ You can also use a retained Toolbar in place of the fixed toolbar Row.
 Its preset and, under a typography scope, the heights of supported hosted
 controls contribute on the current step.
 [Toolbar and a growing viewport](TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport)
+A retained StatusBar can replace the fixed footer Row. With definite width,
+the Column uses the tallest wrapped status label and the bar spacing to size
+the footer and viewport on the same frame.
+[StatusBar and a growing viewport](CHROME.md#use-a-statusbar-below-a-growing-viewport)
 An ordinary retained Label also contributes its current wrapped height. To
 choose alignment, clipping or a wrap policy, configure the Label with
 `cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting

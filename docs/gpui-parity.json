@@ -12330,6 +12330,7 @@
       "tests": [
         "tests/unit/test_chrome.c",
         "tests/unit/test_bridge_choice_sizes.c",
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/web/test_example_polish.py"
       ],
       "status": "tested",
@@ -12353,6 +12354,15 @@
             "docs/CHROME.md#share-typography-with-window-and-status-chrome"
           ],
           "scope": "Built-in labels inherit box typography. Headless immediate C checks wide, narrow and wide layout. Retained C checks inherited size and reset. Headless Chromium checks the reflow at mobile width."
+        },
+        {
+          "name": "retained viewport height reservation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/CHROME.md#use-a-statusbar-below-a-growing-viewport"
+          ],
+          "scope": "A definite retained Column reserves the current wrapped height of built-in StatusBar labels before sizing a growing viewport. Tests cover root and nested Columns, legacy and scoped text, multiple items in a region, empty labels, explicit breaks and preserved viewport focus."
         },
         {
           "name": "left/center/right slots",

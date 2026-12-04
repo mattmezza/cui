@@ -149,10 +149,39 @@ missing blanket features. Existing C tests cover
 [text](../../tests/unit/test_bridge_text_notifications.c) and
 [selection](../../tests/unit/test_bridge_selection_notifications.c) queues.
 
-Next event slice: choose one remaining LEGACY producer, such as Questionnaire,
-and define an additive typed notification captured at its real enqueue seam.
-Questionnaire still encodes kind in `value` and completion in `checked`;
-Combobox/menu/picker and other unlisted producers must stay LEGACY until audited.
+#### Retained Questionnaire event checkpoint
+
+The bridge owns the initialized question and choice model. Its synchronous
+model callback queues an owning JSON snapshot, with the event reason in
+`value`, the completion flag in `checked`, and the active frame sequence
+when available. A between-frame API call has no frame sequence. The callback
+receives no input source or index.
+
+| Model transition | Legacy record | Proposed opt-in view |
+| --- | --- | --- |
+| Current question changes | CHANGE with destination and its selected choices | CHANGE with current and previous handles and destination choice bits |
+| Answer changes | CHANGE with changed question and its selected choices | CHANGE with current and answer question handles and answer choice bits |
+| First successful finish | CHANGE with completion set | COMMIT with completion and current handle |
+| Every successful submit | CHANGE with completion set | SUBMIT with completion and current handle |
+
+Capture both views at the existing callback. Use a 64-bit collection
+capability and the existing fixed payload layout. Snapshot handles with their
+generations and copy choice bits in definition order. A notice does not
+retain model pointers. Poll with the capability to get the typed view;
+older polls receive the current JSON and legacy kind. One read consumes one
+record. Keep Completed before Submit and retain the existing queue and buffer
+limits. The notices observe accepted state. They cannot veto changes or affect
+input handling.
+
+A separate event queue would change ordering and make consumers deduplicate.
+A full submission snapshot would require a separate variable-sized copy
+contract. The first slice instead preserves the exact per-transition scope
+of the retained JSON. Direct C still has the synchronous Questionnaire observer
+and its distinct submission snapshots. Python, JS/TS, Go and Rust keep their
+existing retained JSON events. Review checkpoint, implementation and tests as
+separate changes. Exercise real answer input, mixed old/new polls, capacity
+retry, state mutation before polling and completion ordering headlessly.
+
 Preserve shared-FIFO single consumption, old-poll downgrade, capacity retry,
 optional-symbol negotiation and owning wrapper copies. Existing manual polls do
 not bind direct-C facades, add per-input multiplicity, register callbacks or offer

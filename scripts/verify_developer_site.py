@@ -7,65 +7,72 @@ import json
 import re
 import tarfile
 import time
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urljoin
 from urllib.request import urlopen
 
 
-def verify_gallery_wasm(fetch, script, digest):
-    if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
-        raise ValueError('Missing or invalid gallery WASM checksum in build metadata')
-    path = 'gallery.wasm?v=' + digest[:16]
-    if f"fetch('./{path}'".encode('ascii') not in script:
-        raise ValueError('Published gallery script points to a different WASM asset')
-    if hashlib.sha256(fetch(path)).hexdigest() != digest:
-        raise ValueError('Published gallery WASM differs from build metadata: ' + path)
+DATA = {'catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json'}
+FONTS = {'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2'}
+SHELL = {'gallery.css', 'gallery.js'}
+RUNTIME = SHELL | DATA | FONTS | {'gallery.wasm', 'secure_input.js'}
 
 
-def verify_gallery_data(fetch, script, digests):
-    names = {'catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json'}
-    if not isinstance(digests, dict) or {url.partition('?')[0] for url in digests} != names:
-        raise ValueError('Missing published gallery data checksums')
-    if len(digests) != len(names):
-        raise ValueError('Expected one URL per gallery data file')
+def gallery_bundle(digests):
+    if not isinstance(digests, dict) or not 1 <= len(digests) <= 128:
+        raise ValueError('Missing or invalid gallery bundle inventory')
+    versions, names = set(), {}
+    for path, digest in digests.items():
+        match = re.fullmatch(r'gallery-assets/([0-9a-f]{16})/(.+)', path)
+        if not match or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+            raise ValueError('Invalid gallery bundle path or checksum: ' + path)
+        version, name = match.groups()
+        if name not in RUNTIME and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
+            raise ValueError('Invalid file in gallery bundle: ' + path)
+        versions.add(version)
+        names[name] = digest
+    fingerprint = hashlib.sha256(json.dumps(names, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+    if versions != {fingerprint} or not RUNTIME <= names.keys():
+        raise ValueError('Gallery bundle is incomplete or its path does not match its inventory')
+    return f'gallery-assets/{fingerprint}/', names
+
+
+def verify_gallery_bundle(fetch, home, info):
+    prefix, digests = gallery_bundle(info.get('gallery_assets_sha256'))
+    if info.get('shell_assets_sha256') != {prefix + name: digests[name] for name in SHELL}:
+        raise ValueError('Missing or inconsistent gallery shell checksums')
+    if info.get('gallery_data_sha256') != {prefix + name: digests[name] for name in DATA}:
+        raise ValueError('Missing or inconsistent gallery data checksums')
+    if info.get('gallery_wasm_sha256') != digests['gallery.wasm']:
+        raise ValueError('Missing or inconsistent gallery WASM checksum')
+    for name in SHELL | FONTS | {'api-index.json'}:
+        if f'"./{prefix}{name}"' not in home:
+            raise ValueError('Published home points to a different gallery asset: ' + name)
     assets = {}
-    for url, digest in digests.items():
-        name = url.partition('?')[0]
-        if (not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or
-                url != f'{name}?v={digest[:16]}'):
-            raise ValueError('Invalid published gallery data URL or checksum: ' + url)
-        if f"fetch('./{url}'".encode('ascii') not in script:
-            raise ValueError('Published gallery script points to different gallery data: ' + name)
-        asset = fetch(url)
+    for name, digest in digests.items():
+        path = prefix + name
+        asset = fetch(path)
         if hashlib.sha256(asset).hexdigest() != digest:
-            raise ValueError('Published gallery data differs from build metadata: ' + url)
+            raise ValueError('Published gallery asset differs from build metadata: ' + path)
         assets[name] = asset
+    script = assets['gallery.js']
+    if b'new URL(name, import.meta.url)' not in script:
+        raise ValueError('Gallery assets must resolve relative to the gallery entry script')
+    for name in DATA | {'gallery.wasm'}:
+        if f"fetch(galleryAsset('{name}')".encode('ascii') not in script:
+            raise ValueError('Published gallery uses a different runtime path for ' + name)
     return assets
 
 
 def verify(base, revision):
     def fetch(path):
-        url = urljoin(base, path)
-        if '?' not in path:
-            url += '?' + urlencode({'revision': revision})
-        with urlopen(url, timeout=20) as response:
+        with urlopen(urljoin(base, path), timeout=20) as response:
             return response.read()
 
     info = json.loads(fetch('build-info.json'))
     if info['source_revision'] != revision:
         raise ValueError('Published revision has not reached this endpoint yet')
     home = fetch('').decode()
-    shell = info['shell_assets_sha256']
-    if {path.partition('?')[0] for path in shell} != {'gallery.css', 'gallery.js'}:
-        raise ValueError('Missing published gallery shell assets')
-    for path, digest in shell.items():
-        if f'"./{path}"' not in home:
-            raise ValueError('Published home points to a different gallery shell asset: ' + path)
-        asset = fetch(path)
-        if hashlib.sha256(asset).hexdigest() != digest:
-            raise ValueError('Published gallery shell asset differs: ' + path)
-        if path.partition('?')[0] == 'gallery.js':
-            verify_gallery_wasm(fetch, asset, info.get('gallery_wasm_sha256'))
-            gallery_data = verify_gallery_data(fetch, asset, info.get('gallery_data_sha256'))
+    gallery_data = verify_gallery_bundle(fetch, home, info)
     catalog = json.loads(gallery_data['catalog.json'])
     if len(catalog['components']) != 78:
         raise ValueError('Published component catalog lost entries')
@@ -103,6 +110,7 @@ def main():
     parser.add_argument('--url', default='https://matteo.merola.co/cui/')
     parser.add_argument('--revision', required=True)
     parser.add_argument('--attempts', type=int, default=6)
+    parser.add_argument('--retry-delay', type=int, default=5)
     args = parser.parse_args()
     for attempt in range(args.attempts):
         try:
@@ -112,7 +120,7 @@ def main():
             if attempt + 1 == args.attempts:
                 raise SystemExit(str(error)) from error
             print(f'Publication check {attempt + 1}: {error}; retrying.', flush=True)
-            time.sleep(5)
+            time.sleep(args.retry_delay)
 
 
 if __name__ == '__main__':

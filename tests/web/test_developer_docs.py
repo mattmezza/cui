@@ -77,7 +77,7 @@ def main():
             assert archive.ok
             assert hashlib.sha256(archive.body()).hexdigest() == info['downloads']['downloads/cui-native.tar.gz']['sha256']
             assets = info['gallery_data_sha256']
-            api_path = next(path for path in assets if path.startswith('api-index.json?'))
+            api_path = next(path for path in assets if path.endswith('/api-index.json'))
             api_link = page.locator('.docs-downloads').get_by_role('link', name='Header-derived API index')
             assert api_link.get_attribute('href') == './' + api_path
             api = page.request.get(base + api_path).json()
@@ -91,7 +91,7 @@ def main():
             page.wait_for_function('document.querySelector("#icon-catalog-results").children.length>0')
             page.wait_for_function('document.querySelector("#component-declarations").textContent.includes("cui_icon_asset")')
             assert all(base + asset in requested for asset in assets), requested
-            assert all(base + asset.partition('?')[0] not in requested for asset in assets), requested
+            assert all(base + Path(asset).name not in requested for asset in assets), requested
             page.locator('#icon-catalog-search').fill('clock-3')
             assert '0 matching' in page.locator('#icon-catalog-count').inner_text()
             page.locator('#icon-catalog-embedded').uncheck()

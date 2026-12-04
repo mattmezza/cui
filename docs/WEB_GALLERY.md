@@ -13,11 +13,17 @@ python -m http.server --directory build/web 8080
 
 Open `http://localhost:8080/`. Every asset uses a relative URL, so the same artifact works beneath GitHub Pages' `/cui/` project path. The output contains `.nojekyll` and needs no server or build-time Node dependencies. GitHub Actions owns publication.
 
-The generated HTML links to content-versioned gallery styles, scripts and fonts.
-Updated pages can load the new assets even when the previous versions are still in a browser cache.
-The gallery script also loads a content-versioned `gallery.wasm`. After publication, the Pages
-workflow checks the stylesheet and script against `build-info.json`, then fetches the same
-WASM URL as the browser and verifies its full SHA-256 against that revision's build metadata.
+Each build puts the browser runtime under `gallery-assets/<content-hash>/`.
+The entrypoints, modules, fonts, WASM and five JSON files share that path.
+GitHub Pages can serve the same cached response across different query strings,
+so the runtime version is part of the path. The stable JSON and starter download
+URLs remain available for direct use.
+
+The Pages workflow verifies the published runtime files against the full SHA-256
+hashes in `build-info.json`. Each deploy carries forward the immediately previous
+runtime so a cached page can still load it. The stable page URLs can take time
+to refresh through the Pages cache. Use the `source_revision` in `build-info.json`
+to check which source version the public URL is serving.
 
 All 78 reference catalog entries appear in searchable navigation, with per-feature evidence statuses and links to the pinned comparison reference. All 78 entries have live CUI browser stories: Button, Checkbox, Switch, Toggle, Radio, Slider, Input, Label, Badge, Progress, Theme, Alert, Avatar, Bubble, Empty, GroupBox, Kbd, Skeleton, Spinner, Accordion, Collapsible, Tabs, List, Select, Menu, Combobox, NumberInput, Pagination, Rating, Stepper, Clipboard, Calendar, DatePicker, TimeField, ColorPicker, Tree, Scrollable, Table, DataTable, Tooltip, HoverCard, Dialog, AlertDialog, Sheet, Popover, DropdownButton, Form, Input Group, OtpInput, Tag, Marker, Notification, Shimmer, Message, MessageScroller, Image, Attachment, DescriptionList, StatusBar, Resizable, Icon, Toolbar, TitleBar, Sidebar, Textarea, Settings, Carousel, Command, Root View, TextView, Chart, Speech and Questionnaire, plus explicitly labeled partial base-model stories for Editor, VirtualList, Dock, Plot and Focus Trap. The navigation and feature table retain actual implementation status, including partial APIs. A browser story does not establish full reference parity. Skeleton and Spinner animate using browser frame time and respect prefers-reduced-motion. Tooltip and HoverCard demonstrate real delayed floating portals and Escape dismissal.
 

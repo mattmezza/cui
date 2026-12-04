@@ -15,6 +15,8 @@ import {sliderUsage} from "./modules/slider_usage.js";
 import {hoverCardAnchors,hoverCardUsage,tooltipUsage} from "./modules/cui_hover_card_usage.js";
 import {dialogUsage} from "./modules/cui_dialog_usage.js";
 import {themeTypographySnippet} from "./modules/cui_typography_usage.js";
+
+const galleryAsset = name => new URL(name, import.meta.url);
 let shadowRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
@@ -2681,7 +2683,7 @@ async function loadComponentApi(component){
   path => './headers/' + path.split('/').pop()
  );
  const documented = new Set(component.usage?.api_symbols || []);
- $('component-header').href = primary || './api-index.json';
+ $('component-header').href = primary || galleryAsset('api-index.json');
  const extensionLinks = $('component-extension-headers');
  extensionLinks.replaceChildren();
  for (const path of extraHeaders) {
@@ -2692,7 +2694,7 @@ async function loadComponentApi(component){
   extensionLinks.append(document.createTextNode(' · '), link);
  }
  $('component-declarations').textContent='Loading matching header declarations…';
- try{if(!apiIndex){const response=await fetch('./api-index.json');if(!response.ok)throw Error('Cannot load API index');apiIndex=(await response.json()).symbols;}
+ try{if(!apiIndex){const response=await fetch(galleryAsset('api-index.json'));if(!response.ok)throw Error('Cannot load API index');apiIndex=(await response.json()).symbols;}
   const declarations = apiIndex.filter(symbol => symbol.header === primary ||
    (extraHeaders.includes(symbol.header) && documented.has(symbol.name)));
   if (selected?.name === component.name) {
@@ -2702,7 +2704,7 @@ async function loadComponentApi(component){
  }catch(error){if(selected?.name===component.name)$('component-declarations').textContent=error.message;}
 }
 async function loadIconCatalog(){
- if(!iconCatalog){try{const response=await fetch('./icons.json');if(!response.ok)throw Error('Icon catalog unavailable');iconCatalog=(await response.json()).icons;}catch(error){$('icon-catalog-count').textContent=error.message;return;}}
+ if(!iconCatalog){try{const response=await fetch(galleryAsset('icons.json'));if(!response.ok)throw Error('Icon catalog unavailable');iconCatalog=(await response.json()).icons;}catch(error){$('icon-catalog-count').textContent=error.message;return;}}
  renderIconCatalog();
 }
 function renderIconCatalog(){
@@ -3428,7 +3430,7 @@ $('date-display-pattern').addEventListener('change',requestFrame);
 $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
 try{
- const [response,data,docs,presets]=await Promise.all([fetch('./gallery.wasm?v=__CUI_WASM_VERSION__'),fetch('./catalog.json',{cache:'no-cache'}).then(r=>r.json()),fetch('./docs.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch('./themes.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
+ const [response,data,docs,presets]=await Promise.all([fetch(galleryAsset('gallery.wasm')),fetch(galleryAsset('catalog.json'),{cache:'no-cache'}).then(r=>r.json()),fetch(galleryAsset('docs.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch(galleryAsset('themes.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
  const module=await WebAssembly.compile(await response.arrayBuffer());
  const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{ctx.font=canvasFont(size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{ctx.font=canvasFont(size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
  const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');

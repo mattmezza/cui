@@ -2,11 +2,11 @@
 """Verify every crawler-visible share page, image, canonical, scope and sitemap."""
 from html.parser import HTMLParser
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from urllib.parse import urlsplit
@@ -14,12 +14,11 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = Path(os.environ.get('CUI_WEB_TEST_DIRECTORY', str(ROOT/'build/web')))
-SPEC = importlib.util.spec_from_file_location('sharing', ROOT / 'scripts/build_sharing.py')
-SHARING = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(SHARING)
-VERIFY_SPEC = importlib.util.spec_from_file_location('verify_developer_site', ROOT / 'scripts/verify_developer_site.py')
-VERIFY = importlib.util.module_from_spec(VERIFY_SPEC)
-VERIFY_SPEC.loader.exec_module(VERIFY)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import build_sharing as SHARING
+from build_web import write_gallery_bundle
+from retain_gallery_assets import retain
+from verify_developer_site import gallery_bundle, verify_gallery_bundle
 
 
 class Head(HTMLParser):
@@ -43,44 +42,63 @@ class Head(HTMLParser):
 
 
 class SharingTests(unittest.TestCase):
-    def test_gallery_wasm_matches_published_shell(self):
+    def test_gallery_runtime_uses_one_versioned_path(self):
         info = json.loads((OUTPUT / 'build-info.json').read_text())
-        script = (OUTPUT / 'gallery.js').read_bytes()
-        wasm = (OUTPUT / 'gallery.wasm').read_bytes()
-        digest = info['gallery_wasm_sha256']
-        self.assertTrue(wasm.startswith(b'\x00asm'))
+        home = (OUTPUT / 'index.html').read_text()
+        prefix, names = gallery_bundle(info['gallery_assets_sha256'])
 
         def fetch(path):
-            self.assertEqual(path, 'gallery.wasm?v=' + hashlib.sha256(wasm).hexdigest()[:16])
-            return wasm
+            # Model a CDN that keys only on the request path and has stale aliases cached.
+            path = urlsplit(path).path
+            self.assertTrue(path.startswith(prefix), path)
+            return (OUTPUT / path).read_bytes()
 
-        VERIFY.verify_gallery_wasm(fetch, script, digest)
-        with self.assertRaisesRegex(ValueError, 'WASM differs'):
-            VERIFY.verify_gallery_wasm(lambda _: b'\x00asmold', script, digest)
-        with self.assertRaisesRegex(ValueError, 'points to a different WASM'):
-            VERIFY.verify_gallery_wasm(fetch, b"fetch('./gallery.wasm?v=obsolete')", digest)
-        with self.assertRaisesRegex(ValueError, 'invalid gallery WASM checksum'):
-            VERIFY.verify_gallery_wasm(fetch, script, None)
-
-    def test_gallery_data_matches_published_shell(self):
-        info = json.loads((OUTPUT / 'build-info.json').read_text())
-        script = (OUTPUT / 'gallery.js').read_bytes()
-        digests = info['gallery_data_sha256']
-
-        def fetch(url):
-            return (OUTPUT / urlsplit(url).path).read_bytes()
-
-        assets = VERIFY.verify_gallery_data(fetch, script, digests)
-        api = next(url for url in digests if url.startswith('api-index.json?'))
+        assets = verify_gallery_bundle(fetch, home, info)
+        self.assertTrue(assets['gallery.wasm'].startswith(b'\x00asm'))
         self.assertEqual(json.loads(assets['api-index.json'])['source_revision'],
                          info['source_revision'])
-        self.assertIn(f'href="./{api}"', (OUTPUT / 'index.html').read_text())
-        with self.assertRaisesRegex(ValueError, 'data differs'):
-            VERIFY.verify_gallery_data(lambda url: b'{}' if url == api else fetch(url),
-                                       script, digests)
-        with self.assertRaisesRegex(ValueError, 'points to different gallery data'):
-            VERIFY.verify_gallery_data(fetch, script.replace(api.encode(), b'api-index.json'),
-                                       digests)
+        self.assertEqual(assets['catalog.json'], (OUTPUT / 'catalog.json').read_bytes())
+        self.assertIn('modules/cui_usage.js', names)
+        for bad in ('gallery.wasm', 'api-index.json', 'secure_input.js', 'assets/fonts/geist.woff2'):
+            with self.subTest(asset=bad), self.assertRaisesRegex(ValueError, 'asset differs'):
+                verify_gallery_bundle(lambda path: b'old' if path == prefix + bad else fetch(path),
+                                      home, info)
+        with self.assertRaisesRegex(ValueError, 'home points to a different gallery asset'):
+            verify_gallery_bundle(fetch, home.replace(prefix, './'), info)
+
+    def test_previous_bundle_is_retained_under_its_original_paths(self):
+        template = (ROOT / 'web/index.html').read_text()
+        info = json.loads((OUTPUT / 'build-info.json').read_text())
+        old_prefix, names = gallery_bundle(info['gallery_assets_sha256'])
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            for name in names:
+                destination = out / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(OUTPUT / name, destination)
+            (out / 'themes.json').write_bytes((out / 'themes.json').read_bytes() + b'\n')
+            new_prefix, hashes = write_gallery_bundle(out, template, (OUTPUT / 'gallery.js').read_text())
+            self.assertNotEqual(old_prefix, new_prefix)
+            (out / 'build-info.json').write_text(json.dumps({
+                'gallery_assets_sha256': {new_prefix + name: digest for name, digest in hashes.items()}
+            }))
+
+            def fetch(path, limit):
+                data = (OUTPUT / path).read_bytes()
+                self.assertLessEqual(len(data), limit)
+                return data
+
+            self.assertEqual(retain(out, fetch), old_prefix)
+            previous_home = (OUTPUT / 'index.html').read_text()
+            verify_gallery_bundle(lambda path: (out / path).read_bytes(), previous_home, info)
+            self.assertNotEqual((out / old_prefix / 'themes.json').read_bytes(),
+                                (out / new_prefix / 'themes.json').read_bytes())
+            with self.assertRaisesRegex(ValueError, 'published checksum'):
+                retain(out, lambda path, limit: b'old' if path.endswith('gallery.wasm') else fetch(path, limit))
+            self.assertIsNone(retain(out, lambda *_: b'{}'))
+            with self.assertRaisesRegex(ValueError, 'Invalid file'):
+                invalid = {old_prefix + '../index.html': '0' * 64}
+                retain(out, lambda *_: json.dumps({'gallery_assets_sha256': invalid}).encode())
 
     def test_home_answers_and_machine_readable_identity(self):
         markup = (OUTPUT / 'index.html').read_text()
@@ -101,12 +119,9 @@ class SharingTests(unittest.TestCase):
         routes = json.loads((output / 'routes.json').read_text())
         documents = json.loads((output / 'docs.json').read_text())
         shell = json.loads((output / 'build-info.json').read_text())['shell_assets_sha256']
-        self.assertEqual({urlsplit(url).path for url in shell}, {'gallery.css', 'gallery.js'})
-        fingerprints = {urlsplit(url).query for url in shell}
-        self.assertEqual(len(fingerprints), 1)
-        self.assertRegex(fingerprints.pop(), r'^v=[0-9a-f]{16}$')
+        self.assertEqual({Path(path).name for path in shell}, {'gallery.css', 'gallery.js'})
         for url, digest in shell.items():
-            self.assertEqual(hashlib.sha256((output / urlsplit(url).path).read_bytes()).hexdigest(), digest)
+            self.assertEqual(hashlib.sha256((output / url).read_bytes()).hexdigest(), digest)
         extensions=json.loads((output/'catalog.json').read_text()).get('extensions',[])
         self.assertEqual(len(routes), 80+len(documents)+len(extensions))
         self.assertEqual(len({r['url'] for r in routes}), len(routes))

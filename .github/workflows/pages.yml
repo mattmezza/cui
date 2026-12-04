@@ -56,6 +56,10 @@ jobs:
             build/web
             build/web-default
             build/regex-fixture
+      - name: Keep the previous runtime for cached pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        timeout-minutes: 3
+        run: python scripts/retain_gallery_assets.py --directory build/web --url https://matteo.merola.co/cui/
       - name: Upload static gallery
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
@@ -429,4 +433,5 @@ jobs:
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
       - name: Verify published gallery WASM, developer docs and downloads
-        run: python scripts/verify_developer_site.py --url "${{ steps.deployment.outputs.page_url }}" --revision "${{ github.sha }}"
+        timeout-minutes: 15
+        run: python scripts/verify_developer_site.py --url "${{ steps.deployment.outputs.page_url }}" --revision "${{ github.sha }}" --attempts 24 --retry-delay 30

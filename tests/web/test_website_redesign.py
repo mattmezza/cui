@@ -52,11 +52,15 @@ def main():
             page.evaluate('document.fonts.ready')
             shell_assets = [url for url in shell_requests
                             if url.path.endswith(('.js', '.css', '.woff2'))]
-            assert {f'/cui/{asset}' for asset in ('gallery.css', 'gallery.js', 'secure_input.js',
+            scripts = [url for url in shell_assets if url.path.endswith('/gallery.js')]
+            assert len(scripts) == 1, scripts
+            prefix = scripts[0].path.removesuffix('gallery.js')
+            assert prefix.startswith('/cui/gallery-assets/'), prefix
+            assert {prefix + asset for asset in ('gallery.css', 'gallery.js', 'secure_input.js',
                     'modules/cui_usage.js', 'modules/cui_control_shadow_usage.js',
                     'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2')} <= {url.path for url in shell_assets}
-            versions = {url.query for url in shell_assets}
-            assert len(versions) == 1 and versions.pop().startswith('v=')
+            assert all(url.path.startswith(prefix) and not url.query for url in shell_assets), shell_assets
+            assert any(url.path == prefix + 'gallery.wasm' and not url.query for url in shell_requests), shell_requests
             assert page.locator('#home-page h1').inner_text() == 'Make something\nworth clicking.'
             assert page.locator('#sidebar').is_hidden()
             assert page.evaluate('document.fonts.check("16px Geist") && document.fonts.check("16px \\"Geist Mono\\"")')

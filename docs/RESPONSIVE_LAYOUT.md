@@ -501,6 +501,10 @@ contribute their declared height. A fixed Sidebar, Scrollable, VirtualList,
 TextView or Settings pane contributes its configured or default height. A fixed DataTable
 with a bound model contributes
 its body, headings and summary. Floating components use their own placement.
+You can also use a retained Toolbar in place of the fixed toolbar Row.
+Its preset and, under a typography scope, the heights of supported hosted
+controls contribute on the current step.
+[Toolbar and a growing viewport](TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport)
 An ordinary retained Label also contributes its current wrapped height. To
 choose alignment, clipping or a wrap policy, configure the Label with
 `cui_bridge_label_configure_layout_v1`. Use a fixed width, or give a fitting

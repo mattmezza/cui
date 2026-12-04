@@ -134,3 +134,25 @@ controls, or a row too narrow for the toolbar's natural width, uses ordinary
 layout. Use a responsive pane policy when your whole tools pane should stack.
 The runnable workspace includes a Clipboard action in the guide toolbar.
 [Responsive workspace](RESPONSIVE_LAYOUT.md#reflow-an-editing-row)
+
+## Fit a toolbar above a growing viewport
+
+Put a Toolbar and a filling viewport in the same definite-height Column.
+Give the viewport height `-1`. The Toolbar uses its preset height, or
+grows with its type and controls when a typography scope is active.
+
+```c
+/* toolbar, document and status are direct children of page. */
+check(cui_bridge_set_gap(app, page, 8));
+check(cui_bridge_set_design_size(app, toolbar, CUI_BRIDGE_SIZE_SM));
+check(cui_bridge_set_visual_size(app, document, -1, -1)); /* TextView */
+check(cui_bridge_set_visual_size(app, status, -1, 30));   /* Row */
+```
+
+The Column reserves the Toolbar's height on the current step, even when
+the Toolbar comes after the viewport. Passive captions, standard Buttons,
+Clipboard, Input and NumberInput can contribute their heights to a scoped
+Toolbar. Other controls in a scoped Toolbar use ordinary layout. Use a
+fixed-height wrapper to reserve space for those controls beside a filling
+viewport. Hosted actions and editors keep their ordinary queued events.
+[Workspace layout](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)

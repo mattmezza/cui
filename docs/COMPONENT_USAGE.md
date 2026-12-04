@@ -1188,7 +1188,7 @@ API: `cui_title_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHRO
 
 **Interaction:** cui_toolbar_render_fn composes items; cui_toolbar_command.on_activate handles command activation.
 
-**Usage:** Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node. Set box text defaults to share typography with built-in commands and retained passive Items. The default bar fits taller hosted controls under that scope. Retained Toolbar reserves its caption, standard Button, Clipboard and definite-width Input widths before a growing sibling wraps.
+**Usage:** Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node. Set box text defaults to share typography with built-in commands and retained passive Items. The default bar fits taller hosted controls under that scope. Retained Toolbar reserves its caption, standard Button, Clipboard and definite-width Input widths before a growing sibling wraps. In a definite-height Column, a Toolbar can also reserve its current height beside a filling viewport.
 
 API: `cui_toolbar`, `cui_toolbar_command_render`. [Public header](../include/cui/cui_toolbar.h); [guide](TOOLBAR.md).
 

@@ -558,6 +558,8 @@ bool cui_core_project_scrollbar(cui_context *, cui_id track_id, cui_id thumb_id,
 /* Matches built-in retained Button labels, including compact group segments. */
 bool cui_button_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
                                 bool compact, cui_text_defaults_v2, float *width);
+bool cui_button_preferred_height(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                                 cui_text_defaults_v2, float *height);
 bool cui_button_icon_preferred_width(const cui_theme *, cui_control_size, cui_design_size,
                                      float *width);
 

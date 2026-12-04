@@ -15730,6 +15730,12 @@ static void bridge_render_chrome(cui_bridge_app *app, uint32_t slot, cui_bridge_
                             counts[0], (cui_title_bar_options){.name = cui_string(node->text)});
     }
 }
+static cui_toolbar_options bridge_toolbar_options(const cui_bridge_node_record *node) {
+    return (cui_toolbar_options){.label = cui_string(node->text),
+                                 .disabled = node->disabled,
+                                 .design_size = (cui_design_size)node->size};
+}
+
 static void bridge_render_toolbar(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
     (void)slot;
@@ -15742,10 +15748,7 @@ static void bridge_render_toolbar(cui_bridge_app *app, uint32_t slot,
             .id = app->nodes[child].id, .render = bridge_toolbar_render, .user = &bindings[count]};
         count++;
     }
-    cui_toolbar_options options = {.label = cui_string(node->text),
-                                   .disabled = node->disabled,
-                                   .design_size = (cui_design_size)node->size};
-    if (!cui_toolbar(app->ui, node->id, &app->theme, items, count, options))
+    if (!cui_toolbar(app->ui, node->id, &app->theme, items, count, bridge_toolbar_options(node)))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 static cui_image_load bridge_image_loader(void *user, cui_image_source source) {
@@ -25180,9 +25183,7 @@ static bool bridge_measure_toolbar_width(cui_bridge_app *app, const cui_bridge_n
                                          cui_text_defaults_v2 defaults, float *width) {
     cui_toolbar_metrics metrics;
     if (app->notification_slot_width > 0 ||
-        !cui_toolbar_resolve_metrics(
-            &app->theme, (cui_toolbar_options){.design_size = (cui_design_size)node->size},
-            &metrics))
+        !cui_toolbar_resolve_metrics(&app->theme, bridge_toolbar_options(node), &metrics))
         return false;
 
     /* Unsized Items submit directly into one row. Count the layout gap
@@ -25480,6 +25481,82 @@ static float bridge_column_label_width(const cui_bridge_node_record *node, float
     return layout && layout->width > 0 ? layout->width : width;
 }
 
+static bool bridge_measure_input_height(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node,
+                                        cui_text_defaults_v2 defaults, float *height) {
+    const cui_input_options options = bridge_input_options(node);
+    cui_input_presentation type = {0};
+    if (!cui_input_measure(options, app->theme.font_size, &type.metrics))
+        return false;
+    cui_input_private_apply_typography(app->ui, options, defaults, &type);
+    *height = type.metrics.height;
+    return true;
+}
+
+static bool bridge_measure_toolbar_control_height(const cui_bridge_app *app,
+                                                  const cui_bridge_node_record *control,
+                                                  cui_text_defaults_v2 defaults, float *height) {
+    const cui_design_size size = (cui_design_size)control->size;
+    switch (control->kind) {
+    case CUI_BRIDGE_BUTTON:
+        return cui_button_preferred_height(app->ui, &app->theme, cui_string(control->text), size,
+                                           defaults, height);
+    case CUI_BRIDGE_CLIPBOARD:
+        /* The trigger is square at the resolved icon-only Button size. */
+        return cui_button_icon_preferred_width(&app->theme, CUI_CONTROL_XSMALL, size, height);
+    case CUI_BRIDGE_INPUT:
+        return bridge_measure_input_height(app, control, defaults, height);
+    case CUI_BRIDGE_NUMBER_INPUT:
+        return cui_number_preferred_height(app->ui, &app->theme, bridge_number_options(control),
+                                           defaults, height);
+    default:
+        return false;
+    }
+}
+
+static bool bridge_measure_toolbar_height(const cui_bridge_app *app,
+                                          const cui_bridge_node_record *node,
+                                          cui_text_defaults_v2 defaults, float *height) {
+    cui_toolbar_metrics metrics;
+    if (app->notification_slot_width > 0 ||
+        !cui_toolbar_resolve_metrics(&app->theme, bridge_toolbar_options(node), &metrics))
+        return false;
+    *height = metrics.height;
+    if (!(defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        return true;
+
+    const cui_control_label_type label =
+        bridge_toolbar_label_type(app->ui, &app->theme, metrics, defaults);
+    float content_height = 0;
+    for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *item = &app->nodes[slot];
+        if (!item->first_child) {
+            const cui_str text = cui_string(item->text);
+            float taken;
+            /* Scoped captions preserve their natural width and explicit breaks. */
+            const bool measured =
+                label.style.letter_spacing != 0
+                    ? cui_core_measure_paragraph_height(app->ui, text, label.size,
+                                                        label.line_height, label.style,
+                                                        CUI_TEXT_WRAP_NONE, FLT_MAX, &taken)
+                    : cui_core_measure_fitting_text_height(app->ui, text, label.size,
+                                                           label.line_height, label.style, FLT_MAX,
+                                                           &taken);
+            if (!measured)
+                return false;
+            content_height = fmaxf(content_height, taken);
+        }
+        for (uint32_t child = item->first_child; child; child = app->nodes[child].next_sibling) {
+            float taken;
+            if (!bridge_measure_toolbar_control_height(app, &app->nodes[child], defaults, &taken))
+                return false;
+            content_height = fmaxf(content_height, taken);
+        }
+    }
+    *height = fmaxf(*height, content_height + 2 * truncf(metrics.padding));
+    return isfinite(*height);
+}
+
 static bool bridge_measure_grouped_editor_height(const cui_bridge_app *app,
                                                  const cui_bridge_node_record *node,
                                                  cui_text_defaults_v2 defaults, float width,
@@ -25521,7 +25598,7 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
         if (bridge_fills_layout_height(pane))
             ++growers;
         else if (pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
-                 pane->kind == CUI_BRIDGE_NUMBER_INPUT ||
+                 pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
                  (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0))
             has_text_siblings = true;
         else if (pane->kind == CUI_BRIDGE_TEXTAREA) {
@@ -25559,12 +25636,17 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
         for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
             const cui_bridge_node_record *pane = &app->nodes[child];
             if (pane->kind == CUI_BRIDGE_INPUT) {
-                const cui_input_options options = bridge_input_options(pane);
-                cui_input_presentation type = {0};
-                if (!cui_input_measure(options, app->theme.font_size, &type.metrics))
+                float height;
+                if (!bridge_measure_input_height(app, pane, defaults, &height))
                     return (bridge_column_height_plan){0};
-                cui_input_private_apply_typography(app->ui, options, defaults, &type);
-                remaining -= type.metrics.height;
+                remaining -= height;
+                continue;
+            }
+            if (pane->kind == CUI_BRIDGE_TOOLBAR) {
+                float height;
+                if (!bridge_measure_toolbar_height(app, pane, defaults, &height))
+                    return (bridge_column_height_plan){0};
+                remaining -= height;
                 continue;
             }
             if (pane->kind == CUI_BRIDGE_INPUT_GROUP || pane->kind == CUI_BRIDGE_NUMBER_INPUT) {

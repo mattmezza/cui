@@ -5494,6 +5494,117 @@ static void input_reserves_workspace_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void toolbar_reserves_workspace_height(bool after_viewport) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 580,
+                                        .height = 410};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reports");
+    cui_bridge_node viewport;
+    if (after_viewport)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report details");
+    const cui_bridge_node toolbar = add(app, page, CUI_BRIDGE_TOOLBAR, "Report tools");
+    if (!after_viewport)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report details");
+    const cui_bridge_node caption = add(app, toolbar, CUI_BRIDGE_ITEM, "Stage");
+    const cui_bridge_node actions = add(app, toolbar, CUI_BRIDGE_ITEM, "Actions");
+    const cui_bridge_node save = add(app, actions, CUI_BRIDGE_BUTTON, "Save");
+    const cui_bridge_node filter = add(app, actions, CUI_BRIDGE_INPUT, "Filter");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Status");
+    assert(cui_bridge_set_text(app, caption, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "Current report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    cui_bridge_input_layout_v1 field_layout = {.struct_size = sizeof field_layout,
+                                               .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                               .width = 120};
+    assert(cui_bridge_input_configure_layout_v1(app, filter, &field_layout) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float original_height = bounds(app, toolbar).height;
+    assert(original_height > 0 && bounds(app, footer).y == options.height - 46);
+    empty(app);
+
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 21,
+        .line_height = 38,
+    };
+    const cui_id save_id = bridge_node(app, save)->id;
+    const cui_id filter_id = bridge_node(app, filter)->id;
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, toolbar, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "Ready\nfor review") == CUI_BRIDGE_OK);
+    cui_focus(app->ui, save_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    cui_id tall_frame = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        if (i == 1) {
+            assert(cui_bridge_set_text(app, caption, "") == CUI_BRIDGE_OK);
+            field_layout.height = 96;
+            assert(cui_bridge_input_configure_layout_v1(app, filter, &field_layout) ==
+                   CUI_BRIDGE_OK);
+            cui_focus(app->ui, filter_id);
+            assert(cui_bridge_queue_text(app, "Draft") == CUI_BRIDGE_OK);
+        }
+        if (i == 2) {
+            field_layout.height = 0;
+            assert(cui_bridge_input_configure_layout_v1(app, filter, &field_layout) ==
+                   CUI_BRIDGE_OK);
+            const cui_bridge_kind kind =
+                after_viewport ? CUI_BRIDGE_CLIPBOARD : CUI_BRIDGE_NUMBER_INPUT;
+            const cui_bridge_node extra = add(app, actions, kind, "Publish setup");
+            assert(cui_bridge_set_design_size(app, extra, CUI_BRIDGE_SIZE_6XL) == CUI_BRIDGE_OK);
+            const cui_id id = bridge_node(app, extra)->id;
+            tall_frame = after_viewport ? id : cui_numeric_part_id(id, 0);
+            if (after_viewport)
+                assert(cui_bridge_clipboard_set_value_v1(app, extra, "Report draft") ==
+                       CUI_BRIDGE_OK);
+            else
+                assert(cui_bridge_set_visual_size(app, extra, 146, 0) == CUI_BRIDGE_OK);
+        }
+        app->height = 366 - 34 * i;
+        step_width(app, i == 2 ? 490 : 400 - 52 * i);
+        const cui_bridge_rect tools = bounds(app, toolbar);
+        const cui_bridge_rect pane = bounds(app, viewport);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        if (i == 2) {
+            const float tallest = cui_bounds(app->ui, tall_frame).h;
+            assert(tallest > 2 * type.line_height && tools.height > tallest);
+        } else
+            assert(tools.height >= (i ? field_layout.height : 2 * type.line_height));
+        assert(tools.height > original_height && pane.height > 0);
+        const cui_bridge_rect first = after_viewport ? pane : tools;
+        const cui_bridge_rect second = after_viewport ? tools : pane;
+        assert(first.y == 16 && second.y == first.y + first.height + 8);
+        assert(bottom.y == second.y + second.height + 8 && bottom.y == app->height - 46);
+        assert(cui_focused(app->ui) == (i ? filter_id : save_id));
+        if (i == 2) {
+            empty(app);
+            continue;
+        }
+        cui_bridge_event_ex event;
+        char text[64];
+        uint32_t needed;
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+        if (i == 1)
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == filter.slot &&
+                   strcmp(text, "Draft") == 0);
+        else
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void grouped_editors_reserve_workspace_height(bool nested) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5788,6 +5899,8 @@ int main(void) {
     fitting_heading_reserves_workspace_height(false);
     fitting_heading_reserves_workspace_height(true);
     input_reserves_workspace_height();
+    toolbar_reserves_workspace_height(false);
+    toolbar_reserves_workspace_height(true);
     grouped_editors_reserve_workspace_height(false);
     grouped_editors_reserve_workspace_height(true);
     textarea_reserves_workspace_height();

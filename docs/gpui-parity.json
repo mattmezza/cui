@@ -13050,6 +13050,15 @@
           "scope": "In a definite retained Row, Toolbar captions, standard Buttons, Clipboard triggers and definite-width Inputs reserve their current widths before TextView or a Command slot wraps. Headless C checks text and design size changes, nested padding and activation on the resize step. Other hosted controls and oversubscribed rows use ordinary layout."
         },
         {
+          "name": "retained Toolbar height beside a growing viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/TOOLBAR.md"
+          ],
+          "scope": "A definite-height retained Column reserves the Toolbar preset or its current scoped height from passive captions, Buttons, Clipboard, Input and NumberInput. Headless C covers placement before and after a filling TextView, resize, retained focus, one Click or Change per input, and silent content updates. Other hosted controls in a scoped Toolbar use ordinary layout."
+        },
+        {
           "name": "ordered sized/unsized controls and labelled groups",
           "status": "tested",
           "evidence": [

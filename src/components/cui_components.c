@@ -622,6 +622,28 @@ static float cui_button_control_height(cui_button_options o, cui_design_metrics 
     return (o.size == CUI_CONTROL_XSMALL ? 20 : o.size == CUI_CONTROL_SMALL ? 24 : 32) * density;
 }
 
+static float cui_button_label_height(cui_context *ui, cui_str name, cui_control_label_type type,
+                                     float height, float underline) {
+    const float natural = cui_measure_text_ex(ui, name, type.size, type.style).height;
+    return fmaxf(height, fmaxf(natural, type.line_height) + underline);
+}
+
+bool cui_button_preferred_height(cui_context *ui, const cui_theme *theme, cui_str label,
+                                 cui_design_size size, cui_text_defaults_v2 defaults,
+                                 float *height) {
+    cui_design_metrics design;
+    if (!ui || !theme || !height || !cui_components_design(theme, size, &design))
+        return false;
+    const cui_button_options options = {.size = CUI_CONTROL_MEDIUM, .design_size = size};
+    *height = cui_button_control_height(options, design, cui_button_density(theme));
+    if (label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
+        const cui_button_label_metrics label_metrics =
+            cui_button_resolve_label_metrics(ui, theme, options, design, defaults);
+        *height = cui_button_label_height(ui, label, label_metrics.type, *height, 0);
+    }
+    return isfinite(*height);
+}
+
 bool cui_button_icon_preferred_width(const cui_theme *theme, cui_control_size size,
                                      cui_design_size design_size, float *width) {
     cui_design_metrics design;
@@ -708,10 +730,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     const float underline_height = o.variant == CUI_BUTTON_LINK ? 1 : 0;
     bool builtin_label = !o.icon_only && !o.content && name.length;
     if (builtin_label && b.height > 0 && !cui_button_dimension(o.height) &&
-        (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR)) {
-        float natural = cui_measure_text_ex(ui, name, font, type.style).height;
-        b.height = fmaxf(b.height, fmaxf(natural, type.line_height) + underline_height);
-    }
+        (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR))
+        b.height = cui_button_label_height(ui, name, type, b.height, underline_height);
     b.padding = 0;
     b.gap = 0;
     b.width = isfinite(o.width) ? o.width : 0;

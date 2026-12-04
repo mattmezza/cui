@@ -1186,6 +1186,12 @@ during resize. Editing the group and stepping the NumberInput each deliver
 one ordinary Change.
 [Workspace layout](docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 
+A retained Toolbar can reserve its current height before or after a
+filling viewport. Headless C verifies the preset bar, multiline captions,
+tall Inputs, Clipboard and NumberInput. Resizing keeps the footer in place
+and preserves focus and Click or Change delivery.
+[Toolbar layout](docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport)
+
 | Work | Landed evidence / next requirement |
 | --- | --- |
 | Nested surface focus | A focused TextView clears selection on Escape, then a fresh Escape reaches its Dialog. Headless C verifies same-batch keys, shared selection, descendant link focus and typed close with trigger restoration. [TextView guide](docs/TEXT_VIEW.md#escape-inside-a-surface) |

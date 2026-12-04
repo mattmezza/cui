@@ -478,6 +478,8 @@ document can reflow in that step. See `docs/BUTTON_GROUP.md#fit-joined-actions-b
 Toolbars with passive Item captions, standard Buttons, Clipboard triggers and
 definite-width Inputs reserve their current width beside a growing pane.
 See `docs/TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane`.
+A Toolbar can also reserve its height next to a filling viewport in a
+definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport`.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
 of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.

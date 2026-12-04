@@ -1639,6 +1639,9 @@ bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
 #ifndef CUI_SCROLL_INTERNAL_H
 #define CUI_SCROLL_INTERNAL_H
 
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  bool keyboard);
+
 #define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
 
 /* Call after resolving the scrollbar style against the theme. */

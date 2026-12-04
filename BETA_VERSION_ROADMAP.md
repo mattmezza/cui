@@ -1553,6 +1553,10 @@ subsets keep their compatibility checks and documented limitations.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
+   Immediate and retained C can opt a Scrollable into Tab focus and keyboard
+   navigation with hidden bars. Arrow keys move their own axes. Page and edge
+   keys prefer the overflowing vertical axis. Child controls keep their keys.
+   [Scrollable keyboard navigation](docs/SCROLL.md#scroll-a-pane-with-the-keyboard)
    A Core regression test checks that closing a popup preserves the accessibility
    text values of surviving controls.
    Text fields have standard selection and navigation keys by default.

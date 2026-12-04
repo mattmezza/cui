@@ -268,7 +268,34 @@ static void test_bar(void) {
     assert(!bar_frame(ui, &state).changed && !state.dragging_y);
     cui_destroy(ui);
 }
+static void test_keyboard_horizontal_viewport(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui);
+    cui_scroll_state state = {0};
+    cui_scroll_options o = options();
+    o.vertical = false;
+    o.content_width = 700;
+    const cui_key keys[] = {CUI_KEY_NONE, CUI_KEY_TAB, CUI_KEY_PAGEDOWN, CUI_KEY_END,
+                            CUI_KEY_RIGHT};
+    const float offsets[] = {0, 0, 200, 500, 500};
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
+        if (i)
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = keys[i]}));
+        assert(cui_begin_frame(ui, 300, 200, .016f));
+        cui_base_scrollable_keyboard_v1(ui, 10, &state, o, NULL);
+        boxes(ui, &state);
+        (void)cui_base_scrollable_finish(ui, 10, &state, o);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && state.x == offsets[i] && state.y == 0);
+        if (i)
+            assert(cui_focused(ui) == 10);
+        if (i >= 2)
+            assert(cui_event_consumed(ui, 0) == (i < 4));
+    }
+    cui_destroy(ui);
+}
 int main(void) {
+    test_keyboard_horizontal_viewport();
     test_changes();
     test_pair_checks();
     test_legacy_equivalence();

@@ -2678,6 +2678,50 @@ static void reading_reflows_beside_time(void) {
     cui_bridge_destroy(app);
 }
 
+static void retained_scrollable_keyboard(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 440,
+                                        .height = 360};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node column = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node panel = add(app, column, CUI_BRIDGE_SCROLLABLE, "Activity");
+    const cui_id id = bridge_node(app, panel)->id;
+    assert(cui_bridge_set_scroll_extent(app, panel, 0, 480) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 bars = {.schema_version = 1,
+                                                .struct_size = sizeof bars,
+                                                .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, panel, &bars) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_scrollable_set_keyboard_v1(app, panel, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_scrollable_set_keyboard_v1(app, panel, 1) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(cui_focused(app->ui) == id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_PAGE_DOWN, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(bridge_node(app, panel)->scroll_state.y == bounds(app, panel).height);
+    cui_bridge_event_ex event;
+    char payload[16];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == panel.slot &&
+           event.value == bounds(app, panel).height);
+    empty(app);
+    assert(cui_bridge_scrollable_set_keyboard_v1(app, panel, 0) == CUI_BRIDGE_OK);
+    step_width(app, 440);
+    assert(cui_focused(app->ui) != id);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    cui_bridge_destroy(app);
+}
 static void reading_shares_width_with_scrollable(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -6749,6 +6793,7 @@ int main(void) {
     reading_reflows_beside_fixed_document(false);
     reading_reflows_beside_fixed_document(true);
     reading_reflows_in_shared_row();
+    retained_scrollable_keyboard();
     reading_shares_width_with_scrollable(false);
     reading_shares_width_with_scrollable(true);
     reading_reflows_beside_media(false);

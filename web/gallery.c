@@ -26,6 +26,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_components.h"
 #include "cui/cui_dropdown_button_metadata.h"
 #include "cui/cui_dropdown_button_styles.h"
+#include "cui/cui_scroll_events.h"
 #ifdef CUI_GALLERY_REGEX
 #include "cui/cui_regex.h"
 #endif
@@ -8855,7 +8856,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                       .gap = 12};
         const cui_id scroll_id = cui_id_from(ui, "scrollable");
         if (cui_scrollable_fit_width(ui, &scroll_state, &options) &&
-            cui_scrollable_begin(ui, scroll_id, &t, &scroll_state, options)) {
+            cui_scrollable_begin_keyboard_v1(ui, scroll_id, &t, &scroll_state, options, NULL)) {
             for (size_t i = 0; i < 16; i++) {
                 char text[32];
                 snprintf(text, sizeof(text), "Scrollable item %zu", i + 1);

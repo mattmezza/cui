@@ -393,7 +393,56 @@ static void test_accessibility_reveal(void) {
     assert(cui_bounds(ui, 20).y == 70);
     cui_destroy(ui);
 }
+static cui_scroll_event_result keyboard_viewport(cui_context *ui, cui_scroll_state *state,
+                                                 cui_scroll_options o) {
+    const cui_theme theme = cui_theme_light();
+    cui_scroll_event_scope scope = {0};
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    assert(cui_scrollable_begin_keyboard_v1(ui, 10, &theme, state, o, &scope));
+    (void)cui_interact(ui, 20, CUI_ROLE_BUTTON, cui_string("Child"), false, false, 0);
+    cui_begin_absolute_box(ui, 20, (cui_box){0}, (cui_rect){55, 130, 100, 30});
+    cui_end_box(ui);
+    content_finished = true;
+    cui_scroll_event_result result = cui_scrollable_end_events(
+        ui, 10, &theme, state, o, &scope, (cui_scroll_handler){changed, &calls});
+    cui_end_frame(ui);
+    assert(result.valid && cui_last_error(ui) == CUI_OK);
+    return result;
+}
+static void test_keyboard_viewport(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128});
+    assert(ui);
+    cui_scroll_state state = {0};
+    cui_scroll_options o = options();
+    o.hide_scrollbars = true;
+    calls = 0;
+    assert(!keyboard_viewport(ui, &state, o).changed);
+    assert(cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+    assert(!keyboard_viewport(ui, &state, o).changed && cui_focused(ui) == 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEDOWN}));
+    wheel(ui, -2.5f);
+    assert(keyboard_viewport(ui, &state, o).change_count == 1 && calls == 1);
+    assert(state.x == 48 && state.y == 122.5f && cui_focused(ui) == 10);
+    assert(saved.previous.x == 0 && saved.previous.y == 0 && saved.value.y == 122.5f);
+    assert(cui_event_consumed(ui, 0) && cui_event_consumed(ui, 1) && cui_event_consumed(ui, 2));
+    assert(cui_bounds(ui, 20).y == 7.5f);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+    assert(!keyboard_viewport(ui, &state, o).changed && cui_focused(ui) == 20);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    assert(!keyboard_viewport(ui, &state, o).changed && !cui_event_consumed(ui, 0));
+
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_FOCUS));
+    assert(!keyboard_viewport(ui, &state, o).changed && cui_focused(ui) == 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_PAGEDOWN}));
+    o.disabled = true;
+    assert(!keyboard_viewport(ui, &state, o).changed && !cui_event_consumed(ui, 0));
+    assert(cui_focused(ui) != 10);
+    cui_destroy(ui);
+}
 int main(void) {
+    test_keyboard_viewport();
     test_accessibility_reveal();
     test_equivalence();
     test_layers();

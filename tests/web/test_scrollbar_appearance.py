@@ -190,6 +190,28 @@ def main():
             a.route('Scrollable')
             a.configure('scrollbar-policy', 2)
             owner = next(s for s in a.snapshot() if s['f'][17] and s['f'][21] > 0)
+            assert not bars(a)
+            a.page.locator('#preview').focus()
+            semantic_flag = '''([id, field, minimum]) => {
+                const e = cuiGallery.exports;
+                for (let i = 0; i < e.gallery_semantic_count(); ++i)
+                    if (String(e.gallery_semantic_id(i)) === id)
+                        return e.gallery_semantic(i, field) >= minimum;
+                return false;
+            }'''
+            a.page.keyboard.press('Tab')
+            a.page.wait_for_function(semantic_flag, arg=[owner['id'], 7, 1])
+            a.page.keyboard.press('Home')
+            a.page.wait_for_function('''id => {
+                const e = cuiGallery.exports;
+                for (let i = 0; i < e.gallery_semantic_count(); ++i)
+                    if (String(e.gallery_semantic_id(i)) === id)
+                        return e.gallery_semantic(i, 19) === 0;
+                return false;
+            }''', arg=owner['id'])
+            a.page.keyboard.press('PageDown')
+            a.page.wait_for_function(semantic_flag, arg=[owner['id'], 19, owner['f'][4]])
+            assert a.value(owner, 7) and not bars(a)
             point = a.point(owner, .3, .3)
             before = a.value(owner, 19)
             a.page.mouse.move(point['x'], point['y'])
@@ -202,22 +224,33 @@ def main():
             a.dispatch('touchEnd', [])
             assert a.value(owner, 19) > before, 'Hidden bars prevented touch panning'
             a.configure('scrollbar-policy', 3)
+            assert bars(a), 'Auto-hide lost a keyboard-focused pane'
+            a.page.locator('#scrollbar-policy').focus()
             a.page.mouse.move(0, 0)
             a.page.wait_for_timeout(1300)
             assert not bars(a), 'Auto-hide retained interactive bars after idle'
             assert not a.page.evaluate('cuiGallery.exports.gallery_redraw()'), 'Auto-hide requests frames forever'
             a.configure('scrollbar-policy', 1)
-            target = bars(a)[0]
-            point = a.point(target)
+            scrollbar = a.page.locator('#accessible [role=scrollbar][aria-label="Vertical scroll"]')
+            scrollbar.press('Home')
+            a.page.wait_for_function('''() => document.querySelector(
+                '#accessible [role=scrollbar][aria-label="Vertical scroll"]'
+            )?.getAttribute('aria-valuenow') === '0' ''')
+            target = a.target('Vertical scroll')
+            point = a.point(target, .5, 4 / target['f'][4])
             a.page.mouse.move(point['x'], point['y'])
             a.page.mouse.down()
             a.configure('scrollbar-policy', 3)
             a.page.wait_for_timeout(1300)
             assert bars(a), 'Captured bar disappeared'
+            a.page.mouse.move(point['x'], point['y'] + 48)
+            a.page.wait_for_function(semantic_flag, arg=[owner['id'], 19, 1])
             a.page.mouse.up()
             a.page.mouse.move(0, 0)
+            assert bars(a), 'Released scrollbar lost its focus visibility'
+            a.page.locator('#scrollbar-policy').focus()
             a.page.wait_for_timeout(1300)
-            assert not bars(a), 'Released bar never hid'
+            assert not bars(a), 'Scrollbar never hid after release and blur'
             assert not a.errors, a.errors
             browser.close()
     finally:

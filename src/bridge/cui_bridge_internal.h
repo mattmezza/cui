@@ -125,6 +125,7 @@ typedef struct {
     bool disabled, custom_hover, radio_item_content, radio_custom_tab_index;
     bool notification_auto_hide, notification_close_activation, dock_panel_closable;
     uint8_t scroll_axes, status_severity;
+    bool scroll_keyboard;
     uint8_t notification_slot_role, sidebar_slot_role, table_cell_span, table_part,
         message_slot_role;
     cui_bridge_notification_card_style_v1 *notification_card_style;

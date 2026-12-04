@@ -67,6 +67,16 @@ bool cui_scrollable_begin_events(cui_context *, cui_id, const cui_theme *, cui_s
 cui_scroll_event_result cui_scrollable_end_events(cui_context *, cui_id, const cui_theme *,
                                                   cui_scroll_state *, cui_scroll_options,
                                                   cui_scroll_event_scope *, cui_scroll_handler);
+/* Opt in to a viewport Tab stop and keyboard scrolling when there is overflow.
+ * Works with hidden bars. Arrows step on their own axis. PageUp/PageDown and
+ * Home/End use Y when it overflows, then X. Child targets keep their own keys.
+ * With a non-NULL scope, pair with the existing event finish/end above.
+ * With NULL, use the corresponding ordinary finish/end. Return values follow
+ * the matching Base or Styled begin contract. */
+bool cui_base_scrollable_keyboard_v1(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                     cui_scroll_event_scope *);
+bool cui_scrollable_begin_keyboard_v1(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                      cui_scroll_options, cui_scroll_event_scope *);
 #ifdef __cplusplus
 }
 #endif

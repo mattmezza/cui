@@ -457,7 +457,12 @@ Settings, Charts and Commands in the current frame. Retained Scrollable also
 shares the width with `cui_bridge_set_visual_size(app, viewport, -1, height)`.
 Zero content extents follow the viewport interior in fill mode. Set a positive
 scroll extent for taller or wider content. In immediate C, call
-`cui_scrollable_fit_width` in a definite Column before either begin variant.
+`cui_scrollable_fit_width` in a definite Column before beginning the pane.
+For Tab focus and keyboard scrolling with hidden bars, use
+`cui_scrollable_begin_keyboard_v1` or `cui_base_scrollable_keyboard_v1` from
+`cui/cui_scroll_events.h`. Use the matching ordinary finish/end with `NULL`, or
+the event finish/end with an event scope. In retained C, enable it with
+`cui_bridge_scrollable_set_keyboard_v1`. See `docs/SCROLL.md#scroll-a-pane-with-the-keyboard`.
 Pass the resolved options to its paired end. See `docs/SCROLL.md`.
 Retained Scrollable and VirtualList accept height `-1` in the same setter.
 They fill the inner height of a definite Row or share a definite Column's

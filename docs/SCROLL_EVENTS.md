@@ -6,6 +6,10 @@ Include `cui/cui_scroll_events.h`. Drawing-free `cui_base_scrollable_events` /
 APIs, public state/options layouts and reduction timing are unchanged. Scrollbar
 overlays, virtual widgets and MessageScroller have no new observer facade. See the
 [checkpoint](design/SCROLL_EVENTS_SLICE.md).
+The opt-in `cui_base_scrollable_keyboard_v1` and
+`cui_scrollable_begin_keyboard_v1` accept the same scope. Pair with the existing
+event finish or end to include keyboard movement in the final-offset Change.
+The aggregate still carries no individual input source. [Keyboard scrolling](SCROLL.md#scroll-a-pane-with-the-keyboard)
 
 ```c
 static void scrolled(void *user, const cui_scroll_change *change) {

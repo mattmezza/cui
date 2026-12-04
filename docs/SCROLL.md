@@ -6,6 +6,35 @@ Wheel events route to the innermost eligible clipped semantic scroll region unde
 
 `hide_scrollbars` keeps the full viewport available without drawing tracks. `axis_lock` routes each event by its dominant axis (ties are vertical). `trap_horizontal` consumes horizontal-dominant movement even at the horizontal boundary, matching embedded table masks. Optional `gesture_lock` retains the initial precise-scroll axis across frames by stable semantic ID: a 28 ms quiet interval or an explicit gesture boundary starts a new gesture; a sufficiently strong perpendicular turn releases the lock. Ordinary line wheels remain unchanged. The persistent lock is disabled on WebAssembly to match the pinned upstream behavior. Routing filters only eligible, visible owners and supplies the filtered event to child/parent reducers consistently. Removing or disabling the owner clears its retained state.
 
+## Scroll a pane with the keyboard
+
+Use `cui_scrollable_begin_keyboard_v1` from `cui/cui_scroll_events.h` for a
+standalone pane that users should reach with Tab. The pane has a themed focus
+outline while focused from the keyboard. This works with hidden bars.
+
+```c
+cui_scroll_options options = {.width = 320, .height = 160, .content_height = 440,
+                              .vertical = true, .hide_scrollbars = true};
+if (cui_scrollable_begin_keyboard_v1(ui, pane_id, theme, &app->scroll, options, NULL)) {
+    render_page(ui, app);
+    cui_scrollable_end_ex(ui, pane_id, theme, &app->scroll, options);
+}
+```
+
+Arrows move by `wheel_step` on their own axis. Page Up and Page Down move by
+one viewport. Home and End go to an edge. Page and edge keys use the vertical
+axis when it overflows, otherwise they use the horizontal axis. The pane
+consumes a key if it moves. Controls inside the pane keep keys targeted at them.
+Disabled panes and panes without overflow leave the Tab order. Existing begin
+APIs keep their previous Tab behavior.
+
+For a drawing-free layout, use `cui_base_scrollable_keyboard_v1` and the usual
+Base finish. Either entry point accepts an optional [event scope](SCROLL_EVENTS.md)
+for a single final-offset Change. In retained C,
+`cui_bridge_scrollable_set_keyboard_v1(app, pane, 1)` enables the same interaction.
+The retained value and Change continue to describe Y. The C entry points are
+available directly. Higher-level language builders do not have a keyboard setter.
+
 ## Adjust a scrollbar with assistive technology
 
 An enabled scrollbar using the shared Base reducer accepts typed position

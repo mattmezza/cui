@@ -58,6 +58,7 @@
 #include "cui/cui_multiline_events.h"
 #include "cui/cui_picker_events.h"
 #include "cui/cui_responsive.h"
+#include "cui/cui_scroll_events.h"
 #include "cui/cui_settings_events.h"
 #include "cui/cui_sidebar_events.h"
 #include "cui/cui_stepper_presentation.h"
@@ -9258,6 +9259,23 @@ cui_bridge_status cui_bridge_scrollable_set_axes_v1(cui_bridge_app *app, cui_bri
     if (axes && !(axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1))
         node->value = node->scroll_state.y = 0;
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_scrollable_set_keyboard_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SCROLLABLE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->scroll_keyboard != (enabled != 0)) {
+        node->scroll_keyboard = enabled != 0;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 
@@ -24499,7 +24517,13 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                 !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
             .scrollbar_style = node->scrollbar_style};
         const float before_x = node->scroll_state.x, before_y = node->scroll_state.y;
-        if (cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state, options)) {
+        const bool began =
+            node->scroll_keyboard
+                ? cui_scrollable_begin_keyboard_v1(app->ui, node->id, &app->theme,
+                                                   &node->scroll_state, options, NULL)
+                : cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state,
+                                       options);
+        if (began) {
             const bool moved = app->scrollable_moved;
             app->scrollable_moved =
                 moved || before_x != node->scroll_state.x || before_y != node->scroll_state.y;

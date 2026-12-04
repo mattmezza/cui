@@ -31,7 +31,7 @@ static cui_scroll_options cui_scroll_measured(cui_context *ui, cui_id id, cui_sc
 }
 static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_scroll_state *s, cui_scroll_options o, bool grow_width,
-                                        bool fit_content_height) {
+                                        bool fit_content_height, bool keyboard) {
     if (!ui || !id || !t || !s)
         return false;
     o = cui_scroll_resolve(t, o);
@@ -43,11 +43,14 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
     bool reveal = !o.disabled && ((!vertical_only && g.maximum_x > 0) || g.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &s->x, &s->y);
-    cui_base_scrollable(ui, id, s, measured);
+    cui_base_scrollable_internal(ui, id, s, measured, keyboard);
+    const bool focus_ring = keyboard && reveal && cui_interaction_state(ui, id).focus_visible;
     cui_begin_box(ui, id,
                   (cui_box){.width = grow_width ? -1 : cui_scroll_component_positive(o.width, 320),
                             .height = cui_scroll_component_positive(o.height, 240),
-                            .background = t->surface});
+                            .background = t->surface,
+                            .border = t->focus,
+                            .border_width = focus_ring ? 2 : 0});
     cui_begin_box(ui, 0, (cui_box){.width = -1, .height = g.viewport.height, .row = true});
     cui_begin_box(ui, cui_scroll_viewport_id(id),
                   (cui_box){.width = grow_width ? -1 : g.viewport.width,
@@ -75,7 +78,7 @@ static bool cui_scrollable_begin_layout(cui_context *ui, cui_id id, const cui_th
 }
 bool cui_scrollable_begin(cui_context *ui, cui_id id, const cui_theme *t, cui_scroll_state *s,
                           cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, false, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, false, false);
 }
 bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state,
                               cui_scroll_options *options) {
@@ -93,11 +96,11 @@ bool cui_scrollable_fit_width(cui_context *ui, cui_scroll_state *state,
 }
 bool cui_scroll_private_begin_vertical_grow(cui_context *ui, cui_id id, const cui_theme *t,
                                             cui_scroll_state *s, cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, true, false);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, true, false, false);
 }
 bool cui_scroll_private_begin_virtual(cui_context *ui, cui_id id, const cui_theme *t,
                                       cui_scroll_state *s, cui_scroll_options o) {
-    return cui_scrollable_begin_layout(ui, id, t, s, o, false, true);
+    return cui_scrollable_begin_layout(ui, id, t, s, o, false, true, false);
 }
 static void cui_scrollbar_paint_boxes(cui_context *ui, cui_id bar, const cui_theme *t,
                                       cui_scroll_options o, bool enabled, float opacity,
@@ -327,9 +330,9 @@ bool cui_scrollbar_overlay(cui_context *ui, cui_id id, const cui_theme *theme, f
     return changed;
 }
 
-bool cui_scrollable_begin_events(cui_context *ui, cui_id id, const cui_theme *theme,
-                                 cui_scroll_state *state, cui_scroll_options options,
-                                 cui_scroll_event_scope *scope) {
+static bool cui_scrollable_begin_observed(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_scroll_state *state, cui_scroll_options options,
+                                          cui_scroll_event_scope *scope, bool keyboard) {
     if (!ui || !id || !theme || !state || !scope || scope->private_active ||
         !cui_frame_is_submitting(ui))
         return false;
@@ -341,10 +344,23 @@ bool cui_scrollable_begin_events(cui_context *ui, cui_id id, const cui_theme *th
     admitted.private_frame = cui_frame_sequence(ui);
     admitted.private_entry = (cui_scroll_offset){state->x, state->y};
     admitted.private_active = admitted.private_styled = true;
-    if (!cui_scrollable_begin(ui, id, theme, state, options))
+    if (!cui_scrollable_begin_layout(ui, id, theme, state, options, false, false, keyboard))
         return false;
     *scope = admitted;
     return true;
+}
+
+bool cui_scrollable_begin_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                 cui_scroll_state *state, cui_scroll_options options,
+                                 cui_scroll_event_scope *scope) {
+    return cui_scrollable_begin_observed(ui, id, theme, state, options, scope, false);
+}
+bool cui_scrollable_begin_keyboard_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                      cui_scroll_state *state, cui_scroll_options options,
+                                      cui_scroll_event_scope *scope) {
+    if (!scope)
+        return cui_scrollable_begin_layout(ui, id, theme, state, options, false, false, true);
+    return cui_scrollable_begin_observed(ui, id, theme, state, options, scope, true);
 }
 
 cui_scroll_event_result cui_scrollable_end_events(cui_context *ui, cui_id id,

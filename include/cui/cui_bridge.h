@@ -4618,6 +4618,11 @@ enum { CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 = 1u << 0, CUI_BRIDGE_SCROLLABLE_VERT
  * Owner thread, between steps. Errors preserve the configuration. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_scrollable_set_axes_v1(cui_bridge_app *,
                                                                    cui_bridge_node, uint32_t axes);
+/* Enable a viewport Tab stop and keyboard scrolling on a retained Scrollable.
+ * Set enabled to 0 or 1, on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_scrollable_set_keyboard_v1(cui_bridge_app *,
+                                                                       cui_bridge_node,
+                                                                       uint32_t enabled);
 /* Horizontal content widths up to 65536 while the horizontal axis is enabled.
  * Otherwise width is limited to 32768. Height is limited to 32768. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *, cui_bridge_node,

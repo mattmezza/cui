@@ -1301,6 +1301,15 @@
           "scope": "A definite retained Row measures a standard Button's current label and horizontal padding, including inside a fitting padded Column. A growing TextView reflows at the remaining width and keeps selection and focus. Activation still emits one Click. Horizontal and vertical nonwrapping ButtonGroups contribute their current segments and shell, including compact groups with a scoped line height. Headless C checks a single queued Click while the group changes orientation. Retained Dialog Footers reserve width for standalone Buttons beside wrapped ButtonGroups."
         },
         {
+          "name": "standalone retained Button height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport"
+          ],
+          "scope": "The standalone Button contributes its current scoped height in a definite Column. Resize preserves focus and emits one Click for the accepted key. A disabled Button keeps its height and rejects stale activation."
+        },
+        {
           "name": "pointer press/release/capture",
           "status": "tested",
           "evidence": [
@@ -1857,6 +1866,16 @@
           "limitations": [
             "The retained control uses the native host clipboard and synchronous writes. Dedicated language bindings, custom retained children and deferred providers remain open."
           ]
+        },
+        {
+          "name": "retained copy trigger height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_clipboard.c",
+            "bindings/bridge/examples/clipboard_share.c",
+            "docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport"
+          ],
+          "scope": "The Clipboard trigger reserves its square size below a filling TextView. Resizing during activation produces one host write."
         }
       ],
       "upstream_doc": {
@@ -4402,6 +4421,15 @@
             "docs/DESIGN_SIZES.md"
           ],
           "scope": "The retained linear track follows the named height while preserving width, determinate value and event behavior."
+        },
+        {
+          "name": "linear track height beside a filling viewport",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport"
+          ],
+          "scope": "A linear track in a definite Column contributes its named or explicit height. Tests cover both child orders and a definite Row with a neighboring action."
         },
         {
           "name": "linear track and fill brushes and retained motion",

@@ -492,6 +492,10 @@ document can reflow in that step. See `docs/BUTTON_GROUP.md#fit-joined-actions-b
 Toolbars with passive Item captions, standard Buttons, Clipboard triggers and
 definite-width Inputs reserve their current width beside a growing pane.
 See `docs/TOOLBAR.md#fit-a-toolbar-beside-a-growing-pane`.
+A standalone retained Button, Clipboard or linear Progress reserves its
+current height next to a filling viewport in a definite Column. For example,
+mount a filling TextView and then a Clipboard for a share panel. See
+`docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport`.
 A Toolbar can also reserve its height next to a filling viewport in a
 definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport`.
 An ordinary action Row can also reserve its tallest child's height plus

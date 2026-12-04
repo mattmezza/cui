@@ -62,10 +62,11 @@ int main(int argc, char **argv) {
     check(status);
 
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "workspace", NULL);
+    check(cui_bridge_set_gap(app, root, 8));
     add(app, root, CUI_BRIDGE_LABEL, "title", "Workspace link");
-    cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "link-row", NULL);
-    add(app, row, CUI_BRIDGE_LABEL, "link", link);
-    cui_bridge_node copy = add(app, row, CUI_BRIDGE_CLIPBOARD, "copy-link", "Copy workspace link");
+    cui_bridge_node preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "preview", link);
+    check(cui_bridge_set_visual_size(app, preview, -1, -1));
+    cui_bridge_node copy = add(app, root, CUI_BRIDGE_CLIPBOARD, "copy-link", "Copy workspace link");
     check(cui_bridge_clipboard_set_value_v1(app, copy, link));
     check(cui_bridge_clipboard_set_capture_v1(app, copy, 1));
     share_view view = {app, add(app, root, CUI_BRIDGE_LABEL, "result", "Ready to share.")};

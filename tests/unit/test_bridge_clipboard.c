@@ -115,12 +115,18 @@ static void test_copy(void) {
     mock_clipboard host = {0};
     cui_bridge_app *app = create(8, &host);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "workspace");
+    cui_bridge_node preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "preview");
     cui_bridge_node copy = add(app, root, CUI_BRIDGE_CLIPBOARD, "copy");
+    assert(cui_bridge_set_text(app, preview, "Workspace preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 6) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, copy, "Copy workspace link") == CUI_BRIDGE_OK);
     assert(cui_bridge_clipboard_set_value_v1(app, root, "wrong node") == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_clipboard_set_capture_v1(app, copy, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
     step(app, 0);
     float height = bounds(app, copy).height;
+    const float original_preview_height = bounds(app, preview).height;
+    assert(bounds(app, copy).y + height == app->height - 16);
     assert_inactive(app, copy);
     press(app, copy);
     step(app, 0);
@@ -130,12 +136,18 @@ static void test_copy(void) {
            CUI_BRIDGE_OK);
     step(app, 0);
     assert(bounds(app, copy).height > height);
+    assert(bounds(app, preview).height < original_preview_height);
+    assert(bounds(app, copy).y + bounds(app, copy).height == app->height - 16);
 
     assert(cui_bridge_clipboard_set_value_v1(app, copy, "initial") == CUI_BRIDGE_OK);
     step(app, 0);
     press(app, copy);
+    app->width = 260;
+    app->height = 360;
     step(app, 0);
     assert(host.writes == 1 && !strcmp(host.prefix, "initial"));
+    assert(bounds(app, preview).width == 228);
+    assert(bounds(app, copy).y + bounds(app, copy).height == app->height - 16);
     empty(app); /* Capturing results is opt-in. */
     assert(cui_bridge_clipboard_set_capture_v1(app, copy, 1) == CUI_BRIDGE_OK);
     press(app, copy);

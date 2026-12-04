@@ -18451,12 +18451,15 @@ static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_recor
     }
     cui_table_end(app->ui);
 }
+static cui_progress_options bridge_progress_options(const cui_bridge_node_record *node) {
+    return (cui_progress_options){.design_size = (cui_design_size)node->size,
+                                  .height = node->visual_height};
+}
 static void bridge_render_progress(cui_bridge_app *app, cui_bridge_node_record *node) {
     const float width = bridge_fit_column_width(app, node, BRIDGE_PROGRESS_DEFAULT_WIDTH);
     if (width <= 0)
         return;
-    cui_progress_options options = {.design_size = (cui_design_size)node->size,
-                                    .height = node->visual_height};
+    cui_progress_options options = bridge_progress_options(node);
     bridge_progress_motion *motion = bridge_control_motion(app, node->own_slot);
     if (motion && cui_frame_paint_enabled(app->ui)) {
         options.now_seconds = cui_frame_time(app->ui);
@@ -25877,6 +25880,9 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_button_group_height(app, child, defaults, width, height);
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
         return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
+    if (child->kind == CUI_BRIDGE_PROGRESS)
+        return (child->visual_width >= 0 || width > 0) &&
+               cui_progress_track_height(&app->theme, bridge_progress_options(child), height);
     if (child->kind == CUI_BRIDGE_DESCRIPTION_LIST) {
         cui_description_item items[64];
         const size_t count = bridge_description_items(app, child, items);
@@ -25982,8 +25988,9 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                                                      &taken))
                 return false;
         } else {
-            if ((child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST) &&
-                growing && available == 0)
+            if (growing && available == 0 &&
+                (child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+                 child->kind == CUI_BRIDGE_PROGRESS))
                 continue;
             if (!bridge_measure_flow_control_height(app, child, type, available, &taken))
                 return false;
@@ -26215,9 +26222,11 @@ static bool bridge_measures_flow_height(const cui_bridge_node_record *pane) {
            (pane->visual_height == 0 && bridge_responsive_container(pane));
 }
 static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane, float width) {
-    return pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
+    return pane->kind == CUI_BRIDGE_BUTTON || pane->kind == CUI_BRIDGE_CLIPBOARD ||
+           pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
+           pane->kind == CUI_BRIDGE_PROGRESS ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

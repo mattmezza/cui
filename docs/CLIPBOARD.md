@@ -115,6 +115,9 @@ A Clipboard in a definite Row reserves its square trigger at the current
 design size before a growing sibling wraps. This also works inside a fitting
 Column. Showing the tooltip or copied checkmark leaves the trigger width fixed.
 [Retained Row layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+Place a Clipboard directly below a filling preview in a definite Column to
+reserve its trigger height as the window resizes.
+[Standalone actions](RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport)
 
 Enable `cui_bridge_clipboard_set_capture_v1` to observe results. Pass
 `CUI_BRIDGE_COLLECTION_CLIPBOARD_V2` to
@@ -127,7 +130,8 @@ If the FIFO fills, the step returns `CUI_BRIDGE_CAPACITY`. The host write and
 its visual feedback still follow the clipboard provider’s result.
 
 The [workspace share example](../bindings/bridge/examples/clipboard_share.c)
-opens a native window and updates its status label from the typed result.
+opens a native window with a filling workspace-link preview and updates its
+status label from the typed copy result.
 Build the example from a source checkout with the
 [native prerequisites](NATIVE_APP_STARTER.md#prerequisites) and an SDL-enabled
 bridge. Pass a local font file when you launch it.

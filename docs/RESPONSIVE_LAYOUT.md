@@ -619,6 +619,28 @@ the available width or unresolved child geometry use ordinary layout. Set a
 fixed Row height when the application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
 
+### Use standalone actions beside a filling viewport
+
+Place a retained Button, Clipboard or linear Progress directly above or
+below a filling viewport in a definite Column. The Column reserves the
+Button's current height, the Clipboard trigger's square size and the Progress
+track's height. Scope the Button's typography on its parent and choose a
+named size for the Clipboard or an explicit height for the Progress track.
+
+```c
+/* preview (Scrollable or TextView), save (Button) and activity (Progress)
+ * are children of export_column. Create them in the order they should appear. */
+cui_bridge_set_gap(app, export_column, 8);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+cui_bridge_set_text(app, save, "Save export");
+cui_bridge_set_visual_size(app, activity, -1, 8);
+```
+
+The remaining height updates as the window or a control's size changes.
+A Progress track can also share a definite Row with an action. For a copy
+button below a filling document, see the
+[workspace share example](CLIPBOARD.md#copy-a-workspace-link-in-retained-c).
+
 ### Fit a stacked header or footer to its content
 
 Put a Label and an action Row inside an ordinary Column for a stacked page

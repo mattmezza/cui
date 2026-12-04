@@ -930,6 +930,11 @@ Retained Form reserves its field heights beside a filling viewport in a
 definite Column. The C fixture checks both orders, scoped wrapping, the
 inline-to-stacked breakpoint, live editing and accessible label associations.
 [Form height](docs/FORMS.md#reserve-form-height-beside-a-growing-viewport)
+Standalone retained Button, Clipboard and linear Progress reserve their
+current height in a definite Column with a filling viewport. Headless C
+checks both child orders, size changes, and activation during resize. The
+workspace share example uses this layout for its copy action.
+[Standalone actions](docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport)
 Retained Accordion and Collapsible apply configured fill widths inside a
 definite Row or Column, including joined and clipped cards. Headless C
 checks open-panel reflow, a Button activation during resize, zero-width

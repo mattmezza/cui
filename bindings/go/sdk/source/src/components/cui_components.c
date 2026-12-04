@@ -2917,15 +2917,27 @@ static void cui_progress_background(cui_context *ui, const cui_background *brush
     }
     (void)cui_set_background(ui, brush);
 }
+bool cui_progress_track_height(const cui_theme *theme, cui_progress_options o, float *height) {
+    if (!theme || !cui_design_valid(o.design_size) || o.size < CUI_CONTROL_MEDIUM ||
+        o.size > CUI_CONTROL_XSMALL)
+        return false;
+    cui_design_metrics design = {0};
+    if (o.design_size && !cui_design_resolve(o.design_size, theme->font_size / 16, &design))
+        return false;
+    *height = isfinite(o.height) && o.height > 0 ? o.height
+              : o.design_size                    ? design.control_height * .25f
+              : o.size == CUI_CONTROL_XSMALL     ? 4
+              : o.size == CUI_CONTROL_SMALL      ? 6
+              : o.size == CUI_CONTROL_LARGE      ? 10
+                                                 : 8;
+    return true;
+}
 cui_progress_result cui_progress_ex_v2(cui_context *ui, cui_id id, const cui_theme *t,
                                        float fraction, float width, cui_progress_options o,
                                        cui_progress_backgrounds backgrounds) {
     cui_progress_result result = {0};
-    if (!ui || !id || !t || !cui_design_valid(o.design_size) || o.size < CUI_CONTROL_MEDIUM ||
-        o.size > CUI_CONTROL_XSMALL || (o.name.length && !o.name.data))
-        return result;
-    cui_design_metrics dm = {0};
-    if (o.design_size && !cui_design_resolve(o.design_size, t->font_size / 16, &dm))
+    float height;
+    if (!ui || !id || (o.name.length && !o.name.data) || !cui_progress_track_height(t, o, &height))
         return result;
     bool reduced = o.reduced_motion || cui_reduced_motion(ui);
     cui_progress_geometry geometry =
@@ -2941,13 +2953,6 @@ cui_progress_result cui_progress_ex_v2(cui_context *ui, cui_id id, const cui_the
     }
     if (width <= 0 || !isfinite(width))
         width = 160;
-    float height = isfinite(o.height) && o.height > 0 ? o.height
-                   : o.size == CUI_CONTROL_XSMALL     ? 4
-                   : o.size == CUI_CONTROL_SMALL      ? 6
-                   : o.size == CUI_CONTROL_LARGE      ? 10
-                                                      : 8;
-    if (o.design_size && !(isfinite(o.height) && o.height > 0))
-        height = dm.control_height * .25f;
     cui_color color = o.custom_color ? o.color : t->primary;
     cui_color track = color;
     track.a = (uint8_t)(track.a * .2f);

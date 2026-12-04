@@ -111,6 +111,9 @@ In an unresolved container, the fill-width bar uses the default width. A
 definite zero allocation omits its paint and semantic node for the frame. The
 same handle retains the target value and styles. Resizing a visible bar scales
 its currently animated fraction into the new track. [Preferences app](../bindings/bridge/examples/form_sizes.c)
+In a definite Column with a filling viewport, a retained linear track
+contributes its explicit or named height on the current frame.
+[Standalone actions](RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport)
 
 ### Style a retained Progress shadow
 

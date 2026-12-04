@@ -3626,6 +3626,95 @@ static void responsive_project_details(void) {
     cui_bridge_destroy(app);
 }
 
+static void standalone_actions_reserve_viewport(bool trailing, bool progress_in_row) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 540,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Export");
+    cui_bridge_node viewport;
+    if (trailing)
+        viewport = add(app, page, CUI_BRIDGE_SCROLLABLE, "Preview");
+    const cui_bridge_node button = add(app, page, CUI_BRIDGE_BUTTON, "Save");
+    const cui_bridge_node row =
+        progress_in_row ? add(app, page, CUI_BRIDGE_ROW, "Export status") : page;
+    const cui_bridge_node progress = add(app, row, CUI_BRIDGE_PROGRESS, "Export progress");
+    if (progress_in_row) {
+        assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+        const cui_bridge_node stop = add(app, row, CUI_BRIDGE_BUTTON, "Cancel");
+        assert(cui_bridge_set_text(app, stop, "Cancel") == CUI_BRIDGE_OK);
+    }
+    if (!trailing)
+        viewport = add(app, page, CUI_BRIDGE_SCROLLABLE, "Preview");
+    const cui_bridge_node label = add(app, viewport, CUI_BRIDGE_LABEL, "Summary");
+    assert(cui_bridge_set_text(app, label, "Export preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "Save export") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, progress, .5) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, progress, -1, 0) == CUI_BRIDGE_OK);
+
+    float previous_button = 0, previous_track = 0, previous_section = 0;
+    const cui_id save = bridge_node(app, button)->id;
+    for (unsigned frame = 0; frame < 4; ++frame) {
+        if (frame == 1) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 26,
+                .line_height = 53.25f,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, progress, CUI_BRIDGE_SIZE_3XL) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, save);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        } else if (frame == 2) {
+            assert(cui_bridge_set_visual_size(app, progress, -1, 64.5f) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_disabled(app, button, 1) == CUI_BRIDGE_OK);
+            assert(cui_queue_accessibility_action(app->ui, save, CUI_ACCESSIBILITY_ACTIVATE));
+        } else if (frame == 3) {
+            assert(cui_bridge_set_visual_size(app, progress, -1, 0) == CUI_BRIDGE_OK);
+        }
+        app->height = frame == 1 || frame == 2 ? 520 : options.height;
+        const float width = frame == 0 || frame == 3 ? 540 : 300;
+        step_width(app, width);
+        const cui_bridge_rect action = bounds(app, button), track = bounds(app, progress);
+        const cui_bridge_rect view = bounds(app, viewport);
+        const cui_bridge_rect section = progress_in_row ? bounds(app, row) : track;
+        const cui_bridge_rect first = trailing ? view : action;
+        const cui_bridge_rect last = trailing ? section : view;
+        assert(first.y == 16 && fabsf(last.y + last.height - (app->height - 16)) < .01f);
+        assert(fabsf(view.height + action.height + section.height + 14 - (app->height - 32)) <
+               .01f);
+        assert(fabsf(action.y + action.height + 7 - section.y) < .01f);
+        assert(view.width == width - 32 && track.width > 0);
+        if (frame == 1) {
+            assert(action.height > previous_button && track.height > previous_track);
+            assert(cui_focused(app->ui) == save);
+            cui_bridge_event event;
+            assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
+                   event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == button.slot);
+        } else if (frame == 2) {
+            assert(action.height == previous_button && track.height == 64.5f);
+            assert(section.height > previous_section);
+        } else if (frame == 3) {
+            assert(track.height < previous_track && section.height < previous_section);
+        }
+        previous_button = action.height;
+        previous_track = track.height;
+        previous_section = section.height;
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void description_reserves_viewport(bool trailing, bool in_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7648,6 +7737,8 @@ int main(void) {
     responsive_project_details();
     description_reserves_viewport(false, false);
     description_reserves_viewport(true, true);
+    standalone_actions_reserve_viewport(false, false);
+    standalone_actions_reserve_viewport(true, true);
     workspace(true);
     workspace(false);
     panes_fit_current_content();

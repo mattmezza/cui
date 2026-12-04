@@ -4,6 +4,8 @@ import ast
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+from textwrap import dedent
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,8 +54,11 @@ def validate(text):
             errors.append('pinned installation must always run')
     if 'timeout-minutes: 20' not in named(browser, 'Install pinned build and browser tools'):
         errors.append('browser tool installation must have a bounded timeout')
-    if 'uv run --with playwright==1.58.0 playwright install --with-deps --only-shell chromium' not in browser:
-        errors.append('pinned headless shell and OS dependency installation must always run')
+    browser_install = named(browser, 'Install pinned build and browser tools')
+    for required in ('uv run --with playwright==1.58.0', 'playwright install --only-shell chromium',
+                     'chromium.launch(headless=True,', 'playwright install-deps chromium'):
+        if required not in browser_install:
+            errors.append('incomplete pinned Chromium installation or launch: '+required)
     if 'cache-hit' in text or 'continue-on-error' in text:
         errors.append('cache must not bypass installation or checks')
     caches = [step for section in (build, browser) for step in steps(section) if 'uses: actions/cache@' in step]
@@ -109,6 +114,77 @@ def validate(text):
     return errors
 
 
+BROWSER_STUB = """
+python() { return 0; }
+uv() {
+  test "$1 $2 $3" = "run --with playwright==1.58.0" || return 99
+  shift 3
+  case "$1 $2" in
+    "playwright install")
+      echo install >> commands
+      test "$3 $4" = "--only-shell chromium" && test "$install_failure" = 0
+      ;;
+    "playwright install-deps")
+      echo install-deps >> commands
+      test "$3" = chromium && test "$dependency_failure" = 0
+      ;;
+    "python -c")
+      echo probe >> commands
+      if test -e probed; then
+        test "$retry_failure" = 0
+      else
+        touch probed
+        test -z "$first_error" || { echo "$first_error" >&2; return 1; }
+      fi
+      ;;
+    *) return 99 ;;
+  esac
+}
+"""
+
+
+class BrowserInstallTests(unittest.TestCase):
+    def setUp(self):
+        browser = job(WORKFLOW.read_text(), 'browser-checks')
+        install = named(browser, 'Install pinned build and browser tools')
+        self.script = BROWSER_STUB + dedent(install.split('run: |\n', 1)[1])
+
+    def run_install(self, error='', install_failure='0', dependency_failure='0', retry_failure='0'):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ['bash', '-e', '-s', '--', error, install_failure, dependency_failure, retry_failure],
+                input=('first_error=$1 install_failure=$2 dependency_failure=$3 retry_failure=$4\n'
+                       + self.script),
+                cwd=directory, text=True, capture_output=True, timeout=5,
+            )
+            commands = (Path(directory) / 'commands').read_text().splitlines()
+        if error and install_failure == '0':
+            self.assertIn(error, result.stdout)
+        return result.returncode, commands
+
+    def test_ready_runner_skips_system_package_install(self):
+        self.assertEqual(self.run_install(), (0, ['install', 'probe']))
+
+    def test_missing_libraries_install_dependencies_and_recheck(self):
+        for error in ('Host system is missing dependencies to run browsers.',
+                      'error while loading shared libraries: libexample.so'):
+            with self.subTest(error=error):
+                self.assertEqual(self.run_install(error),
+                                 (0, ['install', 'probe', 'install-deps', 'probe']))
+
+    def test_other_launch_failure_stops_without_installing_packages(self):
+        error = 'Chromium launch timed out'
+        self.assertEqual(self.run_install(error), (1, ['install', 'probe']))
+
+    def test_failed_install_and_retry_fail_the_step(self):
+        error = 'Host system is missing dependencies to run browsers.'
+        self.assertEqual(self.run_install(install_failure='1'), (1, ['install']))
+        self.assertEqual(self.run_install(error, dependency_failure='1'),
+                         (1, ['install', 'probe', 'install-deps']))
+        self.assertEqual(self.run_install(error, retry_failure='1'),
+                         (1, ['install', 'probe', 'install-deps', 'probe']))
+
+
 class CacheTests(unittest.TestCase):
     def test_actual_workflow(self):
         self.assertEqual(validate(WORKFLOW.read_text()), [])
@@ -143,8 +219,9 @@ class CacheTests(unittest.TestCase):
         for before, after in (
             ('run: python scripts/prepare_regex_toolchain.py', "if: steps.cache.outputs.cache-hit != 'true'\n        run: python scripts/prepare_regex_toolchain.py"),
             ('python -m pip install uv==0.10.8', 'python -m pip install uv==latest'),
-            ('playwright install --with-deps --only-shell chromium', 'playwright install --only-shell chromium'),
-            ('playwright install --with-deps --only-shell chromium', 'playwright install --with-deps chromium'),
+            ('uv run --with playwright==1.58.0', 'uv run --with playwright==latest'),
+            ('chromium.launch(headless=True,', 'chromium.launch(headless=False,'),
+            ('playwright install --only-shell chromium', 'playwright install chromium'),
             ('needs: [build, browser-checks]', 'needs: build'),
         ):
             with self.subTest(after=after):

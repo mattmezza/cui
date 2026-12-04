@@ -345,8 +345,10 @@ Pages uses Playwright's pinned Chromium headless shell and bundled FFmpeg.
 The browser cache key includes the installation mode and Playwright version.
 Browser probes let Playwright select its installed executable. The optional
 `--chromium` argument lets developers test a different local binary.
-Each shard still installs the OS dependencies and runs against the same built
-gallery artifact. Deployment waits for every shard.
+Each shard installs or reuses the pinned browser and verifies that it starts.
+If the runner is missing shared libraries, the shard installs Playwright’s
+Chromium system dependencies and retries the launch. Every shard tests the same
+built gallery artifact. Deployment waits for all three shards.
 
 The Resizable audit starts each isolated browser case at its target viewport
 and component route. One local comparison on the same gallery build and

@@ -6,6 +6,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -205,8 +206,10 @@ class SourceManifest(unittest.TestCase):
             self.assertFalse(list(node_source.rglob('.gitignore')))
             self.assertNotIn('.gitignore', (node_source / 'SOURCE_FILES.sha256').read_text())
             env = dict(os.environ, npm_config_cache=str(directory / 'npm-cache'), npm_config_offline='true')
+            pack_timeout = 240 if sys.platform == 'win32' else 120
             subprocess.run([shutil.which('npm'), 'pack', '--ignore-scripts', '--pack-destination', str(directory)],
-                           cwd=node, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+                           cwd=node, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=pack_timeout)
             tarball = next(directory.glob('*.tgz'))
             self.assertGreater(validator.verify_source_manifest(tarball), 1000)
             with tarfile.open(tarball) as archive:

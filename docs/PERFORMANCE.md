@@ -273,6 +273,16 @@ spent 165.88 seconds on `agent_skill_contract` and 98.43 seconds on
 these timings are a baseline, not measured savings from the scheduling change.
 Hosted duration, memory use and any contention regressions still need comparison.
 
+December 4 Windows Debug jobs exposed how much these tests can vary. The full
+source archive test passed in 177 seconds in one run. In the next run, `npm pack`
+reached its 120-second deadline, and two CMake configuration probes running
+alongside it each reached their 60-second deadlines. The Windows archive test
+now reserves both CTest slots. Its larger bounded timeout covers source staging,
+the npm pack subprocess and the installed-source probe. The two configuration
+probes have their own 180-second limits on Windows. Other platforms keep their
+existing limits. [Earlier job](https://github.com/mattmezza/cui/actions/runs/47389331296/job/145238139890)
+· [Timed-out job](https://github.com/mattmezza/cui/actions/runs/47400493685/job/145277304426)
+
 Alpha.22 portable Release spent 131.48 seconds on `agent_skill_contract`
 on Windows and 67.96 seconds on macOS. It was the last test to finish on
 both, about 89 and 44 seconds after the last other test respectively.

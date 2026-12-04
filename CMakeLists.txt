@@ -2136,6 +2136,11 @@ endforeach()
 # This offline integration check stages/hashes the full source twice and packs
 # an actual npm archive. Windows filesystem work can exceed the unit-test bound.
 set_tests_properties(binding_package_source_manifest PROPERTIES TIMEOUT 300)
+if(CMAKE_HOST_WIN32)
+ # The portable Windows job runs two CTest slots. Give source staging and npm
+ # pack both slots so their file I/O cannot starve the configuration probes.
+ set_tests_properties(binding_package_source_manifest PROPERTIES PROCESSORS 2 TIMEOUT 480)
+endif()
 
 # Radio collection behavior uses only portable Core.
 add_executable(test_radio_group_base tests/unit/test_radio_group_base.c src/core/cui.c src/base/cui_radio_group.c)
@@ -2317,6 +2322,11 @@ add_test(NAME install_vendor_notices COMMAND ${Python3_EXECUTABLE}
  --build-dir ${CMAKE_CURRENT_BINARY_DIR} --source-root ${CMAKE_CURRENT_SOURCE_DIR}
  --config $<CONFIG>)
 set_tests_properties(macos_bundle_contract macos_cross_contract native_build_requirements PROPERTIES TIMEOUT 60)
+if(CMAKE_HOST_WIN32)
+ # These probes launch multiple isolated CMake configurations. Keep them
+ # bounded independently of compilers and file I/O on a hosted Windows runner.
+ set_tests_properties(macos_bundle_contract native_build_requirements PROPERTIES TIMEOUT 180)
+endif()
 
 # Cross-built executables and bridge libraries cannot run on the build host.
 # Acceptance is performed after transferring the artifacts to the target Mac.

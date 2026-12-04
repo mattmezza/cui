@@ -199,6 +199,10 @@ start at zero minimum with grow weight one. Clear the policy with
 `cui_bridge_set_responsive_panes_v1(app, workspace, NULL, 0)` to restore the
 container's original axis.
 
+A fixed minimum works for a tool rail with a predictable width. When the
+navigation depends on current content, [let the rail set its own
+breakpoint](#fit-retained-panes-to-their-content).
+
 A Tooltip, HoverCard, Dialog, AlertDialog, Sheet or Popover can also be a
 direct child. These surfaces float over the layout. They use no pane slot or
 gap, so opening a surface leaves the stacking breakpoint unchanged. Give hints
@@ -221,9 +225,9 @@ const cui_bridge_container_layout_v1 gutters = {
 cui_bridge_status status = cui_bridge_set_container_layout_v1(app, workspace, &gutters);
 ```
 
-With these root gutters, the example above needs a window width of 578 logical
-units for the side-by-side layout. Change `align_x` or `align_y` to
-`CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1` or `CUI_BRIDGE_CONTAINER_ALIGN_END_V1`
+With these root gutters, the numeric example above needs a window width of
+578 logical units for the side-by-side layout. Change `align_x` or `align_y`
+to `CUI_BRIDGE_CONTAINER_ALIGN_CENTER_V1` or `CUI_BRIDGE_CONTAINER_ALIGN_END_V1`
 to align content. Both axes start at the leading edge by default. Padding is
 expressed in logical units and truncated to whole units, just like the gap.
 If you link the theme library, you can pass a spacing scale value such as
@@ -232,6 +236,46 @@ If you link the theme library, you can pass a spacing scale value such as
 The bridge copies the record. A record with four zero edges removes padding.
 Pass NULL to restore start alignment and 16 units on each root edge or zero
 padding on an ordinary child. Component-managed slot roots use their own layout.
+
+### Fit retained panes to their content
+
+Use `cui_bridge_set_responsive_panes_v2` with
+`CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2` on panes that must show their current
+contents at natural width while side by side. Unmarked panes use the numeric
+minimum and grow weight. For example, give navigation a floor of 174 logical
+units and let a 340-unit content pane take the remaining width.
+
+```c
+/* navigation and page are existing direct Row or Column children of workspace. */
+const cui_bridge_responsive_pane_v2 panes[] = {
+    {.pane = navigation, .minimum = 174, .flags = CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2},
+    {.pane = page, .minimum = 340, .grow = 1},
+};
+cui_bridge_set_gap(app, workspace, 16);
+cui_bridge_status status = cui_bridge_set_responsive_panes_v2(app, workspace, panes, 2);
+```
+
+CUI measures a flagged pane using its current padding, fixed widths, supported
+children and inherited typography. Changing a Button label or its measured
+font changes the breakpoint during the same step. Set a Button's design size
+to `CUI_BRIDGE_SIZE_INHERIT` to make its font size follow the surrounding scope.
+With `.grow = 0`, the navigation stays
+at the greater of its measured width and its numeric floor. If both minima and
+the gap exceed the inner width, the panes stack and each takes the full inner
+width.
+
+Automatic sizing uses the same measurements as [definite retained
+Rows](#fill-the-remaining-width-beside-a-fixed-pane). A fitting Column of
+Buttons, Labels and standard choice triggers is a good fit for the policy.
+If CUI cannot resolve a flagged pane's preferred width during submission,
+the panes stack. Use a numeric minimum for intentionally flexible panes,
+custom content or a predictable breakpoint.
+CUI measures without submitting the controls. Existing focus, component
+values and event queues carry across the layout change.
+
+The setter copies its array. Zero flags select the V1 policy for that pane.
+The V1 and V2 setters both replace the entire policy and accept `NULL, 0`
+to clear it. This policy is exposed through the retained C interface.
 
 ### Size a nested retained container
 
@@ -484,6 +528,7 @@ to choose when to stack editors.
 
 The [retained workspace](../bindings/bridge/examples/responsive_workspace.c)
 shows Projects and Account navigation beside an editable workspace. The
+navigation uses a content-based minimum with a 174-unit floor. The
 Quick tips column fits its toolbar, status Tag and **Show checklist** Checkbox.
 Switching to Account changes the Tag, and that frame wraps the document at its
 new width. The Checkbox swaps between the guide and review steps using the

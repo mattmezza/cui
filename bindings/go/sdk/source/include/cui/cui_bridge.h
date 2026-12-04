@@ -4702,6 +4702,22 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_set_responsive_panes_v1(cui_bridge_app *, cui_bridge_node container,
                                    const cui_bridge_responsive_pane_v1 *, uint32_t count);
+enum { CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2 = 1u << 0 };
+typedef struct {
+    cui_bridge_node pane;
+    float minimum, grow;
+    uint32_t flags;
+} cui_bridge_responsive_pane_v2;
+/* Same ownership and validation as V1. FIT_CONTENT raises the numeric
+ * minimum to the pane's current preferred width, including padding,
+ * supported children and inherited typography. The measurement uses
+ * current retained data without submitting controls. A pane whose preferred
+ * width cannot be determined during submission forces the group to stack.
+ * Numeric minima apply to side-by-side layout. Stacked panes receive the
+ * available width. With zero flags, this matches V1. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_set_responsive_panes_v2(cui_bridge_app *, cui_bridge_node container,
+                                   const cui_bridge_responsive_pane_v2 *, uint32_t count);
 /* Optional retained Row, Column, Notification or Tooltip defaults. Call between steps. A zero font
  * size or custom_color=0 inherits that field. Size must be finite and in [0,4096]. custom_color=1
  * sets RGBA in 0xRRGGBBAA order, including transparent zero. Passing zero size and no custom color

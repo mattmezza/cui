@@ -1476,7 +1476,7 @@ static bool bridge_passive_content_kind(uint32_t kind) {
 
 struct bridge_responsive_panes {
     uint32_t count;
-    cui_bridge_responsive_pane_v1 panes[];
+    cui_bridge_responsive_pane_v2 panes[];
 };
 
 static bool bridge_layout_kind(cui_bridge_kind kind) {
@@ -12541,8 +12541,9 @@ cui_bridge_status cui_bridge_set_container_layout_v1(cui_bridge_app *app, cui_br
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_bridge_node container,
-                                                     const cui_bridge_responsive_pane_v1 *panes,
+static cui_bridge_status bridge_set_responsive_panes(cui_bridge_app *app, cui_bridge_node container,
+                                                     const cui_bridge_responsive_pane_v1 *legacy,
+                                                     const cui_bridge_responsive_pane_v2 *panes,
                                                      uint32_t count) {
     cui_bridge_node_record *owner;
     cui_bridge_status status = bridge_valid_node(app, container, &owner);
@@ -12552,7 +12553,7 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_br
         return CUI_BRIDGE_INVALID_STATE;
     if (count > CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
         return CUI_BRIDGE_CAPACITY;
-    if ((panes == NULL) != (count == 0))
+    if ((!legacy && !panes) != (count == 0))
         return CUI_BRIDGE_INVALID_ARGUMENT;
 
     bridge_responsive_panes *copy = NULL;
@@ -12566,25 +12567,31 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_br
             if (++children > CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1)
                 return CUI_BRIDGE_CAPACITY;
         }
+        cui_bridge_responsive_pane_v2 resolved[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
         for (uint32_t i = 0; i < count; ++i) {
-            const cui_bridge_responsive_pane_v1 *hint = &panes[i];
-            const cui_bridge_node_record *pane = bridge_node(app, hint->pane);
+            const cui_bridge_responsive_pane_v2 hint =
+                legacy ? (cui_bridge_responsive_pane_v2){.pane = legacy[i].pane,
+                                                         .minimum = legacy[i].minimum,
+                                                         .grow = legacy[i].grow}
+                       : panes[i];
+            const cui_bridge_node_record *pane = bridge_node(app, hint.pane);
             if (!pane)
                 return CUI_BRIDGE_STALE_HANDLE;
             if (pane->parent != container.slot || !bridge_responsive_container(pane))
                 return CUI_BRIDGE_INVALID_STATE;
-            if (!isfinite(hint->minimum) || hint->minimum < 0 || !isfinite(hint->grow) ||
-                hint->grow < 0)
+            if (!isfinite(hint.minimum) || hint.minimum < 0 || !isfinite(hint.grow) ||
+                hint.grow < 0 || (hint.flags & ~CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2))
                 return CUI_BRIDGE_INVALID_ARGUMENT;
             for (uint32_t j = 0; j < i; ++j)
-                if (panes[j].pane.slot == hint->pane.slot)
+                if (resolved[j].pane.slot == hint.pane.slot)
                     return CUI_BRIDGE_INVALID_ARGUMENT;
+            resolved[i] = hint;
         }
         copy = malloc(sizeof *copy + count * sizeof copy->panes[0]);
         if (!copy)
             return CUI_BRIDGE_OUT_OF_MEMORY;
         copy->count = count;
-        memcpy(copy->panes, panes, count * sizeof panes[0]);
+        memcpy(copy->panes, resolved, count * sizeof resolved[0]);
     }
     if (copy || owner->responsive_panes) {
         free(owner->responsive_panes);
@@ -12592,6 +12599,18 @@ cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_br
         cui_invalidate(app->ui);
     }
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_set_responsive_panes_v1(cui_bridge_app *app, cui_bridge_node container,
+                                                     const cui_bridge_responsive_pane_v1 *panes,
+                                                     uint32_t count) {
+    return bridge_set_responsive_panes(app, container, panes, NULL, count);
+}
+
+cui_bridge_status cui_bridge_set_responsive_panes_v2(cui_bridge_app *app, cui_bridge_node container,
+                                                     const cui_bridge_responsive_pane_v2 *panes,
+                                                     uint32_t count) {
+    return bridge_set_responsive_panes(app, container, NULL, panes, count);
 }
 
 _Static_assert(sizeof(cui_bridge_label_layout_v1) == 24 &&
@@ -24655,16 +24674,26 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
                                      float available, float *widths) {
     cui_responsive_column columns[CUI_BRIDGE_RESPONSIVE_MAX_PANES_V1];
     const bridge_responsive_panes *layout = owner->responsive_panes;
+    const cui_text_defaults_v2 type =
+        cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), owner->text_defaults);
     uint32_t count = 0;
+    bool known = true;
     for (uint32_t slot = owner->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[slot];
         if (bridge_layout_floating(pane->kind))
             continue;
         cui_responsive_column width = {.grow = 1};
         for (uint32_t i = 0; i < layout->count; ++i) {
-            const cui_bridge_responsive_pane_v1 *hint = &layout->panes[i];
+            const cui_bridge_responsive_pane_v2 *hint = &layout->panes[i];
             if (hint->pane.slot == slot && hint->pane.generation == pane->generation) {
                 width = (cui_responsive_column){hint->minimum, hint->grow};
+                if (known && (hint->flags & CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2)) {
+                    float preferred;
+                    known = bridge_measure_pane_width(app, pane, type, &preferred) &&
+                            isfinite(preferred) && preferred >= 0;
+                    if (known)
+                        width.minimum = fmaxf(width.minimum, preferred);
+                }
                 break;
             }
         }
@@ -24672,8 +24701,8 @@ static bool bridge_responsive_widths(cui_bridge_app *app, const cui_bridge_node_
     }
     if (!count)
         return false;
-    if (cui_responsive_columns(cui_responsive_query(available, NULL), columns, count,
-                               (uint16_t)owner->gap, widths))
+    if (known && cui_responsive_columns(cui_responsive_query(available, NULL), columns, count,
+                                        (uint16_t)owner->gap, widths))
         return true;
     for (uint32_t i = 0; i < count; ++i)
         widths[i] = available;

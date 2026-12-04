@@ -1515,6 +1515,21 @@
       "bindings/bridge/examples/dialog_panel.c"
     ]
   },
+  "retained_responsive_fit_content_v2": {
+    "scope": "Retained C computes an opt-in minimum from the current preferred width of a direct layout pane using supported children, padding and typography. The numeric minimum remains a floor. Unknown preferred width uses stacked layout. V1 and V2 share copied state and validation.",
+    "symbols": [
+      "cui_bridge_set_responsive_panes_v2"
+    ],
+    "languages": [],
+    "omissions": "Language builders omit the pane-policy setters. Unsupported intrinsic widths need a numeric minimum for side-by-side layout.",
+    "docs": [
+      "docs/RESPONSIVE_LAYOUT.md"
+    ],
+    "tests": [
+      "tests/unit/test_bridge_responsive_panes.c",
+      "bindings/bridge/examples/responsive_workspace.c"
+    ]
+  },
   "part_shadow_authoring_v1": {
     "status": "tested_subset_pending_integration",
     "roles": {

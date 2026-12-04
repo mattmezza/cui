@@ -103,8 +103,8 @@ int main(int argc, char **argv) {
     cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "workspace", NULL);
     cui_bridge_node nav = create(app, root, CUI_BRIDGE_COLUMN, "navigation", NULL);
     cui_bridge_node main = create(app, root, CUI_BRIDGE_COLUMN, "content", NULL);
-    const cui_bridge_responsive_pane_v1 panes[] = {
-        {.pane = nav, .minimum = 174},
+    const cui_bridge_responsive_pane_v2 panes[] = {
+        {.pane = nav, .minimum = 174, .flags = CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2},
         {.pane = main, .minimum = 340, .grow = 1},
     };
     const cui_bridge_container_layout_v1 gutter = {
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_gap(app, root, 16));
     check(cui_bridge_set_gap(app, nav, 8));
     check(cui_bridge_set_gap(app, main, 10));
-    check(cui_bridge_set_responsive_panes_v1(app, root, panes, 2));
+    check(cui_bridge_set_responsive_panes_v2(app, root, panes, 2));
     workspace work = {.app = app};
     work.projects = create(app, nav, CUI_BRIDGE_BUTTON, "projects", "Projects");
     work.account = create(app, nav, CUI_BRIDGE_BUTTON, "account", "Account");

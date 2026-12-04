@@ -759,6 +759,11 @@ frame at a definite width and keeps selection and focus across the
 stacking breakpoint. An immediate growing TextView omits paint, input and
 semantics at a definite zero allocation, keeps its document and local
 selection, and rewraps on the reopening frame.
+Retained panes can use their current preferred width as a layout minimum.
+Headless C checks exact-fit breakpoints after caption and typography changes,
+one Button activation with focus retained during the transition, and safe
+stacking for an unresolved pane. The workspace uses the policy on navigation.
+[Content-based pane minimums](docs/RESPONSIVE_LAYOUT.md#fit-retained-panes-to-their-content)
 Base, immediate and retained TextView also lay out Unicode line separators
 as hard breaks. Headless C checks glyphs, hit testing, logical line selection
 and copy. Chromium verifies the separated task rows in the plain-text gallery.

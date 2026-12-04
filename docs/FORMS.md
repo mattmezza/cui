@@ -134,7 +134,10 @@ layout setter to restore stacked labels at every width. An unresolved
 allocation uses the Form's 480-pixel default.
 
 Build the [notification preferences example](../bindings/bridge/examples/form_sizes.c)
-and try both layouts.
+and try both layouts. The delivery preview fills the space between the
+form summary and the Save controls. Changing the digest or report count
+updates the preview. The status Tag and Progress track remain below it
+as the page narrows or the controls change size.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON

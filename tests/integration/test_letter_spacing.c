@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../../src/components/cui_control_width_internal.h"
+#include "../../src/components/cui_kbd_layout_internal.h"
+#include "../../src/components/cui_status_internal.h"
 #include "../../src/core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
@@ -714,7 +716,7 @@ static void pixels(cui_font *font) {
     assert(ink_right(renderer) == plain - 4);
     cui_software_destroy(renderer);
 }
-static void choice_labels_keep_shaped_height(cui_font *font) {
+static void control_labels_keep_shaped_height(cui_font *font) {
     cui_context *ui = cui_create(config(font));
     assert(ui);
     const cui_theme theme = cui_theme_light();
@@ -723,13 +725,18 @@ static void choice_labels_keep_shaped_height(cui_font *font) {
                                                  CUI_TEXT_DEFAULT_LETTER_SPACING,
                                        .line_height = 29,
                                        .style = {.letter_spacing = 2}};
+    cui_tag_options tag = cui_tag_options_default();
+    tag.design_size = CUI_DESIGN_LG;
+    const cui_typography_token key_type = {
+        .size = 21, .line_height = 29, .wrap = true, .style = {.letter_spacing = 2}};
+    const cui_kbd_style key = {.typography = &key_type};
     float wide = 0;
     const float widths[] = {580, 198, 102};
     for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
-        cui_begin_frame(ui, 600, 1200, 0);
+        cui_begin_frame(ui, 600, 1800, 0);
         cui_begin_box(ui, 1, (cui_box){.width = widths[i]});
         assert(cui_set_text_defaults_v2(ui, type));
-        float planned[4];
+        float planned[7];
         assert(cui_check_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
                                        &planned[0]));
         assert(cui_switch_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
@@ -738,6 +745,11 @@ static void choice_labels_keep_shaped_height(cui_font *font) {
                                         &planned[2]));
         assert(cui_radio_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, NULL, widths[i],
                                        NULL, &planned[3]));
+        assert(cui_badge_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
+                                       &planned[4]));
+        assert(cui_tag_measure_label(ui, &theme, label, tag, type, widths[i], NULL, &planned[5]));
+        assert(cui_kbd_measure_label(ui, &theme, label, (cui_kbd_options){0}, &key, true, type,
+                                     widths[i], NULL, &planned[6]));
         cui_check_state checked = CUI_CHECK_UNCHECKED;
         bool enabled = false, pressed = false;
         int selected = 0;
@@ -749,10 +761,13 @@ static void choice_labels_keep_shaped_height(cui_font *font) {
                               (cui_toggle_options){.design_size = CUI_DESIGN_LG}));
         assert(!cui_radio_ex(ui, 5, &theme, label, &selected, 1,
                              (cui_radio_options){.design_size = CUI_DESIGN_LG}));
+        assert(cui_badge_label_sized(ui, 6, &theme, label, CUI_DESIGN_LG));
+        assert(cui_tag(ui, 7, &theme, label, tag));
+        assert(cui_kbd_label_styled(ui, 8, &theme, label, &key));
         cui_end_box(ui);
         (void)cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
-        for (size_t j = 0; j < 4; ++j)
+        for (size_t j = 0; j < sizeof planned / sizeof planned[0]; ++j)
             assert(fabsf(cui_bounds(ui, j + 2).h - planned[j]) < .01f);
         const float height = cui_bounds(ui, 1).h;
         if (!i)
@@ -785,7 +800,7 @@ int main(int argc, char **argv) {
         cui_font_close(font);
         return 0;
     }
-    choice_labels_keep_shaped_height(font);
+    control_labels_keep_shaped_height(font);
     clusters(font, "AV fi ffi");
     clusters(font, "a\xcc\x81"
                    "b");

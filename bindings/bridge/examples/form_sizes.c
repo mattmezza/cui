@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui.h"
 #include "cui/cui_bridge.h"
+#include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { SAVE_STATUS_WIDTH = 112, SAVE_ROW_GAP = 12 };
+enum { PAGE_GAP = 8, SAVE_STATUS_WIDTH = 112, SAVE_ROW_GAP = 12 };
 
 static const struct {
     cui_bridge_design_size size;
@@ -19,7 +20,7 @@ static const struct {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node toolbar, size_button, form, email, alerts, apply, status, summary, digest,
-        progress, frequency;
+        progress, frequency, preview, save_row;
     size_t size_index;
     bool applied;
 } preferences;
@@ -62,6 +63,17 @@ static cui_bridge_status update_summary(preferences *view) {
         status = cui_bridge_set_text(view->app, view->status, view->applied ? "Saved" : "Draft");
     if (status == CUI_BRIDGE_OK)
         status = cui_bridge_set_value(view->app, view->progress, view->applied ? 1 : .5);
+    double reports;
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_get_value(view->app, view->frequency, &reports);
+    if (status == CUI_BRIDGE_OK) {
+        char preview[256];
+        snprintf(preview, sizeof preview, "## Delivery preview\n\n%s\n\n**Reports per week**  %.0f",
+                 digest ? "A weekly digest will arrive at your workspace email address."
+                        : "Weekly digest emails are turned off.",
+                 reports);
+        status = cui_bridge_set_text(view->app, view->preview, preview);
+    }
     return status;
 }
 
@@ -93,6 +105,7 @@ static void style_save_progress(cui_bridge_app *app, cui_bridge_node progress) {
 static void build_preferences(preferences *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    require(cui_bridge_set_gap(app, root, PAGE_GAP));
     cui_bridge_node heading = child(app, root, CUI_BRIDGE_COLUMN, "heading", NULL);
     require(cui_bridge_set_text_defaults_v1(app, heading, 24, 0, 0));
     (void)child(app, heading, CUI_BRIDGE_LABEL, "title", "Notification preferences");
@@ -125,8 +138,11 @@ static void build_preferences(preferences *view) {
     require(cui_bridge_set_visual_size(app, view->frequency, -1, 0));
     view->summary = child(app, root, CUI_BRIDGE_DESCRIPTION_LIST, "delivery", NULL);
     view->digest = child(app, view->summary, CUI_BRIDGE_ITEM, "digest-summary", "Digest");
+    view->preview = child(app, root, CUI_BRIDGE_TEXT_VIEW, "delivery-preview", NULL);
+    require(cui_bridge_set_visual_size(app, view->preview, -1, -1));
     view->apply = child(app, root, CUI_BRIDGE_BUTTON, "apply", "Apply preferences");
-    cui_bridge_node state = child(app, root, CUI_BRIDGE_ROW, "save-state", NULL);
+    const cui_bridge_node state = child(app, root, CUI_BRIDGE_ROW, "save-state", NULL);
+    view->save_row = state;
     require(cui_bridge_set_visual_size(app, state, -1, 0));
     require(cui_bridge_set_gap(app, state, SAVE_ROW_GAP));
     cui_bridge_node badge = child(app, state, CUI_BRIDGE_COLUMN, "status-lane", NULL);
@@ -193,7 +209,7 @@ int main(int argc, char **argv) {
                                         .title_utf8 = "Notification preferences",
                                         .font_path_utf8 = font,
                                         .width = narrow ? 380 : 560,
-                                        .height = 480};
+                                        .height = 640};
     cui_bridge_status status;
     preferences view = {.app = cui_bridge_create(&options, &status), .size_index = 1};
     require(status);
@@ -213,11 +229,14 @@ int main(int argc, char **argv) {
         require(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0));
         require(cui_bridge_step(view.app, .016f));
         require(after_frame(&view));
-        cui_bridge_rect form, field, progress, frequency;
+        cui_bridge_rect form, field, progress, frequency, preview, apply, save_row;
         require(cui_bridge_node_bounds(view.app, view.form, &form));
         require(cui_bridge_node_bounds(view.app, view.email, &field));
         require(cui_bridge_node_bounds(view.app, view.progress, &progress));
         require(cui_bridge_node_bounds(view.app, view.frequency, &frequency));
+        require(cui_bridge_node_bounds(view.app, view.preview, &preview));
+        require(cui_bridge_node_bounds(view.app, view.apply, &apply));
+        require(cui_bridge_node_bounds(view.app, view.save_row, &save_row));
         click(&view, view.apply);
         char email[64], label[16];
         uint32_t required;
@@ -226,9 +245,11 @@ int main(int argc, char **argv) {
         require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
         require(cui_bridge_get_value(view.app, view.progress, &completion));
         require(cui_bridge_get_value(view.app, view.frequency, &reports));
-        if (reports != 4 || frequency.x <= field.x ||
-            frequency.x + frequency.width >= field.x + field.width || field.height != 40 ||
-            progress.height != 10 || !view.applied ||
+        if (reports != 4 || preview.height < 80 ||
+            fabsf(preview.y + preview.height + PAGE_GAP - apply.y) > .01f ||
+            fabsf(save_row.y + save_row.height - (options.height - 16)) > .01f ||
+            frequency.x <= field.x || frequency.x + frequency.width >= field.x + field.width ||
+            field.height != 40 || progress.height != 10 || !view.applied ||
             progress.x != form.x + SAVE_STATUS_WIDTH + SAVE_ROW_GAP ||
             progress.width != form.width - SAVE_STATUS_WIDTH - SAVE_ROW_GAP ||
             (narrow ? field.x != form.x || field.width != form.width

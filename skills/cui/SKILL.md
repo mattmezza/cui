@@ -500,6 +500,10 @@ Retained Checkbox, Switch, Toggle and standalone Radio reserve their label
 and indicator height beside a filling viewport in a definite Column. They
 also work in a growing Form, which measures the width of each field lane.
 See `docs/RESPONSIVE_LAYOUT.md#fit-choice-controls-above-or-below-a-viewport`.
+Standalone retained Badge, Tag and Kbd labels and a Spinner also reserve
+their current height next to a filling viewport in a definite Column.
+Short status items can share a Row that fits their preferred widths.
+See `docs/RESPONSIVE_LAYOUT.md#keep-status-items-beside-a-filling-viewport`.
 A Toolbar can also reserve its height next to a filling viewport in a
 definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport`.
 An ordinary action Row can also reserve its tallest child's height plus

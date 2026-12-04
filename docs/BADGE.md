@@ -76,6 +76,11 @@ custom maxima, decimal boundaries and `SIZE_MAX`, as well as changing variant
 with the same ID. Arbitrary child styles use ordinary Core composition. Corner
 indicators use their own sizing rules.
 
+A standalone retained Badge measures its built-in label at the current
+width of a definite Column. The label and insets reserve their height
+alongside a filling TextView or Scrollable.
+[Status items and a filling viewport](RESPONSIVE_LAYOUT.md#keep-status-items-beside-a-filling-viewport)
+
 ## Build an inbox with Badge
 
 The gallery opens a **Support inbox** with two notification controls and

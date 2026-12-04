@@ -663,6 +663,20 @@ cui_bridge_set_visual_size(app, preview, -1, -1);
 [Shared choice typography](CONTROLS.md#share-typography-across-choice-controls) ·
 [Responsive Form fields](FORMS.md#reserve-form-height-beside-a-growing-viewport)
 
+### Keep status items beside a filling viewport
+
+A standalone retained Badge or Tag reserves its current label height and
+insets in a definite Column. A literal, styled or plain Kbd hint contributes
+its own text height and insets, and a Spinner contributes its current square
+size. The Column can put these items above or below a filling viewport.
+Group short items in a definite Row with height `0` and enough width for
+their preferred sizes. The tallest item determines the Row height.
+
+The [notification preferences example](FORMS.md#reserve-form-height-beside-a-growing-viewport)
+uses this layout to keep a save-status Tag and Progress track below a
+filling delivery preview. Set the preview width and height to `-1`. Keep
+the status Row at height `0`, so its height follows its contents.
+
 ### Fit a stacked header or footer to its content
 
 Put a Label and an action Row inside an ordinary Column for a stacked page

@@ -1696,12 +1696,8 @@ static bool cui_components_label_height(cui_context *ui, cui_str label, cui_cont
     *height = 0;
     if (!label.length)
         return true;
-    width = fmaxf(FLT_MIN, width);
-    return type.style.letter_spacing != 0
-               ? cui_core_measure_paragraph_height(ui, label, type.size, type.line_height,
-                                                   type.style, CUI_TEXT_WRAP_WORDS, width, height)
-               : cui_core_measure_fitting_text_height(ui, label, type.size, type.line_height,
-                                                      type.style, width, height);
+    return cui_core_measure_wrapped_text_height(ui, label, type.size, type.line_height, type.style,
+                                                fmaxf(FLT_MIN, width), height);
 }
 
 bool cui_check_measure_label(cui_context *ui, const cui_theme *t, cui_str label,
@@ -2812,19 +2808,31 @@ static bool cui_badge_label_layout(cui_context *ui, const cui_theme *theme, cui_
         metrics.line_height * .8f, inherit_size);
     return true;
 }
-bool cui_badge_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
-                                     cui_design_size size, cui_text_defaults_v2 defaults,
-                                     float *width) {
+bool cui_badge_measure_label(cui_context *ui, const cui_theme *theme, cui_str label,
+                             cui_design_size size, cui_text_defaults_v2 defaults, float available,
+                             float *preferred, float *height) {
     cui_box box;
     cui_control_label_type type;
-    float text_width;
-    if (!cui_badge_label_layout(ui, theme, size, defaults, &box, &type) ||
-        !cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height, type.style,
-                                               &text_width))
+    if (!cui_badge_label_layout(ui, theme, size, defaults, &box, &type))
         return false;
-    const float inset = box.custom_padding ? box.padding_edges.left : box.padding;
-    *width = text_width + 2 * truncf(inset);
-    return isfinite(*width);
+    const float padding_x = 2 * truncf(box.custom_padding ? box.padding_edges.left : box.padding);
+    if (preferred) {
+        float text_width;
+        if (!cui_core_preferred_wrapped_text_width(ui, label, type.size, type.line_height,
+                                                   type.style, &text_width))
+            return false;
+        *preferred = text_width + padding_x;
+    }
+    if (height) {
+        const float padding_y =
+            2 * truncf(box.custom_padding ? box.padding_edges.top : box.padding);
+        const float width = fmaxf(FLT_MIN, available - padding_x);
+        if (!cui_core_measure_wrapped_text_height(ui, label, type.size, type.line_height,
+                                                  type.style, width, height))
+            return false;
+        *height += padding_y;
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
                            cui_design_size size) {

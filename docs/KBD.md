@@ -262,6 +262,11 @@ labels using their default styles.
 | Go | `app.SupportsKbdStyle()` | `hint.KbdStyle(cui.KbdStyleOptions{MaxWidth: &maxWidth, Wrap: true})` or `hint.ClearKbdStyle()` |
 | Rust | `app.supports_kbd_style()` | `app.kbd_style(hint, &KbdStyle { max_width: Some(128.), wrap: true, ..Default::default() })?` or `app.reset_kbd_style(hint)?` |
 
+A retained key hint can also reserve its height beside a filling viewport.
+Give it a definite Column width, or put a content-sized hint in a Row
+with enough space for the hint and its neighbors.
+[Kbd in a status row](RESPONSIVE_LAYOUT.md#keep-status-items-beside-a-filling-viewport)
+
 In retained C, pass a copied, versioned `cui_bridge_kbd_style_v1` record to
 `cui_bridge_set_kbd_style_v1`. For example, use a column with bounded width
 to let a hint grow up to 176 logical pixels and wrap as the column narrows.

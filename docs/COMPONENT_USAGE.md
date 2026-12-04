@@ -181,7 +181,7 @@ API: `cui_avatar`, `cui_avatar_ex`, `cui_avatar_stack`, `cui_avatar_image_init`,
 
 **Interaction:** Child controls return their own actions; corner indicators provide nonfocusable status semantics.
 
-**Usage:** Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result. Standalone Badge pills inherit box typography and retain their theme color. A definite retained Row uses their current intrinsic widths to size growing siblings.
+**Usage:** Use cui_badge_ex for count, dot or named-icon composition around buttons or avatars. Nest Badge calls for independent corner indicators. Use cui_badge_with_icon with caller-owned Icon state/options for configured artwork and handle icon_error independently of the frame result. Standalone Badge pills inherit box typography and retain their theme color. A definite retained Row uses their current intrinsic widths to size growing siblings. A standalone retained Badge reserves its current label height and insets beside a filling viewport in a definite Column.
 
 API: `cui_badge_defaults`, `cui_badge_ex`, `cui_badge_with_icon`, `cui_badge_icon_content`, `cui_badge_result`, `cui_badge`. Callback: `cui_button_content_fn`. [Public header](../include/cui/cui_components.h); [guide](BADGE.md), [guide](COMPONENTS.md).
 
@@ -392,7 +392,7 @@ API: `cui_image`. [Public header](../include/cui/cui_media.h); [guide](MEDIA.md)
 
 **Interaction:** Presentation only; shortcut dispatch belongs to the application.
 
-**Usage:** Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped typography and solid color in immediate and retained C. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API.
+**Usage:** Submit typed single-stroke hints with Unicode first-scalar uppercase or supply a literal. Read the first stroke of a resolved host binding in C. Plain typed hints inherit scoped typography and solid color in immediate and retained C. Style a keycap's width, wrapping, typography and text paint in immediate C or through the optional retained API. A retained shortcut hint reserves its current text height and insets beside a filling viewport in a definite Column.
 
 API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kbd_styled`, `cui_kbd_label_styled`, `cui_set_text_defaults_v2`. [Public header](../include/cui/cui_content.h) · [Typed hints](../include/cui/cui_kbd.h) · [Guide](KBD.md)
 
@@ -549,7 +549,7 @@ API: `cui_skeleton`, `cui_loading_phase`, `cui_skeleton_options_default`, `cui_s
 
 **Interaction:** Decorative presentation; paint/ease callbacks customize appearance and phase, with no action callback or implicit busy semantics.
 
-**Usage:** Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources. Retained C uses cui_bridge_set_design_size for the shared indicator extent and preserves the current motion phase.
+**Usage:** Submit cui_spinner_ex while loading and schedule its next wake; zero means idle. Set custom sizing or a box's fallback tint, and use a custom SVG painter or easing. Retained builders offer copied settings and mounted same-app Icon resources. Retained C uses cui_bridge_set_design_size for the shared indicator extent and preserves the current motion phase. A retained Spinner contributes its current square size to a Column beside a filling viewport or to a fitting status Row.
 
 API: `cui_spinner_ex`, `cui_spinner_options_default`, `cui_spinner`, `cui_loading_phase`, `cui_bridge_spinner_versions`, `cui_bridge_spinner_config_size_v1`, `cui_bridge_spinner_presentation_size_v1`, `cui_bridge_spinner_configure_v1`, `cui_bridge_spinner_get_config_v1`, `cui_bridge_spinner_get_presentation_v1`, `cui_bridge_spinner_icon_resource_versions`, `cui_bridge_spinner_set_icon_resource_v1`, `cui_bridge_spinner_get_icon_resource_v1`. [Public header](../include/cui/cui_content.h); [guide](SPINNER.md).
 
@@ -594,7 +594,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** Presentation only; child controls provide actions.
 
-**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node. Built-in Tag text inherits box typography and retains its variant color. A definite retained Row uses its current intrinsic width to size growing siblings.
+**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node. Built-in Tag text inherits box typography and retains its variant color. A definite retained Row uses its current intrinsic width to size growing siblings. A retained Tag reserves its wrapped label height and insets beside a filling viewport in a definite Column.
 
 API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 

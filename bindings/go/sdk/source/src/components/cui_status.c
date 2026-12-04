@@ -6,6 +6,7 @@
 #include "cui/cui_icon.h"
 #include "cui_status_internal.h"
 #include "cui_text_defaults_internal.h"
+#include <float.h>
 #include <math.h>
 static cui_color cui_status_alpha(cui_color c, float opacity) {
     c.a = (uint8_t)(c.a * opacity);
@@ -275,20 +276,31 @@ static cui_control_label_type cui_tag_label_type(cui_context *ui, cui_tag_style 
                                         options.design_size == CUI_DESIGN_INHERIT &&
                                             options.size == CUI_STATUS_MEDIUM);
 }
-bool cui_tag_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
-                             cui_tag_options options, cui_text_defaults_v2 defaults, float *width) {
+bool cui_tag_measure_label(cui_context *ui, const cui_theme *theme, cui_str text,
+                           cui_tag_options options, cui_text_defaults_v2 defaults, float available,
+                           float *preferred, float *height) {
     cui_tag_style style;
     if (!cui_tag_resolve(theme, options, false, &style))
         return false;
     const cui_control_label_type type = cui_tag_label_type(ui, style, options, defaults);
-    float text_width;
-    if (!cui_core_preferred_wrapped_text_width(ui, text, type.size, type.line_height, type.style,
-                                               &text_width))
-        return false;
-    /* Core rounds the box padding down. The two spacers keep their fractional widths. */
-    const float spacer = style.padding_x - style.padding_y;
-    *width = text_width + 2 * (truncf(style.padding_y) + spacer);
-    return isfinite(*width);
+    /* Core rounds box padding down. The two spacers keep their fractional widths. */
+    const float inset = truncf(style.padding_y);
+    const float padding_x = 2 * (inset + (style.padding_x - style.padding_y));
+    if (preferred) {
+        float text_width;
+        if (!cui_core_preferred_wrapped_text_width(ui, text, type.size, type.line_height,
+                                                   type.style, &text_width))
+            return false;
+        *preferred = text_width + padding_x;
+    }
+    if (height) {
+        const float width = fmaxf(FLT_MIN, available - padding_x);
+        if (!cui_core_measure_wrapped_text_height(ui, text, type.size, type.line_height, type.style,
+                                                  width, height))
+            return false;
+        *height = fmaxf(1, *height) + 2 * inset;
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 bool cui_tag(cui_context *ui, cui_id id, const cui_theme *t, cui_str text, cui_tag_options o) {
     cui_tag_style s;

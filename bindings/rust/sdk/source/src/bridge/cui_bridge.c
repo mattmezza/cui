@@ -21713,8 +21713,9 @@ static cui_typography_token bridge_kbd_type(const cui_theme *theme,
                   .monospace = (fields & CUI_BRIDGE_KBD_STYLE_MONOSPACE) != 0}};
 }
 
-static bool bridge_measure_kbd_width(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                     cui_text_defaults_v2 defaults, float *width) {
+static bool bridge_measure_kbd_label(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     cui_text_defaults_v2 defaults, float available, float *width,
+                                     float *height) {
     const bridge_kbd_owned *kbd = node->kbd;
     const cui_bridge_kbd_style_v1 *wire = node->kbd_style;
     const cui_kbd_options options = bridge_kbd_options(kbd);
@@ -21736,7 +21737,8 @@ static bool bridge_measure_kbd_width(cui_bridge_app *app, const cui_bridge_node_
         style.box = &box;
         style.typography = &type;
     }
-    return cui_kbd_preferred_width(app->ui, theme, label, options, &style, !kbd, defaults, width);
+    return cui_kbd_measure_label(app->ui, theme, label, options, &style, !kbd, defaults, available,
+                                 width, height);
 }
 
 static void bridge_render_kbd(cui_bridge_app *app, const cui_bridge_node_record *node) {
@@ -25216,10 +25218,8 @@ static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node
         *width = extent.width;
         return true;
     }
-    case CUI_BRIDGE_KBD:
-        return bridge_measure_kbd_width(app, node, type, width);
     case CUI_BRIDGE_SPINNER:
-        return bridge_measure_spinner_width(app, node, width);
+        return bridge_measure_spinner_size(app, node, width);
     case CUI_BRIDGE_IMAGE:
         *width = bridge_image_extent(node).width;
         return true;
@@ -25455,6 +25455,29 @@ static bool bridge_measure_choice_label(const cui_bridge_app *app,
     }
 }
 
+static bool bridge_fitting_status_label(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_BADGE || kind == CUI_BRIDGE_TAG || kind == CUI_BRIDGE_KBD;
+}
+
+static bool bridge_measure_status_label(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node,
+                                        cui_text_defaults_v2 defaults, float available,
+                                        float *width, float *height) {
+    if (height && available <= 0)
+        return false;
+    const cui_design_size size = (cui_design_size)node->size;
+    const cui_str label = cui_string(node->text);
+    if (node->kind == CUI_BRIDGE_KBD)
+        return bridge_measure_kbd_label(app, node, defaults, available, width, height);
+    if (node->kind == CUI_BRIDGE_BADGE)
+        return cui_badge_measure_label(app->ui, &app->theme, label, size, defaults, available,
+                                       width, height);
+    cui_tag_options options = cui_tag_options_default();
+    options.design_size = size;
+    return cui_tag_measure_label(app->ui, &app->theme, label, options, defaults, available, width,
+                                 height);
+}
+
 static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node_record *node,
                                       cui_text_defaults_v2 type, float *width) {
     if (bridge_layout_floating(node->kind)) {
@@ -25473,15 +25496,8 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
         return bridge_measure_toolbar_width(app, node, type, width);
     if (bridge_stock_choice(node->kind))
         return bridge_measure_choice_label(app, node, type, 0, width, NULL);
-    if (node->kind == CUI_BRIDGE_BADGE)
-        return cui_badge_label_preferred_width(app->ui, &app->theme, cui_string(node->text), size,
-                                               type, width);
-    if (node->kind == CUI_BRIDGE_TAG) {
-        cui_tag_options options = cui_tag_options_default();
-        options.design_size = size;
-        return cui_tag_preferred_width(app->ui, &app->theme, cui_string(node->text), options, type,
-                                       width);
-    }
+    if (bridge_fitting_status_label(node->kind))
+        return bridge_measure_status_label(app, node, type, 0, width, NULL);
     if (bridge_bounded_popup_kind(node->kind))
         return bridge_measure_popup_trigger(app, node, type, width);
     if (node->kind == CUI_BRIDGE_COLOR_PICKER) {
@@ -25901,6 +25917,10 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_button_group_height(app, child, defaults, width, height);
     if (bridge_stock_choice(child->kind))
         return bridge_measure_choice_label(app, child, defaults, width, NULL, height);
+    if (bridge_fitting_status_label(child->kind))
+        return bridge_measure_status_label(app, child, defaults, width, NULL, height);
+    if (child->kind == CUI_BRIDGE_SPINNER)
+        return bridge_measure_spinner_size(app, child, height);
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
         return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
     if (child->kind == CUI_BRIDGE_PROGRESS)
@@ -26015,7 +26035,8 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                 (child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                  child->kind == CUI_BRIDGE_PROGRESS))
                 continue;
-            if (bridge_stock_choice(child->kind) && requested == 0) {
+            if ((bridge_stock_choice(child->kind) || bridge_fitting_status_label(child->kind)) &&
+                requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &available))
                     return false;
                 needs_intrinsic_width = !shared;
@@ -26254,7 +26275,8 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-           pane->kind == CUI_BRIDGE_PROGRESS || bridge_stock_choice(pane->kind) ||
+           pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
+           bridge_stock_choice(pane->kind) || bridge_fitting_status_label(pane->kind) ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

@@ -935,6 +935,11 @@ that layout, directly in a Column, or grouped in a measured Row. Headless C
 checks wrapped labels and a Switch change during resize, and compares
 measured and submitted heights with a shaped font and letter spacing.
 [Choice control height](docs/RESPONSIVE_LAYOUT.md#fit-choice-controls-above-or-below-a-viewport)
+Standalone Badge, Tag, Kbd and Spinner contribute their current heights
+to the same layout. The notification preferences sample sizes a live
+delivery preview above its save-status Tag and Progress row. Its wide
+and narrow checks exercise editing, size changes and footer placement.
+[Status items and a filling viewport](docs/RESPONSIVE_LAYOUT.md#keep-status-items-beside-a-filling-viewport)
 Standalone retained Button, Clipboard and linear Progress reserve their
 current height in a definite Column with a filling viewport. Headless C
 checks both child orders, size changes, and activation during resize. The

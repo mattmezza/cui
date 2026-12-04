@@ -6126,6 +6126,112 @@ static void form_reserves_workspace_height(bool trailing, bool scaled) {
     cui_bridge_destroy(app);
 }
 
+static void passive_status_reserves_preview_height(bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 740,
+                                        .height = 480};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Review");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node section = in_row ? add(app, page, CUI_BRIDGE_ROW, "Review status") : page;
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, section, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, section, 8) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node badge = add(app, section, CUI_BRIDGE_BADGE, "Draft badge");
+    const cui_bridge_node tag = add(app, section, CUI_BRIDGE_TAG, "Review tag");
+    const cui_bridge_node key = add(app, section, CUI_BRIDGE_KBD, "Preview shortcut");
+    const cui_bridge_node spinner = add(app, section, CUI_BRIDGE_SPINNER, "Synchronizing");
+    if (!trailing)
+        preview = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 28) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "Review preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, badge, in_row ? "Draft" : "Draft is ready for review") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, tag, in_row ? "Indexing" : "Checking workspace notes") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, key, in_row ? "F1" : "Ctrl Shift Return") == CUI_BRIDGE_OK);
+
+    cui_bridge_kbd_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_KBD_STYLE_FONT_SIZE | CUI_BRIDGE_KBD_STYLE_LINE_HEIGHT |
+                  CUI_BRIDGE_KBD_STYLE_PADDING | CUI_BRIDGE_KBD_STYLE_WRAP,
+        .font_size = 21,
+        .line_height = 28,
+        .padding_x = 6.75f,
+        .padding_y = 3.25f,
+    };
+    const cui_bridge_spinner_config_v1 loading = {.struct_size = sizeof loading,
+                                                  .schema_version = CUI_BRIDGE_SPINNER_V1,
+                                                  .size = CUI_BRIDGE_SPINNER_LARGE,
+                                                  .rem_size = 24,
+                                                  .easing = CUI_BRIDGE_SPINNER_LINEAR};
+    assert(cui_bridge_spinner_configure_v1(app, spinner, &loading) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 scoped = {
+        .struct_size = sizeof scoped,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 23,
+        .line_height = 33,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, section, &scoped) == CUI_BRIDGE_OK);
+    float wide_badge = 0, wide_tag = 0;
+    const float widths[] = {740, in_row ? 520 : 176, 740, 740};
+    for (size_t frame = 0; frame < sizeof widths / sizeof widths[0]; ++frame) {
+        if (frame == 1) {
+            if (!in_row)
+                style.fields |= CUI_BRIDGE_KBD_STYLE_FILL;
+            assert(cui_bridge_set_kbd_style_v1(app, key, &style) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, spinner, CUI_BRIDGE_SIZE_3XL) == CUI_BRIDGE_OK);
+        } else if (frame == 2) {
+            assert(cui_bridge_set_kbd_stroke_v1(app, key, CUI_BRIDGE_MOD_CTRL,
+                                                CUI_BRIDGE_KBD_PLAIN_V1, "K", 1, NULL,
+                                                0) == CUI_BRIDGE_OK);
+        } else if (frame == 3) {
+            assert(cui_bridge_set_text(app, badge, "") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_text(app, tag, "") == CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[frame]);
+        const cui_bridge_rect view = bounds(app, preview), bottom = bounds(app, footer);
+        const cui_bridge_rect badge_box = bounds(app, badge), tag_box = bounds(app, tag);
+        const cui_bridge_rect key_box = bounds(app, key), motion = bounds(app, spinner);
+        const float reserved =
+            in_row ? bounds(app, section).height
+                   : badge_box.height + tag_box.height + key_box.height + motion.height;
+        const float gaps = in_row ? 16 : 40;
+        assert(view.height > 0 &&
+               fabsf(view.height + reserved + gaps + bottom.height - (options.height - 32)) < .01f);
+        assert(fabsf(bottom.y + bottom.height - (options.height - 16)) < .01f);
+        if (!frame) {
+            wide_badge = badge_box.height;
+            wide_tag = tag_box.height;
+            assert(motion.height == 36);
+        } else if (frame == 1 && !in_row) {
+            assert(badge_box.height > wide_badge && tag_box.height > wide_tag &&
+                   key_box.height > style.line_height && key_box.width == view.width);
+        } else if (frame != 3) {
+            assert(badge_box.height == wide_badge && tag_box.height == wide_tag);
+        }
+        cui_bridge_spinner_presentation_v1 sample = {.struct_size = sizeof sample,
+                                                     .schema_version = CUI_BRIDGE_SPINNER_V1};
+        assert(cui_bridge_spinner_get_presentation_v1(app, spinner, &sample) == CUI_BRIDGE_OK);
+        assert(sample.frame_sequence == app->last_core_frame);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void choices_reserve_workspace_height(bool form_fields, bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7785,6 +7891,9 @@ int main(void) {
     group_box_reserves_workspace_height(true, -1, true);
     form_reserves_workspace_height(false, false);
     form_reserves_workspace_height(true, true);
+    passive_status_reserves_preview_height(false, false);
+    passive_status_reserves_preview_height(false, true);
+    passive_status_reserves_preview_height(true, true);
     choices_reserve_workspace_height(false, false, false);
     choices_reserve_workspace_height(true, false, true);
     choices_reserve_workspace_height(false, true, true);

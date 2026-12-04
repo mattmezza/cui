@@ -189,6 +189,16 @@ static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_st
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
 }
 
+static inline bool cui_core_measure_wrapped_text_height(cui_context *ui, cui_str text, float size,
+                                                        float line_height, cui_text_style style,
+                                                        float width, float *height) {
+    return style.letter_spacing != 0
+               ? cui_core_measure_paragraph_height(ui, text, size, line_height, style,
+                                                   CUI_TEXT_WRAP_WORDS, width, height)
+               : cui_core_measure_fitting_text_height(ui, text, size, line_height, style, width,
+                                                      height);
+}
+
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
                                      cui_text_wrap_mode, cui_text_align, cui_text_paint,

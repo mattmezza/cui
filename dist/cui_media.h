@@ -640,11 +640,12 @@ cui_attachment_present_events(cui_context *, cui_id, const cui_theme *, cui_atta
 
 
 
-/* Natural widths of standalone labels under the current typography scope. */
-bool cui_badge_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
-                                     cui_text_defaults_v2, float *);
-bool cui_tag_preferred_width(cui_context *, const cui_theme *, cui_str, cui_tag_options,
-                             cui_text_defaults_v2, float *);
+/* Measure the standalone label, without submitting any boxes or text. */
+bool cui_badge_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                             cui_text_defaults_v2, float available, float *preferred,
+                             float *height);
+bool cui_tag_measure_label(cui_context *, const cui_theme *, cui_str, cui_tag_options,
+                           cui_text_defaults_v2, float available, float *preferred, float *height);
 bool cui_progress_track_height(const cui_theme *, cui_progress_options, float *height);
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */

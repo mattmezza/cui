@@ -1857,6 +1857,16 @@ static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_st
     return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
 }
 
+static inline bool cui_core_measure_wrapped_text_height(cui_context *ui, cui_str text, float size,
+                                                        float line_height, cui_text_style style,
+                                                        float width, float *height) {
+    return style.letter_spacing != 0
+               ? cui_core_measure_paragraph_height(ui, text, size, line_height, style,
+                                                   CUI_TEXT_WRAP_WORDS, width, height)
+               : cui_core_measure_fitting_text_height(ui, text, size, line_height, style, width,
+                                                      height);
+}
+
 /* use_parent_width constrains the paragraph to its width-bearing box. */
 bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
                                      cui_text_wrap_mode, cui_text_align, cui_text_paint,
@@ -1987,11 +1997,14 @@ bool cui_spinner_resolve_size(cui_spinner_options, float *);
 #ifndef CUI_KBD_LAYOUT_INTERNAL_H
 #define CUI_KBD_LAYOUT_INTERNAL_H
 
-/* Content-sized keycap or plain shortcut hint. Parent-dependent keycaps are unknown. */
-bool cui_kbd_preferred_width(cui_context *, const cui_theme *, cui_str, cui_kbd_options,
-                             const cui_kbd_style *, bool literal, cui_text_defaults_v2, float *);
+/* A fixed or fitting keycap has a preferred width. A growing keycap can
+ * supply a height once its parent width is known. */
+bool cui_kbd_measure_label(cui_context *, const cui_theme *, cui_str, cui_kbd_options,
+                           const cui_kbd_style *, bool literal, cui_text_defaults_v2,
+                           float available, float *preferred, float *height);
 #endif
 
+#include <float.h>
 #include <math.h>
 
 static bool kbd_ready(cui_context *ui, cui_id id, const cui_theme *theme) {
@@ -2053,9 +2066,10 @@ static cui_box kbd_box(cui_context *ui, const cui_theme *theme, cui_str label,
     return box;
 }
 
-bool cui_kbd_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
-                             cui_kbd_options options, const cui_kbd_style *style, bool literal,
-                             cui_text_defaults_v2 defaults, float *width) {
+bool cui_kbd_measure_label(cui_context *ui, const cui_theme *theme, cui_str label,
+                           cui_kbd_options options, const cui_kbd_style *style, bool literal,
+                           cui_text_defaults_v2 defaults, float available, float *preferred,
+                           float *height) {
     if (options.plain)
         style = NULL;
     const cui_typography_token *custom_type = style ? style->typography : NULL;
@@ -2064,26 +2078,51 @@ bool cui_kbd_preferred_width(cui_context *ui, const cui_theme *theme, cui_str la
     if (!cui_typography_token_valid(type))
         return false;
     const cui_box box = kbd_box(ui, theme, label, options, style, literal, type);
-    if (box.width < 0 || box.width_percent)
+    if (box.width_percent)
         return false;
-    float content = 0;
-    if (box.fixed_width || box.width > 0)
-        content = box.width;
-    else {
-        const bool paragraph =
-            custom_type || (style && style->text_paint) || type.style.letter_spacing != 0;
-        if (label.length &&
-            !(paragraph ? cui_core_preferred_paragraph_width(ui, label, type.size, type.line_height,
-                                                             type.style, type.wrap, &content)
-                        : cui_core_preferred_text_width(ui, label, type.size, type.line_height,
-                                                        type.style, &content)))
+    const float padding_x = box.custom_padding
+                                ? truncf(box.padding_edges.left) + truncf(box.padding_edges.right)
+                                : 2 * truncf(box.padding);
+    const bool paragraph = custom_type || (style && style->text_paint);
+    if (preferred) {
+        if (box.width < 0)
             return false;
-        content += box.custom_padding
-                       ? truncf(box.padding_edges.left) + truncf(box.padding_edges.right)
-                       : 2 * truncf(box.padding);
+        float content = box.width;
+        if (box.width == 0 && !box.fixed_width) {
+            if (label.length &&
+                !(paragraph
+                      ? cui_core_preferred_paragraph_width(ui, label, type.size, type.line_height,
+                                                           type.style, type.wrap, &content)
+                      : cui_core_preferred_wrapped_text_width(
+                            ui, label, type.size, type.line_height, type.style, &content)))
+                return false;
+            content += padding_x;
+        }
+        *preferred = box.max_width > 0 ? fminf(content, box.max_width) : content;
     }
-    *width = box.max_width > 0 ? fminf(content, box.max_width) : content;
-    return isfinite(*width);
+    if (height) {
+        if (box.height_percent || box.height < 0)
+            return false;
+        *height = box.height;
+        if (box.height == 0 && !box.fixed_height) {
+            float width = box.width > 0 || box.fixed_width ? box.width : available;
+            if (box.max_width > 0)
+                width = fminf(width, box.max_width);
+            width = fmaxf(FLT_MIN, width - padding_x);
+            if (label.length &&
+                !(paragraph
+                      ? cui_core_measure_paragraph_height(
+                            ui, label, type.size, type.line_height, type.style,
+                            type.wrap ? CUI_TEXT_WRAP_WORDS : CUI_TEXT_WRAP_NONE, width, height)
+                      : cui_core_measure_wrapped_text_height(ui, label, type.size, type.line_height,
+                                                             type.style, width, height)))
+                return false;
+            *height += box.custom_padding
+                           ? truncf(box.padding_edges.top) + truncf(box.padding_edges.bottom)
+                           : 2 * truncf(box.padding);
+        }
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 
 static bool kbd_draw_label(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,

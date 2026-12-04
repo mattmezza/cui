@@ -1000,6 +1000,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "examples/badge_recipes/inbox.h",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_components.c",
         "tests/unit/test_badge_configured_icon.c",
         "tests/unit/test_bridge_badge.c",
@@ -2980,6 +2982,8 @@
       "public_header": "include/cui/cui_content.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_content.c",
         "tests/unit/test_kbd.c",
         "tests/unit/test_bridge_kbd.c",
@@ -5187,6 +5191,7 @@
       "public_header": "include/cui/cui_content.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/unit/test_content.c",
         "tests/unit/test_status_motion.c",
         "tests/web/test_status_motion.py",
@@ -5649,6 +5654,8 @@
       "public_header": "include/cui/cui_status.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_status.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_status_sizes.c"

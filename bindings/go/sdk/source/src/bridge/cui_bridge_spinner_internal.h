@@ -36,7 +36,7 @@ struct bridge_spinner_app {
     bridge_spinner_owned *nodes[];
 };
 
-static bridge_spinner_owned *bridge_spinner_node(cui_bridge_app *app, uint32_t slot) {
+static bridge_spinner_owned *bridge_spinner_node(const cui_bridge_app *app, uint32_t slot) {
     return app->spinners ? app->spinners->nodes[slot] : NULL;
 }
 
@@ -281,8 +281,8 @@ static float bridge_legacy_spinner_size(const cui_bridge_node_record *node, floa
     return indicator > 0 ? indicator : node->visual_width > 0 ? node->visual_width : 16;
 }
 
-static bool bridge_measure_spinner_width(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                         float *width) {
+static bool bridge_measure_spinner_size(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *node, float *width) {
     const bridge_spinner_owned *owned = bridge_spinner_node(app, node->own_slot);
     const float indicator = bridge_spinner_indicator(app, node);
     if (!owned) {

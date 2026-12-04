@@ -378,6 +378,9 @@ width to `-1`. Place the Spinner beside it or within a fitting status
 Column. The Row reserves the actual indicator width before the document
 wraps. The dotted Spinner, configured rotating icon and an explicit
 design-size override contribute their current width on the same step.
-Measuring the Spinner leaves its motion sample unchanged. Use a separate
-status label to explain what is loading.
+A Spinner reserves the same size vertically when it sits above or below
+a filling viewport in a definite Column. It also contributes to the
+height of a content-sized status Row. Measuring the Spinner leaves its
+motion sample unchanged. Use a separate status label to explain what is
+loading.
 [Responsive layout](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)

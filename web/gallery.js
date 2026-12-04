@@ -1353,8 +1353,8 @@ cui_end_box(ui);
                                   .paint.color = theme.text});
 
 (void)cui_text_clamp(ui, cui_id_from(ui, "summary"),
-    cui_string("Review the workspace settings, verify shared access, and ask the "
-               "team to confirm the release notes before publishing."),
+    cui_string("Review workspace settings, verify shared access, and ask the team "
+               "to approve the release notes."),
     (cui_text_clamp_options){.width = 240, .font_size = 16, .line_height = 24,
                              .max_lines = 2, .paint.color = theme.text});`,
  Badge:`#include "cui/cui_components.h"

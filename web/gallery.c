@@ -7619,7 +7619,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
             cui_end_box(ui);
         }
-        const float preview_width = fminf(480, width - 48);
+        const float preview_width = fminf(560, width - 48);
         if (preview_width > 0) {
             (void)cui_text_ellipsis_v2(
                 ui, cui_id_from(ui, "label-filename"),
@@ -7631,8 +7631,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                .paint.color = t.text});
             (void)cui_text_clamp(
                 ui, cui_id_from(ui, "label-summary"),
-                cui_string("Review the workspace settings, verify shared access, and ask the "
-                           "team to confirm the release notes before publishing."),
+                cui_string("Review workspace settings, verify shared access, and ask the team "
+                           "to approve the release notes."),
                 (cui_text_clamp_options){.width = preview_width,
                                          .font_size = 16,
                                          .line_height = 24,

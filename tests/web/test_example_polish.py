@@ -88,10 +88,19 @@ def main():
 
             story('Label')
             filename = 'Workspace release notes and team review checklist.md'
-            summary = ('Review the workspace settings, verify shared access, and ask the '
-                       'team to confirm the release notes before publishing.')
+            summary = ('Review workspace settings, verify shared access, and ask the team '
+                       'to approve the release notes.')
+            visible_paragraph = '''source => {
+                const e=cuiGallery.exports, d=new TextDecoder();
+                const read=(address,length)=>d.decode(new Uint8Array(e.memory.buffer,address,length));
+                return Array.from({length:e.gallery_count()},(_,i)=>i)
+                    .filter(i=>e.gallery_command(i,0)===2 &&
+                        read(e.gallery_command_paragraph(i),e.gallery_command_paragraph_length(i))===source)
+                    .map(i=>read(e.gallery_command_text(i),e.gallery_command_length(i))).join('');
+            }'''
+            full_paragraph = f"source => ({visible_paragraph})(source) === source"
             wait_text(filename)
-            wait_text('before publishing.')
+            page.wait_for_function(full_paragraph, arg=summary)
             assert semantic(summary)['b'][3] == 48
             assert semantic(filename)['b'][3] == 24
             snippet = page.locator('#snippet').text_content()
@@ -103,19 +112,21 @@ def main():
                     .filter(i=>e.gallery_command(i,0)===2)
                     .filter(i=>d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
                         e.gallery_command_length(i)))==='…').length===2;}''')
-            assert 'before publishing.' not in text()
+            visible = page.evaluate(visible_paragraph, summary)
+            assert 0 < len(visible) < len(summary) and summary.startswith(visible), visible
             assert semantic(summary)['b'][3] == 48
             assert filename not in text()
             assert semantic(filename)['b'][3] == 24
             page.set_viewport_size(wide)
             wait_text(filename)
-            wait_text('before publishing.')
+            page.wait_for_function(full_paragraph, arg=summary)
 
             story('HoverCard')
             click('Hover or focus here')
             page.wait_for_function('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
                 for(let i=0;i<e.gallery_semantic_count();i++)if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)))==='Profile details')return e.gallery_semantic(i,4)>30&&e.gallery_semantic(i,4)<100;return false;}''')
-            assert 'Alex Morgan' in text() and 'A composable floating card.' in text()
+            painted = ' '.join(text().split())
+            assert 'Alex Morgan' in painted and 'A composable floating card.' in painted, painted
             assert 30 < semantic('Profile details')['b'][3] < 100
 
             story('Dock')

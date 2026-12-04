@@ -123,7 +123,7 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
     cui_interact(ui, id, CUI_ROLE_SCROLLBAR,
                  vertical ? cui_string("Vertical scroll") : cui_string("Horizontal scroll"),
                  disabled, false, *value);
-    if (!disabled)
+    if (!disabled || (reserve && !o.disabled))
         (void)cui_set_accessibility_numeric_actions(ui, id,
                                                     CUI_ACCESSIBILITY_NUMERIC_INCREMENT |
                                                         CUI_ACCESSIBILITY_NUMERIC_DECREMENT |
@@ -199,8 +199,9 @@ static bool cui_scrollbar_reduce(cui_context *ui, cui_id root, cui_scroll_state 
                                                     .maximum = maximum});
     return before != *value;
 }
-bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
-                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
+bool cui_base_scrollbar_internal(cui_context *ui, cui_id root, cui_scroll_state *s,
+                                 cui_scroll_geometry geometry, cui_scroll_options o, bool vertical,
+                                 bool reserve) {
     if (!ui || !root || !s)
         return false;
     o = cui_scroll_resolve(NULL, o);
@@ -209,7 +210,11 @@ bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
     bool visible =
         !o.hide_scrollbars && cui_scrollbar_opacity(ui, root, cui_scrollbar_id(root, vertical),
                                                     o.scrollbar_style, value, dragging) > 0;
-    return cui_scrollbar_reduce(ui, root, s, geometry, o, vertical, visible, false);
+    return cui_scrollbar_reduce(ui, root, s, geometry, o, vertical, visible, reserve);
+}
+bool cui_base_scrollbar(cui_context *ui, cui_id root, cui_scroll_state *s,
+                        cui_scroll_geometry geometry, cui_scroll_options o, bool vertical) {
+    return cui_base_scrollbar_internal(ui, root, s, geometry, o, vertical, false);
 }
 
 bool cui_base_scrollbar_prepare_projection(cui_context *ui, cui_id root, float *offset,

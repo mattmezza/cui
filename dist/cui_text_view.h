@@ -5710,6 +5710,9 @@ typedef struct {
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
                                   cui_scroll_key_route);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
 /* A composite can reduce keys before its own reveal or drag update. */
 void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
                           cui_scroll_key_route);
@@ -5729,7 +5732,60 @@ bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
                                            cui_scroll_options, bool vertical, float *opacity);
 #endif
 
-#include "../core/cui_scroll_reveal_internal.h"
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
 
 /* Compose a viewport whose focused key target is its owning component. */
 bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,

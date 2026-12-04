@@ -26,6 +26,20 @@ cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, f
 bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
                                      float height, cui_border_edges *out);
 
+/* A stable vertical gutter lets the fitted grid resolve its columns before
+ * its height is known. Immediate tables keep their normal scrollbar layout. */
+float cui_table_scrollbar_thickness_internal(cui_table_options, bool stable_vertical);
+cui_scroll_geometry cui_table_scroll_layout_internal(const cui_table_model *, cui_table_options,
+                                                     bool stable_vertical);
+cui_table_event_result cui_table_reduce_events_internal(cui_context *, cui_id, cui_table_model *,
+                                                        cui_table_state *, cui_table_options,
+                                                        cui_table_event_handler,
+                                                        bool stable_vertical);
+cui_table_set_event_result
+cui_table_reduce_set_events_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                     cui_table_options, cui_table_selection_workspace,
+                                     cui_table_set_event_handler, bool stable_vertical);
+
 /* Styled submission checks this before consuming a pending reveal. */
 cui_table_set_preflight cui_table_events_preflight_v2_internal(cui_context *, cui_id,
                                                                const cui_table_model *,

@@ -2258,6 +2258,8 @@ typedef struct {
 
 /* Consecutive submissions, including detached paint roots, belong to the row. */
 size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
@@ -2272,6 +2274,10 @@ typedef struct cui_scroll_y_projection {
     cui_size *last_viewport;
     const cui_scroll_y_window_row *rows;
     size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -14843,7 +14849,16 @@ cui_rect cui_bounds(cui_context *ui, cui_id id) {
         if (ui->previous[i].id == id)
             return ui->previous[i].bounds;
     cui_core_select_context(ui);
-    Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = cui_core_folded(id)});
+    const uint32_t folded = cui_core_folded(id);
+    if (!ui->in_frame) {
+        const Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(folded);
+        if (item != &Clay_LayoutElementHashMapItem_DEFAULT && item->layoutElement) {
+            const void *data = item->layoutElement->config.userData;
+            if (data && data != ui && ((const cui_core_box_node *)data)->layout_only)
+                return (cui_rect){0};
+        }
+    }
+    Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = folded});
     return (cui_rect){d.boundingBox.x, d.boundingBox.y, d.boundingBox.width, d.boundingBox.height};
 }
 bool cui_core_completed_box_bounds(cui_context *ui, cui_id id, cui_rect *out) {
@@ -15064,8 +15079,7 @@ typedef union {
     void (*function)(void);
 } cui_core_max_alignment;
 #endif
-static void *cui_core_frame_copy_parts(cui_context *ui, const void *data, size_t bytes,
-                                       const void *tail, size_t tail_bytes) {
+static void *cui_core_frame_reserve(cui_context *ui, size_t bytes) {
 #if defined(__cplusplus)
     size_t alignment = alignof(max_align_t);
 #elif defined(_MSC_VER)
@@ -15073,24 +15087,30 @@ static void *cui_core_frame_copy_parts(cui_context *ui, const void *data, size_t
 #else
     size_t alignment = _Alignof(max_align_t);
 #endif
+    const size_t padding = (alignment - ui->string_used % alignment) % alignment;
+    const size_t available = ui->config.frame_bytes - ui->string_used;
+    if (padding > available || bytes > available - padding) {
+        cui_core_capacity(ui, "frame allocation bytes", 0, ui->string_used, bytes,
+                          ui->config.frame_bytes);
+        return NULL;
+    }
+    void *storage = ui->strings + ui->string_used + padding;
+    ui->string_used += padding + bytes;
+    return storage;
+}
+static void *cui_core_frame_copy_parts(cui_context *ui, const void *data, size_t bytes,
+                                       const void *tail, size_t tail_bytes) {
     if (tail_bytes > SIZE_MAX - bytes) {
         cui_core_capacity(ui, "frame allocation size", 0, bytes, tail_bytes, SIZE_MAX);
         return NULL;
     }
-    size_t total = bytes + tail_bytes;
-    size_t padding = (alignment - ui->string_used % alignment) % alignment;
-    size_t available = ui->config.frame_bytes - ui->string_used;
-    if (padding > available || total > available - padding) {
-        cui_core_capacity(ui, "frame allocation bytes", 0, ui->string_used, total,
-                          ui->config.frame_bytes);
+    void *copy = cui_core_frame_reserve(ui, bytes + tail_bytes);
+    if (!copy)
         return NULL;
-    }
-    void *copy = ui->strings + ui->string_used + padding;
     if (bytes)
         memcpy(copy, data, bytes);
     if (tail_bytes)
         memcpy((unsigned char *)copy + bytes, tail, tail_bytes);
-    ui->string_used += padding + total;
     return copy;
 }
 static void *cui_core_frame_copy(cui_context *ui, const void *data, size_t bytes) {
@@ -15105,6 +15125,12 @@ void *cui_core_copy_layout_payload(cui_context *ui, const void *data, size_t byt
 size_t cui_core_scroll_window_cursor(const cui_context *ui) {
     return ui->node_count;
 }
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *ui, size_t count) {
+    if (!cui_frame_is_submitting(ui) || !count ||
+        count > SIZE_MAX / sizeof(cui_scroll_y_window_row))
+        return NULL;
+    return cui_core_frame_reserve(ui, count * sizeof(cui_scroll_y_window_row));
+}
 bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry) {
     if (!cui_frame_is_submitting(ui) || !geometry.owner || !geometry.viewport ||
         !geometry.content || !geometry.offset || geometry.offset == geometry.maximum ||
@@ -15113,6 +15139,10 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
         (geometry.in_flow && (geometry.panel || !isfinite(geometry.content_height) ||
                               geometry.content_height < 0 || !isfinite(geometry.content_origin))) ||
+        (geometry.allocation && (!geometry.in_flow || !isfinite(geometry.reserved_height) ||
+                                 geometry.reserved_height < 0)) ||
+        geometry.omit_first_box > geometry.omit_past_box ||
+        geometry.omit_past_box > ui->node_count ||
         (geometry.row_count &&
          (!geometry.in_flow || !geometry.rows || geometry.row_count > ui->node_count ||
           geometry.row_count > SIZE_MAX / sizeof *geometry.rows)))
@@ -15126,12 +15156,9 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         past = row->past_box;
     }
     cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
-    cui_core_fitted_scroll_y *plan = cui_core_frame_copy_parts(
-        ui, &value, sizeof value, geometry.rows, geometry.row_count * sizeof *geometry.rows);
+    cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
     if (!plan)
         return false;
-    if (geometry.row_count)
-        plan->geometry.rows = (const cui_scroll_y_window_row *)(plan + 1);
     ui->fitted_scroll_y = plan;
     return true;
 }
@@ -17217,6 +17244,13 @@ static void cui_core_scroll_omit_branch(cui_context *ui, cui_id id) {
             ui->nodes[n].inert = true;
 }
 
+static void cui_core_scroll_omit_box_range(cui_context *ui, size_t first, size_t past) {
+    for (size_t n = first; n < past; ++n) {
+        ui->nodes[n].inert = true;
+        ui->nodes[n].layout_only = true;
+    }
+}
+
 static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
     cui_context *ui = user;
     if (!ui || ui->clay != clay || ui->error != CUI_OK || ui->ambiguous_box_ids)
@@ -17266,7 +17300,8 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             return;
         }
 
-        const float height = viewport->dimensions.height;
+        const float height =
+            g->omit_past_box && viewport->dimensions.height < 1 ? 0 : viewport->dimensions.height;
         const float extent = g->in_flow ? g->content_height : content->dimensions.height;
         const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
         if (g->in_flow) {
@@ -17277,7 +17312,7 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
                 if (focus)
                     focus->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
             }
-            if (height <= 0)
+            if (height <= 0 && !g->omit_past_box)
                 cui_core_scroll_omit_branch(ui, focus_root);
         }
         float offset = g->requested_offset;
@@ -17287,10 +17322,7 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const cui_scroll_y_window_row *row = &g->rows[i];
             if (height > 0 && row->end > offset && row->begin < (double)offset + height)
                 continue;
-            for (size_t n = row->first_box; n < row->past_box; ++n) {
-                ui->nodes[n].inert = true;
-                ui->nodes[n].layout_only = true;
-            }
+            cui_core_scroll_omit_box_range(ui, row->first_box, row->past_box);
         }
         const float draw_offset = height > 0 ? (float)(g->content_origin - offset) : 0;
         if (g->panel || g->in_flow)
@@ -17303,7 +17335,8 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const float bar_extent =
                 gutter ? owner->dimensions.width : fminf(owner->dimensions.width, height);
             const float bar_width = fminf(g->thickness, bar_extent * .5f);
-            const bool show = g->show_bar && height > 0 && bar_width > 0 && (gutter || maximum > 0);
+            const bool show = g->show_bar && height > 0 && bar_width > 0 &&
+                              ((gutter && !g->bar_requires_range) || maximum > 0);
             const cui_rect track =
                 show ? (cui_rect){owner->dimensions.width - bar_width, 0, bar_width, height}
                      : (cui_rect){0};
@@ -17326,6 +17359,8 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
                 g->disabled || maximum <= 0 ? g->inactive_thumb : g->active_thumb;
             handle->config.backgroundColor = (Clay_Color){color.r, color.g, color.b, color.a};
         }
+        if (height <= 0 && g->omit_past_box)
+            cui_core_scroll_omit_box_range(ui, g->omit_first_box, g->omit_past_box);
         plan->resolved = true;
         plan->visible = height > 0;
         plan->applied_offset = offset;
@@ -17341,17 +17376,20 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
         *p->geometry.offset = p->applied_offset;
         if (p->geometry.maximum)
             *p->geometry.maximum = p->applied_maximum;
-        if (p->geometry.last_viewport && p->visible) {
+        if (p->geometry.last_viewport && (p->visible || p->geometry.omit_past_box)) {
             const Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->geometry.viewport);
             *p->geometry.last_viewport =
-                (cui_size){viewport->dimensions.width, viewport->dimensions.height};
+                p->visible ? (cui_size){viewport->dimensions.width, viewport->dimensions.height}
+                           : (cui_size){0};
         }
-        cui_semantic *owner = cui_core_sl_track_semantic(ui, p->geometry.owner);
+        const cui_id owner_id =
+            p->geometry.semantic_owner ? p->geometry.semantic_owner : p->geometry.owner;
+        cui_semantic *owner = cui_core_sl_track_semantic(ui, owner_id);
         if (owner) {
             owner->details.scroll_y = p->visible ? p->applied_offset : 0;
             owner->details.scroll_max_y = p->applied_maximum;
         }
-        if (p->geometry.in_flow) {
+        if (p->geometry.in_flow && !p->geometry.semantic_owner) {
             const cui_id target = p->geometry.focus_target;
             cui_semantic *focus = target && target != p->geometry.owner
                                       ? cui_core_sl_track_semantic(ui, target)

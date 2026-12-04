@@ -383,6 +383,46 @@ void cui_table_end(cui_context *);
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_TABLE_INTERNAL_H
 #define CUI_TABLE_INTERNAL_H
 
@@ -408,6 +448,20 @@ cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, f
 /* Always writes the applied insets, returning true for an authored override. */
 bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
                                      float height, cui_border_edges *out);
+
+/* A stable vertical gutter lets the fitted grid resolve its columns before
+ * its height is known. Immediate tables keep their normal scrollbar layout. */
+float cui_table_scrollbar_thickness_internal(cui_table_options, bool stable_vertical);
+cui_scroll_geometry cui_table_scroll_layout_internal(const cui_table_model *, cui_table_options,
+                                                     bool stable_vertical);
+cui_table_event_result cui_table_reduce_events_internal(cui_context *, cui_id, cui_table_model *,
+                                                        cui_table_state *, cui_table_options,
+                                                        cui_table_event_handler,
+                                                        bool stable_vertical);
+cui_table_set_event_result
+cui_table_reduce_set_events_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                     cui_table_options, cui_table_selection_workspace,
+                                     cui_table_set_event_handler, bool stable_vertical);
 
 /* Styled submission checks this before consuming a pending reveal. */
 cui_table_set_preflight cui_table_events_preflight_v2_internal(cui_context *, cui_id,
@@ -881,16 +935,21 @@ bool cui_table_group_headers_valid(const cui_table_model *m, cui_table_options o
     }
     return true;
 }
-cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_options o) {
-    float width = isfinite(o.width) && o.width > 0 ? o.width : 480, h = height(o);
-    if (!m || !o.scrollbars ||
-        (o.scrollbar_style && o.scrollbar_style->visibility == CUI_SCROLLBAR_HIDDEN))
-        return (cui_scroll_geometry){.viewport = {width, h}};
+float cui_table_scrollbar_thickness_internal(cui_table_options o, bool stable_vertical) {
+    const float width = isfinite(o.width) && o.width > 0 ? o.width : 480;
     float bar = isfinite(o.bar_thickness) && o.bar_thickness > 0 ? o.bar_thickness : 10;
     if (o.scrollbar_style && isfinite(o.scrollbar_style->thickness) &&
         o.scrollbar_style->thickness > 0)
         bar = o.scrollbar_style->thickness;
-    bar = fminf(bar, fminf(width, h) * .5f);
+    return fminf(bar, (stable_vertical ? width : fminf(width, height(o))) * .5f);
+}
+cui_scroll_geometry cui_table_scroll_layout_internal(const cui_table_model *m, cui_table_options o,
+                                                     bool stable_vertical) {
+    float width = isfinite(o.width) && o.width > 0 ? o.width : 480, h = height(o);
+    if (!m || !o.scrollbars ||
+        (o.scrollbar_style && o.scrollbar_style->visibility == CUI_SCROLLBAR_HIDDEN))
+        return (cui_scroll_geometry){.viewport = {width, h}};
+    const float bar = cui_table_scrollbar_thickness_internal(o, stable_vertical);
     float columns = cui_table_row_header_width(o);
     for (size_t c = 0; c < m->columns; c++)
         columns += m->cols[c].width;
@@ -899,23 +958,31 @@ cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_
     bool x = false, y = false;
     for (unsigned i = 0; i < 3; i++) {
         x = m->columns > cui_table_fixed_columns(m) && columns > width - (y ? bar : 0);
-        y = rows > h - (x ? bar : 0);
+        y = (stable_vertical && rows > 0) || rows > h - (x ? bar : 0);
     }
-    cui_scroll_geometry g =
-        cui_scroll_layout((cui_scroll_options){.width = width,
-                                               .height = h,
-                                               .content_width = columns,
-                                               .content_height = rows,
-                                               .bar_thickness = bar,
-                                               .scrollbar_style = o.scrollbar_style,
-                                               .horizontal = x,
-                                               .vertical = y});
+    cui_scroll_geometry g;
+    if (stable_vertical) {
+        g = (cui_scroll_geometry){.viewport = {width - (y ? bar : 0), fmaxf(1, h - (x ? bar : 0))}};
+        g.maximum_y = fmaxf(0, rows - g.viewport.height);
+    } else {
+        g = cui_scroll_layout((cui_scroll_options){.width = width,
+                                                   .height = h,
+                                                   .content_width = columns,
+                                                   .content_height = rows,
+                                                   .bar_thickness = bar,
+                                                   .scrollbar_style = o.scrollbar_style,
+                                                   .horizontal = x,
+                                                   .vertical = y});
+    }
     cui_table_view v =
         cui_table_column_viewport(m, 0, g.viewport.width - cui_table_row_header_width(o), 0);
     g.maximum_x = fmaxf(0, v.total + trailing_width(o) -
                                fmaxf(1, g.viewport.width - cui_table_fixed_width(m) -
                                             cui_table_row_header_width(o)));
     return g;
+}
+cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_options o) {
+    return cui_table_scroll_layout_internal(m, o, false);
 }
 static cui_table_options view_options(const cui_table_model *m, cui_table_options o) {
     if (o.scrollbars) {
@@ -1704,13 +1771,11 @@ static void cui_table_scroll_wheel(cui_context *ui, cui_id id, const cui_table_m
     }
 }
 
-static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_table_model *m,
-                                                cui_table_state *s, cui_table_options o,
-                                                const cui_table_event_handler *handler,
-                                                cui_table_event_result *events,
-                                                const cui_table_set_event_handler *set_handler,
-                                                cui_table_selection_workspace workspace,
-                                                const cui_table_event_handler_v2 *completion) {
+static cui_table_result cui_table_reduce_common(
+    cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s, cui_table_options o,
+    const cui_table_event_handler *handler, cui_table_event_result *events,
+    const cui_table_set_event_handler *set_handler, cui_table_selection_workspace workspace,
+    const cui_table_event_handler_v2 *completion, bool stable_vertical) {
     cui_table_result out = {0};
     if (!ui || !m || !s || !m->columns ||
         (o.selection_mode != CUI_TABLE_SELECT_ROW && o.selection_mode != CUI_TABLE_SELECT_COLUMN &&
@@ -1728,8 +1793,12 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
         original.scrollbars = o.scrollbars = false;
     if (!o.scrollbars)
         s->scrollbar.dragging_x = s->scrollbar.dragging_y = false;
-    cui_scroll_geometry geometry = cui_table_scroll_layout(m, o);
-    o = view_options(m, o);
+    cui_scroll_geometry geometry = cui_table_scroll_layout_internal(m, o, stable_vertical);
+    if (o.scrollbars) {
+        o.width = geometry.viewport.width;
+        o.height = geometry.viewport.height;
+        o.scrollbars = false;
+    }
     if (o.multiple_selection &&
         ((!s->selection && s->selection_capacity) || s->selection_capacity > 4096 ||
          s->selection_count > s->selection_capacity)) {
@@ -2209,8 +2278,9 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
             .disabled = o.disabled || o.loading};
         if (geometry.maximum_x > 0)
             cui_base_scrollbar(ui, id, &s->scrollbar, geometry, bars, false);
-        if (geometry.maximum_y > 0)
-            cui_base_scrollbar(ui, id, &s->scrollbar, geometry, bars, true);
+        const bool fitted_track = stable_vertical && geometry.viewport.width < bars.width;
+        if (geometry.maximum_y > 0 || fitted_track)
+            cui_base_scrollbar_internal(ui, id, &s->scrollbar, geometry, bars, true, fitted_track);
         s->scroll_x = s->scrollbar.x;
         s->scroll_y = s->scrollbar.y;
     }
@@ -2247,19 +2317,26 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
 cui_table_result cui_table_reduce(cui_context *ui, cui_id id, cui_table_model *model,
                                   cui_table_state *state, cui_table_options options) {
     return cui_table_reduce_common(ui, id, model, state, options, NULL, NULL, NULL,
-                                   (cui_table_selection_workspace){0}, NULL);
+                                   (cui_table_selection_workspace){0}, NULL, false);
 }
-cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_table_model *model,
-                                               cui_table_state *state, cui_table_options options,
-                                               cui_table_event_handler handler) {
+cui_table_event_result
+cui_table_reduce_events_internal(cui_context *ui, cui_id id, cui_table_model *model,
+                                 cui_table_state *state, cui_table_options options,
+                                 cui_table_event_handler handler, bool stable_vertical) {
     cui_table_event_result result = {0};
     if (!ui || !id || (handler.on_selection && options.multiple_selection)) {
         result.control.error = CUI_TABLE_INVALID;
         return result;
     }
-    result.control = cui_table_reduce_common(ui, id, model, state, options, &handler, &result, NULL,
-                                             (cui_table_selection_workspace){0}, NULL);
+    result.control =
+        cui_table_reduce_common(ui, id, model, state, options, &handler, &result, NULL,
+                                (cui_table_selection_workspace){0}, NULL, stable_vertical);
     return result;
+}
+cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_table_model *model,
+                                               cui_table_state *state, cui_table_options options,
+                                               cui_table_event_handler handler) {
+    return cui_table_reduce_events_internal(ui, id, model, state, options, handler, false);
 }
 /* Checked half-open integer intervals; never relationally compare C pointers. */
 typedef struct {
@@ -2328,12 +2405,11 @@ cui_table_set_preflight_check(cui_context *ui, cui_id id, const cui_table_model 
                 return CUI_TABLE_SET_PREFLIGHT_OVERLAP;
     return CUI_TABLE_SET_PREFLIGHT_OK;
 }
-cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id id,
-                                                       cui_table_model *model,
-                                                       cui_table_state *state,
-                                                       cui_table_options options,
-                                                       cui_table_selection_workspace workspace,
-                                                       cui_table_set_event_handler handler) {
+cui_table_set_event_result
+cui_table_reduce_set_events_internal(cui_context *ui, cui_id id, cui_table_model *model,
+                                     cui_table_state *state, cui_table_options options,
+                                     cui_table_selection_workspace workspace,
+                                     cui_table_set_event_handler handler, bool stable_vertical) {
     cui_table_set_event_result result = {0};
     result.preflight = cui_table_set_preflight_check(ui, id, model, state, options, workspace,
                                                      handler.on_selection);
@@ -2348,10 +2424,19 @@ cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id i
                                       .on_context_request = handler.on_context_request,
                                       .on_mode_request = handler.on_mode_request,
                                       .user = handler.user};
-    result.events.control =
-        cui_table_reduce_common(ui, id, model, state, options, &scalar, &result.events,
-                                handler.on_selection ? &handler : NULL, workspace, NULL);
+    result.events.control = cui_table_reduce_common(
+        ui, id, model, state, options, &scalar, &result.events,
+        handler.on_selection ? &handler : NULL, workspace, NULL, stable_vertical);
     return result;
+}
+cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id id,
+                                                       cui_table_model *model,
+                                                       cui_table_state *state,
+                                                       cui_table_options options,
+                                                       cui_table_selection_workspace workspace,
+                                                       cui_table_set_event_handler handler) {
+    return cui_table_reduce_set_events_internal(ui, id, model, state, options, workspace, handler,
+                                                false);
 }
 
 cui_table_set_preflight
@@ -2380,7 +2465,7 @@ cui_table_event_result_v2 cui_table_reduce_events_v2(cui_context *ui, cui_id id,
                                              .user = handler.interactions.user};
     result.events.control = cui_table_reduce_common(
         ui, id, model, state, options, &handler.interactions, &result.events,
-        handler.on_selection_set ? &set : NULL, handler.selection_workspace, &handler);
+        handler.on_selection_set ? &set : NULL, handler.selection_workspace, &handler, false);
     const uint64_t frame = cui_frame_sequence(ui);
     if (!frame || !result.events.valid)
         return result;
@@ -2788,6 +2873,20 @@ cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, f
 bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
                                      float height, cui_border_edges *out);
 
+/* A stable vertical gutter lets the fitted grid resolve its columns before
+ * its height is known. Immediate tables keep their normal scrollbar layout. */
+float cui_table_scrollbar_thickness_internal(cui_table_options, bool stable_vertical);
+cui_scroll_geometry cui_table_scroll_layout_internal(const cui_table_model *, cui_table_options,
+                                                     bool stable_vertical);
+cui_table_event_result cui_table_reduce_events_internal(cui_context *, cui_id, cui_table_model *,
+                                                        cui_table_state *, cui_table_options,
+                                                        cui_table_event_handler,
+                                                        bool stable_vertical);
+cui_table_set_event_result
+cui_table_reduce_set_events_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                     cui_table_options, cui_table_selection_workspace,
+                                     cui_table_set_event_handler, bool stable_vertical);
+
 /* Styled submission checks this before consuming a pending reveal. */
 cui_table_set_preflight cui_table_events_preflight_v2_internal(cui_context *, cui_id,
                                                                const cui_table_model *,
@@ -2832,6 +2931,8 @@ typedef struct {
 
 /* Consecutive submissions, including detached paint roots, belong to the row. */
 size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
@@ -2846,6 +2947,10 @@ typedef struct cui_scroll_y_projection {
     cui_size *last_viewport;
     const cui_scroll_y_window_row *rows;
     size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -2858,6 +2963,161 @@ bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 #endif
 
 
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_DATA_TABLE_INTERNAL_H
+#define CUI_DATA_TABLE_INTERNAL_H
+
+typedef struct {
+    float height_limit;
+    cui_size *body;
+} cui_data_table_fit_y;
+
+cui_table_result cui_data_table_render_internal(
+    cui_context *, cui_id, const cui_theme *, cui_table_model *, cui_table_state *,
+    cui_table_options, const cui_data_table_parts_v1 *, cui_table_label_fn, cui_table_cell_fn,
+    void *, const cui_table_event_handler *, const cui_table_set_event_handler *,
+    cui_table_selection_workspace, cui_data_table_fit_y);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_PRIVATE_H
+#define CUI_SCROLL_PRIVATE_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_INTERNAL_H
+#define CUI_SCROLL_INTERNAL_H
+
+typedef enum {
+    CUI_SCROLL_EDGE_UNMODIFIED,
+    CUI_SCROLL_EDGE_OPTIONAL_COMMAND,
+    CUI_SCROLL_EDGE_REQUIRED_COMMAND
+} cui_scroll_edge_keys;
+
+typedef struct {
+    cui_id target;
+    float line_step;
+    cui_scroll_edge_keys edges;
+} cui_scroll_key_route;
+
+bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_key_route);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
+/* A composite can reduce keys before its own reveal or drag update. */
+void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
+                          cui_scroll_key_route);
+
+#define CUI_SCROLL_OVERLAY_STATE UINT64_C(0x30914be927c650a8)
+
+/* Call after resolving the scrollbar style against the theme. */
+static inline bool cui_scroll_overlay_enabled(cui_scroll_options options) {
+    return !options.hide_scrollbars && options.scrollbar_style &&
+           (options.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
+            options.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE);
+}
+/* Reserve an axis overlay for post-measurement placement. Input uses the
+ * previous viewport and range. The reserved semantic is finalized by layout. */
+bool cui_base_scrollbar_prepare_projection(cui_context *, cui_id, float *offset,
+                                           cui_size previous_viewport, float previous_maximum,
+                                           cui_scroll_options, bool vertical, float *opacity);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
+
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
+
+/* Compose a viewport whose focused key target is its owning component. */
+bool cui_scroll_private_begin_with_keys(cui_context *, cui_id, const cui_theme *,
+                                        cui_scroll_state *, cui_scroll_options,
+                                        cui_scroll_key_route);
+/* Vertical-only layout. The supplied width estimates the scrollbar geometry;
+ * the viewport and content fill the current horizontal allocation. */
+bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_theme *,
+                                            cui_scroll_state *, cui_scroll_options);
+/* Keep the supplied scroll extent while fitting layout to the submitted children. */
+bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                      cui_scroll_options);
+/* Vertical flow variant for a definite layout. Input uses the height estimate.
+ * The clip and scroll geometry follow the allocated height in this frame. */
+float cui_scroll_private_flow_viewport_width(cui_scroll_options resolved);
+void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_scroll_key_route, bool fill_parent);
+/* A composite with its own reduction can submit only the flow boxes. */
+void cui_scroll_private_begin_flow_shell_y(cui_context *, cui_id, const cui_theme *,
+                                           const cui_scroll_state *, cui_scroll_options,
+                                           bool fill_parent);
+/* The optional key target is the scroll owner or its enclosing component.
+ * A selectable owner can keep pointer focus when it has nothing to scroll. */
+bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                   cui_scroll_options, cui_scroll_y_projection);
+/* Vertical viewport whose actual height follows the remaining space in a fixed Column.
+ * Input uses the supplied estimate and the previous target map. The scroll range,
+ * painted offset and track are resolved from the current layout. */
+void cui_scroll_private_begin_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                       cui_scroll_options);
+bool cui_scroll_private_end_fitted_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, cui_id panel, cui_id header,
+                                     bool virtualized, float *offset, float *maximum);
+/* Submit and register current-frame vertical geometry while the owner is open. */
+bool cui_scroll_private_project_y(cui_context *, const cui_theme *, const cui_scroll_state *,
+                                  cui_scroll_options, cui_scroll_y_projection);
+/* Submit projected placeholders and return the submitted thumb color. */
+cui_color cui_scroll_private_projected_overlay(cui_context *, cui_id owner, cui_id thumb,
+                                               const cui_theme *, cui_scroll_options, bool vertical,
+                                               float opacity);
+#endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
@@ -3534,6 +3794,7 @@ typedef struct {
     cui_table_set_event_result *set_events;
     const cui_table_event_handler_v2 *handler_v2;
     cui_table_event_result_v2 *events_v2;
+    cui_data_table_fit_y fit;
 } cui_data_table_reduction;
 
 static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const cui_theme *t,
@@ -3561,6 +3822,7 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
     else if (o.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
              o.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE)
         o.scrollbars = true;
+    const bool fitting = observers.fit.body != NULL;
     const bool reveal_enabled = !o.disabled && !o.loading;
     const cui_id body = cui_table_body_id(id);
     if (reveal_enabled) {
@@ -3572,20 +3834,25 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
         *observers.events_v2 = cui_table_reduce_events_v2(ui, id, m, s, o, *observers.handler_v2);
         result = observers.events_v2->events.control;
     } else if (observers.set_handler) {
-        *observers.set_events = cui_table_reduce_set_events(ui, id, m, s, o, observers.workspace,
-                                                            *observers.set_handler);
+        *observers.set_events = cui_table_reduce_set_events_internal(
+            ui, id, m, s, o, observers.workspace, *observers.set_handler, fitting);
         result = observers.set_events->events.control;
     } else if (observers.handler) {
-        *observers.events = cui_table_reduce_events(ui, id, m, s, o, *observers.handler);
+        *observers.events =
+            cui_table_reduce_events_internal(ui, id, m, s, o, *observers.handler, fitting);
         result = observers.events->control;
-    } else
+    } else if (fitting)
+        result =
+            cui_table_reduce_events_internal(ui, id, m, s, o, (cui_table_event_handler){0}, true)
+                .control;
+    else
         result = cui_table_reduce(ui, id, m, s, o);
     if (result.error != CUI_TABLE_OK && result.error != CUI_TABLE_CAPACITY)
         return result;
     const cui_control_label_type type =
         cui_data_table_typography_internal(ui, cui_get_text_defaults_v2(ui), t->font_size);
     cui_table_options original = o;
-    cui_scroll_geometry geometry = cui_table_scroll_layout(m, o);
+    cui_scroll_geometry geometry = cui_table_scroll_layout_internal(m, o, fitting);
     if (o.scrollbars) {
         o.width = geometry.viewport.width;
         o.height = geometry.viewport.height;
@@ -3601,11 +3868,12 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
     bool groups_valid = cui_table_group_headers_valid(m, o);
     cui_table_view cols = cui_table_column_viewport(m, s->scroll_x, width - row_header,
                                                     o.column_overscan),
-                   rows = cui_table_viewport(m, s->scroll_y, h, row, o.overscan);
+                   rows = cui_table_viewport(
+                       m, s->scroll_y, fitting ? observers.fit.height_limit : h, row, o.overscan);
     float span = cols.total - cols.before - cols.after;
     const bool horizontal_reveal =
         reveal_enabled && cols.total + component_trailing_width(o) > available;
-    const bool vertical_reveal = reveal_enabled && rows.total > h;
+    const bool vertical_reveal = reveal_enabled && (fitting || rows.total > h);
     cui_color stripe = table_stripe_color(t);
     float table_width = isfinite(original.width) && original.width > 0 ? original.width : 480;
     unsigned header_rows = parts ? 1 + (groups_valid ? (unsigned)o.group_header_count : 0) : 0;
@@ -3620,12 +3888,17 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
         styled_header.background = parts->header_background;
         header_theme = &styled_header;
     }
+    const size_t table_start = fitting ? cui_core_scroll_window_cursor(ui) : 0;
     cui_begin_box(ui, id,
                   (cui_box){.width = table_width,
+                            .height = fitting ? -1 : 0,
+                            .clip = fitting,
                             .background = t->surface,
                             .border = t->border,
                             .border_width = 1,
                             .radius = t->radius});
+    if (fitting)
+        cui_begin_box(ui, 0, (cui_box){.width = table_width, .height = 1, .height_percent = true});
     cui_table_submit_root_internal(ui, id, m, s, o, header_rows + footer, column_offset);
     if (header_group) {
         cui_begin_box(ui, header_group, (cui_box){.width = width});
@@ -3678,27 +3951,31 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
     cui_end_box(ui);
     if (header_group)
         cui_end_box(ui);
-    if (original.scrollbars)
-        cui_begin_box(ui, style_id(id, 6),
-                      (cui_box){.width = isfinite(original.width) && original.width > 0
-                                             ? original.width
-                                             : 480,
-                                .height = h,
-                                .row = true});
+    const cui_id body_shell = style_id(id, 6), body_content = style_id(id, 7);
+    if (original.scrollbars || fitting)
+        cui_begin_box(ui, body_shell,
+                      (cui_box){.width = table_width, .height = fitting ? -1 : h, .row = true});
     cui_begin_box(ui, body,
                   (cui_box){.width = width,
-                            .height = h,
+                            .height = fitting ? 1 : h,
+                            .height_percent = fitting,
                             .clip = true,
-                            .offset_y = o.loading ? 0 : rows.before - rows.scroll,
+                            .offset_y = fitting || o.loading ? 0 : rows.before - rows.scroll,
                             .background = t->surface});
     if (vertical_reveal)
         cui_core_mark_scroll_reveal_viewport(ui, body, true);
     cui_table_submit_body_root(ui, id, m, s, o);
+    if (fitting)
+        cui_begin_box(ui, body_content,
+                      (cui_box){.width = width,
+                                .height = o.loading || !cui_table_rows(m) ? 1 : 0,
+                                .height_percent = o.loading || !cui_table_rows(m)});
     if (o.loading || !cui_table_rows(m)) {
         cui_id placeholder = cui_table_body_id(id) ^ UINT64_C(0x790416281c39bdd1);
         cui_begin_box(ui, placeholder,
                       (cui_box){.width = width,
-                                .height = h,
+                                .height = fitting ? 1 : h,
+                                .height_percent = fitting,
                                 .align_x = CUI_ALIGN_CENTER,
                                 .align_y = CUI_ALIGN_CENTER});
         cui_interact(ui, placeholder, CUI_ROLE_STATUS,
@@ -3715,6 +3992,21 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
                                          t->font_size, t->muted, type);
         cui_end_box(ui);
     }
+    size_t loaded = 0;
+    if (fitting && !o.loading)
+        for (size_t r = cui_table_next_loaded_row_internal(m, rows.begin, rows.end); r < rows.end;
+             r = cui_table_next_loaded_row_internal(m, r + 1, rows.end))
+            ++loaded;
+    cui_scroll_y_window_row *window = cui_core_scroll_window_reserve(ui, loaded);
+    if (loaded && !window) {
+        cui_end_box(ui); /* fitted content */
+        cui_end_box(ui); /* body */
+        cui_end_box(ui); /* body shell */
+        cui_end_box(ui); /* percentage wrapper */
+        cui_end_box(ui); /* table */
+        return (cui_table_result){.error = CUI_TABLE_CAPACITY};
+    }
+    size_t mounted = 0;
     for (size_t r = rows.begin; r < rows.end && !o.loading;) {
         cui_table_row rr;
         if (!cui_table_get_row(m, r, &rr)) {
@@ -3727,6 +4019,7 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
             r = next;
             continue;
         }
+        const size_t first_box = fitting ? cui_core_scroll_window_cursor(ui) : 0;
         cui_id rid = cui_table_row_id(id, rr.key);
         cui_color background = o.striped && (r & 1) ? stripe : t->surface;
         cui_begin_box(ui, rid, (cui_box){.width = width, .height = row, .row = true});
@@ -3780,28 +4073,104 @@ static cui_table_result cui_data_table_common(cui_context *ui, cui_id id, const 
         cui_end_box(ui);
         cui_end_box(ui);
         cui_end_box(ui);
+        if (fitting) {
+            const size_t over = o.overscan, count = cui_table_rows(m);
+            const size_t first = r > over ? r - over : 0;
+            const size_t past = over > count - r - 1 ? count : r + 1 + over;
+            window[mounted++] =
+                (cui_scroll_y_window_row){.begin = (double)first * row,
+                                          .end = (double)past * row,
+                                          .first_box = first_box,
+                                          .past_box = cui_core_scroll_window_cursor(ui)};
+        }
         ++r;
     }
+    if (fitting)
+        cui_end_box(ui);
     cui_end_box(ui);
+    cui_scroll_y_projection projection = {0};
+    float horizontal_gutter = 0;
     if (original.scrollbars) {
         cui_scroll_options bars = {
-            .width = isfinite(original.width) && original.width > 0 ? original.width : 480,
+            .width = table_width,
             .height = isfinite(original.height) && original.height > 0 ? original.height : 240,
             .bar_thickness = original.bar_thickness,
             .scrollbar_style = original.scrollbar_style,
             .disabled = o.disabled || o.loading};
-        if (geometry.maximum_y > 0)
+        if (fitting && table_width > width) {
+            projection.bar = cui_scrollbar_id(id, true);
+            projection.thumb = projection.bar ^ UINT64_C(0xfa4a79484ce8ec8d);
+            projection.thickness = table_width - width;
+            const cui_scrollbar_style *style = bars.scrollbar_style;
+            projection.min_thumb =
+                isfinite(style->min_thumb) && style->min_thumb > 0 ? style->min_thumb : 12;
+            const float opacity = cui_scrollbar_opacity(ui, id, projection.bar, style, s->scroll_y,
+                                                        s->scrollbar.dragging_y);
+            projection.show_bar = opacity > 0;
+            projection.bar_requires_range = true;
+            projection.inactive_thumb = style->custom_thumb_color ? style->thumb_color : t->border;
+            projection.active_thumb = cui_scroll_private_projected_overlay(ui, id, projection.thumb,
+                                                                           t, bars, true, opacity);
+        } else if (!fitting && geometry.maximum_y > 0)
             cui_scrollbar(ui, id, t, &s->scrollbar, geometry, bars, true);
         cui_end_box(ui);
-        if (geometry.maximum_x > 0)
+        if (geometry.maximum_x > 0) {
+            if (fitting && fixed < cui_table_columns(m)) {
+                horizontal_gutter = cui_table_scrollbar_thickness_internal(original, true);
+                bars.height = h + horizontal_gutter;
+            }
             cui_scrollbar(ui, id, t, &s->scrollbar, geometry, bars, false);
-    }
+        }
+    } else if (fitting)
+        cui_end_box(ui);
     if (footer)
         table_summary(ui, id, t, o, parts, table_width,
                       (unsigned)cui_table_rows(m) + header_rows + 1,
                       (unsigned)cui_table_columns(m) + column_offset, type);
+    if (fitting)
+        cui_end_box(ui);
     cui_end_box(ui);
+    if (fitting) {
+        projection.owner = body_shell;
+        projection.allocation = id;
+        projection.reserved_height = header * (1 + (groups_valid ? o.group_header_count : 0)) +
+                                     (footer ? parts->footer_height : 0) + horizontal_gutter;
+        projection.semantic_owner = projection.viewport = body;
+        projection.content = body_content;
+        projection.offset = &s->scroll_y;
+        projection.requested_offset = s->scroll_y;
+        projection.disabled = o.disabled || o.loading;
+        projection.in_flow = true;
+        projection.content_height = rows.total;
+        projection.content_origin = o.loading ? s->scroll_y : rows.before;
+        projection.last_viewport = observers.fit.body;
+        projection.rows = window;
+        projection.row_count = mounted;
+        projection.omit_first_box = table_start;
+        projection.omit_past_box = cui_core_scroll_window_cursor(ui);
+        if (!projection.bar)
+            projection.thickness = projection.min_thumb = 1;
+        if (!cui_core_project_scroll_y(ui, projection))
+            return (cui_table_result){.error = CUI_TABLE_CAPACITY};
+    }
     return result;
+}
+
+cui_table_result cui_data_table_render_internal(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_table_model *model,
+    cui_table_state *state, cui_table_options options, const cui_data_table_parts_v1 *parts,
+    cui_table_label_fn label, cui_table_cell_fn render, void *user,
+    const cui_table_event_handler *handler, const cui_table_set_event_handler *set_handler,
+    cui_table_selection_workspace workspace, cui_data_table_fit_y fit) {
+    cui_table_event_result events;
+    cui_table_set_event_result set_events;
+    return cui_data_table_common(ui, id, theme, model, state, options, parts, label, render, user,
+                                 (cui_data_table_reduction){.handler = handler,
+                                                            .events = &events,
+                                                            .set_handler = set_handler,
+                                                            .set_events = &set_events,
+                                                            .workspace = workspace,
+                                                            .fit = fit});
 }
 
 cui_table_result cui_data_table(cui_context *ui, cui_id id, const cui_theme *theme,

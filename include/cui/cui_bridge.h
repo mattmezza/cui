@@ -4050,6 +4050,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * allocation and omits interactive content for that frame. Selection and
  * scroll offsets survive the omission. Positive height sizes the body
  * alone. Zero or unresolved height uses the 240-pixel body default.
+ * A single filling DataTable before an auto-growing Textarea in an ordinary
+ * definite Column updates its viewport and row requests on the edit frame.
  * DescriptionList accepts a fixed width or 0/-1 to fill. Its height is
  * intrinsic, so pass zero for height. Default labels narrow with the cells
  * at a definite width. A definite zero width omits the list for the frame.

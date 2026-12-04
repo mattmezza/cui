@@ -1259,10 +1259,12 @@ Place an auto-growing editor in a definite Column. It can be grouped in
 definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
-For same-frame resize from typing in a trailing editor, use one filling
-TextView or one vertical Scrollable with visual size `-1, -1` in an ordinary
-definite Column. Put the editor first for same-frame resize with other panes.
-See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`.
+For same-frame resize from typing in a trailing editor, use a single filling
+TextView, vertical Scrollable, vertical VirtualList or DataTable with visual
+size `-1, -1` in an ordinary definite Column. DataTable resolves its rows and
+data requests from the new height. Put the editor first for same-frame resize
+with other panes. See `docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply`
+and `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

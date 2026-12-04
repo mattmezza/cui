@@ -17,6 +17,9 @@ typedef struct {
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
                                   cui_scroll_key_route);
+/* Reserve a track's semantic even if the submitted geometry has no range. */
+bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
+                                 cui_scroll_options, bool vertical, bool reserve);
 /* A composite can reduce keys before its own reveal or drag update. */
 void cui_base_scroll_keys(cui_context *, cui_scroll_state *, cui_scroll_options,
                           cui_scroll_key_route);

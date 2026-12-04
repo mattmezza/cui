@@ -206,6 +206,8 @@ typedef struct {
 
 /* Consecutive submissions, including detached paint roots, belong to the row. */
 size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
@@ -220,6 +222,10 @@ typedef struct cui_scroll_y_projection {
     cui_size *last_viewport;
     const cui_scroll_y_window_row *rows;
     size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -920,6 +926,8 @@ typedef struct {
 
 /* Consecutive submissions, including detached paint roots, belong to the row. */
 size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
 
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
@@ -934,6 +942,10 @@ typedef struct cui_scroll_y_projection {
     cui_size *last_viewport;
     const cui_scroll_y_window_row *rows;
     size_t row_count;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel

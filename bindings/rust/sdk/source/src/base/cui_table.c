@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_table.h"
 #include "cui/cui_table_events.h"
+#include "cui_scroll_internal.h"
 #include "cui_table_internal.h"
 #include <math.h>
 #include <stdlib.h>
@@ -453,16 +454,21 @@ bool cui_table_group_headers_valid(const cui_table_model *m, cui_table_options o
     }
     return true;
 }
-cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_options o) {
-    float width = isfinite(o.width) && o.width > 0 ? o.width : 480, h = height(o);
-    if (!m || !o.scrollbars ||
-        (o.scrollbar_style && o.scrollbar_style->visibility == CUI_SCROLLBAR_HIDDEN))
-        return (cui_scroll_geometry){.viewport = {width, h}};
+float cui_table_scrollbar_thickness_internal(cui_table_options o, bool stable_vertical) {
+    const float width = isfinite(o.width) && o.width > 0 ? o.width : 480;
     float bar = isfinite(o.bar_thickness) && o.bar_thickness > 0 ? o.bar_thickness : 10;
     if (o.scrollbar_style && isfinite(o.scrollbar_style->thickness) &&
         o.scrollbar_style->thickness > 0)
         bar = o.scrollbar_style->thickness;
-    bar = fminf(bar, fminf(width, h) * .5f);
+    return fminf(bar, (stable_vertical ? width : fminf(width, height(o))) * .5f);
+}
+cui_scroll_geometry cui_table_scroll_layout_internal(const cui_table_model *m, cui_table_options o,
+                                                     bool stable_vertical) {
+    float width = isfinite(o.width) && o.width > 0 ? o.width : 480, h = height(o);
+    if (!m || !o.scrollbars ||
+        (o.scrollbar_style && o.scrollbar_style->visibility == CUI_SCROLLBAR_HIDDEN))
+        return (cui_scroll_geometry){.viewport = {width, h}};
+    const float bar = cui_table_scrollbar_thickness_internal(o, stable_vertical);
     float columns = cui_table_row_header_width(o);
     for (size_t c = 0; c < m->columns; c++)
         columns += m->cols[c].width;
@@ -471,23 +477,31 @@ cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_
     bool x = false, y = false;
     for (unsigned i = 0; i < 3; i++) {
         x = m->columns > cui_table_fixed_columns(m) && columns > width - (y ? bar : 0);
-        y = rows > h - (x ? bar : 0);
+        y = (stable_vertical && rows > 0) || rows > h - (x ? bar : 0);
     }
-    cui_scroll_geometry g =
-        cui_scroll_layout((cui_scroll_options){.width = width,
-                                               .height = h,
-                                               .content_width = columns,
-                                               .content_height = rows,
-                                               .bar_thickness = bar,
-                                               .scrollbar_style = o.scrollbar_style,
-                                               .horizontal = x,
-                                               .vertical = y});
+    cui_scroll_geometry g;
+    if (stable_vertical) {
+        g = (cui_scroll_geometry){.viewport = {width - (y ? bar : 0), fmaxf(1, h - (x ? bar : 0))}};
+        g.maximum_y = fmaxf(0, rows - g.viewport.height);
+    } else {
+        g = cui_scroll_layout((cui_scroll_options){.width = width,
+                                                   .height = h,
+                                                   .content_width = columns,
+                                                   .content_height = rows,
+                                                   .bar_thickness = bar,
+                                                   .scrollbar_style = o.scrollbar_style,
+                                                   .horizontal = x,
+                                                   .vertical = y});
+    }
     cui_table_view v =
         cui_table_column_viewport(m, 0, g.viewport.width - cui_table_row_header_width(o), 0);
     g.maximum_x = fmaxf(0, v.total + trailing_width(o) -
                                fmaxf(1, g.viewport.width - cui_table_fixed_width(m) -
                                             cui_table_row_header_width(o)));
     return g;
+}
+cui_scroll_geometry cui_table_scroll_layout(const cui_table_model *m, cui_table_options o) {
+    return cui_table_scroll_layout_internal(m, o, false);
 }
 static cui_table_options view_options(const cui_table_model *m, cui_table_options o) {
     if (o.scrollbars) {
@@ -1276,13 +1290,11 @@ static void cui_table_scroll_wheel(cui_context *ui, cui_id id, const cui_table_m
     }
 }
 
-static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_table_model *m,
-                                                cui_table_state *s, cui_table_options o,
-                                                const cui_table_event_handler *handler,
-                                                cui_table_event_result *events,
-                                                const cui_table_set_event_handler *set_handler,
-                                                cui_table_selection_workspace workspace,
-                                                const cui_table_event_handler_v2 *completion) {
+static cui_table_result cui_table_reduce_common(
+    cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s, cui_table_options o,
+    const cui_table_event_handler *handler, cui_table_event_result *events,
+    const cui_table_set_event_handler *set_handler, cui_table_selection_workspace workspace,
+    const cui_table_event_handler_v2 *completion, bool stable_vertical) {
     cui_table_result out = {0};
     if (!ui || !m || !s || !m->columns ||
         (o.selection_mode != CUI_TABLE_SELECT_ROW && o.selection_mode != CUI_TABLE_SELECT_COLUMN &&
@@ -1300,8 +1312,12 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
         original.scrollbars = o.scrollbars = false;
     if (!o.scrollbars)
         s->scrollbar.dragging_x = s->scrollbar.dragging_y = false;
-    cui_scroll_geometry geometry = cui_table_scroll_layout(m, o);
-    o = view_options(m, o);
+    cui_scroll_geometry geometry = cui_table_scroll_layout_internal(m, o, stable_vertical);
+    if (o.scrollbars) {
+        o.width = geometry.viewport.width;
+        o.height = geometry.viewport.height;
+        o.scrollbars = false;
+    }
     if (o.multiple_selection &&
         ((!s->selection && s->selection_capacity) || s->selection_capacity > 4096 ||
          s->selection_count > s->selection_capacity)) {
@@ -1781,8 +1797,9 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
             .disabled = o.disabled || o.loading};
         if (geometry.maximum_x > 0)
             cui_base_scrollbar(ui, id, &s->scrollbar, geometry, bars, false);
-        if (geometry.maximum_y > 0)
-            cui_base_scrollbar(ui, id, &s->scrollbar, geometry, bars, true);
+        const bool fitted_track = stable_vertical && geometry.viewport.width < bars.width;
+        if (geometry.maximum_y > 0 || fitted_track)
+            cui_base_scrollbar_internal(ui, id, &s->scrollbar, geometry, bars, true, fitted_track);
         s->scroll_x = s->scrollbar.x;
         s->scroll_y = s->scrollbar.y;
     }
@@ -1819,19 +1836,26 @@ static cui_table_result cui_table_reduce_common(cui_context *ui, cui_id id, cui_
 cui_table_result cui_table_reduce(cui_context *ui, cui_id id, cui_table_model *model,
                                   cui_table_state *state, cui_table_options options) {
     return cui_table_reduce_common(ui, id, model, state, options, NULL, NULL, NULL,
-                                   (cui_table_selection_workspace){0}, NULL);
+                                   (cui_table_selection_workspace){0}, NULL, false);
 }
-cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_table_model *model,
-                                               cui_table_state *state, cui_table_options options,
-                                               cui_table_event_handler handler) {
+cui_table_event_result
+cui_table_reduce_events_internal(cui_context *ui, cui_id id, cui_table_model *model,
+                                 cui_table_state *state, cui_table_options options,
+                                 cui_table_event_handler handler, bool stable_vertical) {
     cui_table_event_result result = {0};
     if (!ui || !id || (handler.on_selection && options.multiple_selection)) {
         result.control.error = CUI_TABLE_INVALID;
         return result;
     }
-    result.control = cui_table_reduce_common(ui, id, model, state, options, &handler, &result, NULL,
-                                             (cui_table_selection_workspace){0}, NULL);
+    result.control =
+        cui_table_reduce_common(ui, id, model, state, options, &handler, &result, NULL,
+                                (cui_table_selection_workspace){0}, NULL, stable_vertical);
     return result;
+}
+cui_table_event_result cui_table_reduce_events(cui_context *ui, cui_id id, cui_table_model *model,
+                                               cui_table_state *state, cui_table_options options,
+                                               cui_table_event_handler handler) {
+    return cui_table_reduce_events_internal(ui, id, model, state, options, handler, false);
 }
 /* Checked half-open integer intervals; never relationally compare C pointers. */
 typedef struct {
@@ -1900,12 +1924,11 @@ cui_table_set_preflight_check(cui_context *ui, cui_id id, const cui_table_model 
                 return CUI_TABLE_SET_PREFLIGHT_OVERLAP;
     return CUI_TABLE_SET_PREFLIGHT_OK;
 }
-cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id id,
-                                                       cui_table_model *model,
-                                                       cui_table_state *state,
-                                                       cui_table_options options,
-                                                       cui_table_selection_workspace workspace,
-                                                       cui_table_set_event_handler handler) {
+cui_table_set_event_result
+cui_table_reduce_set_events_internal(cui_context *ui, cui_id id, cui_table_model *model,
+                                     cui_table_state *state, cui_table_options options,
+                                     cui_table_selection_workspace workspace,
+                                     cui_table_set_event_handler handler, bool stable_vertical) {
     cui_table_set_event_result result = {0};
     result.preflight = cui_table_set_preflight_check(ui, id, model, state, options, workspace,
                                                      handler.on_selection);
@@ -1920,10 +1943,19 @@ cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id i
                                       .on_context_request = handler.on_context_request,
                                       .on_mode_request = handler.on_mode_request,
                                       .user = handler.user};
-    result.events.control =
-        cui_table_reduce_common(ui, id, model, state, options, &scalar, &result.events,
-                                handler.on_selection ? &handler : NULL, workspace, NULL);
+    result.events.control = cui_table_reduce_common(
+        ui, id, model, state, options, &scalar, &result.events,
+        handler.on_selection ? &handler : NULL, workspace, NULL, stable_vertical);
     return result;
+}
+cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id id,
+                                                       cui_table_model *model,
+                                                       cui_table_state *state,
+                                                       cui_table_options options,
+                                                       cui_table_selection_workspace workspace,
+                                                       cui_table_set_event_handler handler) {
+    return cui_table_reduce_set_events_internal(ui, id, model, state, options, workspace, handler,
+                                                false);
 }
 
 cui_table_set_preflight
@@ -1952,7 +1984,7 @@ cui_table_event_result_v2 cui_table_reduce_events_v2(cui_context *ui, cui_id id,
                                              .user = handler.interactions.user};
     result.events.control = cui_table_reduce_common(
         ui, id, model, state, options, &handler.interactions, &result.events,
-        handler.on_selection_set ? &set : NULL, handler.selection_workspace, &handler);
+        handler.on_selection_set ? &set : NULL, handler.selection_workspace, &handler, false);
     const uint64_t frame = cui_frame_sequence(ui);
     if (!frame || !result.events.valid)
         return result;

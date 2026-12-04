@@ -19,6 +19,7 @@
 #include "../components/cui_chrome_layout_internal.h"
 #include "../components/cui_color_picker_popup_internal.h"
 #include "../components/cui_control_width_internal.h"
+#include "../components/cui_data_table_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_description_layout_internal.h"
@@ -640,6 +641,7 @@ struct bridge_data_table_owned {
     size_t charged_bytes;
     uint32_t row_count, column_count, row_capacity, first_row;
     float viewport_width, viewport_height, row_height;
+    cui_size fitted_body;
     float row_header_width;
     cui_bridge_data_table_load_more_v1 load_more;
     cui_bridge_data_table_window_request_v1 window_view, window_claim;
@@ -19441,8 +19443,8 @@ static bool bridge_data_table_focused_row(cui_bridge_app *app, cui_id id,
 }
 
 static void bridge_data_table_observe_window(cui_bridge_app *app, cui_id id,
-                                             bridge_data_table_owned *table, cui_table_view rows) {
-    uint64_t frame = cui_frame_sequence(app->ui);
+                                             bridge_data_table_owned *table, cui_table_view rows,
+                                             uint64_t frame) {
     if (!frame)
         return;
     if (table->window_view.frame != frame && !bridge_data_table_window_ready(app, table))
@@ -19561,8 +19563,81 @@ static void bridge_omit_data_table(cui_bridge_app *app, cui_bridge_node_record *
     }
 }
 
+struct bridge_flow_scroll {
+    bridge_flow_scroll *next;
+    cui_bridge_node_record *node;
+    cui_bridge_event_payload *change;
+    float initial_y;
+    cui_rect previous_document_viewport;
+    bool keep_document_line;
+    bool table_can_load, table_load_pending, table_disabled;
+    size_t table_previous_rows;
+};
+
+static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
+    snapshot.next = app->flow_scroll;
+    bridge_flow_scroll *record =
+        cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
+    if (record)
+        app->flow_scroll = record;
+    else
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+}
+
+static void bridge_data_table_stage_load_more(cui_bridge_app *app, bridge_data_table_owned *table,
+                                              uint64_t frame, cui_table_view rows) {
+    if (table->load_more.frame)
+        return;
+    table->load_more = (cui_bridge_data_table_load_more_v1){
+        .frame = frame,
+        .row_count = table->row_count,
+        .visible_begin = (uint32_t)rows.begin,
+        .visible_end = (uint32_t)rows.end,
+        .last_row_key = table->row_count ? (uint32_t)table->rows[table->row_count - 1].key : 0,
+        .capacity = table->row_capacity,
+    };
+    if (!table->load_more_staged) {
+        table->load_more_staged = true;
+        table->next_load_more = app->staged_table_load_more;
+        app->staged_table_load_more = table;
+    }
+}
+
+static void bridge_finish_fitted_data_table(cui_bridge_app *app, const bridge_flow_scroll *fit) {
+    const cui_bridge_node_record *node = fit->node;
+    bridge_data_table_owned *table = node->data_table;
+    if (table->fitted_body.height < 1) {
+        table->state.scroll_y = table->state.scrollbar.y = fit->initial_y;
+        bridge_data_table_end_drag(&table->state);
+        bridge_data_table_clear_load_more(table);
+        bridge_data_table_clear_window_demand(table);
+        bridge_retire_surface_descendants(app, node);
+        return;
+    }
+    table->state.scrollbar.y = table->state.scroll_y;
+    const cui_rect horizontal = cui_bounds(app->ui, cui_scrollbar_id(node->id, false));
+    table->viewport_height = table->fitted_body.height + horizontal.h;
+    const cui_table_view rows = cui_table_viewport(table->model, table->state.scroll_y,
+                                                   table->fitted_body.height, table->row_height, 0);
+    table->state.visible_begin = rows.begin;
+    table->state.visible_end = rows.end;
+    if (fit->table_can_load && !table->windowed &&
+        cui_table_rows(table->model) - rows.end <= table->load_more_threshold) {
+        if (!fit->table_load_pending || fit->table_previous_rows != cui_table_rows(table->model))
+            bridge_data_table_stage_load_more(app, table, app->last_core_frame, rows);
+        table->state.load_pending = true;
+    }
+    if (table->windowed) {
+        if (fit->table_disabled || table->loading)
+            bridge_data_table_clear_window_demand(table);
+        else
+            bridge_data_table_observe_window(app, node->id, table, rows, app->last_core_frame);
+    }
+}
+
 static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
-                                     cui_bridge_node_record *node, float assigned_height) {
+                                     cui_bridge_node_record *node, float assigned_height,
+                                     float flow_height_limit) {
     bridge_data_table_owned *table = node->data_table;
     const float width = fminf(bridge_fit_column_width(app, node, BRIDGE_TABLE_DEFAULT_WIDTH),
                               CUI_TABLE_GRID_MAX_WIDTH_V1);
@@ -19573,7 +19648,8 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         if (dragging && !cui_core_previous_pointer_region(app->ui, node->id))
             bridge_data_table_end_drag(state);
     }
-    if (width == 0 || assigned_height == 0) {
+    const bool flowing = flow_height_limit > 0;
+    if (width == 0 || (assigned_height == 0 && !flowing)) {
         bridge_omit_data_table(app, node, width, assigned_height);
         return;
     }
@@ -19593,15 +19669,23 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     const cui_control_label_type type = cui_data_table_typography_internal(
         app->ui, cui_get_text_defaults_v2(app->ui), theme->font_size);
     if (!table) {
-        if (assigned_height >= 0)
-            cui_begin_box(
-                app->ui, 0,
-                (cui_box){
-                    .width = width, .height = assigned_height, .fixed_height = true, .clip = true});
+        if (assigned_height >= 0) {
+            cui_begin_box(app->ui, 0,
+                          (cui_box){.width = width,
+                                    .height = flowing ? -1 : assigned_height,
+                                    .fixed_height = !flowing,
+                                    .clip = true});
+            if (flowing)
+                cui_begin_box(app->ui, 0,
+                              (cui_box){.width = width, .height = 1, .height_percent = true});
+        }
         cui_data_table_text_internal(app->ui, cui_string("No data"), theme->font_size, theme->muted,
                                      type);
-        if (assigned_height >= 0)
+        if (assigned_height >= 0) {
+            if (flowing)
+                cui_end_box(app->ui);
             cui_end_box(app->ui);
+        }
         return;
     }
     cui_table_options options = bridge_data_table_options(node);
@@ -19624,10 +19708,11 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     if (assigned_height >= 0) {
         options.height =
             assigned_height - row_height * (1 + options.group_header_count) - parts.footer_height;
-        if (options.height < 1) {
+        if (options.height < 1 && !flowing) {
             bridge_omit_data_table(app, node, width, assigned_height);
             return;
         }
+        options.height = fmaxf(1, options.height);
     }
     if (row_height != options.row_height) {
         /* The logical top row can be unloaded in a sparse table. */
@@ -19643,6 +19728,19 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     options.load_more = frame && !table->page_id && !options.disabled && !options.loading &&
                         table->row_count < table->row_capacity;
     options.load_more_threshold = table->load_more_threshold;
+    const bridge_flow_scroll fit = {.node = node,
+                                    .initial_y = table->state.scroll_y,
+                                    .table_disabled = options.disabled,
+                                    .table_can_load = options.load_more,
+                                    .table_load_pending = table->state.load_pending,
+                                    .table_previous_rows = table->state.previous_row_count};
+    cui_data_table_fit_y fitted = {0};
+    if (flowing) {
+        options.load_more = false;
+        table->fitted_body = (cui_size){0};
+        fitted =
+            (cui_data_table_fit_y){.height_limit = flow_height_limit, .body = &table->fitted_body};
+    }
     presentation.options = options;
     const cui_data_table_parts_v1 *view = footer ? &parts : NULL;
     options.render_userdata = &presentation;
@@ -19657,81 +19755,67 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     if (presentation.custom_loading)
         options.render_loading = bridge_data_table_paint_status;
     cui_table_cell_fn paint = presentation.custom_cells ? bridge_data_table_paint_cell : NULL;
-    cui_table_result result;
     const bool header_capture = options.row_header && table->row_header_event_capture;
     const bool action_capture = table->interaction_capture || header_capture;
-    if (table->selection_set_capture || action_capture || table->column_event_capture) {
-        bridge_data_table_binding binding = {.app = app,
-                                             .slot = slot,
-                                             .frame = cui_frame_sequence(app->ui),
-                                             .interaction_capture = table->interaction_capture,
-                                             .row_header_capture = header_capture};
-        cui_table_event_handler handler = {
-            .on_selection = table->interaction_capture ? bridge_data_table_selection : NULL,
-            .on_sort = table->interaction_capture ? bridge_data_table_sort : NULL,
-            .on_activate = action_capture ? bridge_data_table_activation : NULL,
-            .on_context_request = action_capture ? bridge_data_table_context : NULL,
-            .on_column_width = table->column_event_capture ? bridge_data_table_column_width : NULL,
-            .on_column_move = table->column_event_capture ? bridge_data_table_column_move : NULL,
-            .user = &binding,
+    const bool captured =
+        table->selection_set_capture || action_capture || table->column_event_capture;
+    bridge_data_table_binding binding = {.app = app,
+                                         .slot = slot,
+                                         .frame = cui_frame_sequence(app->ui),
+                                         .interaction_capture = table->interaction_capture,
+                                         .row_header_capture = header_capture};
+    const cui_table_event_handler handler = {
+        .on_selection = table->interaction_capture ? bridge_data_table_selection : NULL,
+        .on_sort = table->interaction_capture ? bridge_data_table_sort : NULL,
+        .on_activate = action_capture ? bridge_data_table_activation : NULL,
+        .on_context_request = action_capture ? bridge_data_table_context : NULL,
+        .on_column_width = table->column_event_capture ? bridge_data_table_column_width : NULL,
+        .on_column_move = table->column_event_capture ? bridge_data_table_column_move : NULL,
+        .user = &binding,
+    };
+    cui_table_set_event_handler set_handler = {0};
+    cui_table_selection_workspace workspace = {0};
+    if (captured && options.multiple_selection) {
+        const size_t capacity = table->state.selection_capacity;
+        cui_table_selection *scratch = table->state.selection + capacity;
+        workspace = (cui_table_selection_workspace){scratch, scratch + capacity, capacity};
+        set_handler = (cui_table_set_event_handler){
+            .on_selection = table->selection_set_capture ? bridge_data_table_selection_set : NULL,
+            .on_sort = handler.on_sort,
+            .on_activate = handler.on_activate,
+            .on_context_request = handler.on_context_request,
+            .on_column_width = handler.on_column_width,
+            .on_column_move = handler.on_column_move,
+            .user = handler.user,
         };
-        if (options.multiple_selection) {
-            size_t capacity = table->state.selection_capacity;
-            cui_table_selection *scratch = table->state.selection + capacity;
-            cui_table_selection_workspace workspace = {scratch, scratch + capacity, capacity};
-            cui_table_set_event_handler set_handler = {
-                .on_selection =
-                    table->selection_set_capture ? bridge_data_table_selection_set : NULL,
-                .on_sort = handler.on_sort,
-                .on_activate = handler.on_activate,
-                .on_context_request = handler.on_context_request,
-                .on_column_width = handler.on_column_width,
-                .on_column_move = handler.on_column_move,
-                .user = handler.user,
-            };
-            result = cui_data_table_set_events_with_parts_v1(
-                         app->ui, node->id, theme, table->model, &table->state, options, view,
-                         bridge_data_table_label, paint, &presentation, workspace, set_handler)
-                         .events.control;
-        } else
-            result = cui_data_table_events_with_parts_v1(
-                         app->ui, node->id, theme, table->model, &table->state, options, view,
-                         bridge_data_table_label, paint, &presentation, handler)
-                         .control;
-    } else {
-        result = cui_data_table_with_parts_v1(app->ui, node->id, theme, table->model, &table->state,
-                                              options, view, bridge_data_table_label, paint,
-                                              &presentation);
     }
-    if (result.load_more && !table->load_more.frame) {
-        table->load_more = (cui_bridge_data_table_load_more_v1){
-            .frame = frame,
-            .row_count = table->row_count,
-            .visible_begin = (uint32_t)result.rows.begin,
-            .visible_end = (uint32_t)result.rows.end,
-            .last_row_key = table->row_count ? (uint32_t)table->rows[table->row_count - 1].key : 0,
-            .capacity = table->row_capacity,
-        };
-        if (!table->load_more_staged) {
-            table->load_more_staged = true;
-            table->next_load_more = app->staged_table_load_more;
-            app->staged_table_load_more = table;
-        }
-    }
+    const cui_table_result result = cui_data_table_render_internal(
+        app->ui, node->id, theme, table->model, &table->state, options, view,
+        bridge_data_table_label, paint, &presentation,
+        captured && !options.multiple_selection ? &handler : NULL,
+        captured && options.multiple_selection ? &set_handler : NULL, workspace, fitted);
+    if (result.load_more)
+        bridge_data_table_stage_load_more(app, table, frame, result.rows);
     if (result.error == CUI_TABLE_CAPACITY) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
+        if (flowing)
+            return;
     } else if (result.error != CUI_TABLE_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
-    if (table->windowed) {
+    if (flowing)
+        bridge_track_flow_scroll(app, fit);
+    else if (table->windowed) {
         if (options.disabled || options.loading)
             bridge_data_table_clear_window_demand(table);
         else
-            bridge_data_table_observe_window(app, node->id, table, result.rows);
+            bridge_data_table_observe_window(app, node->id, table, result.rows,
+                                             cui_frame_sequence(app->ui));
     }
     table->viewport_width = options.width;
-    table->viewport_height = options.height;
+    if (!flowing)
+        table->viewport_height = options.height;
     table->row_height = options.row_height;
     if (result.selection_changed || result.sort_changed) {
         node->value = table->state.row;
@@ -21825,25 +21909,6 @@ static bool bridge_scroll_viewport_omitted(cui_context *ui, cui_id id, cui_scrol
     return true;
 }
 
-struct bridge_flow_scroll {
-    bridge_flow_scroll *next;
-    cui_bridge_node_record *node;
-    cui_bridge_event_payload *change;
-    float initial_y;
-    cui_rect previous_document_viewport;
-    bool keep_document_line;
-};
-
-static void bridge_track_flow_scroll(cui_bridge_app *app, bridge_flow_scroll snapshot) {
-    snapshot.next = app->flow_scroll;
-    bridge_flow_scroll *record =
-        cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
-    if (record)
-        app->flow_scroll = record;
-    else
-        app->frame_error = CUI_BRIDGE_CAPACITY;
-}
-
 static bool bridge_render_virtual_flow_y(cui_bridge_app *app, cui_bridge_node_record *node,
                                          bridge_virtual_binding *binding,
                                          cui_virtual_widget_options options, float height_limit) {
@@ -21870,7 +21935,10 @@ static bool bridge_render_virtual_flow_y(cui_bridge_app *app, cui_bridge_node_re
         cui_virtual_viewport(model, before_finish, height_limit, options.overscan);
     const double origin = available.before;
     const float width = cui_scroll_private_flow_viewport_width(scroll);
-    cui_scroll_y_window_row rows[BRIDGE_VIRTUAL_CAPACITY];
+    const size_t count = available.end - available.begin;
+    cui_scroll_y_window_row *rows = cui_core_scroll_window_reserve(ui, count);
+    if (count && !rows)
+        return false;
     size_t mounted = 0;
     cui_scroll_private_begin_flow_shell_y(ui, node->id, &app->theme, &state->scroll, scroll, false);
     for (size_t i = available.begin; i < available.end; ++i) {
@@ -24740,6 +24808,11 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
     }
     for (bridge_flow_scroll *record = ordered; record; record = record->next) {
         cui_bridge_node_record *node = record->node;
+        if (node->kind == CUI_BRIDGE_DATA_TABLE) {
+            if (app->frame_error == CUI_BRIDGE_OK)
+                bridge_finish_fitted_data_table(app, record);
+            continue;
+        }
         if (node->kind == CUI_BRIDGE_TEXT_VIEW) {
             cui_text_view_state *state = &node->text_view->state;
             if (state->viewport.h <= 0) {
@@ -25135,7 +25208,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
     } else if (node->kind == CUI_BRIDGE_TABLE) {
         bridge_render_table(app, node);
     } else if (node->kind == CUI_BRIDGE_DATA_TABLE) {
-        bridge_render_data_table(app, slot, node, assigned_height);
+        bridge_render_data_table(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_PLOT) {
         bridge_render_plot(app, node);
     } else if (node->kind == CUI_BRIDGE_COMMAND) {
@@ -26979,6 +27052,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const float child_height = !fills_height    ? -1
                                    : column.growers ? fmaxf(0, column.remaining) / column.growers
                                                     : row_height;
+        const bool fitted_grid =
+            item->kind == CUI_BRIDGE_DATA_TABLE && column.has_trailing_growing_textarea;
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
         } else if (allocated) {
@@ -26991,11 +27066,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (fills_height && column.growers == 1 && column.has_trailing_intrinsics &&
-                   child_height > 0 &&
+                   (child_height > 0 || fitted_grid) &&
                    ((item->kind == CUI_BRIDGE_TEXT_VIEW && column.has_trailing_growing_textarea &&
                      app->notification_slot_width <= 0) ||
                     (item->kind == CUI_BRIDGE_VIRTUAL_LIST && !item->virtual_horizontal &&
                      column.has_trailing_growing_textarea) ||
+                    fitted_grid ||
                     (item->kind == CUI_BRIDGE_SCROLLABLE && item->visual_width == -1 &&
                      !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)))) {
             projecting_viewport = true;
@@ -27003,6 +27079,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                 bridge_render_text_view(app, child, child_height, height);
             else if (item->kind == CUI_BRIDGE_VIRTUAL_LIST)
                 bridge_render_virtual_list(app, child, item, child_height, height);
+            else if (item->kind == CUI_BRIDGE_DATA_TABLE)
+                bridge_render_data_table(app, child, item, child_height, height);
             else
                 bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {

@@ -155,6 +155,15 @@ released by a nested control can still schedule a fresh virtual window
 after submission, as in an ordinary VirtualList.
 [VirtualList setup](../VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 
+A filling retained DataTable allocates its body from the final height after
+subtracting the grouped headings, horizontal scrollbar and summary footer.
+It keeps the vertical gutter stable when a scrollbar is configured and
+uses the resolved row interval to publish scroll range, append demand and
+sparse window demand. The table reduces input once in submission. A body
+smaller than one logical pixel retires table targets and pending demand and
+keeps its offset for the next visible frame.
+[DataTable setup](../TABLE.md#fit-a-retained-datatable-to-a-responsive-pane)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

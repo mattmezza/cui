@@ -14708,7 +14708,7 @@
             "bindings/bridge/examples/data_table_window.c",
             "docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane"
           ],
-          "scope": "A definite Row or Column allocates the full grid height including grouped headings and a summary. Headless C covers fixed-body compatibility, preserved selection and scroll, drag cancellation and sparse row requests after resize or omission. Indexed inbox fills both axes."
+          "scope": "A definite Row or Column allocates the full grid height including grouped headings and a summary. Headless C covers fixed-body compatibility, preserved selection and scroll, drag cancellation and sparse row requests after resize or omission. Indexed inbox fills both axes. With the table as the sole filling child before an auto-growing Textarea in an ordinary definite Column, its body, bars and visible-row requests also resolve on the edit frame. Tests cover near-fit scrollbar changes, pinned columns, grouped headings, live footer geometry, append and sparse requests, collapse and recovery."
         },
         {
           "name": "retained keyed Select shadow targets",

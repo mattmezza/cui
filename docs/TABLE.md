@@ -583,6 +583,16 @@ fixed siblings. A positive height such as `192` sizes the scrolling body.
 The headings and summary add to that height. Zero or an unresolved fill
 uses a 240-pixel body.
 
+For an inbox with a reply composer, mount the DataTable before an
+[auto-growing Textarea](TEXTAREA.md#reflow-a-retained-textarea) in the same
+definite Column. Make the DataTable the only height-filling child. As the
+composer gains or loses rows, the table updates its visible body, scrollbar
+range and load requests in that frame. The heading rows and summary stay
+outside the scrolling body. A table with an enabled vertical scrollbar and
+rows reserves a narrow gutter even while all rows fit, so the columns stay
+the same width as the scrollbar appears or disappears. An explicitly
+hidden scrollbar leaves the width available to the columns.
+
 Keyed selection stays applied. Existing offsets are clamped to the new
 scroll limits. A keyed refresh reuses the most recently laid-out viewport
 when it restores the visible row. A definite zero width or an allocation

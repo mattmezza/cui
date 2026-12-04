@@ -5810,6 +5810,258 @@ static void data_table_window_demand_follows_height(void) {
     cui_bridge_destroy(app);
 }
 
+static void data_table_resizes_with_a_trailing_editor(bool wide_columns, bool windowed) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 500};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node table = add(app, root, CUI_BRIDGE_DATA_TABLE, "Inbox");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    const char *reply = "Reply\nFirst note\nSecond note\nThird note";
+    assert(cui_bridge_set_text(app, editor, reply) == CUI_BRIDGE_OK);
+
+    const char *const headers[] = {"Topic", "Message"};
+    enum { count = 40 };
+    const char *cells[2 * count];
+    uint32_t keys[count];
+    for (uint32_t i = 0; i < count; ++i) {
+        keys[i] = 100 + i;
+        cells[2 * i] = "Announcements";
+        cells[2 * i + 1] = "Weekly update";
+    }
+    if (windowed) {
+        assert(cui_bridge_data_table_set_window_source_v1(app, table, headers, 2, 1000, 24) ==
+               CUI_BRIDGE_OK);
+    } else {
+        assert(cui_bridge_data_table_set_keyed_capacity_v1(app, table, headers, 2, cells, keys,
+                                                           count, count + 8) == CUI_BRIDGE_OK);
+    }
+    if (!windowed)
+        assert(cui_bridge_data_table_configure_load_more_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_data_table_column_layout_v1 columns[] = {
+        {.width = 120,
+         .minimum = 80,
+         .maximum = 280,
+         .flags = CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1},
+        {.width = wide_columns ? 480 : 180, .minimum = 120, .maximum = 600},
+    };
+    assert(cui_bridge_data_table_configure_columns_v1(app, table, columns, 2, sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_data_table_group_v1 groups[] = {{0, 1, "Pinned topics"},
+                                                     {0, 1, "Inbox messages"}};
+    assert(cui_bridge_data_table_configure_groups_v1(app, table, groups, 2, sizeof groups[0]) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node summary;
+    assert(cui_bridge_data_table_footer_live_content_create_v1(app, table, 40, "Summary",
+                                                               &summary) == CUI_BRIDGE_OK);
+    const cui_bridge_node action = add(app, summary, CUI_BRIDGE_BUTTON, "Archive");
+    assert(cui_bridge_set_text(app, action, "Archive") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    empty(app);
+
+    const cui_bridge_node_record *grid = bridge_node(app, table);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const cui_id body_id = cui_table_body_id(grid->id);
+    cui_table_column pinned;
+    assert(cui_table_get_column(grid->data_table->model, 0, &pinned));
+    const cui_id pinned_header = cui_table_header_id(grid->id, pinned.key);
+    if (windowed) {
+        assert(cui_bridge_data_table_reveal_index_v1(app, table, 999) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+    }
+    const cui_rect before = cui_bounds(app->ui, body_id);
+    const cui_rect heading = cui_bounds(app->ui, pinned_header);
+    const cui_bridge_rect old_action = bounds(app, action);
+    const cui_bridge_rect old_grid = bounds(app, table);
+    const float old_reply_height = bounds(app, editor).height;
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    if (!windowed)
+        assert(cui_bridge_queue_scroll(app, before.x + 24, before.y + 24, wide_columns ? -1 : 0,
+                                       -1000) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_rect after = cui_bounds(app->ui, body_id);
+    const cui_rect resized_heading = cui_bounds(app->ui, pinned_header);
+    const cui_bridge_rect new_grid = bounds(app, table);
+    const float increase = old_reply_height - bounds(app, editor).height;
+    assert(increase > 0 && fabsf(after.h - before.h - increase) < .02f && after.y == before.y);
+    assert(heading.h > 0 && resized_heading.x == heading.x && resized_heading.y == heading.y &&
+           resized_heading.y + resized_heading.h == after.y);
+    assert(fabsf(new_grid.height - old_grid.height - increase) < .02f);
+    assert(fabsf(bounds(app, action).y - old_action.y - increase) < .02f);
+    assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
+
+    const bridge_data_table_owned *owned = grid->data_table;
+    const float extent = cui_table_rows(owned->model) * owned->row_height;
+    const float offset = extent - after.h;
+    assert(fabsf(owned->state.scroll_y - offset) < .02f);
+    const cui_rect bar = cui_bounds(app->ui, cui_scrollbar_id(grid->id, true));
+    const cui_rect horizontal = cui_bounds(app->ui, cui_scrollbar_id(grid->id, false));
+    assert(bar.y == after.y && bar.h == after.h);
+    assert(wide_columns ? horizontal.y == after.y + after.h && horizontal.h > 0
+                        : horizontal.h == 0);
+    size_t n;
+    const cui_semantic *snapshot = cui_semantics(app->ui, &n);
+    bool found = false;
+    for (size_t i = 0; i < n; ++i) {
+        if (snapshot[i].id != body_id)
+            continue;
+        assert(snapshot[i].details.scroll_y == offset &&
+               snapshot[i].details.scroll_max_y == offset);
+        found = true;
+    }
+    assert(found && cui_focused(app->ui) == edit->id);
+    if (windowed) {
+        cui_bridge_data_table_window_request_v1 request;
+        assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof request, &request) ==
+               CUI_BRIDGE_OK);
+        assert(request.visible_end == 1000 &&
+               request.visible_begin == (uint32_t)floorf(offset / owned->row_height));
+    } else {
+        const size_t first = (size_t)floorf(offset / owned->row_height);
+        assert(first < (size_t)floorf((extent - before.h) / owned->row_height));
+        const cui_id first_row = cui_table_row_id(grid->id, keys[first]);
+        const cui_rect row = cui_bounds(app->ui, first_row);
+        const cui_rect cell = cui_bounds(app->ui, cui_table_cell_id(grid->id, keys[first], pinned.key));
+        assert(row.h == owned->row_height &&
+               fabsf(row.y - (after.y + first * row.h - offset)) < .02f);
+        assert(cell.x == heading.x && cell.y == row.y);
+        assert(wide_columns ? owned->state.scroll_x > 0 : owned->state.scroll_x == 0);
+        cui_bridge_data_table_load_more_v1 demand;
+        assert(cui_bridge_data_table_poll_load_more_v1(app, table, sizeof demand, &demand) ==
+               CUI_BRIDGE_OK);
+        assert(demand.visible_begin == first && demand.visible_end == count &&
+               demand.last_row_key == keys[count - 1]);
+        assert(cui_bridge_data_table_poll_load_more_v1(app, table, sizeof demand, &demand) ==
+               CUI_BRIDGE_EMPTY);
+    }
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    assert(!strcmp(text, "Reply"));
+    empty(app);
+
+    app->height -= after.h - 6;
+    grid->data_table->state.resizing = 1;
+    assert(cui_bridge_queue_text(app, reply + strlen("Reply")) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, table, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, action, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(!owned->state.resizing && owned->state.scroll_y == offset);
+    if (windowed) {
+        cui_bridge_data_table_window_request_v1 request;
+        assert(cui_bridge_data_table_claim_window_v1(app, table, sizeof request, &request) ==
+               CUI_BRIDGE_EMPTY);
+    }
+    assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    assert(!strcmp(text, reply));
+    empty(app);
+
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(cui_bounds(app->ui, body_id).h - 6) < .03f);
+    assert(bounds(app, action).height > 0 && cui_focused(app->ui) == edit->id);
+    assert(owned->state.scroll_y == offset);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    assert(!strcmp(text, "Reply"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void data_table_projects_scrollbar_as_trailing_editor_grows(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 420,
+                                        .height = 340};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Inbox");
+    const cui_bridge_node table = add(app, root, CUI_BRIDGE_DATA_TABLE, "Threads");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 4,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Reply") == CUI_BRIDGE_OK);
+    const char *const headings[] = {"Thread"};
+    const char *const values[] = {"Design", "Build", "Review", "Release"};
+    const uint32_t keys[] = {1, 2, 3, 4};
+    assert(cui_bridge_data_table_set_keyed(app, table, headings, 1, values, keys, 4) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_node_record *grid = bridge_node(app, table);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const cui_id body = cui_table_body_id(grid->id), bar = cui_scrollbar_id(grid->id, true);
+    const float extent = 4 * grid->data_table->row_height;
+    app->height += extent + 8 - cui_bounds(app->ui, body).h;
+    step_width(app, options.width);
+    const cui_rect initial = cui_bounds(app->ui, body);
+    assert(fabsf(initial.h - extent - 8) < .02f && cui_bounds(app->ui, bar).h == 0);
+
+    const char reply[] = "Reply\nMore details\nOne more point";
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, reply + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_rect resized = cui_bounds(app->ui, body);
+    const cui_rect track = cui_bounds(app->ui, bar);
+    assert(resized.h < extent && resized.w == initial.w);
+    assert(track.y == resized.y && track.h == resized.h);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    bool has_bar = false;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == bar) {
+            assert(semantics[i].role == CUI_ROLE_SCROLLBAR);
+            has_bar = true;
+        }
+    assert(has_bar);
+
+    assert(cui_edit_select(edit->edit, 5, strlen(reply)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(cui_bounds(app->ui, body).h - initial.h) < .02f);
+    assert(cui_bounds(app->ui, bar).h == 0);
+    semantics = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        assert(semantics[i].id != bar);
+    cui_bridge_destroy(app);
+}
+
 static void text_views_fill_a_reading_workspace(bool side_by_side) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -9573,6 +9825,10 @@ int main(void) {
     data_table_fills_the_workspace(false);
     data_table_fills_the_workspace(true);
     data_table_window_demand_follows_height();
+    data_table_resizes_with_a_trailing_editor(false, false);
+    data_table_resizes_with_a_trailing_editor(true, false);
+    data_table_resizes_with_a_trailing_editor(true, true);
+    data_table_projects_scrollbar_as_trailing_editor_grows();
     text_views_fill_a_reading_workspace(false);
     text_views_fill_a_reading_workspace(true);
     dock_shares_width_in_a_nested_row();

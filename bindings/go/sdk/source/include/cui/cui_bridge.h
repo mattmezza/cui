@@ -4661,7 +4661,8 @@ enum {
 enum {
     CUI_BRIDGE_LABEL_NO_WRAP_V1 = 1u << 0,
     CUI_BRIDGE_LABEL_CLIP_V1 = 1u << 1,
-    CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1 = 1u << 2
+    CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1 = 1u << 2,
+    CUI_BRIDGE_LABEL_ELLIPSIS_V1 = 1u << 3
 };
 typedef struct {
     uint32_t struct_size, schema_version, alignment, flags;
@@ -4672,9 +4673,12 @@ typedef struct {
  * strong direction of each paragraph outside isolates and default to LTR.
  * Width is -1 to grow, zero to fit, or a positive logical size up to 4096.
  * Use NO_WRAP for explicit breaks only or WRAP_ANYWHERE to fill every line
- * at grapheme or shaped-cluster boundaries. These two flags are exclusive.
- * CLIP limits paint to a growing or fixed Label's bounds. Text inherits
- * scoped typography.
+ * at grapheme or shaped-cluster boundaries. ELLIPSIS shows a single-line
+ * preview at a growing or fixed width, clips the ink and keeps the full
+ * accessible name. It adds a marker at the first line's reading end when
+ * the line is too wide or another line follows. The three policies are
+ * exclusive. CLIP limits paint to a growing or fixed Label's bounds.
+ * Text inherits scoped typography.
  * A paragraph Label in a definite Column with a height-filling sibling
  * reserves its wrapped height in the same frame. Fitting and growing widths
  * need a definite positive inner width.

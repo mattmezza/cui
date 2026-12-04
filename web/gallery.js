@@ -1343,7 +1343,13 @@ bool shown = cui_text_paragraph(ui, cui_string("Sync workspace now"),
                                  .wrap = CUI_TEXT_WRAP_ANYWHERE,
                                  .paint.color = theme.text});
 cui_end_box(ui);
-(void)shown;`,
+(void)shown;
+
+(void)cui_text_ellipsis_v2(ui, cui_id_from(ui, "filename"),
+    cui_string("Workspace release notes and team review checklist.md"),
+    (cui_text_ellipsis_options_v2){.width = 240, .font_size = 16,
+                                  .line_height = 24, .alignment = CUI_TEXT_ALIGN_START,
+                                  .paint.color = theme.text});`,
  Badge:`#include "cui/cui_components.h"
 
 /* Call during a frame; draw_content submits your button, avatar or other child. */

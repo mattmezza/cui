@@ -3094,7 +3094,10 @@
         "tests/web/test_source_composition_gallery.py",
         "tests/unit/test_contextual_wrap_source.c",
         "tests/unit/test_text_alignment_source.c",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_component_usability.c",
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/web/test_example_polish.py"
       ],
       "status": "tested",
       "platforms": {
@@ -3154,6 +3157,17 @@
           "limitations": [
             "Scalar masking preserves privacy in draw and semantic output; arbitrary inherited rich typography remains incomplete."
           ]
+        },
+        {
+          "name": "aligned single-line ellipsis in C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_component_usability.c:aligned_ellipsis",
+            "tests/unit/test_bridge_responsive_panes.c:wrapped_heading_reserves_workspace_height",
+            "tests/web/test_example_polish.py",
+            "docs/LABEL.md"
+          ],
+          "scope": "Grapheme-safe single-line preview with full semantic text, retained Column allocation and current-width WASM resizing."
         },
         {
           "name": "multiline and parent-width colored paragraph wrapping",

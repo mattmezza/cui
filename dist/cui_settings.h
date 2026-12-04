@@ -1763,6 +1763,9 @@ bool cui_core_layout_scroll_body_v2(cui_context *, const cui_scroll_body_layout_
 /* Apply the explicit fields of a validated typography scope. */
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
+/* Validate all of the source and borrow only the bytes before its first break. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line);
+bool cui_core_paragraph_rtl(cui_str paragraph);
 /* Natural width used by ordinary untracked text during layout. Does not
  * submit boxes, text or input. */
 bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,

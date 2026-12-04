@@ -1028,6 +1028,10 @@ and placing paragraph lines. Core estimates soft breaks from grapheme widths and
 splits a selected row again if its measured width exceeds the pane.
 Wrapped rows keep the validated paragraph and original byte offsets. See
 `docs/UNICODE_WRAP.md` for the Canvas scope.
+Use `cui_text_ellipsis_v2` in immediate C or `CUI_BRIDGE_LABEL_ELLIPSIS_V1`
+with a fixed or growing retained C Label for a one-line preview. The marker
+sits at the reading end and the full text stays in the accessible name. See
+`docs/LABEL.md#shorten-a-label-to-one-line`.
 Use `cui_bridge_label_set_text_gradient_v1` for a retained C Label's linear
 glyph paint on a renderer that supports linear text paint. Supply two to eight copied
 RGBA stops on a normalized axis. A per-line anchor uses the row's full line height.

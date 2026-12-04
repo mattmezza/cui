@@ -36,6 +36,7 @@
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../components/cui_text_defaults_internal.h"
+#include "../components/cui_text_overflow_internal.h"
 #include "../components/cui_toolbar_internal.h"
 #include "../components/cui_tree_paint_internal.h"
 #include "../core/cui_column_width_internal.h"
@@ -12696,13 +12697,15 @@ cui_bridge_status cui_bridge_label_configure_layout_v1(cui_bridge_app *app, cui_
         }
         return CUI_BRIDGE_OK;
     }
-    const uint32_t wrap_flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1;
+    const uint32_t wrap_flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1 |
+                                CUI_BRIDGE_LABEL_ELLIPSIS_V1;
+    const uint32_t wrap = layout->flags & wrap_flags;
     if (layout->struct_size != sizeof *layout ||
         layout->schema_version != CUI_BRIDGE_LABEL_LAYOUT_V1 || layout->reserved ||
         layout->alignment > CUI_BRIDGE_LABEL_ALIGN_END_V1 ||
-        (layout->flags & ~(wrap_flags | CUI_BRIDGE_LABEL_CLIP_V1)) ||
-        (layout->flags & wrap_flags) == wrap_flags ||
-        ((layout->flags & CUI_BRIDGE_LABEL_CLIP_V1) && layout->width == 0) ||
+        (layout->flags & ~(wrap_flags | CUI_BRIDGE_LABEL_CLIP_V1)) || (wrap & (wrap - 1)) ||
+        ((layout->flags & (CUI_BRIDGE_LABEL_CLIP_V1 | CUI_BRIDGE_LABEL_ELLIPSIS_V1)) &&
+         layout->width == 0) ||
         !(layout->width == -1 || (layout->width >= 0 && layout->width <= 4096)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (!node->label_layout) {
@@ -24269,6 +24272,19 @@ static cui_text_wrap_mode bridge_label_wrap_mode(const cui_bridge_label_layout_v
     return CUI_TEXT_WRAP_WORDS;
 }
 
+static cui_text_ellipsis_options_v2
+bridge_label_ellipsis_options(const cui_bridge_app *app, const cui_bridge_node_record *node,
+                              cui_text_defaults_v2 type, float width) {
+    return (cui_text_ellipsis_options_v2){
+        .width = width,
+        .font_size = type.font_size > 0 ? type.font_size : app->theme.font_size,
+        .line_height = type.line_height,
+        .style = type.style,
+        .alignment = (cui_text_align)node->label_layout->alignment,
+        .paint.color = (type.fields & CUI_TEXT_DEFAULT_COLOR) ? type.color : app->theme.text,
+    };
+}
+
 static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *node,
                                 float assigned_width) {
     const cui_bridge_label_layout_v1 *layout = node->label_layout;
@@ -24276,6 +24292,18 @@ static void bridge_render_label(cui_bridge_app *app, cui_bridge_node_record *nod
     const cui_str text = cui_string(node->text);
     const float requested_width = layout ? layout->width : 0;
     const float width = assigned_width > 0 ? assigned_width : requested_width;
+    if (layout && (layout->flags & CUI_BRIDGE_LABEL_ELLIPSIS_V1)) {
+        const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
+        cui_text_ellipsis_options_v2 options =
+            bridge_label_ellipsis_options(app, node, type, width);
+        cui_text_gradient_stop stops[8];
+        if (node->label_gradient)
+            options.paint = bridge_text_gradient(node->label_gradient, stops);
+        if (!cui_text_ellipsis_v2(app->ui, node->id, text, options))
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        bridge_apply_shadows(app, node);
+        return;
+    }
     cui_begin_box(app->ui, node->id, (cui_box){.width = width, .clip = clip});
     if (layout || node->label_gradient) {
         const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
@@ -25697,6 +25725,14 @@ static bridge_column_height_plan bridge_column_plan_height(const cui_bridge_app 
             const cui_str text = cui_string(pane->text);
             const float available = bridge_column_label_width(pane, width);
             float height;
+            if (pane->label_layout && (pane->label_layout->flags & CUI_BRIDGE_LABEL_ELLIPSIS_V1)) {
+                const cui_text_ellipsis_options_v2 options =
+                    bridge_label_ellipsis_options(app, pane, defaults, available);
+                if (!cui_text_ellipsis_height(app->ui, text, options, &height))
+                    return (bridge_column_height_plan){0};
+                remaining -= height;
+                continue;
+            }
             const bool paragraph =
                 pane->label_layout || pane->label_gradient || defaults.style.letter_spacing != 0;
             const bool measured =

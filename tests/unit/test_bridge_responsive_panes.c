@@ -5320,7 +5320,7 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
     assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
 
     float wide_height = 0, narrow_height = 0;
-    const float widths[] = {640, 245, 245, 640, 245, 245};
+    const float widths[] = {640, 245, 245, 640, 245, 245, 640, 245};
     for (size_t frame = 0; frame < sizeof widths / sizeof widths[0]; ++frame) {
         if (frame == 2)
             layout.flags = CUI_BRIDGE_LABEL_NO_WRAP_V1 | CUI_BRIDGE_LABEL_CLIP_V1;
@@ -5330,7 +5330,15 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
         }
         if (frame == 5)
             layout.width = -1;
+        if (frame == 6)
+            layout.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1;
         assert(cui_bridge_label_configure_layout_v1(app, heading, &layout) == CUI_BRIDGE_OK);
+        if (frame == 7) {
+            cui_bridge_label_layout_v1 conflict = layout;
+            conflict.flags |= CUI_BRIDGE_LABEL_WRAP_ANYWHERE_V1;
+            assert(cui_bridge_label_configure_layout_v1(app, heading, &conflict) ==
+                   CUI_BRIDGE_INVALID_ARGUMENT);
+        }
         step_width(app, widths[frame]);
         const cui_bridge_rect label = bounds(app, heading);
         const cui_bridge_rect content = bounds(app, draft);
@@ -5352,6 +5360,21 @@ static void wrapped_heading_reserves_workspace_height(bool nested) {
             assert(label.height == narrow_height);
         if (frame == 5)
             assert(label.height < narrow_height);
+        if (frame >= 6) {
+            assert(label.height == type.line_height);
+            size_t count;
+            const cui_semantic *semantics = cui_semantics(app->ui, &count);
+            const cui_bridge_node_record *node = bridge_node(app, heading);
+            bool found = false;
+            for (size_t i = 0; i < count; ++i)
+                if (semantics[i].id == node->id) {
+                    assert(semantics[i].role == CUI_ROLE_LABEL &&
+                           semantics[i].name.length == strlen(node->text) &&
+                           !memcmp(semantics[i].name.data, node->text, semantics[i].name.length));
+                    found = true;
+                }
+            assert(found);
+        }
         empty(app);
     }
     const float heading_height = bounds(app, heading).height;

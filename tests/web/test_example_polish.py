@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Exercise HoverCard, window actions, Toolbar Find and localized keyboard input."""
+"""Exercise component layout, window actions, Toolbar Find and localized keyboard input."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -85,6 +85,19 @@ def main():
                     }
                     return false;
                 }''', arg=label)
+
+            story('Label')
+            filename = 'Workspace release notes and team review checklist.md'
+            wait_text(filename)
+            assert semantic(filename)['b'][3] == 24
+            assert 'cui_text_ellipsis_v2' in page.locator('#snippet').text_content()
+            wide = page.viewport_size
+            page.set_viewport_size({'width': 390, 'height': wide['height']})
+            wait_text('…')
+            assert filename not in text()
+            assert semantic(filename)['b'][3] == 24
+            page.set_viewport_size(wide)
+            wait_text(filename)
 
             story('HoverCard')
             click('Hover or focus here')
@@ -360,7 +373,7 @@ def main():
             wait_text('Actions invoked: 1')
             wait_focused('Actions')
             browser.close()
-            print('PASS: Dock and chrome typography, HoverCard, window actions, Toolbar Find, and Settings, Combobox, Tree and Menu input')
+            print('PASS: Label ellipsis, Dock and chrome typography, HoverCard, window actions, Toolbar Find, and Settings, Combobox, Tree and Menu input')
     finally:
         server.shutdown()
         server.server_close()

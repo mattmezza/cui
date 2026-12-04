@@ -7616,6 +7616,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
             cui_end_box(ui);
         }
+        const float filename_width = fminf(480, width - 48);
+        if (filename_width > 0) {
+            (void)cui_text_ellipsis_v2(
+                ui, cui_id_from(ui, "label-filename"),
+                cui_string("Workspace release notes and team review checklist.md"),
+                (cui_text_ellipsis_options_v2){.width = filename_width,
+                                               .font_size = 16,
+                                               .line_height = 24,
+                                               .alignment = CUI_TEXT_ALIGN_START,
+                                               .paint.color = t.text});
+        }
         break;
     }
     case 8: {

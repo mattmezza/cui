@@ -104,6 +104,71 @@ static void zero_ids(cui_context *ui) {
     cui_semantics(ui, &count);
     assert(count == 0);
 }
+
+static void aligned_ellipsis(cui_context *ui) {
+    const cui_text_gradient_stop gradient[] = {{0, {255, 0, 0, 255}}, {1, {0, 0, 255, 255}}};
+    const cui_text_paint paint = {
+        .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = gradient, .stop_count = 2};
+    const char *const labels[] = {"File\nProject notes", "שלום\xe2\x80\xa8notes",
+                                  "e\xcc\x81 and a long draft", "\r\nNotes", "Ready"};
+    const float widths[] = {190, 190, 66, 190, 190};
+    const cui_text_align alignments[] = {CUI_TEXT_ALIGN_CENTER, CUI_TEXT_ALIGN_START,
+                                         CUI_TEXT_ALIGN_LEFT, CUI_TEXT_ALIGN_CENTER,
+                                         CUI_TEXT_ALIGN_END};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        char text[64];
+        strcpy(text, labels[i]);
+        assert(cui_begin_frame(ui, 240, 100, .016f));
+        assert(cui_text_ellipsis_v2(ui, 2, cui_string(text),
+                                    (cui_text_ellipsis_options_v2){.width = widths[i],
+                                                                   .font_size = 16,
+                                                                   .line_height = 28,
+                                                                   .alignment = alignments[i],
+                                                                   .paint = paint}));
+        memset(text, 0, sizeof text);
+        const cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 2).h == 28);
+        size_t count;
+        const cui_semantic *sem = cui_semantics(ui, &count);
+        assert(count == 1 && sem[0].role == CUI_ROLE_LABEL && sem[0].tab_index == -1);
+        assert(sem[0].name.length == strlen(labels[i]) &&
+               !memcmp(sem[0].name.data, labels[i], sem[0].name.length));
+        const cui_draw_command *prefix = NULL, *tail = NULL;
+        for (size_t j = 0; j < draw.count; ++j) {
+            const cui_draw_command *command = &draw.commands[j];
+            if (command->type != CUI_DRAW_TEXT)
+                continue;
+            if (command->text.length == 3 && !memcmp(command->text.data, "…", 3))
+                tail = command;
+            else
+                prefix = command;
+        }
+        assert((tail != NULL) == (i != 4) && (prefix != NULL) == (i != 3));
+        if (prefix) {
+            assert(cui_grapheme_boundary(cui_string(labels[i]), prefix->text.length));
+            assert(!memcmp(prefix->text.data, labels[i], prefix->text.length));
+        }
+        const cui_text_paint actual = (prefix ? prefix : tail)->text_paint;
+        if (prefix && tail) {
+            assert(tail->text_paint.x0 == actual.x0 && tail->text_paint.x1 == actual.x1);
+            assert((tail->bounds.x < prefix->bounds.x) == (i == 1));
+        }
+        if (alignments[i] == CUI_TEXT_ALIGN_CENTER)
+            assert(fabsf(actual.x0 + actual.x1 - widths[i]) < .01f);
+        else if (i == 1 || i == 4)
+            assert(fabsf(actual.x1 - widths[i]) < .01f);
+        else
+            assert(fabsf(actual.x0) < .01f);
+    }
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    const cui_text_ellipsis_options_v2 narrow = {.width = 1, .font_size = 16};
+    assert(!cui_text_ellipsis_v2(ui, 2, cui_string("valid\n\xff"), narrow));
+    assert(cui_text_ellipsis_v2(ui, 3, cui_string("Workspace notes"), narrow));
+    const cui_draw_list draw = cui_end_frame(ui);
+    for (size_t i = 0; i < draw.count; ++i)
+        assert(draw.commands[i].type != CUI_DRAW_TEXT);
+    assert(cui_last_error(ui) == CUI_OK);
+}
 static void missing_icons(cui_context *ui) {
     cui_theme theme = cui_theme_light();
     cui_str names[2] = {cui_string("unknown-debug-icon"), {0}};
@@ -187,6 +252,7 @@ int main(void) {
     assert(ui);
     missing_icons(ui);
     zero_ids(ui);
+    aligned_ellipsis(ui);
     button_three_lines(ui);
     cui_str label =
         cui_string("e\xcc\x81👩‍👩‍👧‍👧 mail subject with a very long title");

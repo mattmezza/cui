@@ -180,6 +180,53 @@ SDL renderer supports the effect. If you step the retained app and render
 its draw list yourself, use a [renderer that supports linear text paint](TEXT_GRADIENT.md#renderer-support).
 [Runnable C workspace](../bindings/bridge/examples/responsive_workspace.c)
 
+## Shorten a label to one line
+
+Use `cui_text_ellipsis_v2` for a filename or title in a constrained row. This
+example reserves 240 logical pixels and aligns text to the reading start.
+
+```c
+#include "cui/cui_text_overflow.h"
+
+const cui_text_ellipsis_options_v2 preview = {
+    .width = 240,
+    .font_size = 16,
+    .line_height = 24,
+    .alignment = CUI_TEXT_ALIGN_START,
+    .paint.color = theme.text,
+};
+(void)cui_text_ellipsis_v2(ui, cui_id_from(ui, "filename"),
+                          cui_string("Workspace release notes and team review checklist.md"),
+                          preview);
+```
+
+Use a positive fixed width or `-1` to grow into the available space. A zero
+line height uses the font's measurement. The first hard line uses the
+current width. Additional hard lines or horizontal overflow add a marker at
+the first line's reading end. The prefix ends at a grapheme boundary. The
+prefix and marker are shaped as separate runs. If the marker alone exceeds
+the width, the line stays blank. The component copies the full UTF-8
+accessible name along with the painted line and any gradient stops.
+
+In retained C, configure a growing or fixed Label and choose the same
+alignment. Ellipsis reserves a single line in a definite Column. It clips
+automatically and takes the scoped type settings and optional copied gradient.
+
+```c
+const cui_bridge_label_layout_v1 preview_layout = {
+    .struct_size = sizeof preview_layout,
+    .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1,
+    .alignment = CUI_BRIDGE_LABEL_ALIGN_START_V1,
+    .flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1,
+    .width = -1,
+};
+cui_bridge_status status =
+    cui_bridge_label_configure_layout_v1(app, heading, &preview_layout);
+```
+
+Choose ellipsis, no auto-wrap or wrap anywhere as mutually exclusive
+policies. High-level language bindings expose their ordinary Label builders.
+
 ## Pinned Unicode provenance
 
 Generated tables in `src/components/cui_label.c` derive from official Unicode 17:

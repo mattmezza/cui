@@ -1513,6 +1513,9 @@ subsets keep their compatibility checks and documented limitations.
    change shaped advances. The browser needs a provider that matches CUI's
    shape, measurement and paint contract before it exposes tracking.
    [Canvas tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#canvas-tracking-evidence)
+   Single-line Label ellipsis uses the current width and preserves the full
+   accessible name in immediate and retained C. Multiline overflow remains open.
+   [Label guide](docs/LABEL.md#shorten-a-label-to-one-line)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    A Core regression test checks that closing a popup preserves the accessibility

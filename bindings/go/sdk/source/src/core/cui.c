@@ -603,7 +603,7 @@ static unsigned cui_core_bidi_strong_direction(uint32_t scalar) {
     return cui_core_bidi_transitions[begin] & 3u;
 }
 /* UAX #9 P2/P3, using the validated text of one hard paragraph. */
-static bool cui_core_paragraph_rtl(cui_str paragraph) {
+bool cui_core_paragraph_rtl(cui_str paragraph) {
     size_t offset = 0, isolate_depth = 0;
     uint32_t cp;
     while (cui_core_text_scalar(paragraph, &offset, &cp)) {
@@ -618,6 +618,21 @@ static bool cui_core_paragraph_rtl(cui_str paragraph) {
         }
     }
     return false;
+}
+bool cui_core_first_visual_line(cui_str text, cui_str *line) {
+    if ((!text.data && text.length) || text.length > INT32_MAX)
+        return false;
+    size_t end = text.length, offset = 0;
+    while (offset < text.length) {
+        const size_t start = offset;
+        uint32_t cp;
+        if (!cui_core_text_scalar(text, &offset, &cp))
+            return false;
+        if (end == text.length && cui_text_line_separator(cp))
+            end = start;
+    }
+    *line = (cui_str){text.data, end};
+    return true;
 }
 bool cui_text_line_source_valid(cui_text_line_source source) {
     if ((!source.paragraph.data && source.paragraph.length) ||

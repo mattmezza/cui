@@ -23,6 +23,21 @@ bool cui_text_ellipsis(cui_context *, cui_id, cui_str, cui_text_ellipsis_options
  * ellipsis), with normalized endpoints and copied stops. Inherits box opacity. */
 bool cui_text_ellipsis_painted(cui_context *, cui_id, cui_str, cui_text_ellipsis_options,
                                cui_text_paint);
+
+typedef struct {
+    float width; /* Positive fixed width; negative grows in the parent. Zero invalid. */
+    float font_size, line_height; /* Zero line height uses natural metrics. */
+    cui_text_style style;
+    cui_text_align alignment;
+    cui_text_paint paint;
+} cui_text_ellipsis_options_v2;
+/* An aligned single-line preview of strict UTF-8. More lines or width overflow
+ * add an ellipsis at the first line's reading end. The full text is copied as
+ * the accessible name. Start and End follow the first line's first strong
+ * direction outside isolates. The prefix and marker are shaped separately.
+ * A linear gradient covers the complete displayed advance, including the marker.
+ * If there is no room for a required marker, the line is left blank. */
+bool cui_text_ellipsis_v2(cui_context *, cui_id, cui_str, cui_text_ellipsis_options_v2);
 #ifdef __cplusplus
 }
 #endif

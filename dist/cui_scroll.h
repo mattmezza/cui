@@ -687,6 +687,8 @@ void cui_core_cap_percent_width(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
+/* Minimum on an open grow-height box. The parent may give it more space. */
+void cui_core_set_grow_min_height(cui_context *, float height);
 /* Internal measurement for the open named in-flow fixed-height box. Copies
  * the payload into the frame arena. The callback runs during layout and may
  * query text metrics but must not issue UI mutations. The submitted fixed
@@ -725,11 +727,14 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
+    bool in_flow, keyboard, focus_visible;
+    float content_height;
 } cui_scroll_y_projection;
 
-/* Resolve current scroll geometry before paint. With a panel and header, size
- * an in-flow viewport under the header. Otherwise use the laid-out owner clip
- * and position its attached content. Destinations stay writable through
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
  * end_frame. The optional range and the offset publish on successful layout. */
 bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
@@ -788,6 +793,12 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 /* Keep the supplied scroll extent while fitting layout to the submitted children. */
 bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                       cui_scroll_options);
+/* Vertical flow variant for a definite layout. Input uses the height estimate.
+ * The clip and scroll geometry follow the allocated height in this frame. */
+void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, bool keyboard);
+bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                   cui_scroll_options, bool keyboard);
 /* Vertical viewport whose actual height follows the remaining space in a fixed Column.
  * Input uses the supplied estimate and the previous target map. The scroll range,
  * painted offset and track are resolved from the current layout. */
@@ -942,6 +953,66 @@ cui_color cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cu
     return thumb.background;
 }
 
+void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_scroll_state *state, cui_scroll_options options,
+                                     bool keyboard) {
+    options = cui_scroll_resolve(theme, options);
+    const cui_scroll_geometry estimate = cui_scroll_layout(options);
+    const bool reveal = !options.disabled && estimate.maximum_y > 0;
+    if (reveal)
+        cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
+    cui_base_scrollable_internal(ui, id, state, options,
+                                 (cui_scroll_key_route){.target = keyboard ? id : 0});
+    float inset = 0;
+    if (!options.hide_scrollbars)
+        inset =
+            fminf(cui_scroll_component_positive(options.bar_thickness, 10), options.width * .5f);
+    const float width = options.width - inset;
+    /* Use an in-flow grow shell with a percentage-height clip. Content keeps
+     * its own minimum without contributing an intrinsic height to the shell. */
+    cui_begin_box(ui, id,
+                  (cui_box){.width = options.width,
+                            .height = -1,
+                            .row = true,
+                            .background = theme->surface,
+                            .border = theme->focus});
+    cui_begin_box(ui, cui_scroll_viewport_id(id),
+                  (cui_box){.width = width,
+                            .height = 1,
+                            .height_percent = true,
+                            .clip = true,
+                            .offset_y = -state->y});
+    if (!options.disabled)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
+    cui_begin_box(ui, cui_scroll_content_id(id),
+                  (cui_box){.width = fmaxf(width, options.content_width),
+                            .height = -1,
+                            .row = options.content_row,
+                            .gap = options.gap});
+    cui_core_set_grow_min_height(ui, options.content_height);
+}
+
+bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                   cui_scroll_state *state, cui_scroll_options options,
+                                   bool keyboard) {
+    options = cui_scroll_resolve(theme, options);
+    cui_base_scrollable_finish(ui, id, state, options);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    const bool ok = cui_scroll_private_project_y(
+        ui, theme, state, options,
+        (cui_scroll_y_projection){.owner = id,
+                                  .viewport = cui_scroll_viewport_id(id),
+                                  .content = cui_scroll_content_id(id),
+                                  .offset = &state->y,
+                                  .in_flow = true,
+                                  .keyboard = keyboard,
+                                  .focus_visible = cui_interaction_state(ui, id).focus_visible,
+                                  .content_height = options.content_height});
+    cui_end_box(ui);
+    return ok;
+}
+
 void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
                                        cui_scroll_state *state, cui_scroll_options options) {
     options = cui_scroll_resolve(theme, options);
@@ -998,7 +1069,8 @@ bool cui_scroll_private_project_y(cui_context *ui, const cui_theme *theme,
                                   const cui_scroll_state *state, cui_scroll_options options,
                                   cui_scroll_y_projection geometry) {
     const cui_scrollbar_style *style = options.scrollbar_style;
-    geometry.thickness = options.bar_thickness;
+    geometry.thickness = geometry.in_flow ? cui_scroll_component_positive(options.bar_thickness, 10)
+                                          : options.bar_thickness;
     geometry.min_thumb = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
     geometry.requested_offset = state->y;
     geometry.disabled = options.disabled;

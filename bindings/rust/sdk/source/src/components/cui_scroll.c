@@ -139,6 +139,66 @@ cui_color cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cu
     return thumb.background;
 }
 
+void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_scroll_state *state, cui_scroll_options options,
+                                     bool keyboard) {
+    options = cui_scroll_resolve(theme, options);
+    const cui_scroll_geometry estimate = cui_scroll_layout(options);
+    const bool reveal = !options.disabled && estimate.maximum_y > 0;
+    if (reveal)
+        cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
+    cui_base_scrollable_internal(ui, id, state, options,
+                                 (cui_scroll_key_route){.target = keyboard ? id : 0});
+    float inset = 0;
+    if (!options.hide_scrollbars)
+        inset =
+            fminf(cui_scroll_component_positive(options.bar_thickness, 10), options.width * .5f);
+    const float width = options.width - inset;
+    /* Use an in-flow grow shell with a percentage-height clip. Content keeps
+     * its own minimum without contributing an intrinsic height to the shell. */
+    cui_begin_box(ui, id,
+                  (cui_box){.width = options.width,
+                            .height = -1,
+                            .row = true,
+                            .background = theme->surface,
+                            .border = theme->focus});
+    cui_begin_box(ui, cui_scroll_viewport_id(id),
+                  (cui_box){.width = width,
+                            .height = 1,
+                            .height_percent = true,
+                            .clip = true,
+                            .offset_y = -state->y});
+    if (!options.disabled)
+        cui_core_mark_scroll_reveal_viewport(ui, id, true);
+    cui_begin_box(ui, cui_scroll_content_id(id),
+                  (cui_box){.width = fmaxf(width, options.content_width),
+                            .height = -1,
+                            .row = options.content_row,
+                            .gap = options.gap});
+    cui_core_set_grow_min_height(ui, options.content_height);
+}
+
+bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                   cui_scroll_state *state, cui_scroll_options options,
+                                   bool keyboard) {
+    options = cui_scroll_resolve(theme, options);
+    cui_base_scrollable_finish(ui, id, state, options);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    const bool ok = cui_scroll_private_project_y(
+        ui, theme, state, options,
+        (cui_scroll_y_projection){.owner = id,
+                                  .viewport = cui_scroll_viewport_id(id),
+                                  .content = cui_scroll_content_id(id),
+                                  .offset = &state->y,
+                                  .in_flow = true,
+                                  .keyboard = keyboard,
+                                  .focus_visible = cui_interaction_state(ui, id).focus_visible,
+                                  .content_height = options.content_height});
+    cui_end_box(ui);
+    return ok;
+}
+
 void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
                                        cui_scroll_state *state, cui_scroll_options options) {
     options = cui_scroll_resolve(theme, options);
@@ -195,7 +255,8 @@ bool cui_scroll_private_project_y(cui_context *ui, const cui_theme *theme,
                                   const cui_scroll_state *state, cui_scroll_options options,
                                   cui_scroll_y_projection geometry) {
     const cui_scrollbar_style *style = options.scrollbar_style;
-    geometry.thickness = options.bar_thickness;
+    geometry.thickness = geometry.in_flow ? cui_scroll_component_positive(options.bar_thickness, 10)
+                                          : options.bar_thickness;
     geometry.min_thumb = cui_scroll_component_positive(style ? style->min_thumb : 0, 12);
     geometry.requested_offset = state->y;
     geometry.disabled = options.disabled;

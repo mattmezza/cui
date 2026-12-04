@@ -14,6 +14,12 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 /* Keep the supplied scroll extent while fitting layout to the submitted children. */
 bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                       cui_scroll_options);
+/* Vertical flow variant for a definite layout. Input uses the height estimate.
+ * The clip and scroll geometry follow the allocated height in this frame. */
+void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                     cui_scroll_options, bool keyboard);
+bool cui_scroll_private_end_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
+                                   cui_scroll_options, bool keyboard);
 /* Vertical viewport whose actual height follows the remaining space in a fixed Column.
  * Input uses the supplied estimate and the previous target map. The scroll range,
  * painted offset and track are resolved from the current layout. */

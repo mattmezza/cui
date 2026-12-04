@@ -245,3 +245,37 @@ Their offsets are kept and clamped when space returns. When height is
 unresolved, Scrollable uses 100 logical pixels and VirtualList uses 160.
 Use a definite parent and fixed-height siblings to make the fill allocation
 available on the resize step.
+
+### Resize a reading pane when an editor grows
+
+Place a single vertical Scrollable with both dimensions set to `-1` in a
+definite retained Column. Put a content-sized Textarea below it. The editor
+can sit in an ordinary nested Row or Column of definite width.
+
+```c
+/* workspace is a definite Column with children reading, reply and footer. */
+require(cui_bridge_set_gap(app, workspace, 8));
+require(cui_bridge_set_visual_size(app, reading, -1, -1)); /* Scrollable */
+require(cui_bridge_set_scroll_extent(app, reading, 0, 900));
+require(cui_bridge_textarea_configure_layout_v1(app, reply,
+    &(cui_bridge_textarea_layout_v1){
+        .struct_size = sizeof(cui_bridge_textarea_layout_v1),
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = -1,
+        .min_rows = 1,
+        .max_rows = 6,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+    }));
+require(cui_bridge_set_visual_size(app, footer, -1, 32));
+```
+
+If the reading pane has a positive height at submission, added or removed
+editor rows recalculate its clip, scrollbar and scroll range in the same
+frame. Scroll input uses the submitted estimate and the last presented targets.
+The bridge preserves event order and publishes the final clamped offset on
+the pane's Change. An offset changed by layout alone also queues one Change.
+A pane that collapses during layout withdraws its scrollbar and in-flow
+controls from the interaction tree and preserves its stored offset for restore.
+When the estimate is already zero, the pane waits for the next frame to
+reappear after an edit. Other height-filling viewport kinds continue to use
+the next-frame measurement path for a trailing editor.

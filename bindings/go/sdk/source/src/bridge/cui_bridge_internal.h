@@ -73,6 +73,7 @@ typedef struct bridge_hover_card_owned bridge_hover_card_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef struct bridge_command_groups bridge_command_groups;
 typedef struct bridge_responsive_panes bridge_responsive_panes;
+typedef struct bridge_flow_scroll bridge_flow_scroll;
 enum { BRIDGE_TREE_ITEM_LIMIT = 64 };
 typedef struct {
     cui_tree_selection set;
@@ -398,6 +399,7 @@ struct cui_bridge_app {
     double presentation_wake_seconds;
     bool popover_anchor_requested, bounded_choice_open;
     bool static_table_cell, static_table_cell_resized, scrollable_moved;
+    bridge_flow_scroll *flow_scroll;
     const struct cui_settings_description_pane_internal *settings_description_pane;
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */

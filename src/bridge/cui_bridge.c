@@ -34,6 +34,7 @@
 #include "../components/cui_picker_events_internal.h"
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_rating_presentation_internal.h"
+#include "../components/cui_scroll_private.h"
 #include "../components/cui_settings_appearance_internal.h"
 #include "../components/cui_sidebar_text_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
@@ -24612,6 +24613,106 @@ static cui_scalar_slider_options bridge_scalar_slider_options(const cui_bridge_n
                                        .disabled = node->disabled};
 }
 
+struct bridge_flow_scroll {
+    bridge_flow_scroll *next;
+    cui_bridge_node_record *node;
+    cui_bridge_event_payload *change;
+    float initial_y;
+};
+
+static void bridge_finish_flow_scroll(cui_bridge_app *app) {
+    bridge_flow_scroll *ordered = NULL;
+    while (app->flow_scroll) {
+        bridge_flow_scroll *record = app->flow_scroll;
+        app->flow_scroll = record->next;
+        record->next = ordered;
+        ordered = record;
+    }
+    for (bridge_flow_scroll *record = ordered; record; record = record->next) {
+        cui_bridge_node_record *node = record->node;
+        if (cui_bounds(app->ui, node->id).h <= 0) {
+            node->scroll_state.dragging_y = false;
+            bridge_retire_surface_descendants(app, node);
+        }
+        node->value = node->scroll_state.y;
+        if (record->change)
+            record->change->value = node->value;
+        else if (record->initial_y != node->scroll_state.y)
+            bridge_change_at(app, node->own_slot, app->last_core_frame, 0, NULL);
+    }
+}
+
+static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record *node,
+                                     float assigned_height, bool flowing) {
+    const float width = bridge_fit_column_width(app, node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
+    const float height = bridge_scroll_viewport_height(node, assigned_height);
+    if (bridge_scroll_viewport_omitted(app->ui, node->id, &node->scroll_state, width, height)) {
+        if (cui_bounds(app->ui, node->id).w > 0)
+            bridge_retire_surface_descendants(app, node);
+        return;
+    }
+    bool horizontal = (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) != 0;
+    const bool fit_width = node->visual_width == -1;
+    const bool fit_height = fit_width || node->visual_height == -1;
+    /* Fit unspecified content to the viewport interior after its gutters. */
+    const float content_width = node->content_width > 0 ? node->content_width
+                                : fit_width             ? 0
+                                                        : width;
+    const float content_height = node->content_height > 0 ? node->content_height
+                                 : fit_height             ? 0
+                                                          : height;
+    cui_scroll_options options = {
+        .width = width,
+        .height = height,
+        .content_width = horizontal ? content_width : fminf(content_width, 32768),
+        .content_height = content_height,
+        .horizontal = horizontal,
+        .disabled = node->disabled || app->render_disabled,
+        .vertical =
+            !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
+        .scrollbar_style = node->scrollbar_style};
+    const float before_x = node->scroll_state.x, before_y = node->scroll_state.y;
+    if (flowing)
+        cui_scroll_private_begin_flow_y(app->ui, node->id, &app->theme, &node->scroll_state,
+                                        options, node->scroll_keyboard);
+    const bool began =
+        flowing ||
+        (node->scroll_keyboard
+             ? cui_scrollable_begin_keyboard_v1(app->ui, node->id, &app->theme, &node->scroll_state,
+                                                options, NULL)
+             : cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state, options));
+    if (began) {
+        const bool moved = app->scrollable_moved;
+        app->scrollable_moved =
+            moved || before_x != node->scroll_state.x || before_y != node->scroll_state.y;
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+            bridge_render_node(app, child);
+        app->scrollable_moved = moved;
+        if (flowing) {
+            if (!cui_scroll_private_end_flow_y(app->ui, node->id, &app->theme, &node->scroll_state,
+                                               options, node->scroll_keyboard)) {
+                app->frame_error = CUI_BRIDGE_CORE_ERROR;
+                return;
+            }
+        } else
+            cui_scrollable_end_ex(app->ui, node->id, &app->theme, &node->scroll_state, options);
+        cui_bridge_event_payload *change = NULL;
+        if (node->scroll_state.y != before_y) {
+            node->value = node->scroll_state.y;
+            change = bridge_change_at(app, node->own_slot, cui_frame_sequence(app->ui), 0, NULL);
+        }
+        if (flowing) {
+            const bridge_flow_scroll snapshot = {app->flow_scroll, node, change, before_y};
+            bridge_flow_scroll *record =
+                cui_core_copy_layout_payload(app->ui, &snapshot, sizeof snapshot, NULL, 0);
+            if (record)
+                app->flow_scroll = record;
+            else
+                app->frame_error = CUI_BRIDGE_CAPACITY;
+        }
+    }
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float assigned_height,
                                      bool measure_editors) {
     cui_bridge_node_record *node = &app->nodes[slot];
@@ -24642,54 +24743,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             node->checked = node->speech->state.status != CUI_SPEECH_IDLE;
         }
     } else if (node->kind == CUI_BRIDGE_SCROLLABLE) {
-        const float width = bridge_fit_column_width(app, node, BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
-        const float height = bridge_scroll_viewport_height(node, assigned_height);
-        if (bridge_scroll_viewport_omitted(app->ui, node->id, &node->scroll_state, width, height)) {
-            if (cui_bounds(app->ui, node->id).w > 0)
-                bridge_retire_surface_descendants(app, node);
-            node->disabled = previous_disabled;
-            return;
-        }
-        bool horizontal = (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) != 0;
-        const bool fit_width = node->visual_width == -1;
-        const bool fit_height = fit_width || node->visual_height == -1;
-        /* Fit unspecified content to the viewport interior after its gutters. */
-        const float content_width = node->content_width > 0 ? node->content_width
-                                    : fit_width             ? 0
-                                                            : width;
-        const float content_height = node->content_height > 0 ? node->content_height
-                                     : fit_height             ? 0
-                                                              : height;
-        cui_scroll_options options = {
-            .width = width,
-            .height = height,
-            .content_width = horizontal ? content_width : fminf(content_width, 32768),
-            .content_height = content_height,
-            .horizontal = horizontal,
-            .disabled = node->disabled,
-            .vertical =
-                !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
-            .scrollbar_style = node->scrollbar_style};
-        const float before_x = node->scroll_state.x, before_y = node->scroll_state.y;
-        const bool began =
-            node->scroll_keyboard
-                ? cui_scrollable_begin_keyboard_v1(app->ui, node->id, &app->theme,
-                                                   &node->scroll_state, options, NULL)
-                : cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state,
-                                       options);
-        if (began) {
-            const bool moved = app->scrollable_moved;
-            app->scrollable_moved =
-                moved || before_x != node->scroll_state.x || before_y != node->scroll_state.y;
-            for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
-                bridge_render_node(app, child);
-            app->scrollable_moved = moved;
-            cui_scrollable_end_ex(app->ui, node->id, &app->theme, &node->scroll_state, options);
-            if (node->scroll_state.y != before_y) {
-                node->value = node->scroll_state.y;
-                bridge_change(app, slot);
-            }
-        }
+        bridge_render_scrollable(app, node, assigned_height, false);
     } else if (node->kind == CUI_BRIDGE_STATUS_BAR || node->kind == CUI_BRIDGE_TITLE_BAR) {
         const cui_bridge_node_record *parent = &app->nodes[node->parent];
         const bool fit = node->kind == CUI_BRIDGE_STATUS_BAR && parent->kind == CUI_BRIDGE_COLUMN &&
@@ -26533,7 +26587,7 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
 typedef struct {
     float remaining;
     uint32_t growers;
-    bool has_intrinsic_height;
+    bool has_intrinsic_height, has_trailing_intrinsics;
 } bridge_column_height_plan;
 
 static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
@@ -26541,7 +26595,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
                                                            float remaining, float width,
                                                            bool assigned_widths) {
     uint32_t growers = 0, children = 0;
-    bool has_text_siblings = false, has_intrinsic_height = false;
+    bool has_text_siblings = false, has_intrinsic_height = false, has_trailing_intrinsics = false;
     const cui_text_defaults_v2 defaults =
         cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), column->text_defaults);
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
@@ -26563,6 +26617,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             if (intrinsics.has_intrinsic) {
                 pane->flow_height_reservation = height;
                 has_intrinsic_height = true;
+                has_trailing_intrinsics |= growers > 0;
             }
             remaining -= height;
         } else if (pane->kind == CUI_BRIDGE_SIDEBAR)
@@ -26604,13 +26659,16 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             if (intrinsics.has_intrinsic) {
                 pane->flow_height_reservation = height;
                 has_intrinsic_height = true;
+                has_trailing_intrinsics |= !before_grower;
             }
             remaining -= height;
         }
     }
     remaining -= (children - 1) * truncf(column->gap);
-    return (bridge_column_height_plan){
-        .remaining = remaining, .growers = growers, .has_intrinsic_height = has_intrinsic_height};
+    return (bridge_column_height_plan){.remaining = remaining,
+                                       .growers = growers,
+                                       .has_intrinsic_height = has_intrinsic_height,
+                                       .has_trailing_intrinsics = has_trailing_intrinsics};
 }
 
 static void bridge_reconcile_column_height(cui_bridge_app *app, const cui_bridge_node_record *item,
@@ -26784,7 +26842,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
     bridge_apply_text_defaults(app->ui, node);
     uint32_t pane = 0;
-    bool filling_pane_submitted = false;
+    bool filling_pane_submitted = false, flowing_scroll = false;
     for (uint32_t child = available == 0 || assigned_height == 0 ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
@@ -26806,6 +26864,12 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             bridge_render_label(app, item, column_width);
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
+        } else if (fills_height && column.growers == 1 && column.has_trailing_intrinsics &&
+                   child_height > 0 && item->kind == CUI_BRIDGE_SCROLLABLE &&
+                   item->visual_width == -1 &&
+                   !(item->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)) {
+            flowing_scroll = true;
+            bridge_render_scrollable(app, item, child_height, true);
         } else if (!shared || bridge_row_requested_width(app, item) != -1) {
             bridge_render_node_at_height(app, child, child_height, measure_child_editors);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||
@@ -26835,7 +26899,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         }
         if (reconcile_height)
             bridge_reconcile_column_height(app, item, column_width, allocated,
-                                           filling_pane_submitted, &column);
+                                           filling_pane_submitted && !flowing_scroll, &column);
         filling_pane_submitted |= fills_height;
     }
     cui_end_box(app->ui);
@@ -26997,6 +27061,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
         goto done;
     }
     app->last_core_frame = cui_frame_sequence(app->ui);
+    app->flow_scroll = NULL;
     if (app->tree_transfers)
         bridge_tree_transfer_begin(app);
     app->popover_anchor_requested = false;
@@ -27063,6 +27128,7 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     }
     if (status == CUI_BRIDGE_OK) {
         app->removed_focus_scope = 0;
+        bridge_finish_flow_scroll(app);
         bridge_measure_popover_anchors(app);
         bridge_finish_bounded_choices(app);
         if (app->tree_transfers && app->frame_error == CUI_BRIDGE_OK)

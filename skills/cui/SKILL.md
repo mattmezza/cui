@@ -1257,8 +1257,10 @@ Place an auto-growing editor in a definite Column. It can be grouped in
 definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
-Put the editor above the pane when a height change from typing must resize
-the pane on the same frame.
+For same-frame resize from typing in a trailing editor, use one vertical
+Scrollable with visual size `-1, -1` in an ordinary definite Column. Other
+filling panes resize on the next frame. Put the editor first for same-frame
+resize with those panes. See `docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows`.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

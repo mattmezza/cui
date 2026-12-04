@@ -1651,9 +1651,11 @@ subsets keep their compatibility checks and documented limitations.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
    A trailing Textarea reserves its committed rows at the new width on resize.
    Headless C verifies TextView and Scrollable layouts, scoped typography,
-   the row cap, and focus and notification delivery. When typing changes the
-   trailing editor's height, the earlier pane catches up on the next frame.
-   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea)
+   the row cap, and focus and notification delivery. Typing in a trailing
+   editor now updates a single vertical Scrollable's clip, scrollbar and
+   offset in the same frame. TextView and the remaining viewport families
+   still need this same-frame projection.
+   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [Scrollable example](docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private

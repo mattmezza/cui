@@ -13,6 +13,8 @@ void cui_core_cap_percent_width(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
+/* Minimum on an open grow-height box. The parent may give it more space. */
+void cui_core_set_grow_min_height(cui_context *, float height);
 /* Internal measurement for the open named in-flow fixed-height box. Copies
  * the payload into the frame arena. The callback runs during layout and may
  * query text metrics but must not issue UI mutations. The submitted fixed

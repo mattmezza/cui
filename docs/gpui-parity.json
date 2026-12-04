@@ -9402,7 +9402,7 @@
             "docs/TEXTAREA.md",
             "docs/RESPONSIVE_LAYOUT.md"
           ],
-          "scope": "A definite retained C Column reserves a preceding Textarea's edited and wrapped height on the same frame. A trailing Textarea reserves its committed rows at the current width on resize. When input changes the trailing height, an earlier pane updates on the next frame. Headless C covers TextView and Scrollable, nested editor groups, a pinned footer, the row cap and a single Change when typing changes the height."
+          "scope": "A definite retained C Column reserves a preceding Textarea's edited and wrapped height on the same frame. A trailing Textarea reserves its committed rows at the current width on resize. When input changes the trailing height, a single vertical filling Scrollable in an ordinary definite Column can update on the same frame. TextView updates on a following frame. Headless C covers nested editor groups, a pinned footer, the row cap and a single Change when typing changes the height."
         },
         {
           "name": "retained editing frame shadow",
@@ -11681,6 +11681,15 @@
             "docs/SCROLL.md#fill-the-height-of-a-retained-workspace"
           ],
           "scope": "Height fill uses the available Row or Column space between fixed workspace rows. Headless C verifies track geometry, nested TextView width, one wheel Change during resize, drag retirement at zero height and offset restoration."
+        },
+        {
+          "name": "retained C viewport height with a trailing auto-growing editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows"
+          ],
+          "scope": "One vertical Scrollable in a definite ordinary Column fills the current space when the trailing Textarea changes height. Headless C checks track geometry, clipping, semantic range, ordered wheel and editor Changes, final offset, and withdrawal at zero height. It applies when the submitted viewport has positive height."
         },
         {
           "name": "immediate C viewport width during resize",

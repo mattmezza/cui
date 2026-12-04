@@ -126,15 +126,17 @@ leaves the last painted rows available for input. Responsive groups use the
 current width allocations and axis. Skipped zero-width panes contribute
 neither height nor a gap.
 
-A trailing auto-growing editor can change height during its input reducer,
+A trailing auto-growing editor can change height during its input reducer
 after an earlier filling viewport has selected visible rows and computed
-its scroll range. The bridge requests another frame when the committed
-height differs from the reservation. Applying the edit and updating the
-earlier viewport in the same frame requires
-finalizing those viewport projections after measurement. The current Core
-height hook changes a box's size but leaves previously selected paint and
-scrollbar ranges to the component. Keep input in declaration order and verify
-paint, scroll bounds and semantic ranges against the final viewport together.
+its scroll range. A single vertical retained Scrollable in an ordinary
+definite Column uses an in-flow grow shell around a percentage-height clip.
+Its content keeps the declared minimum height. After the Column allocates
+height around the edited rows, Core commits the clip, offset, bar and semantic
+range together. The bridge reduces input in declaration order and amends the
+queued scroll Change with the resolved offset. A pane initially omitted at
+zero height can reappear on a following frame. Other viewport families still
+request another frame when the committed height differs from the reservation.
+[Scrollable example](../SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 
 The existing Core scroll-body constraint is a reference for this order.
 Its V2 API allocates height from completed intrinsic peers and a footer,

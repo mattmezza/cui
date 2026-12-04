@@ -501,11 +501,14 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
+    bool in_flow, keyboard, focus_visible;
+    float content_height;
 } cui_scroll_y_projection;
 
-/* Resolve current scroll geometry before paint. With a panel and header, size
- * an in-flow viewport under the header. Otherwise use the laid-out owner clip
- * and position its attached content. Destinations stay writable through
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
  * end_frame. The optional range and the offset publish on successful layout. */
 bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 
@@ -1548,6 +1551,8 @@ void cui_core_cap_percent_width(cui_context *, float cap);
 /* Upper bound from the open layout, including padding on intrinsic ancestors.
  * Sibling allocations in a Row are outside this bound. Zero means unknown. */
 float cui_core_inherited_width_limit(cui_context *);
+/* Minimum on an open grow-height box. The parent may give it more space. */
+void cui_core_set_grow_min_height(cui_context *, float height);
 /* Internal measurement for the open named in-flow fixed-height box. Copies
  * the payload into the frame arena. The callback runs during layout and may
  * query text metrics but must not issue UI mutations. The submitted fixed
@@ -1586,11 +1591,14 @@ typedef struct cui_scroll_y_projection {
     cui_color active_thumb, inactive_thumb;
     float thickness, min_thumb, requested_offset;
     bool disabled, show_bar, align_end;
+    bool in_flow, keyboard, focus_visible;
+    float content_height;
 } cui_scroll_y_projection;
 
-/* Resolve current scroll geometry before paint. With a panel and header, size
- * an in-flow viewport under the header. Otherwise use the laid-out owner clip
- * and position its attached content. Destinations stay writable through
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
  * end_frame. The optional range and the offset publish on successful layout. */
 bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 

@@ -2881,6 +2881,18 @@ void cui_core_cap_percent_width(cui_context *ui, float cap) {
         element->config.layout.sizing.width.type == CLAY__SIZING_TYPE_PERCENT)
         element->percentWidthCap = cap;
 }
+void cui_core_set_grow_min_height(cui_context *ui, float height) {
+    if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
+        !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded ||
+        !isfinite(height) || height <= 0)
+        return;
+    cui_core_select_context(ui);
+    Clay_LayoutElement *element = Clay__GetOpenLayoutElement();
+    Clay_SizingAxis *axis = &element->config.layout.sizing.height;
+    if (axis->type == CLAY__SIZING_TYPE_GROW)
+        axis->size.minMax.min =
+            axis->size.minMax.max > 0 ? fminf(height, axis->size.minMax.max) : height;
+}
 bool cui_core_query_column_inner_width(cui_context *ui, float *width) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
@@ -5413,7 +5425,9 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         !geometry.content || !geometry.offset || geometry.offset == geometry.maximum ||
         !isfinite(geometry.requested_offset) || !isfinite(geometry.thickness) ||
         geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
-        (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header))
+        (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
+        (geometry.in_flow &&
+         (geometry.panel || !isfinite(geometry.content_height) || geometry.content_height < 0)))
         return false;
     cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
     cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
@@ -6260,6 +6274,16 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const float remaining = panel->dimensions.height - header->dimensions.height -
                                     layout->padding.top - layout->padding.bottom - layout->childGap;
             owner->dimensions.height = viewport->dimensions.height = fmaxf(0, remaining);
+        } else if (g->in_flow) {
+            if (owner->children.length < 1 || viewport->children.length != 1 ||
+                Clay_LayoutElementArray_Get(&clay->layoutElements, owner->children.elements[0]) !=
+                    viewport ||
+                Clay_LayoutElementArray_Get(&clay->layoutElements,
+                                            viewport->children.elements[0]) != content) {
+                cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve flow scroll viewport");
+                ui->layout_failed = true;
+                return;
+            }
         } else if (owner != viewport ||
                    content->config.floating.attachTo != CLAY_ATTACH_TO_PARENT ||
                    content->config.floating.parentId != owner->id) {
@@ -6269,22 +6293,34 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         }
 
         const float height = viewport->dimensions.height;
-        const float maximum = height > 0 ? fmaxf(0, content->dimensions.height - height) : 0;
+        const float extent = g->in_flow ? g->content_height : content->dimensions.height;
+        const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
+        if (g->in_flow) {
+            const uint16_t ring =
+                g->keyboard && g->focus_visible && !g->disabled && maximum > 0 ? 2 : 0;
+            owner->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
+            if (height <= 0) {
+                const size_t root = cui_core_sl_node(ui, g->owner);
+                for (size_t n = root; n < ui->node_count; ++n)
+                    if (cui_core_sl_descendant(ui, n, root))
+                        ui->nodes[n].inert = true;
+            }
+        }
         float offset = g->requested_offset;
         if (height > 0)
             offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
         const float draw_offset = height > 0 ? -offset : 0;
-        if (g->panel)
+        if (g->panel || g->in_flow)
             viewport->config.clip.childOffset.y = draw_offset;
         else
             content->config.floating.offset.y = draw_offset;
 
         if (g->bar) {
-            const float extent =
-                g->panel ? owner->dimensions.width : fminf(owner->dimensions.width, height);
-            const float bar_width = fminf(g->thickness, extent * .5f);
-            const bool show =
-                g->show_bar && height > 0 && bar_width > 0 && (g->panel || maximum > 0);
+            const bool gutter = g->panel || g->in_flow;
+            const float bar_extent =
+                gutter ? owner->dimensions.width : fminf(owner->dimensions.width, height);
+            const float bar_width = fminf(g->thickness, bar_extent * .5f);
+            const bool show = g->show_bar && height > 0 && bar_width > 0 && (gutter || maximum > 0);
             const cui_rect track =
                 show ? (cui_rect){owner->dimensions.width - bar_width, 0, bar_width, height}
                      : (cui_rect){0};
@@ -6326,6 +6362,13 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
         if (owner) {
             owner->details.scroll_y = p->visible ? p->applied_offset : 0;
             owner->details.scroll_max_y = p->applied_maximum;
+            if (p->geometry.in_flow) {
+                owner->details.focusable =
+                    p->geometry.keyboard && p->applied_maximum > 0 && !p->geometry.disabled;
+                owner->tab_stop_disabled = !owner->details.focusable;
+                if (!owner->tab_ordered)
+                    owner->tab_index = owner->details.focusable ? 0 : -1;
+            }
         }
     }
 }

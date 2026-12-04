@@ -13810,6 +13810,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained C viewport height during a trailing Textarea edit",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane"
+          ],
+          "scope": "Headless C verifies the mounted window and its overscan, fractional row bounds, clipped viewport, final-range wheel clamp and event order, zero-height drag retirement, and reveal of a mounted row."
+        },
+        {
           "name": "retained C viewport height during resize",
           "status": "tested",
           "evidence": [

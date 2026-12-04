@@ -1892,8 +1892,9 @@ static bool cui_text_view_render(cui_context *ui, cui_id id, const cui_theme *th
             const float bottom = fminf(s->height, s->scroll.y + height_limit);
             if (top < bottom)
                 cui_text_view_paint(ui, id, theme, s, presentation, o, top, bottom - top, dispatch);
-            projected = cui_scroll_private_end_flow_y(ui, scroll_id, &scroll_theme, &s->scroll,
-                                                      body_scroll, id, o.selectable);
+            projected = cui_scroll_private_end_flow_y(
+                ui, scroll_id, &scroll_theme, &s->scroll, body_scroll,
+                (cui_scroll_y_projection){.focus_target = id, .selectable = o.selectable});
         } else if (cui_scroll_private_begin_with_keys(ui, scroll_id, &scroll_theme, &s->scroll,
                                                       body_scroll, scroll_keys)) {
             cui_text_view_paint(ui, id, theme, s, presentation, o, s->scroll.y, viewport, dispatch);

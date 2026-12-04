@@ -2250,6 +2250,15 @@ void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vert
 bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
                                          cui_id target, cui_id semantic_owner);
 
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2259,6 +2268,10 @@ typedef struct cui_scroll_y_projection {
     cui_id focus_target;
     bool in_flow, selectable, focus_visible;
     float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -14987,9 +15000,12 @@ static cui_color cui_core_color(Clay_Color c) {
  * nearest clipping ancestor. That root is painted outside its parent's draw
  * stack, so restore the complete CUI clip ancestry before renderer conversion.
  * Detached portals have parent == SIZE_MAX and retain their escape semantics. */
+static bool cui_core_layout_only_owner(cui_context *ui, const void *owner) {
+    return owner && (owner == ui || ((const cui_core_box_node *)owner)->layout_only);
+}
 static bool cui_core_layout_only_clip(cui_context *ui, const Clay_RenderCommand *command) {
     if (command->userData)
-        return command->userData == ui;
+        return cui_core_layout_only_owner(ui, command->userData);
     for (int32_t i = 0; i < ui->clay->layoutElementTreeRoots.length; i++) {
         const Clay__LayoutElementTreeRoot *root =
             &ui->clay->layoutElementTreeRoots.internalArray[i];
@@ -14997,7 +15013,7 @@ static bool cui_core_layout_only_clip(cui_context *ui, const Clay_RenderCommand 
             &ui->clay->layoutElements.internalArray[root->layoutElementIndex];
         if (root->clipElementId &&
             Clay__HashNumber(element->id, element->children.length + 10).id == command->id)
-            return element->config.userData == ui;
+            return cui_core_layout_only_owner(ui, element->config.userData);
     }
     return false;
 }
@@ -15086,19 +15102,36 @@ void *cui_core_copy_layout_payload(cui_context *ui, const void *data, size_t byt
         return NULL;
     return cui_core_frame_copy_parts(ui, data, bytes, tail, tail_bytes);
 }
+size_t cui_core_scroll_window_cursor(const cui_context *ui) {
+    return ui->node_count;
+}
 bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry) {
     if (!cui_frame_is_submitting(ui) || !geometry.owner || !geometry.viewport ||
         !geometry.content || !geometry.offset || geometry.offset == geometry.maximum ||
         !isfinite(geometry.requested_offset) || !isfinite(geometry.thickness) ||
         geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
         (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
-        (geometry.in_flow &&
-         (geometry.panel || !isfinite(geometry.content_height) || geometry.content_height < 0)))
+        (geometry.in_flow && (geometry.panel || !isfinite(geometry.content_height) ||
+                              geometry.content_height < 0 || !isfinite(geometry.content_origin))) ||
+        (geometry.row_count &&
+         (!geometry.in_flow || !geometry.rows || geometry.row_count > ui->node_count ||
+          geometry.row_count > SIZE_MAX / sizeof *geometry.rows)))
         return false;
+    size_t past = 0;
+    for (size_t i = 0; i < geometry.row_count; ++i) {
+        const cui_scroll_y_window_row *row = &geometry.rows[i];
+        if (row->first_box < past || row->first_box >= row->past_box ||
+            row->past_box > ui->node_count)
+            return false;
+        past = row->past_box;
+    }
     cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
-    cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
+    cui_core_fitted_scroll_y *plan = cui_core_frame_copy_parts(
+        ui, &value, sizeof value, geometry.rows, geometry.row_count * sizeof *geometry.rows);
     if (!plan)
         return false;
+    if (geometry.row_count)
+        plan->geometry.rows = (const cui_scroll_y_window_row *)(plan + 1);
     ui->fitted_scroll_y = plan;
     return true;
 }
@@ -17177,6 +17210,13 @@ bool cui_core_prepaint_edit_caret(cui_prepaint_writer *writer, cui_id owner, cui
            ui->edit_caret.visible;
 }
 
+static void cui_core_scroll_omit_branch(cui_context *ui, cui_id id) {
+    const size_t root = cui_core_sl_node(ui, id);
+    for (size_t n = root; n < ui->node_count; ++n)
+        if (cui_core_sl_descendant(ui, n, root))
+            ui->nodes[n].inert = true;
+}
+
 static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
     cui_context *ui = user;
     if (!ui || ui->clay != clay || ui->error != CUI_OK || ui->ambiguous_box_ids)
@@ -17237,17 +17277,22 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
                 if (focus)
                     focus->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
             }
-            if (height <= 0) {
-                const size_t root = cui_core_sl_node(ui, focus_root);
-                for (size_t n = root; n < ui->node_count; ++n)
-                    if (cui_core_sl_descendant(ui, n, root))
-                        ui->nodes[n].inert = true;
-            }
+            if (height <= 0)
+                cui_core_scroll_omit_branch(ui, focus_root);
         }
         float offset = g->requested_offset;
         if (height > 0)
             offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
-        const float draw_offset = height > 0 ? -offset : 0;
+        for (size_t i = 0; i < g->row_count; ++i) {
+            const cui_scroll_y_window_row *row = &g->rows[i];
+            if (height > 0 && row->end > offset && row->begin < (double)offset + height)
+                continue;
+            for (size_t n = row->first_box; n < row->past_box; ++n) {
+                ui->nodes[n].inert = true;
+                ui->nodes[n].layout_only = true;
+            }
+        }
+        const float draw_offset = height > 0 ? (float)(g->content_origin - offset) : 0;
         if (g->panel || g->in_flow)
             viewport->config.clip.childOffset.y = draw_offset;
         else
@@ -17296,6 +17341,11 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
         *p->geometry.offset = p->applied_offset;
         if (p->geometry.maximum)
             *p->geometry.maximum = p->applied_maximum;
+        if (p->geometry.last_viewport && p->visible) {
+            const Clay_LayoutElement *viewport = cui_core_sl_element(ui, p->geometry.viewport);
+            *p->geometry.last_viewport =
+                (cui_size){viewport->dimensions.width, viewport->dimensions.height};
+        }
         cui_semantic *owner = cui_core_sl_track_semantic(ui, p->geometry.owner);
         if (owner) {
             owner->details.scroll_y = p->visible ? p->applied_offset : 0;
@@ -17374,7 +17424,7 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
             continue;
         }
         const void *owner = cui_core_command_paint_owner(c);
-        if (layout_clip_depth || owner == ui)
+        if (layout_clip_depth || cui_core_layout_only_owner(ui, owner))
             continue;
         const cui_core_box_node *paint_node = owner;
         float opacity = paint_node ? paint_node->opacity : 1;

@@ -1652,11 +1652,11 @@ subsets keep their compatibility checks and documented limitations.
    A trailing Textarea reserves its committed rows at the new width on resize.
    Headless C verifies TextView and Scrollable layouts, scoped typography,
    the row cap, and focus and notification delivery. Typing in a trailing
-   editor can update one vertical Scrollable or TextView in the same frame.
-   Headless C checks new visible document rows and link targets, scrollbar
-   geometry and scroll range, and collapse with selection preserved. Other
-   viewport families still need this same-frame projection.
-   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)
+   editor can update one vertical Scrollable, TextView or vertical VirtualList
+   in the same frame. Headless C checks new document and list rows, link targets,
+   overscan, scrollbar geometry, scroll range and collapse. Other viewport
+   families still need this same-frame projection.
+   [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    The optional Linux provider exposes explicit LabelledBy relations. A private

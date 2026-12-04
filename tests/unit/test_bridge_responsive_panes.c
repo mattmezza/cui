@@ -8734,6 +8734,175 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
     cui_bridge_destroy(app);
 }
 
+static void trailing_textarea_updates_virtual_window(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 544,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node list = add(app, root, CUI_BRIDGE_VIRTUAL_LIST, "Inbox");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, list, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+
+    cui_bridge_virtual_list_row_v1 rows[40];
+    float total = 0;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        char name[16];
+        snprintf(name, sizeof name, "Message %02u", (unsigned)i);
+        const float height = i % 2 ? 46.5f : 25.25f;
+        rows[i] = (cui_bridge_virtual_list_row_v1){add(app, list, CUI_BRIDGE_ITEM, name), height};
+        assert(cui_bridge_set_text(app, rows[i].item, name) == CUI_BRIDGE_OK);
+        total += height;
+    }
+    assert(cui_bridge_virtual_list_set_rows_v1(app, list, sizeof rows[0], rows,
+                                               sizeof rows / sizeof rows[0]) == CUI_BRIDGE_OK);
+    const char *reply = "Reply\nFirst note\nSecond note\nThird note";
+    assert(cui_bridge_set_text(app, editor, reply) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    empty(app);
+
+    const cui_bridge_rect before = bounds(app, list);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const cui_bridge_node_record *inbox = bridge_node(app, list);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    cui_focus(app->ui, edit->id);
+    assert(cui_bridge_queue_scroll(app, before.x + 24, before.y + 24, 0, -100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    const cui_frame_v2_options frame = {
+        .size = sizeof frame,
+        .support = {.size = sizeof(cui_draw_v2_support),
+                    .abi_version = CUI_DRAW_ABI_V2,
+                    .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                    .max_commands = 1024}};
+    cui_draw_list_v2 draw;
+    assert(cui_bridge_step_draw_v2(app, .016f, &frame, &draw) == CUI_BRIDGE_OK);
+    const cui_bridge_rect after = bounds(app, list);
+    assert(after.height > before.height &&
+           inbox->virtual_state.last_viewport.height == after.height);
+    assert(fabsf(bounds(app, footer).y - app->height + 48) < .02f);
+    const float offset = inbox->virtual_state.scroll.y;
+    assert(fabsf(offset - (total - after.height)) < .02f && inbox->value == offset);
+    const cui_rect track = cui_bounds(app->ui, cui_scrollbar_id(inbox->id, true));
+    assert(fabsf(track.h - after.height) < .02f);
+
+    const cui_virtual_view window =
+        cui_virtual_viewport(inbox->virtual_list, offset, after.height, 1);
+    assert(window.begin > 0 && window.end == sizeof rows / sizeof rows[0]);
+    cui_bridge_rect row;
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    bool found_list = false;
+    for (size_t n = 0; n < count; ++n)
+        if (semantics[n].id == inbox->id) {
+            found_list = true;
+            assert(semantics[n].details.focusable && semantics[n].details.scroll_y == offset);
+            assert(fabsf(semantics[n].details.scroll_max_y - (total - after.height)) < .02f);
+        }
+    assert(found_list);
+    size_t newly_visible = 0;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        const bool mounted = i >= window.begin && i < window.end;
+        assert(cui_bridge_virtual_list_item_bounds(app, list, rows[i].item, &row) ==
+               (mounted ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE));
+        size_t found = 0;
+        for (size_t n = 0; n < count; ++n)
+            if (semantics[n].role == CUI_ROLE_LISTITEM &&
+                semantics[n].details.parent == inbox->id &&
+                semantics[n].details.pos_in_set == i + 1)
+                ++found;
+        assert(found == (size_t)mounted);
+        if (mounted) {
+            const float top = (float)cui_virtual_offset(inbox->virtual_list, i);
+            assert(fabsf(row.y - (after.y + top - offset)) < .02f && row.height == rows[i].extent);
+        }
+        const char *name = bridge_node(app, rows[i].item)->text;
+        const size_t length = strlen(name);
+        bool painted = false;
+        for (size_t n = 0; n < draw.count; ++n) {
+            if (draw.commands[n].kind != CUI_DRAW_TEXT)
+                continue;
+            const cui_str text = draw.commands[n].payload.legacy.text;
+            painted |= text.length == length && !memcmp(text.data, name, length);
+        }
+        const double end = cui_virtual_offset(inbox->virtual_list, i + 1);
+        if (mounted && end > offset + 20 && end <= total - before.height) {
+            assert(painted);
+            ++newly_visible;
+        }
+        if (!mounted)
+            assert(!painted);
+    }
+    assert(newly_visible > 0);
+
+    cui_bridge_event_ex event;
+    char text[128];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == list.slot);
+    assert(event.value == offset);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    assert(!strcmp(text, "Reply"));
+    empty(app);
+
+    const cui_id first_mounted =
+        cui_virtual_item_id(inbox->id, bridge_node(app, rows[window.begin].item)->id);
+    const cui_id outside_window =
+        cui_virtual_item_id(inbox->id, bridge_node(app, rows[window.begin - 1].item)->id);
+    assert(cui_accessibility_action_supported(app->ui, first_mounted,
+                                              CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(!cui_accessibility_action_supported(app->ui, outside_window,
+                                               CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+
+    app->nodes[list.slot].virtual_state.scroll.dragging_y = true;
+    app->height = app->height - after.height + 8;
+    assert(cui_bridge_queue_text(app, reply + strlen("Reply")) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_node_bounds(app, list, &row) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[39].item, &row) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, cui_scrollbar_id(inbox->id, true)).h == 0);
+    assert(!inbox->virtual_state.scroll.dragging_y && inbox->virtual_state.scroll.y == offset);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    empty(app);
+    app->height = options.height;
+    step_width(app, options.width);
+    assert(bounds(app, list).height == before.height && cui_focused(app->ui) == edit->id);
+    assert(inbox->virtual_state.scroll.y == offset);
+    empty(app);
+
+    assert(
+        cui_queue_accessibility_action(app->ui, first_mounted, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    step_width(app, options.width);
+    empty(app);
+    step_width(app, options.width);
+    assert(inbox->virtual_state.scroll.y == cui_virtual_offset(inbox->virtual_list, window.begin));
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[window.begin].item, &row) ==
+           CUI_BRIDGE_OK);
+    assert(fabsf(row.y - bounds(app, list).y) < .02f && cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == list.slot);
+    assert(event.value == inbox->virtual_state.scroll.y);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void trailing_textarea_repaints_document_links(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -9392,6 +9561,7 @@ int main(void) {
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_TEXT_VIEW, false);
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
     trailing_textarea_repaints_document_links();
+    trailing_textarea_updates_virtual_window();
     stacked_editor_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);

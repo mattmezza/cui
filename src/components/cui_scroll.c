@@ -155,6 +155,12 @@ void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
     cui_base_scrollable_internal(ui, id, state, options, keys);
+    cui_scroll_private_begin_flow_shell_y(ui, id, theme, state, options, fill_parent);
+}
+
+void cui_scroll_private_begin_flow_shell_y(cui_context *ui, cui_id id, const cui_theme *theme,
+                                           const cui_scroll_state *state,
+                                           cui_scroll_options options, bool fill_parent) {
     const float width = cui_scroll_private_flow_viewport_width(options);
     /* A percentage-height clip isolates the content minimum from the shell.
      * The shell grows in a Column or fills the enclosing component. */
@@ -183,23 +189,20 @@ void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme
 
 bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
                                    cui_scroll_state *state, cui_scroll_options options,
-                                   cui_id key_target, bool selectable) {
+                                   cui_scroll_y_projection geometry) {
     options = cui_scroll_resolve(theme, options);
     cui_base_scrollable_finish(ui, id, state, options);
     cui_end_box(ui);
     cui_end_box(ui);
-    const bool ok = cui_scroll_private_project_y(
-        ui, theme, state, options,
-        (cui_scroll_y_projection){
-            .owner = id,
-            .viewport = cui_scroll_viewport_id(id),
-            .content = cui_scroll_content_id(id),
-            .offset = &state->y,
-            .in_flow = true,
-            .focus_target = key_target,
-            .selectable = selectable,
-            .focus_visible = key_target && cui_interaction_state(ui, key_target).focus_visible,
-            .content_height = options.content_height});
+    geometry.owner = id;
+    geometry.viewport = cui_scroll_viewport_id(id);
+    geometry.content = cui_scroll_content_id(id);
+    geometry.offset = &state->y;
+    geometry.in_flow = true;
+    geometry.focus_visible =
+        geometry.focus_target && cui_interaction_state(ui, geometry.focus_target).focus_visible;
+    geometry.content_height = options.content_height;
+    const bool ok = cui_scroll_private_project_y(ui, theme, state, options, geometry);
     cui_end_box(ui);
     return ok;
 }

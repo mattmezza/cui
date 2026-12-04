@@ -2805,6 +2805,15 @@ void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vert
 bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
                                          cui_id target, cui_id semantic_owner);
 
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2814,6 +2823,10 @@ typedef struct cui_scroll_y_projection {
     cui_id focus_target;
     bool in_flow, selectable, focus_visible;
     float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    const cui_scroll_y_window_row *rows;
+    size_t row_count;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel

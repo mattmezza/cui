@@ -561,9 +561,10 @@ The Row reserves the height of its tallest child after the Textarea wraps.
 For a reply composer below a filling pane, mount the pane first. The Column
 measures the Textarea's committed rows at the current width on resize. That
 also works inside a measurable group with a definite width. If typing changes
-the trailing Textarea's height, a single filling TextView or vertical Scrollable
-can resize in the same frame. Other filling panes update on the next frame.
-[Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
+the trailing Textarea's height, a single filling TextView, vertical Scrollable
+or vertical VirtualList can resize in the same frame. Other filling panes update
+on the next frame.
+[Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
 children of one Column.

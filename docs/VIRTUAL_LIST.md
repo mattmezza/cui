@@ -156,6 +156,17 @@ the remaining height of a definite Column. The list calculates the visible
 items and scrollbar on the resize step.
 [Fit a scrolling workspace](SCROLL.md#fill-the-height-of-a-retained-workspace)
 
+For an inbox with a reply composer below it, make the vertical VirtualList
+the only height-filling child of an ordinary Column with a definite height.
+Set the list to `-1, -1` and put an auto-growing Textarea after it. The
+list reallocates its viewport, rows and scrollbar in the same frame as a
+reply edit. If the new space clamps the scroll offset, read the resolved
+value from the regular retained Change event or `cui_bridge_get_value`.
+The mounted row window keeps its usual one-item overscan and supports
+accessibility reveal there. An initially zero-height submission can
+reopen on the next frame.
+[Set up the composer](TEXTAREA.md#reflow-a-retained-textarea)
+
 A positive width fixes the list's width. Width zero or unresolved fill uses
 300 logical pixels. Height zero or unresolved fill uses 160. At a definite
 zero allocation on either axis, the list omits its viewport and ends any

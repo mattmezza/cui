@@ -142,15 +142,26 @@ of rows for the largest viewport the Column can allocate. The top of the
 interval accounts for a larger viewport clamping the offset back from the end.
 Final clipping limits both paint and link targets. Wrapped-table TextViews in
 this retained path have no application action slots. The editor and document
-reduce input once, in their existing order. Other viewport families request
-another frame when the committed editor height differs from the reservation.
+reduce input once, in their existing order.
 [TextView example](../TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)
+
+A vertical retained VirtualList submits the keyed window for the largest
+possible height around the reduced scroll offset, using a local origin for
+row coordinates. During layout, Core uses the final height and clamped
+offset to keep only the rows in the normal visible window plus overscan.
+Only that window contributes row bounds, paint, hit regions and semantics.
+Core publishes the clamped offset and viewport together. A wheel delta
+released by a nested control can still schedule a fresh virtual window
+after submission, as in an ordinary VirtualList.
+[VirtualList setup](../VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
+
+Other viewport families request another frame when the committed editor
+height differs from the reservation.
 
 The existing Core scroll-body constraint is a reference for this order.
 Its V2 API allocates height from completed intrinsic peers and a footer,
 then clamps offsets and projects scrollbar geometry before publishing the
-frame. It uses the stored layout tree without replaying input. A virtualized
-viewport will also need to prepare items that can enter the resolved clip.
+frame. It uses the stored layout tree without replaying input.
 [Scroll-body contract](../SCROLL_LAYOUT.md)
 
 ## Acceptance

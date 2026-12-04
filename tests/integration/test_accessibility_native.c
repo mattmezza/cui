@@ -596,8 +596,9 @@ static int provider(int commands, int output) {
             assert(cui_set_semantic_toggle_button_v1(ui, 790, true));
         node(ui, 43, CUI_ROLE_CHECKBOX, "Native checkbox", (cui_rect){20, 75, 130, 30}, false,
              &state.checked, NULL);
-        node(ui, 44, CUI_ROLE_LABEL, "Native label", (cui_rect){170, 75, 100, 30}, false, NULL,
-             NULL);
+        if (present)
+            node(ui, 44, CUI_ROLE_LABEL, "Native label", (cui_rect){170, 75, 100, 30}, false, NULL,
+                 NULL);
         cui_set_semantic_details(
             ui, 43,
             (cui_semantic_details){
@@ -927,6 +928,33 @@ static void test_focused_text(AtspiAccessible *desktop, int commands, int output
     assert(native_has_state(single, ATSPI_STATE_EDITABLE));
     g_object_unref(single);
     g_object_unref(multi);
+}
+
+static void assert_checkbox_relations(AtspiAccessible *checkbox, bool label_present) {
+    GError *error = NULL;
+    GArray *relations = atspi_accessible_get_relation_set(checkbox, &error);
+    assert(relations && !error);
+    unsigned controls = 0, labels = 0;
+    for (unsigned i = 0; i < relations->len; ++i) {
+        AtspiRelation *relation = g_array_index(relations, AtspiRelation *, i);
+        AtspiRelationType type = atspi_relation_get_relation_type(relation);
+        if (type != ATSPI_RELATION_CONTROLLER_FOR && type != ATSPI_RELATION_LABELLED_BY)
+            continue;
+        assert(atspi_relation_get_n_targets(relation) == 1);
+        AtspiAccessible *target = atspi_relation_get_target(relation, 0);
+        assert(target && atspi_accessible_get_role(target, &error) == ATSPI_ROLE_LABEL && !error);
+        char *name = atspi_accessible_get_name(target, &error);
+        assert(name && !error && !strcmp(name, "Native label"));
+        g_free(name);
+        g_object_unref(target);
+        if (type == ATSPI_RELATION_CONTROLLER_FOR)
+            controls++;
+        else
+            labels++;
+    }
+    assert(controls == (unsigned)label_present);
+    assert(labels == (unsigned)label_present);
+    g_array_unref(relations);
 }
 
 #ifdef CUI_A11Y_TEST_CHOICES
@@ -1719,23 +1747,7 @@ int main(int argc, char **argv) {
     AtspiStateSet *states = atspi_accessible_get_state_set(checkbox);
     assert(atspi_state_set_contains(states, ATSPI_STATE_CHECKED));
     g_object_unref(states);
-    GArray *relations = atspi_accessible_get_relation_set(checkbox, &error);
-    assert(relations && !error && relations->len > 0);
-    bool controller = false;
-    for (unsigned i = 0; i < relations->len; ++i) {
-        AtspiRelation *relation = g_array_index(relations, AtspiRelation *, i);
-        if (atspi_relation_get_relation_type(relation) == ATSPI_RELATION_CONTROLLER_FOR) {
-            assert(atspi_relation_get_n_targets(relation) == 1);
-            AtspiAccessible *target = atspi_relation_get_target(relation, 0);
-            char *name = atspi_accessible_get_name(target, &error);
-            assert(!error && strcmp(name, "Native label") == 0);
-            g_free(name);
-            g_object_unref(target);
-            controller = true;
-        }
-    }
-    assert(controller);
-    g_array_unref(relations);
+    assert_checkbox_relations(checkbox, true);
     AtspiAccessible *time = find(desktop, "Departure time", 0);
     assert(time && atspi_accessible_get_role(time, &error) == ATSPI_ROLE_DATE_EDITOR && !error);
     char *description = atspi_accessible_get_description(time, &error);
@@ -1851,8 +1863,13 @@ int main(int argc, char **argv) {
     sleep_ms(150);
     AtspiAccessible *removed = find(desktop, "Native button", 0);
     assert(!removed);
+    g_object_unref(checkbox);
+    checkbox = wait_for_choice(desktop, "Native checkbox");
+    assert(checkbox);
+    assert_checkbox_relations(checkbox, false);
     assert(write(command[1], "n", 1) == 1);
     sleep_ms(150);
+    assert_checkbox_relations(checkbox, true);
     test_modal_visibility(desktop, command[1], output[0]);
     AtspiAccessible *replacement = find(desktop, "Native button", 0);
     assert(replacement);

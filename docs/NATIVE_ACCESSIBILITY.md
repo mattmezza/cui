@@ -41,8 +41,8 @@ harness rather than the installation/package entry point.
 Use `--cache PATH` and `-DACCESSKIT_CACHE=PATH` together for another private cache.
 Nothing installs globally. The script verifies the archive, every cached source
 file and Cargo.lock, and uses `cargo build --release --locked`. A private Cargo
-path override adds popup and disclosure states to the locked `accesskit_atspi_common` crate.
-The override keeps the locked dependency graph. The local extensions have
+path override extends the states, relations and text operations in the pinned
+adapter. The override keeps the locked dependency graph. The local extensions have
 checksums in `backends/accesskit/extension.json` and the cache's
 `cui-extension.json`. [Cargo path overrides](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#paths-overrides)
 See [dependency metadata](../third_party/accesskit/README.md) for licenses and
@@ -487,6 +487,21 @@ virtual workspace. Document-wide ranges and scroll actions for other scrolling
 component families remain open.
 See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
+### Label relationships
+
+The optional Linux adapter exposes `cui_semantic_details.labelled_by` as
+AT-SPI LabelledBy when the target is present in the exported tree. This
+applies to controls associated with a [Form label](FORMS.md) and to composed
+dialogs with a semantic title. The relation disappears when the target is
+removed or excluded from the accessible tree. `controls` continues to expose
+ControllerFor. Reverse LabelFor queries are outside the current mapping.
+
+The private AT-SPI fixture checks that both forward relations resolve to the
+same Label, disappear when it is removed and return when it is mounted again.
+The tested libAT-SPI 2.62.1 warns about AccessKit's cache signal signatures.
+Direct queries and actions pass after explicit cache refresh. Cache and
+physical screen-reader compatibility remain open.
+
 ### Scrollbar value
 
 Visible, enabled bars that use the shared Scrollbar reducer expose an AT-SPI
@@ -521,12 +536,6 @@ A private Linux test also reveals a named overscan row in a retained VirtualList
 It checks the row's movement into the viewport, one Change notification and
 unchanged focus. Rows outside the mounted window remain absent from the tree.
 [VirtualList usage](VIRTUAL_LIST.md#reveal-a-mounted-row-with-assistive-technology)
-
-Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
-`relation_set` does not export LabelledBy. The tree stores labelled-by references,
-but an AT-SPI LabelledBy claim would be false. Installed libAT-SPI 2.62.1 also
-warns about AccessKit's cache signal signatures; direct query/actions pass after
-explicit cache refresh. Cache/screen-reader compatibility remains a limitation.
 
 ### Reveal a message in a conversation
 
@@ -667,10 +676,11 @@ atomic string/node capacity failure, configured larger capacity, generations,
 missing/stale/disabled/modal targets, invalid actions, threaded mailbox overflow,
 Core backpressure, exactly-once drain and boolean coalescing. Private counters
 check release exactly once after repeated create/destroy and async native teardown.
-The real native test queries roles, screen extents, ControllerFor target and checked
-state; requests Component Focus/Action Click and observes actual Core effects;
-checks disabled actions and removed/reintroduced nodes. It observes Enabled and
-Sensitive state changes when a Button is disabled and re-enabled. It also
+The real native test queries roles, screen extents, ControllerFor and LabelledBy
+targets and checked state. It requests Component Focus and Action Click and
+observes the Core effects. It checks disabled actions and removed and restored
+nodes. It observes Enabled and Sensitive state changes when a Button is disabled
+and re-enabled. It also
 checks the state of a disabled text field and Menu row and an enabled read-only
 Slider. It holds a real native action pending during destruction and verifies
 wake runs off the UI thread. The frame label is

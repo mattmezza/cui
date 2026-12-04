@@ -382,6 +382,11 @@ an ordinary action from a toggle that is off. Toggle and ToggleGroup publish
 pressed state automatically. The gallery and optional Linux AT-SPI provider
 expose it for the Button role. See `docs/ACCESSIBILITY.md#toggle-buttons`.
 
+For a custom C control, set `cui_semantic_details.labelled_by` to the semantic
+label's ID. Styled Form associates its visible label automatically. The
+optional Linux AccessKit adapter exposes LabelledBy when the target is mounted
+in the accessible tree. See `docs/NATIVE_ACCESSIBILITY.md#label-relationships`.
+
 Linux AT-SPI reads shaped character bounds in a focused styled Combobox query.
 See `docs/NATIVE_ACCESSIBILITY.md#popup-triggers` for support and limits.
 

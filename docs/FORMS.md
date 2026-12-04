@@ -35,7 +35,9 @@ ID. `cui_form_associate_control` preserves its existing semantics while attachin
 field parent, label, description, required, invalid, and read-only metadata.
 Styled composition invokes it after the control callback. When rendering a custom
 base form, call it after submitting each control. Error text replaces the
-ordinary description when invalid, and styled forms use the danger token.
+ordinary description when invalid, and styled forms use the danger token. With
+the optional Linux provider, the associated semantic label is exposed through
+[AT-SPI LabelledBy](NATIVE_ACCESSIBILITY.md#label-relationships).
 
 For example, retain a `cui_edit` and `cui_input_state` in application state, and
 provide a control callback that calls `cui_input_ex` at the supplied width. Pass

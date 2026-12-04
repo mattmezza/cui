@@ -43,6 +43,7 @@ def main():
         for filename, key in (("atspi_states.rs", "atspi_state_patch_sha256"),
                               ("atspi_text_ranges.rs", "atspi_text_ranges_sha256"),
                               ("atspi_editable_text.rs", "atspi_editable_text_sha256"),
+                              ("atspi_relations.rs", "atspi_relations_sha256"),
                               ("cui_lifetime.rs", "shim_sha256")):
             patch = (notices / filename).read_bytes()
             assert patch == (ROOT / "backends/accesskit" / filename).read_bytes(), filename

@@ -1562,6 +1562,9 @@ subsets keep their compatibility checks and documented limitations.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
+   The optional Linux provider exposes explicit LabelledBy relations. A private
+   AT-SPI client verifies that labels resolve while mounted and that the relation
+   disappears and returns with the label. [Label relationships](docs/NATIVE_ACCESSIBILITY.md#label-relationships)
    An overflowing TextView can receive Tab focus and scroll with hidden bars.
    Headless C and Chromium verify line and page navigation, unchanged selection
    and return to the start of the document. [TextView keyboard scrolling](docs/TEXT_VIEW.md#scroll-a-document-with-the-keyboard)

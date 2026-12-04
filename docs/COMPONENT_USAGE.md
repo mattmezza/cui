@@ -732,7 +732,7 @@ Event API includes: `cui/cui_editor_events.h`.
 
 **Interaction:** cui_form_content_fn composes field controls; those controls supply action/change events.
 
-**Usage:** Describe associations and validation in fields, then handle events in control callbacks. Apply box typography to built-in labels, help and validation. Set Styled Form width to -1 to fit a definite, unclipped Column. Choose label orientation from the current width with cui_responsive_fits. In retained C use cui_bridge_set_visual_size with width -1 and cui_bridge_form_configure_layout_v1 to switch from stacked to inline labels at the form's own width.
+**Usage:** Describe associations and validation in fields, then handle events in control callbacks. Apply box typography to built-in labels, help and validation. Set Styled Form width to -1 to fit a definite, unclipped Column. Choose label orientation from the current width with cui_responsive_fits. In retained C use cui_bridge_set_visual_size with width -1 and cui_bridge_form_configure_layout_v1 to switch from stacked to inline labels at the form's own width. The optional Linux adapter exposes the label association as AT-SPI LabelledBy while its target is in the accessibility tree.
 
 API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 

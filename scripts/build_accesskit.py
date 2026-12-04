@@ -77,7 +77,7 @@ def prepare_override(cache, packages, crate, relative_path, patches, edit):
     return override
 
 
-def patch_atspi_node(original, states, ranges):
+def patch_atspi_node(original, states, ranges, relations):
     anchor = (b'        if state.is_read_only_supported() && state.is_read_only_or_disabled() {\n'
               b'            atspi_state.insert(State::ReadOnly);\n'
               b'        } else {\n'
@@ -85,7 +85,11 @@ def patch_atspi_node(original, states, ranges):
               b'        }\n')
     if original.count(anchor) != 1:
         raise RuntimeError('AT-SPI state extension has no unique replacement point')
-    return original.replace(anchor, states) + b'\n' + ranges
+    relation_anchor = b'            let mut relations = HashMap::new();\n'
+    if original.count(relation_anchor) != 1:
+        raise RuntimeError('AT-SPI relations extension has no unique insertion point')
+    patched = original.replace(anchor, states).replace(relation_anchor, relation_anchor + relations)
+    return patched + b'\n' + ranges
 
 
 def patch_editable_interface(original, patch):
@@ -144,9 +148,10 @@ def main():
     states = verified_patch(extension, 'atspi_states.rs', 'atspi_state_patch_sha256')
     ranges = verified_patch(extension, 'atspi_text_ranges.rs', 'atspi_text_ranges_sha256')
     editable = verified_patch(extension, 'atspi_editable_text.rs', 'atspi_editable_text_sha256')
+    relations = verified_patch(extension, 'atspi_relations.rs', 'atspi_relations_sha256')
     overrides = [
         prepare_override(cache, packages, extension['atspi_common'], 'src/node.rs',
-                         (states, ranges), patch_atspi_node),
+                         (states, ranges, relations), patch_atspi_node),
         prepare_override(cache, packages, extension['accesskit_unix'],
                          'src/atspi/interfaces/editable_text.rs', (editable,), patch_editable_interface),
     ]

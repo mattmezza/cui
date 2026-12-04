@@ -32,7 +32,7 @@ if(NOT EXISTS "${receipt_path}")
 endif()
 file(READ "${receipt_path}" receipt)
 foreach(key shim_sha256 lib_rs_sha256 atspi_common accesskit_unix atspi_state_patch_sha256
-    atspi_text_ranges_sha256 atspi_editable_text_sha256)
+    atspi_text_ranges_sha256 atspi_editable_text_sha256 atspi_relations_sha256)
  string(JSON expected GET "${EXTENSION}" "${key}")
  string(JSON actual ERROR_VARIABLE parse_error GET "${receipt}" "${key}")
  if(parse_error OR NOT actual STREQUAL expected)
@@ -45,6 +45,8 @@ string(JSON ACCESSKIT_ATSPI_TEXT_RANGES_SHA256 GET "${EXTENSION}" atspi_text_ran
 string(JSON ACCESSKIT_ATSPI_EDITABLE_TEXT_SHA256 GET "${EXTENSION}" atspi_editable_text_sha256)
 cui_accesskit_verify("${CMAKE_CURRENT_LIST_DIR}/atspi_text_ranges.rs" "${ACCESSKIT_ATSPI_TEXT_RANGES_SHA256}")
 cui_accesskit_verify("${CMAKE_CURRENT_LIST_DIR}/atspi_editable_text.rs" "${ACCESSKIT_ATSPI_EDITABLE_TEXT_SHA256}")
+string(JSON ACCESSKIT_ATSPI_RELATIONS_SHA256 GET "${EXTENSION}" atspi_relations_sha256)
+cui_accesskit_verify("${CMAKE_CURRENT_LIST_DIR}/atspi_relations.rs" "${ACCESSKIT_ATSPI_RELATIONS_SHA256}")
 string(JSON ACCESSKIT_LIBRARY_SHA256 ERROR_VARIABLE parse_error GET "${receipt}" library_sha256)
 if(parse_error)
  message(FATAL_ERROR "Pinned AccessKit build receipt lacks a library checksum. Run scripts/build_accesskit.py.")
@@ -53,4 +55,5 @@ cui_accesskit_verify("${ACCESSKIT_ARCHIVE}" "${ACCESSKIT_LIBRARY_SHA256}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
  "${receipt_path}" "${ACCESSKIT_ARCHIVE}" "${CMAKE_CURRENT_LIST_DIR}/extension.json"
  "${CMAKE_CURRENT_LIST_DIR}/atspi_states.rs" "${CMAKE_CURRENT_LIST_DIR}/atspi_text_ranges.rs"
- "${CMAKE_CURRENT_LIST_DIR}/atspi_editable_text.rs" "${CMAKE_CURRENT_LIST_DIR}/cui_lifetime.rs")
+ "${CMAKE_CURRENT_LIST_DIR}/atspi_editable_text.rs" "${CMAKE_CURRENT_LIST_DIR}/atspi_relations.rs"
+ "${CMAKE_CURRENT_LIST_DIR}/cui_lifetime.rs")

@@ -6,5 +6,6 @@
   "atspi_state_patch_sha256": "2ca052e6aa5053985d4d482c946cdc18248168d1c284c1e180ec479fc6da2768",
   "accesskit_unix": "accesskit_unix-0.23.0",
   "atspi_text_ranges_sha256": "99e0d5b6d543c79c08ffc551f072af7ac92795a49b3d8322adda004cff4a2304",
-  "atspi_editable_text_sha256": "6e45a7b90994020d783393472b132b038fea6049bb157798e3a1d9237f146125"
+  "atspi_editable_text_sha256": "6e45a7b90994020d783393472b132b038fea6049bb157798e3a1d9237f146125",
+  "atspi_relations_sha256": "f807a51af690ba21c1fe8a96c8eb24e6656427ac778dd114fa58f4bc3d6de642"
 }

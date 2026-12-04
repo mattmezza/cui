@@ -90,6 +90,48 @@ static void wrapped_ranges(void) {
     cui_destroy(ui);
 }
 
+static void wrapped_height_survives_vertical_pressure(bool row) {
+    unsigned families = 0;
+    cui_context *ui =
+        cui_create((cui_config){.measure_styled = measure, .measure_user = &families});
+    assert(ui);
+    const float widths[] = {54, 96, 54, 54};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        const bool limited = i == 3;
+        assert(cui_begin_frame(ui, 160, 120, 0));
+        cui_begin_box(ui, 1, (cui_box){.width = widths[i], .height = 58, .gap = 6});
+        cui_begin_box(
+            ui, 2, (cui_box){.width = -1, .height = limited ? 25 : 0, .clip = limited, .row = row});
+        cui_begin_box(ui, 3, (cui_box){.width = widths[i] - 6});
+        assert(
+            cui_text_paragraph(ui, cui_string("WW WW"),
+                               (cui_text_paragraph_options){.font_size = 16, .line_height = 20}));
+        cui_end_box(ui);
+        if (row) {
+            cui_begin_box(ui, 5, (cui_box){.width = 6, .height = 24});
+            cui_end_box(ui);
+        }
+        cui_end_box(ui);
+        cui_begin_box(ui, 4, (cui_box){.width = -1, .height = 25});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        const cui_draw_list list = cui_end_frame(ui);
+        const cui_rect heading = cui_bounds(ui, 2), text = cui_bounds(ui, 3);
+        const float row_height = i == 1 ? 20 : 40;
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(cui_bounds(ui, 1).h == 58 && text.h == row_height);
+        const float heading_height = limited ? 25 : (row && i == 1) ? 24 : row_height;
+        assert(heading.h == heading_height);
+        assert(cui_bounds(ui, 4).y == heading.y + heading.h + 6);
+        if (!limited) {
+            assert(list.count == (i == 1 ? 1 : 2));
+            for (size_t row = 0; row < list.count; ++row)
+                valid_draw(&list.commands[row]);
+        }
+    }
+    cui_destroy(ui);
+}
+
 static cui_size measure_kerned(void *user, cui_str text, float size, cui_text_style style) {
     (void)user;
     (void)size;
@@ -720,6 +762,8 @@ static void renderer_snapshot(const char *path) {
 #endif
 int main(int argc, char **argv) {
     wrapped_ranges();
+    wrapped_height_survives_vertical_pressure(false);
+    wrapped_height_survives_vertical_pressure(true);
     kerned_word_survives_a_soft_wrap();
     paragraphs();
     failures();

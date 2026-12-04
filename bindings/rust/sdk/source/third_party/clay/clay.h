@@ -2685,7 +2685,11 @@ void Clay__CalculateFinalLayout(float deltaTime, bool useStoredBoundingBoxes, bo
         Clay__MeasureTextCacheItem *measureTextCacheItem = Clay__MeasureTextCached(&textElementData->text, &containerElement->textConfig);
         float lineHeight = containerElement->textConfig.lineHeight > 0 ? (float)containerElement->textConfig.lineHeight : textElementData->preferredDimensions.height;
 #ifdef CLAY_CUSTOM_TEXT_WRAP
-        if (CLAY_CUSTOM_TEXT_WRAP(context, containerElement, lineHeight, context->measureTextUserData)) continue;
+        if (CLAY_CUSTOM_TEXT_WRAP(context, containerElement, lineHeight, context->measureTextUserData)) {
+            // The final visual rows are the text's minimum height at this width.
+            containerElement->minDimensions.height = containerElement->dimensions.height;
+            continue;
+        }
 #endif
         Clay__WrapMeasuredText(context, containerElement, measureTextCacheItem, lineHeight, true);
     }
@@ -2724,25 +2728,31 @@ void Clay__CalculateFinalLayout(float deltaTime, bool useStoredBoundingBoxes, bo
         }
         dfsBuffer.length--;
 
-        // DFS node has been visited, this is on the way back up to the root
-        Clay_LayoutConfig *layoutConfig = &currentElement->config.layout;
-        if (layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT) {
-            // Resize any parent containers that have grown in height along their non layout axis
-            for (int32_t j = 0; j < currentElement->children.length; ++j) {
-                Clay_LayoutElement *childElement = Clay_LayoutElementArray_Get(&context->layoutElements, currentElement->children.elements[j]);
-                float childHeightWithPadding = CLAY__MAX(childElement->dimensions.height + layoutConfig->padding.top + layoutConfig->padding.bottom, currentElement->dimensions.height);
-                currentElement->dimensions.height = CLAY__MIN(CLAY__MAX(childHeightWithPadding, layoutConfig->sizing.height.size.minMax.min), layoutConfig->sizing.height.size.minMax.max);
-            }
-        } else if (layoutConfig->layoutDirection == CLAY_TOP_TO_BOTTOM) {
-            // Resizing along the layout axis
-            float contentHeight = (float)(layoutConfig->padding.top + layoutConfig->padding.bottom);
-            for (int32_t j = 0; j < currentElement->children.length; ++j) {
-                Clay_LayoutElement *childElement = Clay_LayoutElementArray_Get(&context->layoutElements, currentElement->children.elements[j]);
-                contentHeight += childElement->dimensions.height;
-            }
-            contentHeight += (float)(CLAY__MAX(currentElement->children.length - 1, 0) * layoutConfig->childGap);
-            currentElement->dimensions.height = CLAY__MIN(CLAY__MAX(contentHeight, layoutConfig->sizing.height.size.minMax.min), layoutConfig->sizing.height.size.minMax.max);
+        // Resolve heights on the way back up to the root.
+        Clay_LayoutConfig *layout = &currentElement->config.layout;
+        const bool row = layout->layoutDirection == CLAY_LEFT_TO_RIGHT;
+        const float padding = (float)(layout->padding.top + layout->padding.bottom);
+        float height = row ? currentElement->dimensions.height : padding;
+#ifdef CLAY_CUSTOM_TEXT_WRAP
+        float minimum = padding;
+#endif
+        for (int32_t j = 0; j < currentElement->children.length; ++j) {
+            const Clay_LayoutElement *child = Clay_LayoutElementArray_Get(&context->layoutElements, currentElement->children.elements[j]);
+            height = row ? CLAY__MAX(height, padding + child->dimensions.height) : height + child->dimensions.height;
+#ifdef CLAY_CUSTOM_TEXT_WRAP
+            minimum = row ? CLAY__MAX(minimum, padding + child->minDimensions.height) : minimum + child->minDimensions.height;
+#endif
         }
+        const float gap = row ? 0 : (float)(CLAY__MAX(currentElement->children.length - 1, 0) * layout->childGap);
+        const Clay_SizingAxis sizing = layout->sizing.height;
+        currentElement->dimensions.height = CLAY__MIN(CLAY__MAX(height + gap, sizing.size.minMax.min), sizing.size.minMax.max);
+#ifdef CLAY_CUSTOM_TEXT_WRAP
+        // Rebuild fit minima from the current rows before distributing vertical space.
+        // A clip, fixed size, percentage, or explicit maximum still bounds its subtree.
+        if (!currentElement->config.clip.vertical && sizing.type != CLAY__SIZING_TYPE_PERCENT) {
+            currentElement->minDimensions.height = CLAY__MIN(CLAY__MAX(minimum + gap, sizing.size.minMax.min), sizing.size.minMax.max);
+        }
+#endif
     }
 
     // Calculate sizing along the Y axis

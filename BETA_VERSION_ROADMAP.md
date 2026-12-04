@@ -682,6 +682,9 @@ checks nested defaults and activation-driven reflow in the workspace example.
 Retained C Labels can opt into per-line alignment, current-width wrapping and
 clipping. Headless tests verify wrapping and sibling height changes in the
 first frame after a resize, plus fixed-width clipping of unwrapped text.
+Wrapped paragraphs keep their full row height in content-sized parents when
+space is tight. Headless C verifies resize and clipping, and private SDL checks
+verify reflow when a variable-font Label switches between regular and condensed.
 Definite retained Columns reserve the wrapped height of ordinary and
 paragraph Labels before sizing a filling workspace. Headless C verifies the
 footer stays anchored on width and height changes, that fitting Labels keep

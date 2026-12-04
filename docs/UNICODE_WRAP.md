@@ -69,9 +69,11 @@ The two opt-in hooks in the pinned Clay header allow custom intrinsic width/mini
 and final wrapping after width sizing and before height propagation. Ordinary
 untracked text keeps its standard wrapping path. Core carries each submission's
 frame-owned metadata through layout and draw-list conversion. Its normal clipping,
-prepaint and bounds tracking operate on the resulting visual rows.
-Clipping/scroll container sizing retains the existing Core conventions; give text
-an explicit inner width when a scroll owner intentionally allows wider content.
+prepaint and bounds tracking operate on the resulting visual rows. Their full
+height contributes to the minimum height of content-sized Rows and Columns,
+so following controls start after the last row during a narrow resize. Explicit
+height limits and clipping remain effective. Give text an explicit inner width
+when a scroll owner intentionally allows wider content.
 
 Strict UTF-8 validation, grapheme preparation, geometry extraction, and conservative
 storage/element reservation finish before publication. Heap work and copied frame

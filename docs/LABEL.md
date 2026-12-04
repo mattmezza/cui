@@ -132,6 +132,9 @@ to fill each row up to the last grapheme or shaped-cluster boundary that fits.
 Choose one wrap flag, or leave both clear for word wrapping. With a growing
 or fixed width, set `CUI_BRIDGE_LABEL_CLIP_V1` to clip paint to the Label's
 bounds. Immediate C can choose the same policies with `cui_text_paragraph`.
+Content-sized parents reserve the complete visual rows before positioning
+following controls. To fit a fixed-height region, put the content in a scroll
+viewport or use a [line-limited preview](#limit-a-wrapping-label-to-a-few-lines).
 [Paragraph wrapping guide](TEXT.md#choose-how-a-paragraph-wraps) You can
 combine the two flags for a fixed-width title that keeps its original lines.
 A direct growing Label in a definite retained Row can share width with a growing

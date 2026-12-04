@@ -494,6 +494,9 @@ ordinary Column with a definite width, height `0`, a wrapping Label and
 an action Row. Its current height includes padding and the gap. A measurable
 nested pane in the action Row can use a fixed width or share its remaining width.
 See `docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content`.
+Content-sized Rows and Columns reserve the complete wrapped paragraph height.
+Use a scroll viewport or a line-limited Label when the region has a height limit.
+See `docs/LABEL.md#align-a-retained-label-at-its-allocated-width`.
 Letter spacing requires a tracking-capable provider. Fitting Rows and Columns
 of these controls also contribute their natural size. Input, Textarea and
 InputGroup can share a definite Row at width `-1` or reserve a fixed width.

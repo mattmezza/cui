@@ -269,7 +269,9 @@ static void check_width_toggle(workspace *view) {
 
     require(cui_bridge_set_text(view->app, view->title, "WW WW"));
     require(cui_bridge_set_text(view->app, view->note, "Keep this draft while changing fonts."));
-    set_comparison_width(view, 60);
+    const cui_bridge_label_layout_v1 layout = {
+        .struct_size = sizeof layout, .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1, .width = 60};
+    require(cui_bridge_label_configure_layout_v1(view->app, view->title, &layout));
     require(cui_bridge_step(view->app, .016f));
     verify(bounds(view, view->title).height == 64, "Regular heading should wrap to two rows.");
     click(view, view->width_toggle);

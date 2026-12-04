@@ -1488,9 +1488,13 @@ bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
 /* Resolved frame height with the supplied text defaults and no input submission. */
 bool cui_number_preferred_height(cui_context *, const cui_theme *, cui_number_options,
                                  cui_text_defaults_v2, float *);
-/* Preferred width of stock OtpInput cells, including their clamped group spacing. */
-bool cui_otp_preferred_width(const cui_theme *, size_t length, size_t groups, cui_design_size,
-                             float *);
+/* Stock OtpInput dimensions, including group spacing. Outputs are optional. */
+bool cui_otp_measure(const cui_theme *, size_t length, size_t groups, cui_design_size, float *width,
+                     float *height);
+static inline bool cui_otp_preferred_width(const cui_theme *theme, size_t length, size_t groups,
+                                           cui_design_size size, float *width) {
+    return width && cui_otp_measure(theme, length, groups, size, width, NULL);
+}
 /* Fit plain Empty copy in the same font and padding used during submission. */
 bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
                                cui_text_defaults_v2, float *);

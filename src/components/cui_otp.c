@@ -40,17 +40,23 @@ static cui_otp_geometry cui_otp_resolve_geometry(size_t length, cui_otp_options 
     return (cui_otp_geometry){size, gap, group_gap, groups, per_group};
 }
 
-bool cui_otp_preferred_width(const cui_theme *theme, size_t length, size_t groups,
-                             cui_design_size design_size, float *width) {
+bool cui_otp_measure(const cui_theme *theme, size_t length, size_t groups,
+                     cui_design_size design_size, float *width, float *height) {
     cui_otp_options options = {.groups = groups, .design_size = design_size};
-    if (!width || length > 256 || !cui_otp_resolve_design(theme, &options))
+    if (length > 256 || !cui_otp_resolve_design(theme, &options))
         return false;
     const cui_otp_geometry geometry = cui_otp_resolve_geometry(length, options);
-    size_t occupied = length ? (length + geometry.per_group - 1) / geometry.per_group : 0;
-    /* Core stores box gaps in whole logical units. Stock design gaps fit its range. */
-    *width = length * geometry.size + (length - occupied) * truncf(geometry.gap) +
-             (geometry.groups - 1) * truncf(geometry.group_gap);
-    return isfinite(*width);
+    if (width) {
+        size_t occupied = length ? (length + geometry.per_group - 1) / geometry.per_group : 0;
+        /* Core stores box gaps in whole logical units. Stock design gaps fit its range. */
+        *width = length * geometry.size + (length - occupied) * truncf(geometry.gap) +
+                 (geometry.groups - 1) * truncf(geometry.group_gap);
+        if (!isfinite(*width))
+            return false;
+    }
+    if (height)
+        *height = length ? geometry.size : 0;
+    return true;
 }
 
 static cui_otp_result cui_otp_common(cui_context *ui, cui_id id, const cui_theme *t,

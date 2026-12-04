@@ -1336,7 +1336,7 @@
       ],
       "state_ownership": "Caller owns step descriptors and size_t active step.",
       "interaction": "Legacy reducer updates the active index; additive navigation requests let the application validate and choose the next submitted index.",
-      "usage": "Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation. Step captions and status text inherit box typography in immediate and retained C. An explicit design size supplies the font size. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.",
+      "usage": "Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation. Step captions and status text inherit box typography in immediate and retained C. An explicit design size supplies the font size. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. Definite retained Columns reserve current Wrapped Fill and Centered Fill heights beside a growing viewport. An explicit height also works in any Fill mode.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
@@ -2030,7 +2030,7 @@
       ],
       "state_ownership": "Caller retains cui_otp_state and initialized character buffer.",
       "interaction": "cui_otp_result distinguishes changed and completion events.",
-      "usage": "Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit.",
+      "usage": "Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit. The current cell height contributes beside a filling viewport in a definite retained Column or Row.",
       "docs": [
         "docs/OTP.md",
         "docs/OTP_EVENTS.md",

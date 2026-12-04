@@ -38,6 +38,7 @@
 #include "../components/cui_sidebar_text_internal.h"
 #include "../components/cui_state_backgrounds_internal.h"
 #include "../components/cui_status_internal.h"
+#include "../components/cui_stepper_presentation_internal.h"
 #include "../components/cui_text_defaults_internal.h"
 #include "../components/cui_text_overflow_internal.h"
 #include "../components/cui_textarea_layout_internal.h"
@@ -65,7 +66,6 @@
 #include "cui/cui_scroll_events.h"
 #include "cui/cui_settings_events.h"
 #include "cui/cui_sidebar_events.h"
-#include "cui/cui_stepper_presentation.h"
 #include "cui/cui_table_events.h"
 #include "cui/cui_tree_events.h"
 #include "cui_bridge_internal.h"
@@ -1499,6 +1499,10 @@ static bool bridge_layout_kind(cui_bridge_kind kind) {
 static bool bridge_layout_floating(cui_bridge_kind kind) {
     return kind == CUI_BRIDGE_TOOLTIP || kind == CUI_BRIDGE_HOVER_CARD ||
            (kind >= CUI_BRIDGE_DIALOG && kind <= CUI_BRIDGE_POPOVER);
+}
+
+static bool bridge_empty_stepper(const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_STEPPER && !node->first_child;
 }
 
 static bool bridge_responsive_container(const cui_bridge_node_record *node) {
@@ -15292,6 +15296,31 @@ bridge_choice_selected_item(const cui_bridge_app *app, const cui_bridge_node_rec
                : NULL;
 }
 
+static cui_step bridge_stepper_item(const cui_bridge_node_record *item) {
+    return (cui_step){.title = cui_string(item->text),
+                      .description = cui_string(item->detail),
+                      .status = (cui_step_status)item->step_status,
+                      .disabled = item->disabled};
+}
+
+static cui_stepper_visual_options bridge_stepper_visual(const cui_bridge_node_record *node) {
+    return (cui_stepper_visual_options){.vertical = node->stepper_vertical,
+                                        .disabled = node->disabled,
+                                        .density = (cui_stepper_density)node->stepper_density,
+                                        .design_size = (cui_design_size)node->size};
+}
+
+static cui_stepper_presentation_options
+bridge_stepper_presentation(const cui_bridge_node_record *node) {
+    cui_stepper_layout layout = CUI_STEPPER_LAYOUT_FILL;
+    if (node->stepper_layout == BRIDGE_STEPPER_WRAPPED_FILL)
+        layout = CUI_STEPPER_LAYOUT_WRAPPED_FILL;
+    else if (node->stepper_layout == BRIDGE_STEPPER_CENTERED_FILL)
+        layout = CUI_STEPPER_LAYOUT_CENTERED_FILL;
+    return (cui_stepper_presentation_options){
+        .layout = layout, .width = node->visual_width, .height = node->visual_height};
+}
+
 static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
                                 float disclosure_width) {
     bool accordion = node->kind == CUI_BRIDGE_ACCORDION;
@@ -15317,10 +15346,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                                                         .label = cui_string(item->text),
                                                         .disabled = item->disabled,
                                                         .kind = CUI_MENU_ACTION};
-        scratch->steps[count] = (cui_step){.title = cui_string(item->text),
-                                           .description = cui_string(item->detail),
-                                           .status = (cui_step_status)item->step_status,
-                                           .disabled = item->disabled};
+        scratch->steps[count] = bridge_stepper_item(item);
         scratch->step_icons[count] =
             (cui_stepper_icon){.present = item->image_pixels != NULL,
                                .bitmap = {.pixels = item->image_pixels,
@@ -15546,26 +15572,15 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             bool changed;
             if (node->stepper_layout != BRIDGE_STEPPER_BUTTONS) {
                 bridge_stepper_request request = {current};
-                cui_stepper_visual_options options = {
-                    .vertical = node->stepper_vertical,
-                    .disabled = node->disabled,
-                    .density = (cui_stepper_density)node->stepper_density,
-                    .design_size = (cui_design_size)node->size,
-                    .icons = scratch->step_icons,
-                    .icon_count = count};
+                cui_stepper_visual_options options = bridge_stepper_visual(node);
+                options.icons = scratch->step_icons;
+                options.icon_count = count;
                 cui_stepper_navigation_handler handler = {bridge_stepper_requested, &request};
                 cui_stepper_navigation_result result;
                 if (node->stepper_layout >= BRIDGE_STEPPER_FILL) {
-                    cui_stepper_layout layout = CUI_STEPPER_LAYOUT_FILL;
-                    if (node->stepper_layout == BRIDGE_STEPPER_WRAPPED_FILL)
-                        layout = CUI_STEPPER_LAYOUT_WRAPPED_FILL;
-                    else if (node->stepper_layout == BRIDGE_STEPPER_CENTERED_FILL)
-                        layout = CUI_STEPPER_LAYOUT_CENTERED_FILL;
-                    cui_stepper_presentation_options presentation = {.layout = layout,
-                                                                     .width = node->visual_width,
-                                                                     .height = node->visual_height};
                     result = cui_stepper_present(app->ui, node->id, &app->theme, scratch->steps,
-                                                 count, current, options, presentation, handler);
+                                                 count, current, options,
+                                                 bridge_stepper_presentation(node), handler);
                     if (result.valid && request.requested != current)
                         cui_invalidate(app->ui);
                 } else
@@ -25570,12 +25585,16 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (node->kind == CUI_BRIDGE_TIME_FIELD)
         return bridge_time_measure(app, node, type, width, NULL);
     if (node->kind == CUI_BRIDGE_OTP_INPUT)
-        return cui_otp_preferred_width(&app->theme, node->otp_state.length,
-                                       cui_otp_options_default().groups, size, width);
+        return cui_otp_measure(&app->theme, node->otp_state.length,
+                               cui_otp_options_default().groups, size, width, NULL);
     if (node->kind == CUI_BRIDGE_RATING)
         return cui_rating_preferred_width(app->ui, &app->theme, bridge_rating_options(node), size,
                                           width);
     if (node->kind == CUI_BRIDGE_STEPPER) {
+        if (bridge_empty_stepper(node)) {
+            *width = 0;
+            return true;
+        }
         const float requested = bridge_row_requested_width(app, node);
         if (requested <= 0)
             return false;
@@ -25652,7 +25671,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     uint32_t count = 0;
     for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
-        if (bridge_layout_floating(child->kind))
+        if (bridge_layout_floating(child->kind) || bridge_empty_stepper(child))
             continue;
         float child_width;
         if (!bridge_measure_pane_width(app, child, type, &child_width))
@@ -25702,7 +25721,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     uint32_t growers = 0, children = 0;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (bridge_layout_floating(pane->kind))
+        if (bridge_layout_floating(pane->kind) || bridge_empty_stepper(pane))
             continue;
         if (bridge_row_requested_width(app, pane) == -1) {
             if (!bridge_responsive_container(pane) && pane->kind != CUI_BRIDGE_TEXT_VIEW &&
@@ -25720,7 +25739,7 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     bool has_content_sized_sibling = false;
     for (uint32_t child = row->first_child; child; child = app->nodes[child].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[child];
-        if (bridge_layout_floating(pane->kind))
+        if (bridge_layout_floating(pane->kind) || bridge_empty_stepper(pane))
             continue;
         const float requested = bridge_row_requested_width(app, pane);
         if (requested == -1)
@@ -25760,7 +25779,7 @@ static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_
     float remaining = inner;
     for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
-        if (slot == fitting || bridge_layout_floating(child->kind))
+        if (slot == fitting || bridge_layout_floating(child->kind) || bridge_empty_stepper(child))
             continue;
         switch (child->kind) {
         case CUI_BRIDGE_BUTTON:
@@ -26107,6 +26126,19 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return cui_rating_preferred_height(&app->theme, bridge_rating_options(child),
                                            (cui_design_size)child->size, child->rating != NULL,
                                            height);
+    if (child->kind == CUI_BRIDGE_OTP_INPUT)
+        return cui_otp_measure(&app->theme, child->otp_state.length,
+                               cui_otp_options_default().groups, (cui_design_size)child->size, NULL,
+                               height);
+    if (child->kind == CUI_BRIDGE_STEPPER && child->stepper_layout >= BRIDGE_STEPPER_FILL) {
+        cui_step steps[BRIDGE_GROUP_MAX_ITEMS];
+        size_t count = 0;
+        for (uint32_t part = child->first_child; part; part = app->nodes[part].next_sibling)
+            steps[count++] = bridge_stepper_item(&app->nodes[part]);
+        return cui_stepper_presentation_height(
+            app->ui, &app->theme, steps, count, bridge_stepper_visual(child),
+            bridge_stepper_presentation(child), defaults, width, height);
+    }
     if (child->kind == CUI_BRIDGE_INPUT_GROUP || child->kind == CUI_BRIDGE_NUMBER_INPUT)
         return bridge_measure_grouped_editor_height(app, child, defaults, width, height);
     if (child->kind == CUI_BRIDGE_PROGRESS)
@@ -26171,7 +26203,7 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
     bool needs_intrinsic_width = false;
     for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
-        if (bridge_layout_floating(child->kind))
+        if (bridge_layout_floating(child->kind) || bridge_empty_stepper(child))
             continue;
         const float requested = bridge_row_requested_width(app, child);
         const bool growing = requested < 0;
@@ -26216,7 +26248,7 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
             if (growing && available == 0 &&
                 (child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                  child->kind == CUI_BRIDGE_PROGRESS || child->kind == CUI_BRIDGE_SLIDER ||
-                 child->kind == CUI_BRIDGE_SLIDER_MODEL))
+                 child->kind == CUI_BRIDGE_SLIDER_MODEL || child->kind == CUI_BRIDGE_STEPPER))
                 continue;
             if ((bridge_stock_choice(child->kind) || bridge_fitting_status_label(child->kind)) &&
                 requested == 0) {
@@ -26433,7 +26465,7 @@ static bool bridge_measure_flow_container_height(
         if (bridge_layout_floating(child->kind))
             continue;
         const float available = responsive ? widths[pane++] : inner;
-        if (responsive && available == 0)
+        if ((responsive && available == 0) || bridge_empty_stepper(child))
             continue;
         float taken;
         if (!bridge_measure_flow_child_height(app, child, type, available, responsive, intrinsics,
@@ -26461,6 +26493,8 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_SLIDER || pane->kind == CUI_BRIDGE_SLIDER_MODEL ||
            pane->kind == CUI_BRIDGE_RATING || pane->kind == CUI_BRIDGE_COLOR_PICKER ||
            pane->kind == CUI_BRIDGE_CALENDAR || pane->kind == CUI_BRIDGE_TIME_FIELD ||
+           pane->kind == CUI_BRIDGE_OTP_INPUT ||
+           (pane->kind == CUI_BRIDGE_STEPPER && pane->stepper_layout >= BRIDGE_STEPPER_FILL) ||
            bridge_calendar_popup_kind(pane->kind) || bridge_stock_choice(pane->kind) ||
            bridge_fitting_status_label(pane->kind) || bridge_fixed_media_kind(pane->kind) ||
            bridge_bounded_popup_kind(pane->kind) ||
@@ -26486,7 +26520,7 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
     for (uint32_t child = column->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *pane = &app->nodes[child];
         pane->flow_height_reservation = -1;
-        if (bridge_layout_floating(pane->kind))
+        if (bridge_layout_floating(pane->kind) || bridge_empty_stepper(pane))
             continue;
         ++children;
         if (bridge_fills_layout_height(app, pane))

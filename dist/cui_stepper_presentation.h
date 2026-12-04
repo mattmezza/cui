@@ -65,7 +65,6 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *, cui_id, const c
 #include "cui_stepper_navigation.h"
 /* src/components/cui_stepper_presentation.c */
 /* SPDX-License-Identifier: MIT */
-
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_PREPAINT_BOUNDS_INTERNAL_H
 #define CUI_PREPAINT_BOUNDS_INTERNAL_H
@@ -90,6 +89,146 @@ void cui_core_prepaint_text_scroll(cui_prepaint_writer *, cui_id, cui_size offse
 enum { CUI_FOCUSED_TEXT_MAX_LINES = 256 };
 size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, size_t count);
 #endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TEXT_PAINT_INTERNAL_H
+#define CUI_TEXT_PAINT_INTERNAL_H
+
+#include <math.h>
+
+/* Apply the explicit fields of a validated typography scope. */
+cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
+                                                  cui_text_defaults_v2 local);
+/* Validate all of the source and borrow only the bytes before its first break. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line);
+bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Preferred line width and longest unbreakable width for untracked text.
+ * Either output may be omitted. */
+bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
+                                  cui_text_style, float *preferred, float *minimum);
+/* Natural width used by ordinary untracked text during layout. Does not
+ * submit boxes, text or input. */
+bool cui_core_preferred_text_width(cui_context *, cui_str, float size, float line_height,
+                                   cui_text_style, float *width);
+/* Flow height of ordinary untracked text in a fitting box with this width as
+ * its available space. Preserves legacy word minima and hard-line behavior. */
+bool cui_core_measure_fitting_text_height(cui_context *, cui_str, float size, float line_height,
+                                          cui_text_style, float width, float *height);
+/* Widest hard line at the ordinary paragraph painter's natural width. */
+bool cui_core_preferred_paragraph_width(cui_context *, cui_str, float size, float line_height,
+                                        cui_text_style, bool wrap, float *width);
+/* Height at a definite positive width, using the paragraph painter's exact
+ * hard breaks, row metrics and wrap decisions. Does not submit elements. */
+bool cui_core_measure_paragraph_height(cui_context *, cui_str, float size, float line_height,
+                                       cui_text_style, cui_text_wrap_mode, float width,
+                                       float *height);
+
+/* The matching definite-width preview height, without submitting a box. */
+bool cui_core_measure_clamped_height(cui_context *, cui_str, cui_text_clamp_options, float *);
+
+/* Match the ordinary and letter-spaced paths in cui_text_ex. */
+static inline bool cui_core_preferred_wrapped_text_width(cui_context *ui, cui_str text, float size,
+                                                         float line_height, cui_text_style style,
+                                                         float *width) {
+    if (style.letter_spacing != 0)
+        return cui_core_preferred_paragraph_width(ui, text, size, line_height, style, true, width);
+    return cui_core_preferred_text_width(ui, text, size, line_height, style, width);
+}
+
+static inline bool cui_core_measure_wrapped_text_height(cui_context *ui, cui_str text, float size,
+                                                        float line_height, cui_text_style style,
+                                                        float width, float *height) {
+    return style.letter_spacing != 0
+               ? cui_core_measure_paragraph_height(ui, text, size, line_height, style,
+                                                   CUI_TEXT_WRAP_WORDS, width, height)
+               : cui_core_measure_fitting_text_height(ui, text, size, line_height, style, width,
+                                                      height);
+}
+
+/* use_parent_width constrains the paragraph to its width-bearing box. */
+bool cui_core_text_paragraph_painted(cui_context *, cui_str, float, float, cui_text_style,
+                                     cui_text_wrap_mode, cui_text_align, cui_text_paint,
+                                     bool use_parent_width);
+
+static inline bool cui_text_paint_valid(cui_text_paint p, bool resolved) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.stop_count == 0;
+    if (p.kind != CUI_TEXT_PAINT_LINEAR || !p.stops || p.stop_count < 2 || p.stop_count > 8 ||
+        p.anchor < CUI_TEXT_ANCHOR_BLOCK || p.anchor > CUI_TEXT_ANCHOR_LINE || !isfinite(p.x0) ||
+        !isfinite(p.y0) || !isfinite(p.x1) || !isfinite(p.y1))
+        return false;
+    if (!resolved && (p.x0 < 0 || p.x0 > 1 || p.y0 < 0 || p.y0 > 1 || p.x1 < 0 || p.x1 > 1 ||
+                      p.y1 < 0 || p.y1 > 1 || (p.x0 == p.x1 && p.y0 == p.y1)))
+        return false;
+    float previous = 0;
+    for (size_t i = 0; i < p.stop_count; ++i) {
+        float at = p.stops[i].position;
+        if (!isfinite(at) || at < previous || at > 1)
+            return false;
+        previous = at;
+    }
+    return true;
+}
+static inline cui_text_paint cui_text_paint_resolve_axis(cui_text_paint p, cui_rect bounds) {
+    p.x0 = bounds.x + p.x0 * bounds.w;
+    p.y0 = bounds.y + p.y0 * bounds.h;
+    p.x1 = bounds.x + p.x1 * bounds.w;
+    p.y1 = bounds.y + p.y1 * bounds.h;
+    return p;
+}
+static inline cui_color cui_text_paint_sample(cui_text_paint p, double x, double y) {
+    if (p.kind == CUI_TEXT_PAINT_SOLID)
+        return p.color;
+    double dx = (double)p.x1 - p.x0, dy = (double)p.y1 - p.y0;
+    double length = dx * dx + dy * dy;
+    double t = length > 0 ? ((x - p.x0) * dx + (y - p.y0) * dy) / length : 1;
+    size_t right = 0;
+    while (right < p.stop_count && p.stops[right].position <= t)
+        ++right;
+    if (!right)
+        return p.stops[0].color;
+    if (right == p.stop_count)
+        return p.stops[right - 1].color;
+    cui_text_gradient_stop a = p.stops[right - 1], b = p.stops[right];
+    double f = (t - a.position) / (b.position - a.position);
+    double alpha = a.color.a + (b.color.a - a.color.a) * f;
+    if (alpha <= 0)
+        return (cui_color){0};
+    cui_color result;
+#define CUI_PAINT_CHANNEL(ch)                                                                      \
+    (uint8_t)lround(((1 - f) * a.color.ch * a.color.a + f * b.color.ch * b.color.a) / alpha)
+    result.r = CUI_PAINT_CHANNEL(r);
+    result.g = CUI_PAINT_CHANNEL(g);
+    result.b = CUI_PAINT_CHANNEL(b);
+#undef CUI_PAINT_CHANNEL
+    result.a = (uint8_t)lround(alpha);
+    return result;
+}
+static inline bool cui_text_tracking_supported(const cui_draw_list *list, bool supported) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->type == CUI_DRAW_TEXT && (!isfinite(c->text_style.letter_spacing) ||
+                                         (c->text_style.letter_spacing != 0 && !supported)))
+            return false;
+    }
+    return true;
+}
+static inline bool cui_text_paints_supported(const cui_draw_list *list, bool linear) {
+    for (size_t i = 0; i < list->count; ++i) {
+        const cui_draw_command *c = &list->commands[i];
+        if (c->text_paint.kind == CUI_TEXT_PAINT_SOLID) {
+            if (c->text_paint.stop_count)
+                return false;
+            continue;
+        }
+        if (!linear || c->type != CUI_DRAW_TEXT || c->text_color_count ||
+            !cui_text_paint_valid(c->text_paint, true))
+            return false;
+    }
+    return true;
+}
+#endif
+
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_TEXT_DEFAULTS_INTERNAL_H
@@ -255,6 +394,123 @@ static void cui_stepper_present_text(cui_context *ui, cui_str text, cui_control_
     }
 }
 
+typedef struct {
+    float side, thickness, scale, gap, font;
+    cui_control_label_type title, detail;
+} cui_stepper_presentation_metrics;
+
+static bool cui_stepper_resolve_design(const cui_theme *t, cui_stepper_visual_options o,
+                                       cui_design_metrics *design) {
+    return t && o.density >= CUI_STEPPER_DENSITY_MD && o.density <= CUI_STEPPER_DENSITY_LG &&
+           o.design_size >= CUI_DESIGN_INHERIT && o.design_size <= CUI_DESIGN_9XL &&
+           (o.design_size == CUI_DESIGN_INHERIT ||
+            cui_design_measure(o.design_size, t->font_size / 16, design));
+}
+
+static cui_stepper_presentation_metrics
+cui_stepper_resolve_presentation(cui_context *ui, const cui_theme *t, cui_stepper_visual_options o,
+                                 cui_design_metrics design, cui_text_defaults_v2 defaults) {
+    const float side = o.density == CUI_STEPPER_DENSITY_XS   ? 8
+                       : o.density == CUI_STEPPER_DENSITY_SM ? 18
+                       : o.density == CUI_STEPPER_DENSITY_LG ? 32
+                                                             : 24;
+    const float thickness = o.density == CUI_STEPPER_DENSITY_XS   ? 1.5f
+                            : o.density == CUI_STEPPER_DENSITY_LG ? 3
+                                                                  : 2;
+    const bool inherit_size = o.design_size == CUI_DESIGN_INHERIT;
+    const float scale = inherit_size ? 1 : design.indicator_size / 16;
+    const float gap = inherit_size ? 4 : design.gap;
+    const float font = inherit_size ? t->font_size : design.font_size;
+    const cui_control_label_type title =
+        cui_control_label_typography(ui, defaults, font, 0, inherit_size);
+    const cui_control_label_type detail =
+        cui_control_label_typography(ui, defaults, title.size * .8f, 0, false);
+    return (cui_stepper_presentation_metrics){
+        side * scale, thickness * scale, scale, gap, font, title, detail};
+}
+
+static bool cui_stepper_wraps(cui_stepper_layout layout) {
+    return layout == CUI_STEPPER_LAYOUT_CENTERED_FILL || layout == CUI_STEPPER_LAYOUT_WRAPPED_FILL;
+}
+
+static cui_box cui_stepper_fill_lane(cui_stepper_presentation_options p, bool vertical,
+                                     size_t count, size_t i, float gap, float scale) {
+    const bool has_next = i + 1 < count;
+    cui_box lane = {.width = vertical || has_next ? -1 : 0,
+                    .height = vertical && p.height > 0 && has_next ? -1 : 0};
+    if (!cui_stepper_wraps(p.layout))
+        return lane;
+    const bool centered = p.layout == CUI_STEPPER_LAYOUT_CENTERED_FILL;
+    if (!vertical) {
+        lane.width = 1.0f / (float)count;
+        lane.width_percent = true;
+        lane.custom_padding = true;
+        if (centered && count > 1) {
+            lane.padding_edges.left = gap / 2;
+            lane.padding_edges.right = gap / 2;
+        } else
+            lane.padding_edges.right = has_next ? gap : 0;
+    } else if (centered && count > 1) {
+        lane.height = p.height > 0 ? -1 : 0;
+        lane.custom_padding = true;
+        lane.padding_edges.top = 8 * scale;
+        lane.padding_edges.bottom = 8 * scale;
+    } else if (has_next) {
+        lane.custom_padding = true;
+        lane.padding_edges.bottom = 16 * scale;
+    }
+    return lane;
+}
+
+bool cui_stepper_presentation_height(cui_context *ui, const cui_theme *t, const cui_step *steps,
+                                     size_t count, cui_stepper_visual_options o,
+                                     cui_stepper_presentation_options p,
+                                     cui_text_defaults_v2 defaults, float available,
+                                     float *height) {
+    *height = 0;
+    if (!count)
+        return true;
+    if (p.height > 0) {
+        *height = p.height;
+        return true;
+    }
+    const float width = p.width > 0 ? p.width : available;
+    cui_design_metrics design = {0};
+    if (!cui_stepper_wraps(p.layout) || width <= 0 || !cui_stepper_resolve_design(t, o, &design))
+        return false;
+    cui_stepper_presentation_metrics metrics =
+        cui_stepper_resolve_presentation(ui, t, o, design, defaults);
+    const float caption_gap = truncf(metrics.gap);
+    for (size_t i = 0; i < count; ++i) {
+        cui_box lane = cui_stepper_fill_lane(p, o.vertical, count, i, metrics.gap, metrics.scale);
+        float text_width =
+            o.vertical ? width - metrics.side - truncf(metrics.gap * 2) : width * lane.width;
+        text_width -= truncf(lane.padding_edges.left) + truncf(lane.padding_edges.right);
+        const cui_str captions[] = {steps[i].title, steps[i].description,
+                                    steps[i].status == CUI_STEP_ERROR ? cui_string("Error")
+                                                                      : (cui_str){0}};
+        float text_height = 0;
+        unsigned labels = 0;
+        for (unsigned j = 0; j < 3; ++j) {
+            if (!captions[j].length)
+                continue;
+            const cui_control_label_type type = j ? metrics.detail : metrics.title;
+            float measured;
+            if (!cui_core_measure_paragraph_height(ui, captions[j], type.size, type.line_height,
+                                                   type.style, CUI_TEXT_WRAP_WORDS,
+                                                   fmaxf(1, text_width), &measured))
+                return false;
+            text_height += measured + (labels++ ? caption_gap : 0);
+        }
+        if (o.vertical)
+            *height += fmaxf(text_height, metrics.side) + truncf(lane.padding_edges.top) +
+                       truncf(lane.padding_edges.bottom);
+        else
+            *height = fmaxf(*height, metrics.side + caption_gap + text_height);
+    }
+    return isfinite(*height);
+}
+
 cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, const cui_theme *t,
                                                   const cui_step *steps, size_t count,
                                                   size_t selected, cui_stepper_visual_options o,
@@ -264,19 +520,15 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, co
         !isfinite(p.width) || !isfinite(p.height) || p.width < 0 || p.height < 0 ||
         (p.layout == CUI_STEPPER_LAYOUT_CONTENT && (p.width != 0 || p.height != 0)))
         return (cui_stepper_navigation_result){0};
-    if (!t || o.density < CUI_STEPPER_DENSITY_MD || o.density > CUI_STEPPER_DENSITY_LG ||
-        count > 100 || (o.icons ? o.icon_count != count : o.icon_count != 0))
-        return (cui_stepper_navigation_result){0};
     cui_design_metrics design = {0};
-    if (o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL ||
-        (o.design_size != CUI_DESIGN_INHERIT &&
-         !cui_design_measure(o.design_size, t->font_size / 16, &design)))
+    if (!cui_stepper_resolve_design(t, o, &design) || count > 100 ||
+        (o.icons ? o.icon_count != count : o.icon_count != 0))
         return (cui_stepper_navigation_result){0};
     for (size_t i = 0; o.icons && i < count; ++i)
         if (o.icons[i].present && !cui_bitmap_valid(o.icons[i].bitmap))
             return (cui_stepper_navigation_result){0};
     bool centered = p.layout == CUI_STEPPER_LAYOUT_CENTERED_FILL;
-    bool wrapped = centered || p.layout == CUI_STEPPER_LAYOUT_WRAPPED_FILL;
+    bool wrapped = cui_stepper_wraps(p.layout);
     cui_text_align text_align =
         centered && !o.vertical ? CUI_TEXT_ALIGN_CENTER : CUI_TEXT_ALIGN_LEFT;
     if (wrapped) {
@@ -295,24 +547,11 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, co
         cui_base_stepper_navigation(ui, id, steps, count, selected, o.disabled, handler);
     if (!result.valid)
         return result;
-    float side = o.density == CUI_STEPPER_DENSITY_XS   ? 8
-                 : o.density == CUI_STEPPER_DENSITY_SM ? 18
-                 : o.density == CUI_STEPPER_DENSITY_LG ? 32
-                                                       : 24;
-    float thickness = o.density == CUI_STEPPER_DENSITY_XS   ? 1.5f
-                      : o.density == CUI_STEPPER_DENSITY_LG ? 3
-                                                            : 2;
-    float scale = o.design_size == CUI_DESIGN_INHERIT ? 1 : design.indicator_size / 16;
-    float gap = o.design_size == CUI_DESIGN_INHERIT ? 4 : design.gap;
-    const bool inherit_size = o.design_size == CUI_DESIGN_INHERIT;
-    const float font = inherit_size ? t->font_size : design.font_size;
-    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    const cui_control_label_type title =
-        cui_control_label_typography(ui, defaults, font, 0, inherit_size);
-    const cui_control_label_type detail =
-        cui_control_label_typography(ui, defaults, title.size * .8f, 0, false);
-    side *= scale;
-    thickness *= scale;
+    const cui_stepper_presentation_metrics metrics =
+        cui_stepper_resolve_presentation(ui, t, o, design, cui_get_text_defaults_v2(ui));
+    const float side = metrics.side, thickness = metrics.thickness, scale = metrics.scale,
+                gap = metrics.gap, font = metrics.font;
+    const cui_control_label_type title = metrics.title, detail = metrics.detail;
     bool fill = p.layout != CUI_STEPPER_LAYOUT_CONTENT;
     cui_stepper_indicator_palette colors =
         p.custom_palette
@@ -347,29 +586,8 @@ cui_stepper_navigation_result cui_stepper_present(cui_context *ui, cui_id id, co
         cui_id trigger = cui_numeric_part_id(id, 1 + (unsigned)i);
         bool has_next = i + 1 < count;
         if (fill) {
-            cui_box lane = {.width = o.vertical || has_next ? -1 : 0,
-                            .height = o.vertical && p.height > 0 && has_next ? -1 : 0};
-            if (wrapped) {
-                if (!o.vertical) {
-                    lane.width = 1.0f / (float)count;
-                    lane.width_percent = true;
-                    lane.custom_padding = true;
-                    if (centered && count > 1) {
-                        lane.padding_edges.left = gap / 2;
-                        lane.padding_edges.right = gap / 2;
-                    } else
-                        lane.padding_edges.right = has_next ? gap : 0;
-                } else if (centered && count > 1) {
-                    lane.height = p.height > 0 ? -1 : 0;
-                    lane.custom_padding = true;
-                    lane.padding_edges.top = 8 * scale;
-                    lane.padding_edges.bottom = 8 * scale;
-                } else if (has_next) {
-                    lane.custom_padding = true;
-                    lane.padding_edges.bottom = 16 * scale;
-                }
-            }
-            cui_begin_box(ui, cui_numeric_part_id(id, 2000 + (unsigned)i), lane);
+            cui_begin_box(ui, cui_numeric_part_id(id, 2000 + (unsigned)i),
+                          cui_stepper_fill_lane(p, o.vertical, count, i, gap, scale));
         }
         if (fill && !centered && has_next) {
             cui_set_underlay_ex(ui,

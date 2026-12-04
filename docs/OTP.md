@@ -47,6 +47,11 @@ and group gaps. Changes to the viewport or field size affect the document in
 the same step. A fitting Column can hold the field and contribute its own
 padding to the Row.
 
+A definite retained Column also reserves the current cell height ahead of
+a filling viewport. The field can sit directly in the Column or inside a
+definite-width Row with automatic height. Size changes immediately resize
+the viewport and preserve the focused field and the entered digits.
+
 Use `cui_bridge_set_total` to set the target cell count and
 `cui_bridge_set_design_size` to set the size. The cells keep their square
 geometry. At widths too small for the field itself, use stacked panes or let

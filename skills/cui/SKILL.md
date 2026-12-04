@@ -549,6 +549,10 @@ Styled C can opt in with `cui_text_view_with_scroll_anchor_v1` and one zeroed
 `docs/TEXT_VIEW.md#keep-the-current-line-visible-as-text-reflows`.
 Rows reserve Rating marks and Clear, ordinary Slider widths, and fixed
 SliderModel lengths or cross-axis widths.
+Definite Columns reserve OtpInput cell height and the height of wrapped or
+centered Stepper lanes, including inside definite-width Rows. Any Stepper
+Fill mode can reserve a positive height. See
+`docs/RESPONSIVE_LAYOUT.md#fit-verification-steps-and-a-code-field-beside-a-viewport`.
 Fixed Chart, Table, DataTable, Tree, Form and DescriptionList widths also
 contribute. Proportional Overflow uses the Table's actual grid width.
 Rows reserve Avatar's diameter, Image's explicit, decoded or placeholder

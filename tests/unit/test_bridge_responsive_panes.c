@@ -2849,6 +2849,116 @@ static void reading_shares_width_with_stepper(void) {
     cui_bridge_destroy(app);
 }
 
+static void verification_steps_reserve_height(bool nested, bool vertical, bool centered) {
+    cui_bridge_status status;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 860,
+                                        .height = 880,
+                                        .max_nodes = 32};
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Release");
+    cui_bridge_node document = {0};
+    if (nested)
+        document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node row = nested ? add(app, root, CUI_BRIDGE_ROW, "Workflow") : root;
+    const cui_bridge_node steps = add(app, row, CUI_BRIDGE_STEPPER, "Publication status");
+    const cui_bridge_node first = add(app, steps, CUI_BRIDGE_ITEM, "Draft");
+    const cui_bridge_node second = add(app, steps, CUI_BRIDGE_ITEM, "Review");
+    const cui_bridge_node code_row = nested ? add(app, root, CUI_BRIDGE_ROW, "Verify") : root;
+    const cui_bridge_node code = add(app, code_row, CUI_BRIDGE_OTP_INPUT, "Verification code");
+    if (!nested)
+        document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_COLUMN, "Footer");
+    const cui_bridge_node unmounted = add(app, row, CUI_BRIDGE_STEPPER, "Upcoming steps");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_stepper_fill(app, unmounted, 0, 0, 120, 80) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 28) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Release notes and test results") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, first, "Prepare the release draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, second, "Review the publishing schedule") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, second,
+                                      "Read the full checklist and verify the links before "
+                                      "activating the release review.") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_step_status(app, second, CUI_STEP_ERROR) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, steps, first) == CUI_BRIDGE_OK);
+    if (nested) {
+        const cui_bridge_node marker = add(app, row, CUI_BRIDGE_COLUMN, "Marker");
+        const cui_bridge_node hint = add(app, code_row, CUI_BRIDGE_COLUMN, "Hint");
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, marker, 90, 18) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, code_row, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, hint, 16, 18) == CUI_BRIDGE_OK);
+    }
+    if (centered)
+        assert(cui_bridge_set_stepper_centered_fill_v1(app, steps, vertical, 0, 0, 0) ==
+               CUI_BRIDGE_OK);
+    else
+        assert(cui_bridge_set_stepper_wrapped_fill_v1(app, steps, vertical, 0, 0, 0) ==
+               CUI_BRIDGE_OK);
+    const cui_id review = cui_numeric_part_id(bridge_node(app, steps)->id, 2);
+    const cui_id code_id = bridge_node(app, code)->id;
+    float wide_height = 0;
+    for (unsigned phase = 0; phase < 3; ++phase) {
+        app->height = 880 - 25 * phase;
+        if (phase == 1) {
+            cui_focus(app->ui, review);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            const cui_bridge_text_defaults_v2 style = {
+                .struct_size = sizeof style,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 20,
+                .line_height = 28};
+            assert(cui_bridge_set_text_defaults_v2(app, row, &style) == CUI_BRIDGE_OK);
+        } else if (phase == 2) {
+            assert(cui_bridge_set_stepper_fill(app, steps, vertical, 0, 160, 116) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, code, CUI_BRIDGE_SIZE_2XL) == CUI_BRIDGE_OK);
+            cui_focus(app->ui, code_id);
+            assert(cui_bridge_queue_text(app, "7") == CUI_BRIDGE_OK);
+        }
+        step_width(app, phase ? 445 : 860);
+        const cui_bridge_rect document_box = bounds(app, document), stepper = bounds(app, steps);
+        const cui_bridge_rect workflow = nested ? bounds(app, row) : stepper;
+        const cui_bridge_rect otp = bounds(app, code), bottom = bounds(app, footer);
+        cui_bridge_rect omitted;
+        assert(cui_bridge_node_bounds(app, unmounted, &omitted) == CUI_BRIDGE_INVALID_STATE);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .02f);
+        assert(fabsf(document_box.height + workflow.height + otp.height + 52 - (app->height - 32)) <
+               .02f);
+        assert(fabsf(workflow.y + workflow.height + 8 - otp.y) < .02f);
+        if (!phase) {
+            assert(otp.height == 32);
+            wide_height = stepper.height;
+        } else if (phase == 1) {
+            assert(stepper.height > wide_height && cui_focused(app->ui) == review);
+            cui_bridge_notification_v1 notice;
+            char copied[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_value_notification_v1(
+                       app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1, &notice, copied,
+                       sizeof copied, &needed) == CUI_BRIDGE_OK);
+            assert(notice.node.slot == steps.slot && notice.payload.selected.slot == second.slot);
+        } else {
+            assert(stepper.height == 116 && otp.height > 32 && cui_focused(app->ui) == code_id);
+            cui_bridge_event_ex event;
+            char copied[24];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, copied, sizeof copied, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == code.slot);
+            assert(needed == sizeof "7" && !strcmp(copied, "7"));
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void reading_shares_width_with_virtual_list(bool horizontal) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -8863,6 +8973,10 @@ int main(void) {
     numeric_controls_reserve_height(true, true);
     reading_shares_height_with_vertical_slider();
     reading_shares_width_with_stepper();
+    verification_steps_reserve_height(false, false, true);
+    verification_steps_reserve_height(true, false, false);
+    verification_steps_reserve_height(false, true, false);
+    verification_steps_reserve_height(true, true, true);
     reading_shares_width_with_virtual_list(false);
     reading_shares_width_with_virtual_list(true);
     reading_reflows_beside_time();

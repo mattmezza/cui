@@ -1085,6 +1085,12 @@ with scoped fonts and line height, a padded tools Column, locale and
 precision changes, and a keyboard edit that changes the localized label
 height while preserving focus and emitting one Change through its queue.
 [TimeField layout](docs/TIME_FIELD_LOCALIZED.md#place-a-timefield-beside-a-growing-document)
+Definite retained Columns reserve the current height of Wrapped Fill and
+Centered Fill Stepper captions and OtpInput cells, including controls in
+auto-height Rows. Headless C covers each orientation, an Error caption,
+omitted empty steppers, a fixed Fill height, one selection and one input
+Change during resize.
+[Verification layout](docs/RESPONSIVE_LAYOUT.md#fit-verification-steps-and-a-code-field-beside-a-viewport)
 The workspace puts a Table beside wrapping project details. Headless C
 covers InputGroup resize and collapse with independent submission and addon
 activation.

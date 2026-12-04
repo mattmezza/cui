@@ -729,6 +729,25 @@ A typed SliderModel in the same Column reserves its fixed height, or can
 share the available height as a vertical parent-fill fader.
 [Controlled slider layout](BRIDGE_SLIDER_MODEL.md#share-height-in-a-retained-column)
 
+### Fit verification steps and a code field beside a viewport
+
+A definite retained Column can reserve room for an OtpInput and a Stepper
+above or below a filling document. Wrapped Fill and Centered Fill measure
+their captions at the current width, in either orientation. Any Fill mode
+can also reserve a positive height explicitly. A definite-width Row can
+hold either control and contribute its height to the surrounding Column.
+
+```c
+/* stages (Stepper), code (OtpInput), and notes (TextView) belong to column. */
+cui_bridge_set_gap(app, column, 8);
+cui_bridge_set_stepper_wrapped_fill_v1(app, stages, 0, 0, 0, 0);
+cui_bridge_set_design_size(app, code, CUI_BRIDGE_SIZE_LG);
+cui_bridge_set_visual_size(app, notes, -1, -1);
+```
+
+[Stepper caption and lane sizing](STEPPER_NAVIGATION.md#reserve-stepper-height-in-a-retained-column) ·
+[Verification code sizing](OTP.md#place-a-verification-code-beside-a-document)
+
 ### Fit choice controls above or below a viewport
 
 Add a retained Checkbox, Switch, Toggle or standalone Radio to a definite

@@ -215,6 +215,20 @@ Focus leaves the omitted steps and the chosen Item stays selected when
 space returns. Visible activations continue to queue the ordinary typed
 selection. [Responsive Row guide](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
+## Reserve Stepper height in a retained Column
+
+Give the Column a definite size, or use a root Column. With height zero,
+Wrapped Fill and Centered Fill reserve the height of their current captions
+and indicators. Horizontal layouts reserve the tallest lane. Vertical
+layouts reserve all lanes, including connector spacing. The same sizing
+works inside a definite-width, auto-height Row in the Column.
+
+Set a positive height on any Fill mode to reserve that extent. The
+automatic-height measurement is available for the two wrapping modes.
+A Stepper with no Items contributes no height or gap. Existing selection
+notifications and keyboard focus follow the mounted Items during resize.
+[Verification layout example](RESPONSIVE_LAYOUT.md#fit-verification-steps-and-a-code-field-beside-a-viewport)
+
 ## Foreign builder visual authoring
 
 Python, JavaScript, TypeScript, Go and Rust offer fixed connectors, Fill,

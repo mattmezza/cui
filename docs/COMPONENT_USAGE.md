@@ -561,7 +561,7 @@ API: `cui_spinner_ex`, `cui_spinner_options_default`, `cui_spinner`, `cui_loadin
 
 **Interaction:** Legacy reducer updates the active index; additive navigation requests let the application validate and choose the next submitted index.
 
-**Usage:** Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation. Step captions and status text inherit box typography in immediate and retained C. An explicit design size supplies the font size. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.
+**Usage:** Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation. Step captions and status text inherit box typography in immediate and retained C. An explicit design size supplies the font size. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. Definite retained Columns reserve current Wrapped Fill and Centered Fill heights beside a growing viewport. An explicit height also works in any Fill mode.
 
 Use `cui_stepper_present` for the Fill layout and `cui_stepper_navigation` for the
 original button rendering. [Stepper guide](STEPPER_NAVIGATION.md) · [binding builders](BINDING_BUILDERS.md)
@@ -794,7 +794,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** cui_otp_result distinguishes changed and completion events.
 
-**Usage:** Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit.
+**Usage:** Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit. The current cell height contributes beside a filling viewport in a definite retained Column or Row.
 
 API: `cui_otp_init`, `cui_otp`. [Public header](../include/cui/cui_otp.h); [guide](OTP.md).
 

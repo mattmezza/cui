@@ -112,6 +112,13 @@ preedit keeps its existing plain, unfolded projection. A later change to
 the live annotations does not alter this frame.
 See the [retained Textarea guide](../TEXTAREA.md#reflow-a-retained-textarea).
 
+In a definite retained Column, an auto-growing Textarea above a filling
+viewport can be a direct child or live in nested content-sized Columns. The
+bridge measures the surrounding fixed content early and reads the editor's
+submitted height after applying its input. It uses that height before
+submitting the viewport. A trailing Textarea with an explicit height can be
+measured earlier, including inside a group. Input and event order stay the same.
+
 ## Acceptance
 
 Use independently computed width and line-count oracles on an initial

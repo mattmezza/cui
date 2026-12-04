@@ -433,9 +433,9 @@ void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replac
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
 /* A named, paint-capable box in the current submission. This is not visibility. */
 bool cui_core_has_paint_box(const cui_context *, cui_id);
-/* The height declared by a fixed direct child during the current submission.
- * Valid before layout, for a child whose height does not need deferred reflow. */
-bool cui_core_submitted_child_fixed_height(const cui_context *, cui_id, float *);
+/* Height declared by a fixed box already submitted under the current box.
+ * Call before layout, for a descendant whose height is already resolved. */
+bool cui_core_submitted_descendant_fixed_height(const cui_context *, cui_id, float *);
 /* Opt the current box's descendants into geometry-based omission.
  * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
  * Ancestor mode includes enclosing clips even if this box has no clip. */

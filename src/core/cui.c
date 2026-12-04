@@ -3399,14 +3399,14 @@ bool cui_core_has_paint_box(const cui_context *ui, cui_id id) {
            cui_core_paint_box_index(ui, id) != SIZE_MAX;
 }
 
-bool cui_core_submitted_child_fixed_height(const cui_context *ui, cui_id id, float *out) {
+bool cui_core_submitted_descendant_fixed_height(const cui_context *ui, cui_id id, float *out) {
     if (!id || !out || !cui_frame_is_submitting(ui) || ui->ambiguous_box_ids || !ui->depth ||
         ui->overflow_depth || !ui->opened[ui->depth - 1])
         return false;
     const size_t parent = ui->node_stack[ui->depth - 1];
     for (size_t i = ui->node_count; i > parent + 1; --i) {
         const cui_core_box_node *node = &ui->nodes[i - 1];
-        if (node->id != id || node->parent != parent)
+        if (node->id != id)
             continue;
         if (!node->requested_fixed_height || node->requested_height_percent ||
             !isfinite(node->requested_height) || node->requested_height < 0)

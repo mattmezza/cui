@@ -1211,6 +1211,9 @@ Use Styled C `cui_textarea_reflow_v1` for a field whose width a sibling
 allocates. Wrapped and unwrapped rows and visible overlays use the new
 width in that frame. The retained bridge applies this path to eligible growing
 fields. Fold and inline-token authoring uses the immediate C edit model.
+Place an auto-growing editor above a height-filling viewport. It can be
+grouped in definite-width Columns with height `0`. Give a trailing Textarea
+an explicit height so the viewport can reserve that space.
 See `docs/TEXTAREA.md` for examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep

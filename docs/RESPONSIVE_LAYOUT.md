@@ -520,8 +520,10 @@ filling viewport. The Column reserves its final height after applying
 the named size, typography or explicit height. [Retained Input](INPUT.md#configure-retained-input-in-c)
 A Textarea can reserve the height of its current wrapped rows and edit
 before a filling viewport in a definite Column. Set its width to `-1` to use
-the Column's inner width. Give a Textarea after a filling child an explicit
-height so the Column can reserve it before submission.
+the Column's inner width. To group the Textarea with a caption, put them in a
+Column with a definite width and a content-sized height before the viewport.
+Give a Textarea after a filling child an explicit height so the Column can
+reserve it before submission, including inside a group.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct

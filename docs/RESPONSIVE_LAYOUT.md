@@ -641,6 +641,28 @@ A Progress track can also share a definite Row with an action. For a copy
 button below a filling document, see the
 [workspace share example](CLIPBOARD.md#copy-a-workspace-link-in-retained-c).
 
+### Fit choice controls above or below a viewport
+
+Add a retained Checkbox, Switch, Toggle or standalone Radio to a definite
+Column with a filling Scrollable or TextView. The Column reserves each
+control's height at the current width, including its label, indicator and
+padding. To put several short controls on one line, use a definite Row with
+height `0` and enough width for the controls' preferred sizes. The tallest
+control determines the Row height. Use a Column or a stacked Form to let
+long labels wrap independently when the available width shrinks.
+
+```c
+/* digest (Switch) and preview (TextView) are children of preferences.
+ * Mount them in the order they should appear. */
+cui_bridge_set_gap(app, preferences, 8);
+cui_bridge_set_text(app, digest, "Send a summary of new activity every Friday");
+cui_bridge_set_design_size(app, digest, CUI_BRIDGE_SIZE_LG);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+[Shared choice typography](CONTROLS.md#share-typography-across-choice-controls) ·
+[Responsive Form fields](FORMS.md#reserve-form-height-beside-a-growing-viewport)
+
 ### Fit a stacked header or footer to its content
 
 Put a Label and an action Row inside an ordinary Column for a stacked page

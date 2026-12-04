@@ -1947,17 +1947,21 @@ static inline bool cui_text_paints_supported(const cui_draw_list *list, bool lin
 
 enum { CUI_SCALAR_SLIDER_DEFAULT_WIDTH = 260, CUI_KBD_LITERAL_PADDING = 4 };
 
-/* Width of a built-in label and its control geometry without submitting input. */
-bool cui_check_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
-                                     cui_text_defaults_v2, float *);
+/* Stock choice geometry without submitting input. Supply an available control
+ * width for height, or request only the preferred width. Outputs are optional. */
+bool cui_check_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                             cui_text_defaults_v2, float available, float *preferred,
+                             float *height);
 /* Only for retained, copied Radio paint. Geometry is invariant across states. */
-bool cui_radio_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
-                                     cui_text_defaults_v2, const cui_radio_styles *, float *);
-bool cui_switch_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
-                                      cui_text_defaults_v2, float *);
-bool cui_toggle_label_preferred_width(cui_context *, const cui_theme *, cui_str, cui_design_size,
-                                      cui_text_defaults_v2, float *);
-
+bool cui_radio_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                             cui_text_defaults_v2, const cui_radio_styles *, float available,
+                             float *preferred, float *height);
+bool cui_switch_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                              cui_text_defaults_v2, float available, float *preferred,
+                              float *height);
+bool cui_toggle_measure_label(cui_context *, const cui_theme *, cui_str, cui_design_size,
+                              cui_text_defaults_v2, float available, float *preferred,
+                              float *height);
 /* Automatic NumberInput width for a standard frame without prefix or suffix. */
 bool cui_number_preferred_width(const cui_theme *, cui_design_size, float *);
 /* Resolved frame height with the supplied text defaults and no input submission. */

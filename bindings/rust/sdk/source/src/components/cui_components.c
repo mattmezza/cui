@@ -20,6 +20,7 @@
 #include "cui_state_backgrounds_internal.h"
 #include "cui_status_internal.h"
 #include "cui_text_defaults_internal.h"
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1690,25 +1691,48 @@ static bool cui_components_intrinsic_label(cui_context *ui, cui_str label,
                                 ui, label, type.size, type.line_height, type.style, width);
 }
 
-bool cui_check_label_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
-                                     cui_design_size size, cui_text_defaults_v2 defaults,
-                                     float *width) {
+static bool cui_components_label_height(cui_context *ui, cui_str label, cui_control_label_type type,
+                                        float width, float *height) {
+    *height = 0;
+    if (!label.length)
+        return true;
+    width = fmaxf(FLT_MIN, width);
+    return type.style.letter_spacing != 0
+               ? cui_core_measure_paragraph_height(ui, label, type.size, type.line_height,
+                                                   type.style, CUI_TEXT_WRAP_WORDS, width, height)
+               : cui_core_measure_fitting_text_height(ui, label, type.size, type.line_height,
+                                                      type.style, width, height);
+}
+
+bool cui_check_measure_label(cui_context *ui, const cui_theme *t, cui_str label,
+                             cui_design_size size, cui_text_defaults_v2 defaults, float available,
+                             float *preferred, float *height) {
     cui_design_metrics design;
     if (!cui_components_design(t, size, &design))
         return false;
     const cui_check_label_metrics metrics = cui_components_check_label(
         ui, t, (cui_checkbox_options){.design_size = size}, design, defaults);
-    float text_width;
-    if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
-        return false;
-    /* Core represents layout gaps as whole logical units. */
-    *width = metrics.indicator + (label.length ? truncf(metrics.gap) + text_width : 0);
-    return isfinite(*width);
+    const float chrome = metrics.indicator + (label.length ? truncf(metrics.gap) : 0);
+    if (preferred) {
+        float text_width;
+        if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
+            return false;
+        *preferred = chrome + text_width;
+    }
+    if (height) {
+        float text_height;
+        if (!cui_components_label_height(ui, label, metrics.text, available - chrome, &text_height))
+            return false;
+        const float indicator = metrics.indicator * (label.length ? 1.125f : 1);
+        *height = fmaxf(indicator, text_height);
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 
-bool cui_radio_label_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
-                                     cui_design_size size, cui_text_defaults_v2 defaults,
-                                     const cui_radio_styles *styles, float *width) {
+bool cui_radio_measure_label(cui_context *ui, const cui_theme *theme, cui_str label,
+                             cui_design_size size, cui_text_defaults_v2 defaults,
+                             const cui_radio_styles *styles, float available, float *preferred,
+                             float *height) {
     cui_design_metrics design;
     if (!cui_components_design(theme, size, &design))
         return false;
@@ -1720,12 +1744,23 @@ bool cui_radio_label_preferred_width(cui_context *ui, const cui_theme *theme, cu
     const cui_control_label_type text = {.size = paint.label.font_size,
                                          .line_height = paint.label.line_height,
                                          .style = paint.label.style};
-    float text_width;
-    if (!cui_components_intrinsic_label(ui, label, text, &text_width))
-        return false;
-    *width = paint.indicator.width + 2 * truncf(paint.root.padding) +
-             (label.length ? truncf(paint.root.gap) + text_width : 0);
-    return isfinite(*width);
+    const float padding = 2 * truncf(paint.root.padding);
+    const float chrome =
+        paint.indicator.width + padding + (label.length ? truncf(paint.root.gap) : 0);
+    if (preferred) {
+        float text_width;
+        if (!cui_components_intrinsic_label(ui, label, text, &text_width))
+            return false;
+        *preferred = chrome + text_width;
+    }
+    if (height) {
+        float text_height;
+        if (!cui_components_label_height(ui, label, text, available - chrome, &text_height))
+            return false;
+        const float indicator = paint.indicator.height * (label.length ? 1.125f : 1);
+        *height = fmaxf(indicator, text_height) + padding;
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 
 static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui_theme *t,
@@ -2094,19 +2129,28 @@ static cui_switch_label_metrics cui_components_switch_metrics(cui_context *ui, c
     return (cui_switch_label_metrics){width, height, type};
 }
 
-bool cui_switch_label_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
-                                      cui_design_size size, cui_text_defaults_v2 defaults,
-                                      float *width) {
+bool cui_switch_measure_label(cui_context *ui, const cui_theme *t, cui_str label,
+                              cui_design_size size, cui_text_defaults_v2 defaults, float available,
+                              float *preferred, float *height) {
     cui_design_metrics design;
     if (!cui_components_design(t, size, &design))
         return false;
     const cui_switch_label_metrics metrics = cui_components_switch_metrics(
         ui, t, (cui_switch_options){.design_size = size}, design, defaults);
-    float text_width;
-    if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
-        return false;
-    *width = metrics.width + (label.length ? CUI_SWITCH_LABEL_GAP + text_width : 0);
-    return isfinite(*width);
+    const float chrome = metrics.width + (label.length ? CUI_SWITCH_LABEL_GAP : 0);
+    if (preferred) {
+        float text_width;
+        if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
+            return false;
+        *preferred = chrome + text_width;
+    }
+    if (height) {
+        float text_height;
+        if (!cui_components_label_height(ui, label, metrics.text, available - chrome, &text_height))
+            return false;
+        *height = fmaxf(metrics.height, text_height);
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 
 static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_theme *t,
@@ -2281,19 +2325,34 @@ static cui_toggle_label_metrics cui_components_toggle_metrics(cui_context *ui, c
     return (cui_toggle_label_metrics){side, padding, type};
 }
 
-bool cui_toggle_label_preferred_width(cui_context *ui, const cui_theme *t, cui_str label,
-                                      cui_design_size size, cui_text_defaults_v2 defaults,
-                                      float *width) {
+static bool cui_toggle_fits_label(cui_str label, cui_text_defaults_v2 defaults) {
+    return label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR);
+}
+
+bool cui_toggle_measure_label(cui_context *ui, const cui_theme *t, cui_str label,
+                              cui_design_size size, cui_text_defaults_v2 defaults, float available,
+                              float *preferred, float *height) {
     cui_design_metrics design;
     if (!cui_components_design(t, size, &design))
         return false;
     const cui_toggle_label_metrics metrics = cui_components_toggle_metrics(
         ui, t, (cui_toggle_options){.design_size = size}, design, defaults);
-    float text_width;
-    if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
-        return false;
-    *width = fmaxf(metrics.side, text_width + 2 * metrics.padding);
-    return isfinite(*width);
+    if (preferred) {
+        float text_width;
+        if (!cui_components_intrinsic_label(ui, label, metrics.text, &text_width))
+            return false;
+        *preferred = fmaxf(metrics.side, text_width + 2 * metrics.padding);
+    }
+    if (height) {
+        float text_height = 0;
+        if (cui_toggle_fits_label(label, defaults) &&
+            !cui_components_label_height(ui, label, metrics.text,
+                                         fmaxf(available, metrics.side) - 2 * metrics.padding,
+                                         &text_height))
+            return false;
+        *height = fmaxf(metrics.side, text_height);
+    }
+    return (!preferred || isfinite(*preferred)) && (!height || isfinite(*height));
 }
 
 static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t,
@@ -2310,7 +2369,7 @@ static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_th
         cui_components_toggle_metrics(ui, t, o, design, defaults);
     const cui_control_label_type type = metrics.text;
     const float side = metrics.side, padding = metrics.padding;
-    bool fit_label = !o.content && label.length && (defaults.fields & ~CUI_TEXT_DEFAULT_COLOR);
+    const bool fit_label = !o.content && cui_toggle_fits_label(label, defaults);
     cui_box box = {.width = o.width,
                    .height = fit_label ? 0 : side,
                    .radius = t->radius,

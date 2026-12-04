@@ -930,6 +930,11 @@ Retained Form reserves its field heights beside a filling viewport in a
 definite Column. The C fixture checks both orders, scoped wrapping, the
 inline-to-stacked breakpoint, live editing and accessible label associations.
 [Form height](docs/FORMS.md#reserve-form-height-beside-a-growing-viewport)
+Checkbox, Switch, Toggle and standalone Radio also reserve their height in
+that layout, directly in a Column, or grouped in a measured Row. Headless C
+checks wrapped labels and a Switch change during resize, and compares
+measured and submitted heights with a shaped font and letter spacing.
+[Choice control height](docs/RESPONSIVE_LAYOUT.md#fit-choice-controls-above-or-below-a-viewport)
 Standalone retained Button, Clipboard and linear Progress reserve their
 current height in a definite Column with a filling viewport. Headless C
 checks both child orders, size changes, and activation during resize. The

@@ -161,8 +161,10 @@ cui_bridge_set_visual_size(app, preview, -1, -1);
 ```
 
 The height calculation supports measurable controls such as Input, InputGroup,
-NumberInput, Button and Textarea, including a growing Textarea inside a
-definite editing Row. A Form above the viewport reserves the edited
+NumberInput, Button, Checkbox, Switch, Toggle, standalone Radio and Textarea.
+Choice labels wrap at the space available in their own field, after the Form
+allocates space for inline or stacked labels. A growing Textarea can also sit
+inside a definite editing Row. A Form above the viewport reserves the edited
 Textarea's height on the same frame. A Form below an already submitted
 viewport measures committed text at the new width and requests another
 frame if the edit changes that height. A field with custom or unmeasurable

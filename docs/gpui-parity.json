@@ -1639,6 +1639,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_components.c",
         "tests/unit/test_checkbox_motion.c",
         "tests/web/test_checkbox_motion.py",
@@ -4482,6 +4484,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_components.c",
         "tests/unit/test_radio_group.c",
         "tests/unit/test_radio_group_base.c",
@@ -5499,6 +5503,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_components.c",
         "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_control_label_typography.c"
@@ -5743,6 +5749,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
+        "tests/integration/test_letter_spacing.c",
         "tests/unit/test_components.c",
         "tests/unit/test_choice.c",
         "tests/unit/test_bridge_input_layout.c",
@@ -7383,6 +7391,7 @@
       "public_header": "include/cui/cui_form.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_responsive_panes.c",
         "tests/unit/test_form.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_input_layout.c"

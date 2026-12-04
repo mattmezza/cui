@@ -50,6 +50,10 @@ Checkbox, Switch, Toggle and standalone Radio contribute their current label
 and indicator or padding widths before growing siblings wrap. Retained Radio
 includes the padding, gap, indicator extent and label typography from its
 copied Base paint. Changes to that paint affect the Row on the next step.
+In a definite retained Column or Form, the same controls reserve the height
+of the label at the current width. A filling preview above or below them
+receives the remaining height on that resize frame.
+[Choice controls beside a viewport](RESPONSIVE_LAYOUT.md#fit-choice-controls-above-or-below-a-viewport)
 
 ## Checkbox indicator fills
 

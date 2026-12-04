@@ -496,6 +496,10 @@ A standalone retained Button, Clipboard or linear Progress reserves its
 current height next to a filling viewport in a definite Column. For example,
 mount a filling TextView and then a Clipboard for a share panel. See
 `docs/RESPONSIVE_LAYOUT.md#use-standalone-actions-beside-a-filling-viewport`.
+Retained Checkbox, Switch, Toggle and standalone Radio reserve their label
+and indicator height beside a filling viewport in a definite Column. They
+also work in a growing Form, which measures the width of each field lane.
+See `docs/RESPONSIVE_LAYOUT.md#fit-choice-controls-above-or-below-a-viewport`.
 A Toolbar can also reserve its height next to a filling viewport in a
 definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport`.
 An ordinary action Row can also reserve its tallest child's height plus

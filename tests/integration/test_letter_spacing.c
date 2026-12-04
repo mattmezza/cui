@@ -714,6 +714,54 @@ static void pixels(cui_font *font) {
     assert(ink_right(renderer) == plain - 4);
     cui_software_destroy(renderer);
 }
+static void choice_labels_keep_shaped_height(cui_font *font) {
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_str label = cui_string("Send activity from the projects you follow");
+    const cui_text_defaults_v2 type = {.fields = CUI_TEXT_DEFAULT_LINE_HEIGHT |
+                                                 CUI_TEXT_DEFAULT_LETTER_SPACING,
+                                       .line_height = 29,
+                                       .style = {.letter_spacing = 2}};
+    float wide = 0;
+    const float widths[] = {580, 198, 102};
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        cui_begin_frame(ui, 600, 1200, 0);
+        cui_begin_box(ui, 1, (cui_box){.width = widths[i]});
+        assert(cui_set_text_defaults_v2(ui, type));
+        float planned[4];
+        assert(cui_check_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
+                                       &planned[0]));
+        assert(cui_switch_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
+                                        &planned[1]));
+        assert(cui_toggle_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, widths[i], NULL,
+                                        &planned[2]));
+        assert(cui_radio_measure_label(ui, &theme, label, CUI_DESIGN_LG, type, NULL, widths[i],
+                                       NULL, &planned[3]));
+        cui_check_state checked = CUI_CHECK_UNCHECKED;
+        bool enabled = false, pressed = false;
+        int selected = 0;
+        assert(!cui_checkbox_ex(ui, 2, &theme, label, &checked,
+                                (cui_checkbox_options){.design_size = CUI_DESIGN_LG}));
+        assert(!cui_switch_ex(ui, 3, &theme, label, &enabled, NULL,
+                              (cui_switch_options){.design_size = CUI_DESIGN_LG}));
+        assert(!cui_toggle_ex(ui, 4, &theme, label, &pressed, NULL,
+                              (cui_toggle_options){.design_size = CUI_DESIGN_LG}));
+        assert(!cui_radio_ex(ui, 5, &theme, label, &selected, 1,
+                             (cui_radio_options){.design_size = CUI_DESIGN_LG}));
+        cui_end_box(ui);
+        (void)cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        for (size_t j = 0; j < 4; ++j)
+            assert(fabsf(cui_bounds(ui, j + 2).h - planned[j]) < .01f);
+        const float height = cui_bounds(ui, 1).h;
+        if (!i)
+            wide = height;
+        else
+            assert(height > wide);
+    }
+    cui_destroy(ui);
+}
 int main(int argc, char **argv) {
     assert(argc >= 2);
     cui_font *font = cui_font_open(argv[1]);
@@ -737,6 +785,7 @@ int main(int argc, char **argv) {
         cui_font_close(font);
         return 0;
     }
+    choice_labels_keep_shaped_height(font);
     clusters(font, "AV fi ffi");
     clusters(font, "a\xcc\x81"
                    "b");

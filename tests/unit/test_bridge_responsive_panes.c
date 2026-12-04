@@ -6126,6 +6126,124 @@ static void form_reserves_workspace_height(bool trailing, bool scaled) {
     cui_bridge_destroy(app);
 }
 
+static void choices_reserve_workspace_height(bool form_fields, bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 840};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Preferences");
+    cui_bridge_node viewport;
+    if (trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node section = form_fields ? add(app, page, CUI_BRIDGE_FORM, "Notifications")
+                                    : in_row    ? add(app, page, CUI_BRIDGE_ROW, "Options")
+                                                : page;
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    if (section.slot != page.slot)
+        assert(cui_bridge_set_visual_size(app, section, -1, 0) == CUI_BRIDGE_OK);
+    if (in_row)
+        assert(cui_bridge_set_gap(app, section, 6) == CUI_BRIDGE_OK);
+    if (form_fields) {
+        const cui_bridge_form_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_FORM_LAYOUT_V1,
+                                                  .label_width = 148,
+                                                  .inline_min_width = 420};
+        assert(cui_bridge_form_configure_layout_v1(app, section, &layout) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_text_defaults_v2 type = {
+        .struct_size = sizeof type,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 20,
+        .line_height = 33,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, page, &type) == CUI_BRIDGE_OK);
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_CHECKBOX, CUI_BRIDGE_SWITCH, CUI_BRIDGE_TOGGLE,
+                                     CUI_BRIDGE_RADIO};
+    const char *names[] = {"Updates", "Digest", "Alerts", "Mentions"};
+    const char *labels[] = {"Email every update from the projects you follow",
+                            "Send a summary of new activity every Friday",
+                            "Show a badge while there are unread messages",
+                            "Notify me when a teammate mentions me in a review"};
+    cui_bridge_node choices[4];
+    for (size_t i = 0; i < 4; ++i) {
+        char field_key[32];
+        snprintf(field_key, sizeof field_key, "%s field", names[i]);
+        const cui_bridge_node parent =
+            form_fields ? add(app, section, CUI_BRIDGE_ITEM, field_key) : section;
+        if (form_fields)
+            assert(cui_bridge_set_text(app, parent, names[i]) == CUI_BRIDGE_OK);
+        choices[i] = add(app, parent, kinds[i], names[i]);
+        assert(cui_bridge_set_text(app, choices[i],
+                                   in_row ? (i == 2 ? "" : names[i]) : labels[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_design_size(app, choices[i], CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_radio_paint_v1 paint = {.struct_size = sizeof paint,
+                                             .schema_version = 1,
+                                             .fields = CUI_BRIDGE_RADIO_ROOT_PADDING |
+                                                       CUI_BRIDGE_RADIO_ROOT_GAP |
+                                                       CUI_BRIDGE_RADIO_INDICATOR_EXTENT,
+                                             .root_padding = 7.75f,
+                                             .root_gap = 13.5f,
+                                             .indicator_extent = 31.5f};
+    assert(cui_bridge_radio_set_paint_v1(app, choices[3], CUI_BRIDGE_RADIO_PAINT_BASE, &paint) ==
+           CUI_BRIDGE_OK);
+    if (!trailing)
+        viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, viewport, "Notification preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    const cui_id switch_id = bridge_node(app, choices[1])->id;
+    float wide_heights[4] = {0};
+    const float widths[] = {760, in_row ? 560 : 242, 760};
+    for (size_t frame = 0; frame < sizeof widths / sizeof widths[0]; ++frame) {
+        if (frame == 1) {
+            cui_focus(app->ui, switch_id);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[frame]);
+        const cui_bridge_rect view = bounds(app, viewport), bottom = bounds(app, footer);
+        float reserved = 0;
+        for (size_t i = 0; i < 4; ++i) {
+            const cui_bridge_rect control = bounds(app, choices[i]);
+            if (frame == 0)
+                wide_heights[i] = control.height;
+            else if (frame == 1 && !in_row)
+                assert(control.height > wide_heights[i]);
+            else
+                assert(fabsf(control.height - wide_heights[i]) < .01f);
+            reserved += control.height;
+        }
+        if (section.slot != page.slot)
+            reserved = bounds(app, section).height;
+        const float gaps = section.slot == page.slot ? 40 : 16;
+        assert(view.height > 0 &&
+               fabsf(view.height + reserved + bottom.height + gaps - (app->height - 32)) < .01f);
+        assert(fabsf(bottom.y + bottom.height - (app->height - 16)) < .01f);
+        if (frame == 1) {
+            assert(cui_focused(app->ui) == switch_id);
+            cui_bridge_event_ex event;
+            char payload[16];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == choices[1].slot &&
+                   event.checked);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void form_reserves_editing_height(bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7667,6 +7785,9 @@ int main(void) {
     group_box_reserves_workspace_height(true, -1, true);
     form_reserves_workspace_height(false, false);
     form_reserves_workspace_height(true, true);
+    choices_reserve_workspace_height(false, false, false);
+    choices_reserve_workspace_height(true, false, true);
+    choices_reserve_workspace_height(false, true, true);
     form_reserves_editing_height(false);
     form_reserves_editing_height(true);
     status_bar_reserves_workspace_height(false, false);

@@ -2103,7 +2103,8 @@
         "tests/test_dropdown_button_metadata_distribution.py",
         "tests/web/test_dropdown_metadata_gallery.py",
         "tests/unit/test_bridge_choice_sizes.c",
-        "tests/web/test_design_sizes.py"
+        "tests/web/test_design_sizes.py",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6485,7 +6486,8 @@
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_choice_sizes.c",
         "tests/integration/test_accessibility_native.c",
-        "tests/web/test_ime_additional.py"
+        "tests/web/test_ime_additional.py",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -8612,7 +8614,8 @@
         "tests/unit/test_bridge_settings_select.c",
         "tests/unit/test_choice.c",
         "tests/web/test_browser.py",
-        "tests/unit/test_bridge_choice_sizes.c"
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -10785,7 +10788,8 @@
         "tests/unit/test_choice.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_choice_sizes.c",
-        "tests/web/test_design_sizes.py"
+        "tests/web/test_design_sizes.py",
+        "tests/unit/test_bridge_responsive_panes.c"
       ],
       "status": "tested",
       "platforms": {

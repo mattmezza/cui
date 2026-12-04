@@ -20,7 +20,7 @@ static const struct {
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node toolbar, size_button, form, email, alerts, apply, status, summary, digest,
-        progress, frequency, preview, save_row;
+        progress, frequency, format, plain_format, preview, save_row;
     size_t size_index;
     bool applied;
 } preferences;
@@ -43,9 +43,9 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
 
 static cui_bridge_status apply_size(preferences *view) {
     const cui_bridge_design_size size = sizes[view->size_index].size;
-    const cui_bridge_node nodes[] = {view->toolbar, view->form,     view->email,
-                                     view->alerts,  view->apply,    view->status,
-                                     view->summary, view->progress, view->frequency};
+    const cui_bridge_node nodes[] = {view->toolbar, view->form,     view->email,   view->alerts,
+                                     view->apply,   view->status,   view->summary, view->progress,
+                                     view->format,  view->frequency};
     for (size_t i = 0; i < sizeof nodes / sizeof *nodes; i++) {
         cui_bridge_status status = cui_bridge_set_design_size(view->app, nodes[i], size);
         if (status != CUI_BRIDGE_OK)
@@ -66,12 +66,16 @@ static cui_bridge_status update_summary(preferences *view) {
     double reports;
     if (status == CUI_BRIDGE_OK)
         status = cui_bridge_get_value(view->app, view->frequency, &reports);
+    cui_bridge_node format;
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_get_selected(view->app, view->format, &format);
     if (status == CUI_BRIDGE_OK) {
         char preview[256];
-        snprintf(preview, sizeof preview, "## Delivery preview\n\n%s\n\n**Reports per week**  %.0f",
+        snprintf(preview, sizeof preview,
+                 "## Delivery preview\n\n%s\n\n**Reports per week**  %.0f\n\n**Format**  %s",
                  digest ? "A weekly digest will arrive at your workspace email address."
                         : "Weekly digest emails are turned off.",
-                 reports);
+                 reports, format.slot == view->plain_format.slot ? "Plain text" : "Rich text");
         status = cui_bridge_set_text(view->app, view->preview, preview);
     }
     return status;
@@ -152,6 +156,12 @@ static void build_preferences(preferences *view) {
     require(cui_bridge_set_range(app, view->frequency, 1, 7, 1));
     require(cui_bridge_set_value(app, view->frequency, 3));
     require(cui_bridge_set_visual_size(app, view->frequency, -1, 0));
+    row = child(app, view->form, CUI_BRIDGE_ITEM, "format-row", "Digest format");
+    view->format = child(app, row, CUI_BRIDGE_SELECT, "digest-format", "Digest format");
+    const cui_bridge_node rich =
+        child(app, view->format, CUI_BRIDGE_ITEM, "rich-text", "Rich text");
+    view->plain_format = child(app, view->format, CUI_BRIDGE_ITEM, "plain-text", "Plain text");
+    require(cui_bridge_set_selected(app, view->format, rich));
     view->summary = child(app, root, CUI_BRIDGE_DESCRIPTION_LIST, "delivery", NULL);
     view->digest = child(app, view->summary, CUI_BRIDGE_ITEM, "digest-summary", "Digest");
     view->preview = child(app, root, CUI_BRIDGE_TEXT_VIEW, "delivery-preview", NULL);
@@ -187,7 +197,8 @@ static cui_bridge_status after_frame(void *user) {
             status = update_summary(view);
         } else if (event.type == CUI_BRIDGE_EVENT_CHANGE &&
                    (event.node.slot == view->email.slot || event.node.slot == view->alerts.slot ||
-                    event.node.slot == view->frequency.slot)) {
+                    event.node.slot == view->frequency.slot ||
+                    event.node.slot == view->format.slot)) {
             view->applied = false;
             status = update_summary(view);
         }
@@ -225,7 +236,7 @@ int main(int argc, char **argv) {
                                         .title_utf8 = "Notification preferences",
                                         .font_path_utf8 = font,
                                         .width = narrow ? 380 : 560,
-                                        .height = 640};
+                                        .height = 700};
     cui_bridge_status status;
     preferences view = {.app = cui_bridge_create(&options, &status), .size_index = 1};
     require(status);
@@ -245,6 +256,8 @@ int main(int argc, char **argv) {
         require(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_UP_ARROW, 0, 0));
         require(cui_bridge_step(view.app, .016f));
         require(after_frame(&view));
+        click(&view, view.format);
+        click(&view, view.plain_format);
         cui_bridge_rect form, field, progress, frequency, preview, apply, save_row;
         require(cui_bridge_node_bounds(view.app, view.form, &form));
         require(cui_bridge_node_bounds(view.app, view.email, &field));
@@ -254,11 +267,13 @@ int main(int argc, char **argv) {
         require(cui_bridge_node_bounds(view.app, view.apply, &apply));
         require(cui_bridge_node_bounds(view.app, view.save_row, &save_row));
         click(&view, view.apply);
-        char email[64], label[16];
+        char email[64], label[16], preview_text[256];
         uint32_t required;
         double completion, reports;
         require(cui_bridge_get_text(view.app, view.email, email, sizeof email, &required));
         require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
+        require(cui_bridge_get_text(view.app, view.preview, preview_text, sizeof preview_text,
+                                    &required));
         require(cui_bridge_get_value(view.app, view.progress, &completion));
         require(cui_bridge_get_value(view.app, view.frequency, &reports));
         if (reports != 4 || preview.height < 80 ||
@@ -270,7 +285,8 @@ int main(int argc, char **argv) {
             progress.width != form.width - SAVE_STATUS_WIDTH - SAVE_ROW_GAP ||
             (narrow ? field.x != form.x || field.width != form.width
                     : field.x <= form.x || field.width >= form.width) ||
-            strcmp(email, "alex@example.org.uk") || strcmp(label, "Saved") || completion != 1)
+            strcmp(email, "alex@example.org.uk") || strcmp(label, "Saved") ||
+            !strstr(preview_text, "Plain text") || completion != 1)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

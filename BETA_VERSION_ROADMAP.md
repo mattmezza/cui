@@ -946,6 +946,14 @@ the resize frame, a decoded image replacing its placeholder and custom SVG
 constraints. The notification preferences example uses the Avatar and
 wrapping Label in its header.
 [Media header](docs/RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
+Retained Select, Combobox, Menu and DropdownButton reserve their trigger
+heights beside a filling viewport. Headless C covers open and close during
+resize, a single Select change, and typography and explicit Combobox sizing.
+The preferences example applies a selected digest format to the live preview.
+[Popup controls](docs/RESPONSIVE_LAYOUT.md#fit-popup-controls-beside-a-filling-viewport)
+Scoped Combobox query typography remains open. Measurement, the caret and
+pointer hit testing need to use the same resolved face. The popup labels
+already use the scope.
 Standalone retained Button, Clipboard and linear Progress reserve their
 current height in a definite Column with a filling viewport. Headless C
 checks both child orders, size changes, and activation during resize. The

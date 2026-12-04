@@ -539,6 +539,10 @@ See `docs/TEXT_VIEW.md#fill-the-viewport-below-a-page-header`.
 An InputGroup or NumberInput sharing that Column reserves its current
 frame height, including the InputGroup's occupied block addon rows.
 See `docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar`.
+Select, Combobox, Menu and DropdownButton reserve the trigger height beside
+a filling viewport, directly or in a measurable Row or Form field. Opening
+the popup keeps the viewport height. See
+`docs/RESPONSIVE_LAYOUT.md#fit-popup-controls-beside-a-filling-viewport`.
 Height-fill retained TextView keeps the current line during width changes.
 Styled C can opt in with `cui_text_view_with_scroll_anchor_v1` and one zeroed
 `cui_text_view_scroll_anchor_v1` per document. See

@@ -6126,6 +6126,113 @@ static void form_reserves_workspace_height(bool trailing, bool scaled) {
     cui_bridge_destroy(app);
 }
 
+static void popup_triggers_reserve_preview_height(bool in_row, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 760,
+                                        .height = 520};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    app->theme.font_size = 18.5f;
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reader");
+    cui_bridge_node preview;
+    if (trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node tools = in_row ? add(app, root, CUI_BRIDGE_ROW, "Preview options") : root;
+    if (in_row) {
+        assert(cui_bridge_set_visual_size(app, tools, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, tools, 8) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node select = add(app, tools, CUI_BRIDGE_SELECT, "Format");
+    const cui_bridge_node pdf = add(app, select, CUI_BRIDGE_ITEM, "PDF");
+    const cui_bridge_node combo = add(app, tools, CUI_BRIDGE_COMBOBOX, "Reviewer");
+    const cui_bridge_node menu = add(app, tools, CUI_BRIDGE_MENU, "Actions");
+    const cui_bridge_node split = add(app, tools, CUI_BRIDGE_DROPDOWN_BUTTON, "Export");
+    if (!trailing)
+        preview = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Preview");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, preview, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "## Print preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, select, "Format") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, pdf, "PDF") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, menu, "Actions") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, split, "Export") == CUI_BRIDGE_OK);
+
+    const float widths[] = {760, 598, 634, 640, 615};
+    float preview_height = 0;
+    for (unsigned frame = 0; frame < sizeof widths / sizeof *widths; ++frame) {
+        if (frame == 1) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 21,
+                .line_height = 48,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, tools, &type) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, select, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_design_size(app, split, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_visual_size(app, combo, 152, 47) == CUI_BRIDGE_OK);
+        }
+        if (frame == 4)
+            assert(cui_bridge_set_visual_size(app, combo, 152, 0) == CUI_BRIDGE_OK);
+        if (frame == 2 || frame == 3) {
+            const cui_bridge_rect hit = bounds(app, frame == 2 ? select : pdf);
+            const float x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        }
+        step_width(app, widths[frame]);
+        const cui_bridge_rect view = bounds(app, preview), bottom = bounds(app, footer);
+        const float select_height = bounds(app, select).height,
+                    combo_height = bounds(app, combo).height;
+        const float menu_height = bounds(app, menu).height,
+                    split_height = bounds(app, split).height;
+        const float reserved = in_row ? bounds(app, tools).height
+                                      : select_height + combo_height + menu_height + split_height;
+        const float total = view.height + reserved + (in_row ? 16 : 40) + bottom.height;
+        if (fabsf(total - (options.height - 32)) >= .02f)
+            fprintf(stderr,
+                    "Popup layout frame %u (row %d, trailing %d): preview %.2f, triggers "
+                    "%.2f %.2f %.2f %.2f, reserved %.2f, total %.2f\n",
+                    frame, in_row, trailing, view.height, select_height, combo_height, menu_height,
+                    split_height, reserved, total);
+        assert(view.height > 0 && fabsf(total - (options.height - 32)) < .02f);
+        assert(fabsf(bottom.y + bottom.height - (options.height - 16)) < .02f);
+        if (frame)
+            assert(select_height >= 48 && menu_height >= 48);
+        if (frame > 0 && frame < 4)
+            assert(combo_height == 47);
+        if (frame == 4) {
+            assert(combo_height == 37);
+            assert(in_row ? view.height == preview_height : view.height == preview_height + 10);
+        }
+        if (frame == 1)
+            preview_height = view.height;
+        if (frame == 2 || frame == 3) {
+            assert(view.height == preview_height);
+            assert(bridge_node(app, select)->choice_popup.overlay.open == (frame == 2));
+        }
+        if (frame == 4)
+            assert(cui_focused(app->ui) == bridge_node(app, select)->id);
+        if (frame == 3) {
+            cui_bridge_event_ex event;
+            char text[32];
+            uint32_t needed;
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == select.slot &&
+                   event.selected.slot == pdf.slot);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void media_header_reserves_preview_height(bool in_row, bool trailing) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -7996,6 +8103,10 @@ int main(void) {
     group_box_reserves_workspace_height(true, -1, true);
     form_reserves_workspace_height(false, false);
     form_reserves_workspace_height(true, true);
+    popup_triggers_reserve_preview_height(false, false);
+    popup_triggers_reserve_preview_height(false, true);
+    popup_triggers_reserve_preview_height(true, false);
+    popup_triggers_reserve_preview_height(true, true);
     media_header_reserves_preview_height(false, false);
     media_header_reserves_preview_height(false, true);
     media_header_reserves_preview_height(true, false);

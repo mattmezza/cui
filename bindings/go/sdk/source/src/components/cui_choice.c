@@ -430,6 +430,12 @@ static cui_control_label_type cui_choice_trigger_type(cui_context *ui, float fon
     type.line_height = cui_control_label_line_extent(ui, type);
     return type;
 }
+static float cui_choice_styled_height(const cui_theme *theme, cui_control_label_type type,
+                                      cui_tab_variant variant) {
+    const float padding = variant == CUI_TAB_DEFAULT ? 0 : theme->padding * 2;
+    return type.size > 0 ? fmaxf(theme->control_height, type.line_height + padding)
+                         : theme->control_height;
+}
 static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const cui_theme *theme,
                             bool selected, bool disabled, cui_tab_variant variant,
                             cui_design_size design_size) {
@@ -438,8 +444,7 @@ static void cui_choice_draw(cui_context *ui, const cui_choice_item *item, const 
     cui_theme sized;
     if (type.size > 0) {
         sized = *theme;
-        const float padding = variant == CUI_TAB_DEFAULT ? 0 : theme->padding * 2;
-        sized.control_height = fmaxf(sized.control_height, type.line_height + padding);
+        sized.control_height = cui_choice_styled_height(theme, type, variant);
         theme = &sized;
     }
     cui_choice_draw_ex(ui, item, theme, selected, disabled, variant, NULL, 0, NULL, 0, NULL, NULL,
@@ -1197,13 +1202,20 @@ static bool cui_choice_measure_trigger_label(cui_context *ui, cui_str text,
                : cui_core_preferred_text_width(ui, text, type.size, type.line_height, type.style,
                                                width);
 }
-bool cui_choice_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str text,
-                                        cui_design_size size, cui_text_defaults_v2 defaults,
-                                        float *width) {
+bool cui_choice_measure_trigger(cui_context *ui, const cui_theme *theme, cui_str text,
+                                cui_design_size size, cui_text_defaults_v2 defaults, float *width,
+                                float *height) {
     cui_theme sized;
     if (!cui_choice_design_theme(theme, size, &sized))
         return false;
     cui_control_label_type type = cui_choice_trigger_type(ui, sized.font_size, size, defaults);
+    if (height) {
+        *height = cui_choice_styled_height(&sized, type, CUI_TAB_DEFAULT);
+        if (!isfinite(*height) || *height <= 0)
+            return false;
+    }
+    if (!width)
+        return true;
     if (type.size <= 0)
         type.size = sized.font_size;
     float label_width;
@@ -3167,13 +3179,17 @@ static bool cui_dropdown_design_metrics(cui_dropdown_button_size size, cui_desig
                                              design.font_size, design.gap, design.indicator_size};
     return true;
 }
-bool cui_dropdown_trigger_preferred_width(cui_context *ui, const cui_theme *theme, cui_str label,
-                                          cui_design_size size, cui_text_defaults_v2 defaults,
-                                          float *width) {
+bool cui_dropdown_measure_trigger(cui_context *ui, const cui_theme *theme, cui_str label,
+                                  cui_design_size size, cui_text_defaults_v2 defaults, float *width,
+                                  float *height) {
     cui_dropdown_button_metrics metrics;
     if (!cui_dropdown_design_metrics(CUI_DROPDOWN_BUTTON_MEDIUM, size, theme->font_size / 16,
                                      &metrics))
         return false;
+    if (height)
+        *height = metrics.height;
+    if (!width)
+        return true;
     const cui_control_label_type type =
         cui_dropdown_label_type(ui, metrics.font_size, size, defaults);
     float label_width;

@@ -135,8 +135,8 @@ allocation uses the Form's 480-pixel default.
 
 Build the [notification preferences example](../bindings/bridge/examples/form_sizes.c)
 and try both layouts. The delivery preview fills the space between the
-form summary and the Save controls. Changing the digest or report count
-updates the preview. The status Tag and Progress track remain below it
+form summary and the Save controls. Changing the digest, report count or
+format updates the preview. The status Tag and Progress track remain below it
 as the page narrows or the controls change size.
 
 ```sh
@@ -164,8 +164,10 @@ cui_bridge_set_visual_size(app, preview, -1, -1);
 ```
 
 The height calculation supports measurable controls such as Input, InputGroup,
-NumberInput, Button, Checkbox, Switch, Toggle, standalone Radio and Textarea.
-Choice labels wrap at the space available in their own field, after the Form
+NumberInput, Button, Checkbox, Switch, Toggle, standalone Radio, Select,
+Combobox, Menu, DropdownButton and Textarea. A popup uses the space above
+or below its trigger without moving the following fields.
+Checkbox, Switch, Toggle and Radio labels wrap at their field width, after the Form
 allocates space for inline or stacked labels. A growing Textarea can also sit
 inside a definite editing Row. A Form above the viewport reserves the edited
 Textarea's height on the same frame. A Form below an already submitted

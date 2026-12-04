@@ -25205,25 +25205,41 @@ static float bridge_row_requested_width(const cui_bridge_app *app,
 
 static bool bridge_measure_popup_trigger(const cui_bridge_app *app,
                                          const cui_bridge_node_record *node,
-                                         cui_text_defaults_v2 type, float *width) {
+                                         cui_text_defaults_v2 type, float *width, float *height) {
     /* These presenters choose their caps from the component-managed slot. */
     if (app->notification_slot_width > 0 || app->static_table_cell || app->data_table_live_cell ||
         bridge_sidebar_slot(app, node) || bridge_dock_toolbar_choice(node) ||
         bridge_description_popup(node))
         return false;
-    if (node->kind == CUI_BRIDGE_COMBOBOX) {
-        *width = bridge_row_requested_width(app, node);
-        return *width > 0;
-    }
     const cui_design_size size = (cui_design_size)node->size;
+    if (node->kind == CUI_BRIDGE_COMBOBOX) {
+        if (width)
+            *width = bridge_row_requested_width(app, node);
+        if (height) {
+            const cui_input_options options = {.height = node->visual_height, .design_size = size};
+            cui_input_metrics metrics;
+            /* The query uses the standalone Input painter's metrics. */
+            if (!cui_input_measure(options, app->theme.font_size, &metrics))
+                return false;
+            *height = metrics.height;
+        }
+        return !width || *width > 0;
+    }
     cui_str text = cui_string(node->text);
     if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON)
-        return cui_dropdown_trigger_preferred_width(app->ui, &app->theme, text, size, type, width);
+        return cui_dropdown_measure_trigger(app->ui, &app->theme, text, size, type, width, height);
     if (node->kind == CUI_BRIDGE_SELECT) {
+        if (node->visual_width > 0 && node->visual_height > 0) {
+            if (width)
+                *width = node->visual_width;
+            if (height)
+                *height = node->visual_height;
+            return true;
+        }
         const cui_bridge_node_record *selected = bridge_choice_selected_item(app, node);
         text = cui_string(selected ? selected->text : node->detail);
     }
-    return cui_choice_trigger_preferred_width(app->ui, &app->theme, text, size, type, width);
+    return cui_choice_measure_trigger(app->ui, &app->theme, text, size, type, width, height);
 }
 
 static bool bridge_measure_view_width(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -25516,7 +25532,7 @@ static bool bridge_measure_pane_width(cui_bridge_app *app, const cui_bridge_node
     if (bridge_fitting_status_label(node->kind))
         return bridge_measure_status_label(app, node, type, 0, width, NULL);
     if (bridge_bounded_popup_kind(node->kind))
-        return bridge_measure_popup_trigger(app, node, type, width);
+        return bridge_measure_popup_trigger(app, node, type, width, NULL);
     if (node->kind == CUI_BRIDGE_COLOR_PICKER) {
         if (bridge_color_picker_bounded(app, node) || bridge_notification_popup_owner(app, node))
             return false;
@@ -25939,6 +25955,8 @@ static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
         return bridge_measure_choice_label(app, child, defaults, width, NULL, height);
     if (bridge_fitting_status_label(child->kind))
         return bridge_measure_status_label(app, child, defaults, width, NULL, height);
+    if (bridge_bounded_popup_kind(child->kind))
+        return bridge_measure_popup_trigger(app, child, defaults, NULL, height);
     if (bridge_fixed_media_kind(child->kind)) {
         cui_size extent;
         if (!bridge_measure_media_extent(app, child, defaults, &extent))
@@ -26304,7 +26322,7 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
            bridge_stock_choice(pane->kind) || bridge_fitting_status_label(pane->kind) ||
-           bridge_fixed_media_kind(pane->kind) ||
+           bridge_fixed_media_kind(pane->kind) || bridge_bounded_popup_kind(pane->kind) ||
            ((pane->kind == CUI_BRIDGE_STATUS_BAR || pane->kind == CUI_BRIDGE_ALERT) && width > 0) ||
            bridge_measures_flow_height(pane) ||
            (pane->kind == CUI_BRIDGE_LABEL && bridge_column_label_width(pane, width) > 0);

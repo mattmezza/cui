@@ -513,6 +513,9 @@ A retained Avatar, Icon or Image contributes its resolved outer height
 before or after a filling viewport. The same reservation applies in a
 content-sized Row with a definite width.
 [Media header example](#fit-a-media-header-beside-a-filling-viewport)
+A Select, Combobox, Menu or DropdownButton uses the height of its trigger.
+Its popup can open without moving the viewport.
+[Popup controls](#fit-popup-controls-beside-a-filling-viewport)
 A retained Alert also contributes its current wrapped height. Place it before
 or after the growing viewport, either directly or inside a content-sized
 Column. The Alert measures its severity, title and message with the inherited
@@ -653,6 +656,26 @@ the media. Keep the combined media widths and gaps within the available
 width, or stack the header at your narrow breakpoint.
 
 [Runnable notification preferences](../bindings/bridge/examples/form_sizes.c)
+
+### Fit popup controls beside a filling viewport
+
+Put the controls and a filling viewport in a definite Column. An optional
+content-sized Row keeps the controls side by side and reserves the tallest
+one. For example, put a format Select and split export action in `actions`,
+then put `actions` and a TextView called `preview` in the page Column.
+
+```c
+cui_bridge_set_visual_size(app, actions, -1, 0);
+cui_bridge_set_gap(app, actions, 8);
+cui_bridge_set_design_size(app, format, CUI_BRIDGE_SIZE_SM);
+cui_bridge_set_design_size(app, export_button, CUI_BRIDGE_SIZE_SM);
+cui_bridge_set_visual_size(app, preview, -1, -1);
+```
+
+For a labeled control, place the Select in a Form field. The Form reserves
+the field, including its label, whether the labels are inline or stacked.
+The [notification preferences example](../bindings/bridge/examples/form_sizes.c)
+uses this layout and updates the preview when the selected digest format changes.
 
 ### Use standalone actions beside a filling viewport
 

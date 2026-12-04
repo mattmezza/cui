@@ -1964,6 +1964,8 @@ split, leave `cross_size` at zero to use that width. In retained C,
 `cui_bridge_set_visual_size(app, split, -1, -1)` fills the allocated width and
 height between fixed siblings in a Column or inside a height-filling Row.
 A zero allocation on either axis ends a drag and keeps the pane sizes.
+Use height `-1` on a TextView inside a Resizable Item to fill the space
+below its wrapped title and fixed siblings.
 
 In immediate C use `cui_text_view_with_link_events` for link activation. Copy
 the borrowed URI with `cui_component_event_copy_utf8` before returning. The

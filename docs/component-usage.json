@@ -2725,7 +2725,7 @@
       ],
       "state_ownership": "Caller retains state, slots and panel descriptors.",
       "interaction": "Mouse and touch drag the handle. The focused separator responds to arrow keys. Immediate C can observe copied applied changes and commits per input.",
-      "usage": "Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit. For a retained horizontal split, pass width and height -1 to cui_bridge_set_visual_size to fill the workspace allocated by a definite Row or Column.",
+      "usage": "Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit. For a retained horizontal split, pass width and height -1 to cui_bridge_set_visual_size to fill the workspace allocated by a definite Row or Column. Set a TextView inside a pane to height -1 to fill below the wrapped pane title and fixed siblings.",
       "docs": [
         "docs/RESIZABLE.md",
         "docs/NATIVE_APP_STARTER.md"

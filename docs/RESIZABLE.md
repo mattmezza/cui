@@ -101,6 +101,21 @@ zero on either axis hides the split and ends its drag at the last applied sizes.
 The existing Item change events still report pane-size changes, including
 changes when a window resize redistributes the widths.
 
+Set a pane's document or scrolling viewport to height `-1` as well. The
+pane deducts its wrapped Item title and fixed siblings before assigning the
+remaining height. A height-filling Column inside the Item can group its own
+header, viewport and footer.
+
+```c
+/* report is a TextView in the Resizable's detail Item. */
+cui_bridge_set_visual_size(app, report, -1, -1);
+cui_bridge_set_visual_size(app, report_status, -1, 24);
+```
+
+The title and viewport reflow together at the current pane width. When only
+the title and fixed content fit, the viewport is omitted. A TextView keeps
+its selection and can retain its reading position when it returns.
+
 ## Model and divider interaction
 
 `cui_resizable_sync` is the pure model entry point. It validates declarations before

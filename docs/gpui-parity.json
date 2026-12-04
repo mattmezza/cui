@@ -11404,6 +11404,17 @@
           ]
         },
         {
+          "name": "retained split documents fill below the current wrapped panel title",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESIZABLE.md"
+          ],
+          "limitations": [
+            "Headless tests cover fixed siblings, direct or grouped retained TextView content, wheel input, window and divider reflow, and omission. Allocating the remaining height requires measurable siblings."
+          ]
+        },
+        {
           "name": "nested browser composition and independent capture",
           "status": "tested",
           "evidence": [

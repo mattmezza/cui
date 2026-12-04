@@ -17186,16 +17186,15 @@ cui_bridge_status cui_bridge_carousel_step_v1(cui_bridge_app *app, cui_bridge_no
                                               uint32_t next, cui_bridge_node *out_item) {
     return bridge_carousel_navigate(app, carousel, next, out_item, true);
 }
-static void bridge_resizable_panel_content(cui_context *ui, void *user) {
-    bridge_panel_binding *binding = user;
-    cui_bridge_node_record *item = &binding->app->nodes[binding->slot];
-    cui_text(ui, cui_string(item->text), binding->app->theme.font_size, binding->app->theme.text);
-    for (uint32_t child = item->first_child; child; child = binding->app->nodes[child].next_sibling)
-        bridge_render_node(binding->app, child);
-}
+typedef struct {
+    cui_bridge_app *app;
+    uint32_t slot;
+    float height;
+} bridge_resizable_panel_binding;
+static void bridge_resizable_panel_content(cui_context *ui, void *user);
 typedef struct {
     cui_resizable_panel panels[64];
-    bridge_panel_binding bindings[64];
+    bridge_resizable_panel_binding bindings[64];
     uint32_t slots[64];
     double previous[64];
 } bridge_resizable_scratch;
@@ -17235,7 +17234,7 @@ static void bridge_render_resizable(cui_bridge_app *app, cui_bridge_node_record 
     size_t count = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
-        scratch->bindings[count] = (bridge_panel_binding){app, child};
+        scratch->bindings[count] = (bridge_resizable_panel_binding){app, child, height};
         scratch->slots[count] = child;
         scratch->previous[count] = item->value;
         scratch->panels[count] = cui_resizable_panel_default(item->id);
@@ -26608,6 +26607,62 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
         .remaining = remaining, .growers = growers, .has_intrinsic_height = has_intrinsic_height};
 }
 
+static void bridge_reconcile_column_height(cui_bridge_app *app, const cui_bridge_node_record *item,
+                                           float width, bool assigned_width, bool fill_submitted,
+                                           bridge_column_height_plan *column) {
+    bridge_flow_intrinsics intrinsics = {.submitted = true};
+    const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(app->ui);
+    float measured;
+    if (bridge_measure_flow_child_height(app, item, defaults, width, assigned_width, &intrinsics,
+                                         &measured) &&
+        item->flow_height_reservation != measured) {
+        if (fill_submitted)
+            cui_invalidate(app->ui);
+        else
+            column->remaining += item->flow_height_reservation - measured;
+    }
+}
+
+static void bridge_resizable_panel_content(cui_context *ui, void *user) {
+    const bridge_resizable_panel_binding *binding = user;
+    cui_bridge_app *app = binding->app;
+    const cui_bridge_node_record *pane = &app->nodes[binding->slot];
+    const cui_str title = cui_string(pane->text);
+    const float font_size = app->theme.font_size;
+    bridge_column_height_plan column = {0};
+    uint32_t grower = pane->first_child;
+    while (grower && !bridge_fills_layout_height(app, &app->nodes[grower]))
+        grower = app->nodes[grower].next_sibling;
+    float width = 0;
+    if (grower && cui_core_query_column_inner_width(ui, &width) && width > 0) {
+        column = bridge_column_plan_height(app, pane, binding->height, width, false);
+        if (column.growers) {
+            float title_height;
+            if (cui_core_measure_fitting_text_height(ui, title, font_size, 0, (cui_text_style){0},
+                                                     width, &title_height))
+                column.remaining -= title_height;
+            else
+                column = (bridge_column_height_plan){0};
+        }
+    }
+    cui_text(ui, title, font_size, app->theme.text);
+    bool fill_submitted = false;
+    for (uint32_t child = pane->first_child; child; child = app->nodes[child].next_sibling) {
+        cui_bridge_node_record *item = &app->nodes[child];
+        const bool reconcile = column.has_intrinsic_height && item->flow_height_reservation >= 0;
+        const bool fills = column.growers && bridge_fills_layout_height(app, item);
+        const float height = fills ? fmaxf(0, column.remaining) / column.growers : -1;
+        if (column.growers && item->kind == CUI_BRIDGE_LABEL && item->label_layout &&
+            item->label_layout->width < 0)
+            bridge_render_label(app, item, width);
+        else
+            bridge_render_node_at_height(app, child, height, reconcile);
+        if (reconcile)
+            bridge_reconcile_column_height(app, item, width, false, fill_submitted, &column);
+        fill_submitted |= fills;
+    }
+}
+
 static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assigned_width,
                                  float assigned_height, bool measure_editors) {
     cui_bridge_node_record *node = &app->nodes[slot];
@@ -26772,19 +26827,9 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             item->textarea_state.dragging = false;
             item->textarea_state.focused = false;
         }
-        if (reconcile_height) {
-            bridge_flow_intrinsics intrinsics = {.submitted = true};
-            const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(app->ui);
-            float measured;
-            const bool resolved = bridge_measure_flow_child_height(
-                app, item, defaults, column_width, allocated, &intrinsics, &measured);
-            if (resolved && item->flow_height_reservation != measured) {
-                if (filling_pane_submitted)
-                    cui_invalidate(app->ui);
-                else
-                    column.remaining += item->flow_height_reservation - measured;
-            }
-        }
+        if (reconcile_height)
+            bridge_reconcile_column_height(app, item, column_width, allocated,
+                                           filling_pane_submitted, &column);
         filling_pane_submitted |= fills_height;
     }
     cui_end_box(app->ui);

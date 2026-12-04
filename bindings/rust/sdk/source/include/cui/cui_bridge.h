@@ -4122,7 +4122,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Height -1 fills the height allocated by a definite Column or Row.
  * Zero or unresolved fill uses 420 for width and 160 for height. A definite
  * zero allocation on either axis hides the split and ends an active drag
- * while preserving pane sizes.
+ * while preserving pane sizes. Inside a Resizable Item, height-filling
+ * children share the space below the wrapped title and fixed siblings.
  * GroupBox width -1 fills a definite Column or allocated Row share.
  * Content uses the current width minus theme padding. An unresolved allocation
  * uses ordinary grow layout. A definite zero allocation omits the GroupBox and

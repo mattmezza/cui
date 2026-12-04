@@ -510,8 +510,9 @@ after padding, gaps and fixed-height siblings. Fixed Rows, Columns and Docks
 contribute their declared height. A fixed Sidebar, Scrollable, VirtualList,
 TextView, Settings pane or Resizable contributes its configured or default
 height. A fixed DataTable with a bound model contributes its body, headings and
-summary. Floating components use their own placement.
-[Resizable workspace](RESIZABLE.md#fill-a-retained-workspace)
+summary. Inside each Resizable Item, filling children share the height
+left after the pane title and known fixed siblings. Floating components
+use their own placement. [Resizable workspace](RESIZABLE.md#fill-a-retained-workspace)
 You can also use a retained Toolbar in place of the fixed toolbar Row.
 Its preset and, under a typography scope, the heights of supported hosted
 controls contribute on the current step.

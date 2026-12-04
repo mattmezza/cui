@@ -403,6 +403,10 @@ Resizable in a definite Column sizes the split and its nested pane content in
 the current frame. Retained C Resizable fills the width and height allocated by
 a Column or Row. Headless checks cover same-frame pane and divider geometry,
 fixed and default heights, and drag cancellation while a split collapses.
+A TextView inside a pane fills the space left after the title wraps. The
+document, pinned footer and divider reflow together while dragging. Headless
+C checks direct and grouped pane content, wheel input and preserved selection
+and scroll through temporary omission.
 [Same-frame split sizing](docs/RESIZABLE.md#fill-a-retained-workspace)
 Retained Scrollable and VirtualList can fill the workspace between fixed
 toolbars and status bars. Headless C checks both Row and Column allocation,

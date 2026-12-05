@@ -634,9 +634,9 @@ are omitted, and document selection and scroll are preserved.
 This layout needs a single filling Row in the parent Column. Its filling
 children need definite widths or a share the Row can resolve before
 submission. A nested ordinary Column can pass the height to a single
-filling viewport. A Dock with tabs or horizontal splits can use this height
-too. Vertical Dock splits, unresolved widths and responsive pane groups in
-this position can settle on a follow-up frame.
+filling viewport. A Dock with definite width can resize its tabs and
+nested splits on the edit frame. Unresolved widths and responsive pane
+groups in this position can settle on a follow-up frame.
 [Dock and editor layout](DOCK.md#keep-a-dock-above-a-growing-editor) ·
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 

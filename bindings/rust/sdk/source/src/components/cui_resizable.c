@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_resizable.h"
 #include "../core/cui_column_width_internal.h"
+#include "cui_resizable_layout_internal.h"
 #include <math.h>
 static double cui_resizable_easing(double t) {
     /* Frozen default motion curve cubic-bezier(.2,0,0,1), invert x by bisection. */
@@ -125,10 +125,14 @@ static float cui_resizable_current_width(cui_context *ui, cui_box *group) {
     return group->width;
 }
 
-cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_theme *theme,
-                                          cui_resizable_state *state,
-                                          const cui_resizable_panel *panels, size_t count,
-                                          cui_resizable_options o, cui_resize_handler handler) {
+static cui_resizable_error cui_resizable_submit(cui_context *ui, cui_id id, const cui_theme *theme,
+                                                cui_resizable_state *state,
+                                                const cui_resizable_panel *panels, size_t count,
+                                                cui_resizable_options o, cui_resize_handler handler,
+                                                bool *fit_axis_y_changed) {
+    const bool fit_axis_y = fit_axis_y_changed != NULL;
+    if (fit_axis_y)
+        *fit_axis_y_changed = false;
     if (!ui || !id || !theme || !state || !isfinite(o.extent) || o.extent < 0 ||
         !isfinite(o.cross_size) || o.cross_size < 0 || !isfinite(o.now_seconds) ||
         o.now_seconds < 0 || !isfinite(o.duration_seconds) || o.duration_seconds < 0 ||
@@ -177,7 +181,7 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
     } else if (!group.width && !group.fixed_width && !group.width_percent) {
         group.width = -1;
     }
-    if (explicit_height > 0) {
+    if (explicit_height > 0 && !fit_axis_y) {
         group.height = explicit_height;
         group.height_percent = false;
     } else if (!group.height && !group.fixed_height && !group.height_percent) {
@@ -189,7 +193,8 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
             ? -1
             : fmaxf(0, outer_width - cui_resizable_axis_padding(group, CUI_RESIZABLE_HORIZONTAL));
     const float declared =
-        horizontal ? outer_width
+        horizontal   ? outer_width
+        : fit_axis_y ? o.extent
         : group.height_percent
             ? (isfinite(group.height) && group.height > 0 ? -1 : 0)
             : cui_resizable_declared_size(group.height, group.max_height, group.fixed_height);
@@ -237,8 +242,11 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
             ui, cui_resizable_handle_id(id, panels[i].id), state, i,
             o.disabled || panels[next].box.inert || panels[next].box.layout_only, o.key_step,
             handler);
-        if (result.changed)
+        if (result.changed) {
             refresh_before = i;
+            if (fit_axis_y)
+                *fit_axis_y_changed = true;
+        }
     }
     for (size_t i = 0; i < refresh_before; i++)
         if (!state->slots[i].hidden)
@@ -317,6 +325,22 @@ cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_
     }
     cui_end_box(ui);
     return error;
+}
+
+cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_resizable_state *state,
+                                          const cui_resizable_panel *panels, size_t count,
+                                          cui_resizable_options options,
+                                          cui_resize_handler handler) {
+    return cui_resizable_submit(ui, id, theme, state, panels, count, options, handler, NULL);
+}
+
+cui_resizable_error
+cui_resizable_fit_axis_y_internal(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_resizable_state *state, const cui_resizable_panel *panels,
+                                  size_t count, cui_resizable_options options, bool *changed) {
+    return cui_resizable_submit(ui, id, theme, state, panels, count, options,
+                                (cui_resize_handler){0}, changed);
 }
 
 cui_resizable_error cui_resizable(cui_context *ui, cui_id id, const cui_theme *theme,

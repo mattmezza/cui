@@ -543,6 +543,43 @@ bool cui_dock_area_tick(cui_dock_area *);
 /* src/base/cui_dock.c */
 /* SPDX-License-Identifier: MIT */
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_DOCK_AXIS_INTERNAL_H
+#define CUI_DOCK_AXIS_INTERNAL_H
+
+#include <math.h>
+
+static inline double cui_dock_axis_binary(double extent, double ratio, double first,
+                                          double second) {
+    const double minimum = first + second;
+    return minimum <= extent ? fmin(fmax(extent * ratio, first), extent - second)
+                             : extent * first / minimum;
+}
+
+static inline double cui_dock_axis_desired(double extent, size_t count, size_t unknown,
+                                           double known, cui_dock_slot_size slot, double minimum) {
+    double desired;
+    if (count == 1)
+        desired = extent;
+    else if (!unknown)
+        desired = known > 0 ? extent * slot.size / known : extent / count;
+    else if (slot.has_size)
+        desired = known > extent ? extent * slot.size / known : slot.size;
+    else
+        desired = fmax(0, extent - known) / unknown;
+    return fmax(desired, minimum);
+}
+
+static inline double cui_dock_axis_share(double extent, double minsum, double desired_total,
+                                         double minimum, double desired) {
+    if (minsum > extent)
+        return extent * minimum / minsum;
+    if (desired_total > extent && desired_total > minsum)
+        return minimum + fmax(0, desired - minimum) * (extent - minsum) / (desired_total - minsum);
+    return desired;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_DOCK_RESTORE_INTERNAL_H
 #define CUI_DOCK_RESTORE_INTERNAL_H
 
@@ -1427,11 +1464,8 @@ static cui_dock_split_geometry cui_dock_private_split(const cui_dock_private_sta
                              b = cui_dock_private_min(s, n->b, gap);
     bool horizontal = n->kind == CUI_DOCK_SPLIT_HORIZONTAL;
     double span = horizontal ? r.w : r.h, g = fmin(gap, span), available = fmax(0, span - g),
-           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h, first = available * n->ratio;
-    if (ma + mb <= available)
-        first = fmin(fmax(first, ma), available - mb);
-    else if (ma + mb > 0)
-        first = available * ma / (ma + mb);
+           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h;
+    double first = cui_dock_axis_binary(available, n->ratio, ma, mb);
     cui_rect ra = r, rb = r;
     if (horizontal) {
         ra.w = (float)first;
@@ -1593,11 +1627,8 @@ cui_dock_private_visible_split(const cui_dock *d, size_t i, cui_rect r, double g
     }
     bool horizontal = n->kind == CUI_DOCK_SPLIT_HORIZONTAL;
     double span = horizontal ? r.w : r.h, g = fmin(gap, span), available = fmax(0, span - g),
-           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h, first = available * n->ratio;
-    if (ma + mb <= available)
-        first = fmin(fmax(first, ma), available - mb);
-    else if (ma + mb > 0)
-        first = available * ma / (ma + mb);
+           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h;
+    double first = cui_dock_axis_binary(available, n->ratio, ma, mb);
     cui_rect ra = r, rb = r;
     if (horizontal) {
         ra.w = (float)first;
@@ -1665,17 +1696,9 @@ static void cui_dock_private_children_geometry(const cui_dock *d, size_t node, c
         if (!out[index].visible)
             continue;
         double min = horizontal ? out[index].minimum.width : out[index].minimum.height;
-        double desired;
-        if (nv == 1)
-            desired = available;
-        else if (!unknown)
-            desired = known > 0 ? available * d->state.nodes[child].size / known : available / nv;
-        else if (d->state.nodes[child].has_size)
-            desired = known > available ? available * d->state.nodes[child].size / known
-                                        : d->state.nodes[child].size;
-        else
-            desired = fmax(0, available - known) / unknown;
-        desired = fmax(desired, min);
+        const cui_dock_private_node *slot = &d->state.nodes[child];
+        double desired = cui_dock_axis_desired(
+            available, nv, unknown, known, (cui_dock_slot_size){slot->has_size, slot->size}, min);
         out[index].bounds.w = (float)desired; /* Temporary axis extent. */
         desired_total += desired;
     }
@@ -1684,11 +1707,7 @@ static void cui_dock_private_children_geometry(const cui_dock *d, size_t node, c
         if (!out[j].visible)
             continue;
         double min = horizontal ? out[j].minimum.width : out[j].minimum.height;
-        double span = out[j].bounds.w;
-        if (minsum > available && minsum > 0)
-            span = available * min / minsum;
-        else if (desired_total > available && desired_total > minsum)
-            span = min + fmax(0, span - min) * (available - minsum) / (desired_total - minsum);
+        double span = cui_dock_axis_share(available, minsum, desired_total, min, out[j].bounds.w);
         out[j].bounds = r;
         if (horizontal) {
             out[j].bounds.x = (float)position;
@@ -2728,6 +2747,43 @@ cui_dock_result cui_dock_schema_area_export_models(const cui_dock *const models[
 /* SPDX-License-Identifier: MIT */
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_DOCK_AXIS_INTERNAL_H
+#define CUI_DOCK_AXIS_INTERNAL_H
+
+#include <math.h>
+
+static inline double cui_dock_axis_binary(double extent, double ratio, double first,
+                                          double second) {
+    const double minimum = first + second;
+    return minimum <= extent ? fmin(fmax(extent * ratio, first), extent - second)
+                             : extent * first / minimum;
+}
+
+static inline double cui_dock_axis_desired(double extent, size_t count, size_t unknown,
+                                           double known, cui_dock_slot_size slot, double minimum) {
+    double desired;
+    if (count == 1)
+        desired = extent;
+    else if (!unknown)
+        desired = known > 0 ? extent * slot.size / known : extent / count;
+    else if (slot.has_size)
+        desired = known > extent ? extent * slot.size / known : slot.size;
+    else
+        desired = fmax(0, extent - known) / unknown;
+    return fmax(desired, minimum);
+}
+
+static inline double cui_dock_axis_share(double extent, double minsum, double desired_total,
+                                         double minimum, double desired) {
+    if (minsum > extent)
+        return extent * minimum / minsum;
+    if (desired_total > extent && desired_total > minsum)
+        return minimum + fmax(0, desired - minimum) * (extent - minsum) / (desired_total - minsum);
+    return desired;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_COLUMN_WIDTH_INTERNAL_H
 #define CUI_COLUMN_WIDTH_INTERNAL_H
 
@@ -2785,6 +2841,16 @@ void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_cli
  * The first index is captured before beginning the owner and the end
  * follows its last descendant. Submission and input reduction are unchanged. */
 bool cui_core_omit_collapsed_height(cui_context *, cui_id owner, size_t first_box);
+typedef struct {
+    float height, minimum;
+} cui_core_vertical_slot;
+typedef void (*cui_core_vertical_measure)(float, const void *, cui_core_vertical_slot *, size_t);
+/* Resolve the fixed direct children of a gapless, unpadded Column once its
+ * allocated height is known. Copies the measurement inputs and divider IDs.
+ * Measurement is pure and fills the final height. A divider after slot i
+ * uses ID i, with count - 1 IDs. Each pane may grow up to the full height. */
+bool cui_core_fit_vertical_children(cui_context *, cui_id, cui_core_vertical_measure, const void *,
+                                    size_t, const cui_id *, size_t);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
 /* Positive inner height of the current fixed-height Row, or zero. */
@@ -2887,9 +2953,8 @@ typedef struct {
                             unsigned built_in_count);
 } cui_dock_close_handler_internal;
 
-/* An allocated height can flow through tab groups and horizontal splits.
- * A vertical split still needs its axis extent during submission. */
-bool cui_dock_view_can_fit_height_internal(const cui_dock *, const cui_dock_view *);
+/* Retained bridge Dock model and copied split measurements share this limit. */
+enum { CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL = 64 };
 void cui_dock_view_cancel_input_internal(cui_context *, cui_dock_view *);
 typedef void (*cui_dock_omit_region_internal)(void *user, uint64_t panel, bool toolbar);
 void cui_dock_view_finish_fit_internal(cui_context *, cui_dock_view *,
@@ -2903,6 +2968,19 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *, cui_id, 
                                                          cui_dock_view_options, bool fit_height,
                                                          cui_dock_close_handler_internal);
 
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_RESIZABLE_LAYOUT_INTERNAL_H
+#define CUI_RESIZABLE_LAYOUT_INTERNAL_H
+
+/* Keep the submitted percent height. The numeric extent is the seed for
+ * immediate resize input, until the containing Dock resolves the painted slots.
+ * Reports changes accepted by the input reducer, excluding size reconciliation. */
+cui_resizable_error cui_resizable_fit_axis_y_internal(cui_context *, cui_id, const cui_theme *,
+                                                      cui_resizable_state *,
+                                                      const cui_resizable_panel *, size_t,
+                                                      cui_resizable_options, bool *changed);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -3910,25 +3988,6 @@ static bool dock_title_valid(const cui_dock_panel *panel) {
 }
 static void dock_render_node(dock_scene *, cui_dock_node, float, float);
 
-static bool dock_can_fit_height(const cui_dock *model, cui_dock_node node) {
-    cui_dock_node_info info;
-    if (!cui_dock_node_get(model, node, &info) || info.kind == CUI_DOCK_SPLIT_VERTICAL)
-        return false;
-    for (size_t i = 0; i < info.child_count; ++i) {
-        cui_dock_node child;
-        if (!cui_dock_child_at(model, node, i, &child, NULL) || !dock_can_fit_height(model, child))
-            return false;
-    }
-    return true;
-}
-
-bool cui_dock_view_can_fit_height_internal(const cui_dock *model, const cui_dock_view *view) {
-    cui_dock_node node = cui_dock_root(model);
-    if (view->zoomed && cui_dock_panel_find(model, view->zoom_key, &node, NULL))
-        return true;
-    return dock_can_fit_height(model, node);
-}
-
 static bool dock_begin_fitted_region(dock_scene *s, cui_id id, float height, size_t *first) {
     if (!s->fit_height)
         return true;
@@ -4280,6 +4339,94 @@ static bool dock_cache_children(dock_cache *cache, size_t count) {
     cui_resizable_state_init(&cache->resize, slots, count);
     return true;
 }
+typedef struct {
+    double ratio, minimum, minsum;
+    bool nary, fits_width;
+} dock_vertical_profile;
+typedef struct {
+    cui_dock_slot_size size;
+    float minimum;
+} dock_vertical_slot;
+typedef struct {
+    dock_vertical_profile profile;
+    dock_vertical_slot slots[CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL];
+} dock_vertical_measurement;
+
+static void dock_measure_vertical(float height, const void *payload, cui_core_vertical_slot *out,
+                                  size_t count) {
+    const dock_vertical_measurement *measure = payload;
+    const dock_vertical_profile *profile = &measure->profile;
+    const dock_vertical_slot *slots = measure->slots;
+    if (!profile->nary) {
+        out[0].height =
+            (float)cui_dock_axis_binary(height, profile->ratio, slots[0].minimum, slots[1].minimum);
+        out[1].height = height - out[0].height;
+    } else {
+        double known = 0, desired = 0;
+        size_t unknown = 0;
+        for (size_t i = 0; i < count; i++) {
+            known += slots[i].size.has_size ? slots[i].size.size : 0;
+            unknown += !slots[i].size.has_size;
+        }
+        for (size_t i = 0; i < count; i++) {
+            const double share = cui_dock_axis_desired(height, count, unknown, known, slots[i].size,
+                                                       slots[i].minimum);
+            out[i].height = (float)share;
+            desired += share;
+        }
+        for (size_t i = 0; i < count; i++)
+            out[i].height = (float)cui_dock_axis_share(height, profile->minsum, desired,
+                                                       slots[i].minimum, out[i].height);
+    }
+    const bool fit = profile->fits_width && height >= profile->minimum;
+    for (size_t i = 0; i < count; i++)
+        out[i].minimum = fit ? fminf(out[i].height, slots[i].minimum) : 0;
+}
+
+static void dock_fit_vertical(dock_scene *s, const cui_dock_node_info info, cui_id group,
+                              float width, const cui_resizable_panel *panels,
+                              const cui_dock_child_geometry *children, size_t count) {
+    dock_vertical_measurement measure = {.profile = {.ratio = info.ratio, .nary = info.nary}};
+    cui_id dividers[CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL];
+    if (count > CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL) {
+        s->result.error = CUI_DOCK_CAPACITY;
+        return;
+    }
+    double min_width = info.min_width;
+    size_t visible = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (!children[i].visible)
+            continue;
+        dock_vertical_slot *slot = &measure.slots[visible];
+        if (info.nary && !cui_dock_child_at(s->dock, info.id, i, NULL, &slot->size)) {
+            s->result.error = CUI_DOCK_NOT_FOUND;
+            return;
+        }
+        slot->minimum = children[i].minimum.height;
+        measure.profile.minsum += slot->minimum;
+        min_width = fmax(min_width, children[i].minimum.width);
+        dividers[visible++] = cui_resizable_handle_id(group, panels[i].id);
+    }
+    measure.profile.minimum =
+        info.nary ? fmax(info.min_height, measure.profile.minsum) : measure.profile.minsum;
+    measure.profile.fits_width = !info.nary || width >= min_width;
+    if (!cui_core_fit_vertical_children(s->ui, group, dock_measure_vertical, &measure,
+                                        offsetof(dock_vertical_measurement, slots) +
+                                            visible * sizeof measure.slots[0],
+                                        dividers, visible))
+        s->result.error = CUI_DOCK_CAPACITY;
+}
+
+static cui_resizable_error dock_render_split(dock_scene *s, cui_id group, dock_cache *cache,
+                                             const cui_resizable_panel *panels, size_t count,
+                                             cui_resizable_options options, bool *resize_allowed) {
+    if (s->fit_height && options.axis == CUI_RESIZABLE_VERTICAL)
+        return cui_resizable_fit_axis_y_internal(s->ui, group, s->theme, &cache->resize, panels,
+                                                 count, options, resize_allowed);
+    *resize_allowed = true;
+    return cui_resizable(s->ui, group, s->theme, &cache->resize, panels, count, options);
+}
+
 static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache *cache, float w,
                              float h) {
     if (!info.child_count)
@@ -4379,8 +4526,10 @@ static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache 
         }
     }
     options.disabled |= !allowed;
-    cui_resizable_error resize = cui_resizable(s->ui, cui_dock_group_id(s->id, info.id), s->theme,
-                                               &cache->resize, cache->child_panels, count, options);
+    const cui_id group = cui_dock_group_id(s->id, info.id);
+    bool resize_allowed;
+    cui_resizable_error resize =
+        dock_render_split(s, group, cache, cache->child_panels, count, options, &resize_allowed);
     if (resize != CUI_RESIZABLE_OK && resize != CUI_RESIZABLE_INFEASIBLE) {
         s->result.error = CUI_DOCK_INVALID;
         return;
@@ -4398,12 +4547,14 @@ static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache 
         changed |= fabsf(cache->child_slots[i].size - initial) > .001f;
         cache->child_sizes[i] = (cui_dock_slot_size){true, cache->child_slots[i].size};
     }
-    if (changed && allowed && !s->options.disabled) {
+    if (changed && resize_allowed && allowed && !s->options.disabled) {
         if (cui_dock_set_sizes(s->dock, info.id, cache->child_sizes, count) == CUI_DOCK_OK) {
             s->result.resized = true;
             dock_emit(s, CUI_DOCK_RESIZED, 0, info.id);
         }
     }
+    if (s->fit_height && !horizontal)
+        dock_fit_vertical(s, info, group, w, cache->child_panels, cache->child_geometry, count);
 }
 static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h) {
     cui_dock_node_info info;
@@ -4484,20 +4635,29 @@ static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h
     options.box.width = w;
     options.box.height = s->fit_height ? 1 : h;
     options.box.height_percent = s->fit_height;
-    cui_resizable_error resize = cui_resizable(s->ui, cui_dock_group_id(s->id, node), s->theme,
-                                               &cache->resize, panels, 2, options);
+    const cui_id group = cui_dock_group_id(s->id, node);
+    bool resize_allowed;
+    cui_resizable_error resize =
+        dock_render_split(s, group, cache, panels, 2, options, &resize_allowed);
     if (resize != CUI_RESIZABLE_OK && resize != CUI_RESIZABLE_INFEASIBLE) {
         s->result.error = CUI_DOCK_INVALID;
         return;
     }
-    if (extent > 0) {
+    if (extent > 0 && resize_allowed) {
         double ratio = fmin(.999999, fmax(.000001, cache->slots[0].size / extent));
         if (fabs(ratio - info.ratio) > 1e-6 && fabsf(cache->slots[0].size - first) > .001f) {
             if (cui_dock_set_ratio(s->dock, node, ratio) == CUI_DOCK_OK) {
+                info.ratio = ratio;
                 s->result.resized = true;
                 dock_emit(s, CUI_DOCK_RESIZED, 0, node);
             }
         }
+    }
+    if (s->fit_height && !horizontal) {
+        const cui_dock_child_geometry projected[2] = {
+            {.minimum = geometry.first_minimum, .visible = true},
+            {.minimum = geometry.second_minimum, .visible = true}};
+        dock_fit_vertical(s, info, group, w, panels, projected, 2);
     }
 }
 static bool dock_custom_menu_valid(cui_id view, uint64_t key, const cui_menu_entry *entries,

@@ -45,11 +45,13 @@
 #define CLAY_CUSTOM_TEXT_WRAP cui_core_custom_text_wrap
 #define CLAY_CUSTOM_LAYOUT_X cui_core_custom_layout_x
 #define CLAY_CUSTOM_LAYOUT_Y cui_core_custom_layout_y
+#define CLAY_CUSTOM_VERTICAL_CHILDREN cui_core_custom_vertical_children
 #define CLAY_ENABLE_PERCENT_CAP
 #include "clay.h"
 #undef CLAY_ENABLE_PERCENT_CAP
 #undef CLAY_CUSTOM_LAYOUT_X
 #undef CLAY_CUSTOM_LAYOUT_Y
+#undef CLAY_CUSTOM_VERTICAL_CHILDREN
 #undef CLAY_CUSTOM_TEXT_MIN_WIDTH
 #undef CLAY_CUSTOM_TEXT_WRAP
 #ifdef CUI_CORE_DEFINED_CLAY_IMPLEMENTATION
@@ -70,7 +72,7 @@ typedef struct {
     float requested_width, requested_height, requested_max_width, requested_max_height;
     bool requested_fixed_width, requested_fixed_height, requested_width_percent,
         requested_height_percent;
-    bool hover_hitbox;
+    bool hover_hitbox, fit_vertical_children;
     size_t prepaint;
     bool clip, layout_only, inert, scrollbar_hidden;
     bool semantic_clip_root, semantic_clip_ancestors, within_semantic_clip;
@@ -161,6 +163,14 @@ typedef struct cui_core_width_height {
     float width, minimum;
     bool resolved;
 } cui_core_width_height;
+typedef struct cui_core_vertical_fit {
+    struct cui_core_vertical_fit *next;
+    Clay_LayoutElement *parent;
+    cui_core_vertical_measure measure;
+    const void *payload;
+    cui_core_vertical_slot *slots;
+    size_t dividers[];
+} cui_core_vertical_fit;
 typedef struct {
     size_t start, end;
     float advance;
@@ -278,6 +288,7 @@ struct cui_context {
     cui_core_bounds_track *bounds_tracks;
     size_t bounds_track_count;
     cui_core_width_height *width_heights;
+    cui_core_vertical_fit *vertical_fits;
     cui_core_fitted_scroll_y *fitted_scroll_y;
     cui_core_collapsed_height *collapsed_heights;
     size_t *semantic_nodes, *previous_parents;
@@ -2719,6 +2730,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->paint_root_count = 0;
     ui->bounds_track_count = 0;
     ui->width_heights = NULL;
+    ui->vertical_fits = NULL;
     ui->fitted_scroll_y = NULL;
     ui->collapsed_heights = NULL;
     ui->prepaint_count = ui->prepaint_reserved = 0;
@@ -3202,6 +3214,57 @@ static void cui_core_resolve_box_heights(cui_context *ui) {
         plan->box->dimensions.height = plan->box->minDimensions.height = height;
         plan->box->config.layout.sizing.height.size.minMax.min = height;
         plan->box->config.layout.sizing.height.size.minMax.max = height;
+    }
+}
+
+static void cui_core_custom_vertical_children(Clay_Context *clay, Clay_LayoutElement *parent,
+                                              void *user) {
+    cui_context *ui = user;
+    if (!ui || !ui->vertical_fits || ui->clay != clay || ui->error != CUI_OK)
+        return;
+    const cui_core_box_node *node = parent->isTextElement ? NULL : parent->config.userData;
+    if (!node || (const void *)node == ui || !node->fit_vertical_children)
+        return;
+    cui_core_vertical_fit *plan = ui->vertical_fits;
+    while (plan && plan->parent != parent)
+        plan = plan->next;
+    if (!plan)
+        return;
+    const size_t count = (size_t)parent->children.length;
+    const float height = parent->dimensions.height;
+    plan->measure(height, plan->payload, plan->slots, count);
+    double total = 0, minimum = 0;
+    for (size_t i = 0; i < count; i++) {
+        const cui_core_vertical_slot slot = plan->slots[i];
+        if (!isfinite(slot.height) || !isfinite(slot.minimum) || slot.minimum < 0 ||
+            slot.height < slot.minimum) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve vertical children");
+            ui->layout_failed = true;
+            return;
+        }
+        total += slot.height;
+        minimum += slot.minimum;
+    }
+    if (fabs(total - height) > fmax(.01, height * 1e-6)) {
+        cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve vertical child extent");
+        ui->layout_failed = true;
+        return;
+    }
+    double position = 0, leading_minimum = 0;
+    for (size_t i = 0; i < count; i++) {
+        const cui_core_vertical_slot slot = plan->slots[i];
+        Clay_LayoutElement *child =
+            Clay_LayoutElementArray_Get(&clay->layoutElements, parent->children.elements[i]);
+        child->dimensions.height = child->minDimensions.height = slot.height;
+        child->config.layout.sizing.height = CLAY_SIZING_FIXED(slot.height);
+        position += slot.height;
+        leading_minimum += slot.minimum;
+        if (i + 1 < count && plan->dividers[i] < ui->semantic_count) {
+            cui_semantic *divider = &ui->semantics[plan->dividers[i]];
+            divider->value = (float)position;
+            divider->details.minimum = (float)leading_minimum;
+            divider->details.maximum = (float)fmax(position, total - (minimum - leading_minimum));
+        }
     }
 }
 
@@ -5565,6 +5628,63 @@ bool cui_core_measure_box_height(cui_context *ui, cui_width_height_fn measure, c
         return false;
     }
     ui->width_heights = plan;
+    return true;
+}
+
+static size_t cui_core_semantic_index(const cui_context *, cui_id);
+
+bool cui_core_fit_vertical_children(cui_context *ui, cui_id id, cui_core_vertical_measure measure,
+                                    const void *payload, size_t bytes, const cui_id *dividers,
+                                    size_t count) {
+    if (!cui_core_active(ui) || !id || !measure || !payload || !bytes || !dividers || count < 2 ||
+        count > ui->config.max_elements)
+        return false;
+    const uint32_t folded = cui_core_folded(id);
+    if (*cui_core_box_id_slot(ui, folded) != folded)
+        return false;
+    cui_core_select_context(ui);
+    Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(folded);
+    if (item == &Clay_LayoutElementHashMapItem_DEFAULT || !item->layoutElement)
+        return false;
+    Clay_LayoutElement *parent = item->layoutElement;
+    cui_core_box_node *node = parent->config.userData;
+    const Clay_LayoutConfig *layout = &parent->config.layout;
+    if (!node || (void *)node == ui || node->id != id || node->fit_vertical_children ||
+        (size_t)parent->children.length != count || layout->layoutDirection != CLAY_TOP_TO_BOTTOM ||
+        layout->padding.top || layout->padding.bottom || layout->childGap)
+        return false;
+    for (size_t i = 0; i < count; i++) {
+        const Clay_LayoutElement *child =
+            Clay_LayoutElementArray_Get(&ui->clay->layoutElements, parent->children.elements[i]);
+        if (child->isTextElement ||
+            child->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED)
+            return false;
+    }
+    size_t used = ui->string_used;
+    const void *copy = cui_core_frame_copy(ui, payload, bytes);
+    cui_core_vertical_slot *slots =
+        copy ? cui_core_frame_reserve(ui, count * sizeof(*slots)) : NULL;
+    cui_core_vertical_fit *plan =
+        slots ? cui_core_frame_reserve(ui, sizeof(*plan) + (count - 1) * sizeof(size_t)) : NULL;
+    if (!plan) {
+        ui->string_used = used;
+        ui->layout_failed = true;
+        return false;
+    }
+    plan->next = ui->vertical_fits;
+    plan->parent = parent;
+    plan->measure = measure;
+    plan->payload = copy;
+    plan->slots = slots;
+    for (size_t i = 0; i + 1 < count; i++) {
+        const size_t index = cui_core_semantic_index(ui, dividers[i]);
+        plan->dividers[i] =
+            index < ui->semantic_count && ui->semantics[index].role == CUI_ROLE_SEPARATOR
+                ? index
+                : SIZE_MAX;
+    }
+    ui->vertical_fits = plan;
+    node->fit_vertical_children = true;
     return true;
 }
 

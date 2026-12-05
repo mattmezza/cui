@@ -226,11 +226,13 @@ The current foreign wrappers retain their documented sizing contracts.
 Put a filling Dock before an auto-growing Textarea in a definite retained
 Column. Give the Dock `-1` height and either a fixed width or a width its
 container can resolve. You can also place it in a filling Row with another
-viewport. Tabs and horizontal splits, including nested splits, use the
-current Dock height on the edit frame. Each panel's tabs and toolbar stay
+viewport. Both split directions and nested layouts use the current Dock
+height on the edit frame. Stacked panes divide that height using their
+saved ratios or slot sizes and minimums. Divider bounds and accessibility
+ranges follow the final pane sizes. Each panel's tabs and toolbar stay
 above the clipped body. When either region has no space, its controls and
-popups leave the frame. The layout preserves panel IDs, selection and split
-ratios. A Dock with vertical splits can settle on a follow-up frame.
+popups leave the frame. Resizing the workspace preserves panel IDs,
+selection and the saved split layout.
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea) ·
 [Compose side-by-side panes](RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
 

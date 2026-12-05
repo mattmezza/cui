@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_dock.h"
+#include "../base/cui_dock_axis_internal.h"
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_resizable.h"
 #include "cui_dock_close_internal.h"
+#include "cui_resizable_layout_internal.h"
 #include "cui_text_defaults_internal.h"
 #include "cui_text_overflow_internal.h"
 #include <math.h>
@@ -878,25 +880,6 @@ static bool dock_title_valid(const cui_dock_panel *panel) {
 }
 static void dock_render_node(dock_scene *, cui_dock_node, float, float);
 
-static bool dock_can_fit_height(const cui_dock *model, cui_dock_node node) {
-    cui_dock_node_info info;
-    if (!cui_dock_node_get(model, node, &info) || info.kind == CUI_DOCK_SPLIT_VERTICAL)
-        return false;
-    for (size_t i = 0; i < info.child_count; ++i) {
-        cui_dock_node child;
-        if (!cui_dock_child_at(model, node, i, &child, NULL) || !dock_can_fit_height(model, child))
-            return false;
-    }
-    return true;
-}
-
-bool cui_dock_view_can_fit_height_internal(const cui_dock *model, const cui_dock_view *view) {
-    cui_dock_node node = cui_dock_root(model);
-    if (view->zoomed && cui_dock_panel_find(model, view->zoom_key, &node, NULL))
-        return true;
-    return dock_can_fit_height(model, node);
-}
-
 static bool dock_begin_fitted_region(dock_scene *s, cui_id id, float height, size_t *first) {
     if (!s->fit_height)
         return true;
@@ -1248,6 +1231,94 @@ static bool dock_cache_children(dock_cache *cache, size_t count) {
     cui_resizable_state_init(&cache->resize, slots, count);
     return true;
 }
+typedef struct {
+    double ratio, minimum, minsum;
+    bool nary, fits_width;
+} dock_vertical_profile;
+typedef struct {
+    cui_dock_slot_size size;
+    float minimum;
+} dock_vertical_slot;
+typedef struct {
+    dock_vertical_profile profile;
+    dock_vertical_slot slots[CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL];
+} dock_vertical_measurement;
+
+static void dock_measure_vertical(float height, const void *payload, cui_core_vertical_slot *out,
+                                  size_t count) {
+    const dock_vertical_measurement *measure = payload;
+    const dock_vertical_profile *profile = &measure->profile;
+    const dock_vertical_slot *slots = measure->slots;
+    if (!profile->nary) {
+        out[0].height =
+            (float)cui_dock_axis_binary(height, profile->ratio, slots[0].minimum, slots[1].minimum);
+        out[1].height = height - out[0].height;
+    } else {
+        double known = 0, desired = 0;
+        size_t unknown = 0;
+        for (size_t i = 0; i < count; i++) {
+            known += slots[i].size.has_size ? slots[i].size.size : 0;
+            unknown += !slots[i].size.has_size;
+        }
+        for (size_t i = 0; i < count; i++) {
+            const double share = cui_dock_axis_desired(height, count, unknown, known, slots[i].size,
+                                                       slots[i].minimum);
+            out[i].height = (float)share;
+            desired += share;
+        }
+        for (size_t i = 0; i < count; i++)
+            out[i].height = (float)cui_dock_axis_share(height, profile->minsum, desired,
+                                                       slots[i].minimum, out[i].height);
+    }
+    const bool fit = profile->fits_width && height >= profile->minimum;
+    for (size_t i = 0; i < count; i++)
+        out[i].minimum = fit ? fminf(out[i].height, slots[i].minimum) : 0;
+}
+
+static void dock_fit_vertical(dock_scene *s, const cui_dock_node_info info, cui_id group,
+                              float width, const cui_resizable_panel *panels,
+                              const cui_dock_child_geometry *children, size_t count) {
+    dock_vertical_measurement measure = {.profile = {.ratio = info.ratio, .nary = info.nary}};
+    cui_id dividers[CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL];
+    if (count > CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL) {
+        s->result.error = CUI_DOCK_CAPACITY;
+        return;
+    }
+    double min_width = info.min_width;
+    size_t visible = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (!children[i].visible)
+            continue;
+        dock_vertical_slot *slot = &measure.slots[visible];
+        if (info.nary && !cui_dock_child_at(s->dock, info.id, i, NULL, &slot->size)) {
+            s->result.error = CUI_DOCK_NOT_FOUND;
+            return;
+        }
+        slot->minimum = children[i].minimum.height;
+        measure.profile.minsum += slot->minimum;
+        min_width = fmax(min_width, children[i].minimum.width);
+        dividers[visible++] = cui_resizable_handle_id(group, panels[i].id);
+    }
+    measure.profile.minimum =
+        info.nary ? fmax(info.min_height, measure.profile.minsum) : measure.profile.minsum;
+    measure.profile.fits_width = !info.nary || width >= min_width;
+    if (!cui_core_fit_vertical_children(s->ui, group, dock_measure_vertical, &measure,
+                                        offsetof(dock_vertical_measurement, slots) +
+                                            visible * sizeof measure.slots[0],
+                                        dividers, visible))
+        s->result.error = CUI_DOCK_CAPACITY;
+}
+
+static cui_resizable_error dock_render_split(dock_scene *s, cui_id group, dock_cache *cache,
+                                             const cui_resizable_panel *panels, size_t count,
+                                             cui_resizable_options options, bool *resize_allowed) {
+    if (s->fit_height && options.axis == CUI_RESIZABLE_VERTICAL)
+        return cui_resizable_fit_axis_y_internal(s->ui, group, s->theme, &cache->resize, panels,
+                                                 count, options, resize_allowed);
+    *resize_allowed = true;
+    return cui_resizable(s->ui, group, s->theme, &cache->resize, panels, count, options);
+}
+
 static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache *cache, float w,
                              float h) {
     if (!info.child_count)
@@ -1347,8 +1418,10 @@ static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache 
         }
     }
     options.disabled |= !allowed;
-    cui_resizable_error resize = cui_resizable(s->ui, cui_dock_group_id(s->id, info.id), s->theme,
-                                               &cache->resize, cache->child_panels, count, options);
+    const cui_id group = cui_dock_group_id(s->id, info.id);
+    bool resize_allowed;
+    cui_resizable_error resize =
+        dock_render_split(s, group, cache, cache->child_panels, count, options, &resize_allowed);
     if (resize != CUI_RESIZABLE_OK && resize != CUI_RESIZABLE_INFEASIBLE) {
         s->result.error = CUI_DOCK_INVALID;
         return;
@@ -1366,12 +1439,14 @@ static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache 
         changed |= fabsf(cache->child_slots[i].size - initial) > .001f;
         cache->child_sizes[i] = (cui_dock_slot_size){true, cache->child_slots[i].size};
     }
-    if (changed && allowed && !s->options.disabled) {
+    if (changed && resize_allowed && allowed && !s->options.disabled) {
         if (cui_dock_set_sizes(s->dock, info.id, cache->child_sizes, count) == CUI_DOCK_OK) {
             s->result.resized = true;
             dock_emit(s, CUI_DOCK_RESIZED, 0, info.id);
         }
     }
+    if (s->fit_height && !horizontal)
+        dock_fit_vertical(s, info, group, w, cache->child_panels, cache->child_geometry, count);
 }
 static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h) {
     cui_dock_node_info info;
@@ -1452,20 +1527,29 @@ static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h
     options.box.width = w;
     options.box.height = s->fit_height ? 1 : h;
     options.box.height_percent = s->fit_height;
-    cui_resizable_error resize = cui_resizable(s->ui, cui_dock_group_id(s->id, node), s->theme,
-                                               &cache->resize, panels, 2, options);
+    const cui_id group = cui_dock_group_id(s->id, node);
+    bool resize_allowed;
+    cui_resizable_error resize =
+        dock_render_split(s, group, cache, panels, 2, options, &resize_allowed);
     if (resize != CUI_RESIZABLE_OK && resize != CUI_RESIZABLE_INFEASIBLE) {
         s->result.error = CUI_DOCK_INVALID;
         return;
     }
-    if (extent > 0) {
+    if (extent > 0 && resize_allowed) {
         double ratio = fmin(.999999, fmax(.000001, cache->slots[0].size / extent));
         if (fabs(ratio - info.ratio) > 1e-6 && fabsf(cache->slots[0].size - first) > .001f) {
             if (cui_dock_set_ratio(s->dock, node, ratio) == CUI_DOCK_OK) {
+                info.ratio = ratio;
                 s->result.resized = true;
                 dock_emit(s, CUI_DOCK_RESIZED, 0, node);
             }
         }
+    }
+    if (s->fit_height && !horizontal) {
+        const cui_dock_child_geometry projected[2] = {
+            {.minimum = geometry.first_minimum, .visible = true},
+            {.minimum = geometry.second_minimum, .visible = true}};
+        dock_fit_vertical(s, info, group, w, panels, projected, 2);
     }
 }
 static bool dock_custom_menu_valid(cui_id view, uint64_t key, const cui_menu_entry *entries,

@@ -10638,7 +10638,7 @@
             "bindings/bridge/examples/dock_workspace.c",
             "docs/DOCK.md"
           ],
-          "scope": "C can opt either axis into fill. Headless root Rows and Columns reserve known Sidebar extents on the first frame and resize in the current logical viewport. A filling Dock above a growing editor resizes tab groups, clipped bodies, toolbars and horizontal split dividers on the edit frame. Tests cover binary and n-ary splits, dismissal of an open choice, stale input and saved layouts during collapse and reopening. Vertical splits in this layout use the measured fallback."
+          "scope": "C can opt either axis into fill. Headless root Rows and Columns reserve known Sidebar extents on the first frame and resize in the current logical viewport. A filling Dock with definite width above a growing editor resizes tab groups, toolbars, clipped bodies and dividers for nested splits on the edit frame. Tests cover binary and n-ary geometry, minimums, divider drag and numeric accessibility, dismissal of an open choice, stale input and saved layouts during collapse and reopening."
         },
         {
           "name": "retained C placement of built-in panel controls",

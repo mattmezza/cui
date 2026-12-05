@@ -4279,8 +4279,10 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
         node->dock->node = node;
-        node->dock->model = cui_dock_create(
-            (cui_dock_config){.node_capacity = 64, .panel_capacity = 64, .max_depth = 16});
+        node->dock->model =
+            cui_dock_create((cui_dock_config){.node_capacity = CUI_DOCK_FITTED_NODE_LIMIT_INTERNAL,
+                                              .panel_capacity = 64,
+                                              .max_depth = 16});
         node->dock->view = cui_dock_view_create(64, 64);
         if (!node->dock->model || !node->dock->view) {
             bridge_free_node_resources(node);
@@ -22717,10 +22719,8 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     options.hide_menu = true;
     options.now_seconds = app->now_seconds;
     const bool fill = node->visual_width == -1 || node->visual_height == -1;
-    const bool fit_height =
-        height_limit > 0 && node->visual_height == -1 &&
-        (node->visual_width != -1 || bridge_layout_parent_width(app, node) > 0) &&
-        cui_dock_view_can_fit_height_internal(owned->model, owned->view);
+    const bool fit_height = height_limit > 0 && node->visual_height == -1 &&
+                            (node->visual_width != -1 || bridge_layout_parent_width(app, node) > 0);
     const size_t first = fit_height ? cui_core_scroll_window_cursor(app->ui) : 0;
     if (fit_height) {
         if (!cui_begin_focus_scope_v1(app->ui, node->id,

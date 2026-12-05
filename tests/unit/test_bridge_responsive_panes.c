@@ -10795,7 +10795,6 @@ static void dock_fits_around_a_trailing_editor(unsigned splits, bool nary) {
                CUI_BRIDGE_OK);
         assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
                !strcmp(payload, "Review\nDesign\nReview\nRelease\nPublish"));
-        step_width(app, options.width);
         assert(cui_bounds(app->ui, owner).h == allocated);
         assert(cui_bounds(app->ui, stacked_divider).y < before.y);
         empty(app);
@@ -10803,7 +10802,180 @@ static void dock_fits_around_a_trailing_editor(unsigned splits, bool nary) {
     cui_bridge_destroy(app);
 }
 
+static void assert_dock_split_layout(cui_context *ui, const cui_dock *model, cui_id owner,
+                                     cui_dock_node node, cui_rect expected) {
+    const cui_rect group = cui_bounds(ui, cui_dock_group_id(owner, node));
+    assert(fabsf(group.x - expected.x) < .02f && fabsf(group.y - expected.y) < .02f &&
+           fabsf(group.w - expected.w) < .02f && fabsf(group.h - expected.h) < .02f);
+    cui_dock_node_info info;
+    assert(cui_dock_node_get(model, node, &info));
+    if (info.kind == CUI_DOCK_TABS)
+        return;
+    cui_dock_child_geometry children[5];
+    size_t count;
+    bool fit;
+    assert(cui_dock_children_layout(model, node, expected, 0, NULL, NULL, children,
+                                    sizeof children / sizeof children[0], &count,
+                                    &fit) == CUI_DOCK_OK);
+    const bool vertical = info.kind == CUI_DOCK_SPLIT_VERTICAL;
+    float minimum = 0, all_minima = 0;
+    for (size_t i = 0; i < count; i++)
+        all_minima += children[i].minimum.height;
+    for (size_t i = 0; i < count; i++) {
+        assert_dock_split_layout(ui, model, owner, children[i].node, children[i].bounds);
+        minimum += children[i].minimum.height;
+        if (i + 1 == count || !vertical)
+            continue;
+        const cui_id handle = cui_dock_resize_id_at(owner, model, node, i);
+        const cui_rect divider = cui_bounds(ui, handle);
+        const float position = children[i + 1].bounds.y - expected.y;
+        assert(divider.w == expected.w && fabsf(divider.y + 4 - group.y - position) < .02f);
+        size_t n;
+        const cui_semantic *snapshot = cui_semantics(ui, &n), *separator = NULL;
+        for (size_t k = 0; k < n; k++)
+            if (snapshot[k].id == handle)
+                separator = &snapshot[k];
+        if (divider.y >= group.y) {
+            assert(separator && separator->role == CUI_ROLE_SEPARATOR);
+            assert(fabsf(separator->value - position) < .02f);
+            assert(fabsf(separator->details.minimum - (fit ? minimum : 0)) < .02f);
+            const float maximum = expected.h - (fit ? all_minima - minimum : 0);
+            assert(fabsf(separator->details.maximum - maximum) < .02f);
+        }
+    }
+}
+
+static void dock_projects_stacked_splits(bool nary) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 560};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node dock = add(app, root, CUI_BRIDGE_DOCK, "Stacked reports");
+    const cui_bridge_node view = add(app, dock, CUI_BRIDGE_ITEM, "Overview");
+    const cui_bridge_node events = add(app, dock, CUI_BRIDGE_ITEM, "Events");
+    const cui_bridge_node reports = add(app, dock, CUI_BRIDGE_ITEM, "Reports");
+    const cui_bridge_node history = add(app, dock, CUI_BRIDGE_ITEM, "History");
+    const cui_bridge_node perf = add(app, dock, CUI_BRIDGE_ITEM, "Performance");
+    bridge_dock_owned *owned = bridge_node(app, dock)->dock;
+    if (nary) {
+        cui_dock_destroy(owned->model);
+        owned->model = cui_dock_create_nary(
+            (cui_dock_config){.node_capacity = 64, .panel_capacity = 64, .max_depth = 16});
+        assert(owned->model);
+    }
+    cui_dock *model = owned->model;
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
+    assert(cui_bridge_set_visual_size(app, dock, -1, -1) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+
+    assert(cui_bridge_dock_move_split(app, dock, events, view, 1, .58, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, dock, reports, view, 1, .54, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, dock, history, events, 0, .42, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_move_split(app, dock, perf, events, 1, .56, 0) == CUI_BRIDGE_OK);
+    const cui_dock_node split = cui_dock_root(model);
+    cui_dock_node_info info;
+    assert(cui_dock_node_get(model, split, &info));
+    assert(info.kind == CUI_DOCK_SPLIT_VERTICAL && info.child_count == (nary ? 3u : 2u));
+    if (nary) {
+        const cui_dock_slot_size slots[3] = {{true, 128}, {false, 0}, {false, 0}};
+        assert(cui_dock_set_sizes(model, split, slots, 3) == CUI_DOCK_OK);
+    }
+    const cui_bridge_node leaves[] = {view, events, reports, history, perf};
+    for (size_t i = 0; i < sizeof leaves / sizeof leaves[0]; i++) {
+        cui_dock_node leaf;
+        assert(cui_dock_panel_find(model, bridge_node(app, leaves[i])->id, &leaf, NULL));
+        assert(cui_dock_set_minimum(model, leaf, 70 + 10 * i, 56 + 7 * i) == CUI_DOCK_OK);
+    }
+    step_width(app, options.width);
+    const cui_id owner = bridge_node(app, dock)->id;
+    const cui_rect initial = cui_bounds(app->ui, owner);
+    assert_dock_split_layout(app->ui, model, owner, split, initial);
+    char saved[2048], after[2048];
+    uint32_t required;
+    assert(cui_bridge_dock_serialize(app, dock, saved, sizeof saved, &required) == CUI_BRIDGE_OK);
+    empty(app);
+
+    cui_bridge_node_record *edit = bridge_node(app, editor);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, "\nDesign\nReview\nRelease") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_rect resized = cui_bounds(app->ui, owner);
+    assert(resized.h < initial.h && resized.h == bounds(app, dock).height);
+    assert_dock_split_layout(app->ui, model, owner, split, resized);
+    assert(cui_bridge_dock_serialize(app, dock, after, sizeof after, &required) == CUI_BRIDGE_OK);
+    assert(!strcmp(saved, after));
+    cui_bridge_event_ex event;
+    char payload[64];
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Notes\nDesign\nReview\nRelease"));
+    empty(app);
+
+    const cui_id first_divider = cui_dock_resize_id(owner, model, split);
+    cui_rect handle = cui_bounds(app->ui, first_divider);
+    assert(cui_accessibility_action_supported(app->ui, first_divider, CUI_ACCESSIBILITY_SET_VALUE));
+    const cui_accessibility_set_value_v1 move = {.version = CUI_ACCESSIBILITY_NUMERIC_INPUT_V1,
+                                                 .value = handle.y + 4 - resized.y + 13};
+    assert(cui_queue_accessibility_set_value_v1(app->ui, first_divider, sizeof move, &move));
+    step_width(app, options.width);
+    handle = cui_bounds(app->ui, first_divider);
+    assert(fabs(handle.y + 4 - resized.y - move.value) < .02f);
+    assert_dock_split_layout(app->ui, model, owner, split, resized);
+    assert(cui_bridge_dock_serialize(app, dock, saved, sizeof saved, &required) == CUI_BRIDGE_OK);
+    assert(strcmp(saved, after));
+    empty(app);
+
+    app->height = 250;
+    step_width(app, options.width);
+    const cui_rect compressed = cui_bounds(app->ui, owner);
+    assert(compressed.h > 0 && compressed.h < resized.h &&
+           compressed.h == bounds(app, dock).height);
+    assert_dock_split_layout(app->ui, model, owner, split, compressed);
+    assert(cui_bridge_dock_serialize(app, dock, after, sizeof after, &required) == CUI_BRIDGE_OK);
+    assert(!strcmp(saved, after));
+    app->height = 50;
+    step_width(app, options.width);
+    cui_bridge_rect missing;
+    assert(cui_bridge_node_bounds(app, dock, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(
+        !cui_accessibility_action_supported(app->ui, first_divider, CUI_ACCESSIBILITY_SET_VALUE));
+
+    app->height = options.height;
+    step_width(app, options.width);
+    assert_dock_split_layout(app->ui, model, owner, split, resized);
+    assert(cui_bounds(app->ui, first_divider).y == handle.y);
+    const float x = handle.x + handle.w / 2, y = handle.y + 4;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y + 9) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 9) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(fabsf(cui_bounds(app->ui, first_divider).y - handle.y - 9) < .02f);
+    assert_dock_split_layout(app->ui, model, owner, split, resized);
+    assert(cui_bridge_dock_serialize(app, dock, after, sizeof after, &required) == CUI_BRIDGE_OK);
+    assert(strcmp(saved, after));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    dock_projects_stacked_splits(false);
+    dock_projects_stacked_splits(true);
     dock_fits_around_a_trailing_editor(0, false);
     dock_fits_around_a_trailing_editor(1, false);
     dock_fits_around_a_trailing_editor(2, false);

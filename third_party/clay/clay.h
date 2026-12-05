@@ -2097,6 +2097,9 @@ static void CLAY_CUSTOM_LAYOUT_X(Clay_Context *, void *);
 #ifdef CLAY_CUSTOM_LAYOUT_Y
 static void CLAY_CUSTOM_LAYOUT_Y(Clay_Context *, void *);
 #endif
+#ifdef CLAY_CUSTOM_VERTICAL_CHILDREN
+static void CLAY_CUSTOM_VERTICAL_CHILDREN(Clay_Context *, Clay_LayoutElement *, void *);
+#endif
 
 void Clay__OpenTextElement(Clay_String text, Clay_TextElementConfig textConfig) {
     Clay_Context* context = Clay_GetCurrentContext();
@@ -2357,6 +2360,11 @@ void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArr
         for (int32_t i = 0; i < bfsBuffer.length; ++i) {
             int32_t parentIndex = Clay__int32_tArray_GetValue(&bfsBuffer, i);
             Clay_LayoutElement *parent = Clay_LayoutElementArray_Get(&context->layoutElements, parentIndex);
+#ifdef CLAY_CUSTOM_VERTICAL_CHILDREN
+            if (!xAxis) {
+                CLAY_CUSTOM_VERTICAL_CHILDREN(context, parent, context->measureTextUserData);
+            }
+#endif
             Clay_LayoutConfig *parentLayoutConfig = &parent->config.layout;
             int32_t growContainerCount = 0;
             float parentSize = xAxis ? parent->dimensions.width : parent->dimensions.height;

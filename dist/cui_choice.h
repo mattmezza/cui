@@ -571,6 +571,16 @@ void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_cli
  * The first index is captured before beginning the owner and the end
  * follows its last descendant. Submission and input reduction are unchanged. */
 bool cui_core_omit_collapsed_height(cui_context *, cui_id owner, size_t first_box);
+typedef struct {
+    float height, minimum;
+} cui_core_vertical_slot;
+typedef void (*cui_core_vertical_measure)(float, const void *, cui_core_vertical_slot *, size_t);
+/* Resolve the fixed direct children of a gapless, unpadded Column once its
+ * allocated height is known. Copies the measurement inputs and divider IDs.
+ * Measurement is pure and fills the final height. A divider after slot i
+ * uses ID i, with count - 1 IDs. Each pane may grow up to the full height. */
+bool cui_core_fit_vertical_children(cui_context *, cui_id, cui_core_vertical_measure, const void *,
+                                    size_t, const cui_id *, size_t);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
 /* Positive inner height of the current fixed-height Row, or zero. */

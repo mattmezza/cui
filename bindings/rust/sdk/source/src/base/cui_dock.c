@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui_dock_axis_internal.h"
 #include "cui_dock_restore_internal.h"
 #include <float.h>
 #include <locale.h>
@@ -871,11 +872,8 @@ static cui_dock_split_geometry cui_dock_private_split(const cui_dock_private_sta
                              b = cui_dock_private_min(s, n->b, gap);
     bool horizontal = n->kind == CUI_DOCK_SPLIT_HORIZONTAL;
     double span = horizontal ? r.w : r.h, g = fmin(gap, span), available = fmax(0, span - g),
-           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h, first = available * n->ratio;
-    if (ma + mb <= available)
-        first = fmin(fmax(first, ma), available - mb);
-    else if (ma + mb > 0)
-        first = available * ma / (ma + mb);
+           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h;
+    double first = cui_dock_axis_binary(available, n->ratio, ma, mb);
     cui_rect ra = r, rb = r;
     if (horizontal) {
         ra.w = (float)first;
@@ -1037,11 +1035,8 @@ cui_dock_private_visible_split(const cui_dock *d, size_t i, cui_rect r, double g
     }
     bool horizontal = n->kind == CUI_DOCK_SPLIT_HORIZONTAL;
     double span = horizontal ? r.w : r.h, g = fmin(gap, span), available = fmax(0, span - g),
-           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h, first = available * n->ratio;
-    if (ma + mb <= available)
-        first = fmin(fmax(first, ma), available - mb);
-    else if (ma + mb > 0)
-        first = available * ma / (ma + mb);
+           ma = horizontal ? a.w : a.h, mb = horizontal ? b.w : b.h;
+    double first = cui_dock_axis_binary(available, n->ratio, ma, mb);
     cui_rect ra = r, rb = r;
     if (horizontal) {
         ra.w = (float)first;
@@ -1109,17 +1104,9 @@ static void cui_dock_private_children_geometry(const cui_dock *d, size_t node, c
         if (!out[index].visible)
             continue;
         double min = horizontal ? out[index].minimum.width : out[index].minimum.height;
-        double desired;
-        if (nv == 1)
-            desired = available;
-        else if (!unknown)
-            desired = known > 0 ? available * d->state.nodes[child].size / known : available / nv;
-        else if (d->state.nodes[child].has_size)
-            desired = known > available ? available * d->state.nodes[child].size / known
-                                        : d->state.nodes[child].size;
-        else
-            desired = fmax(0, available - known) / unknown;
-        desired = fmax(desired, min);
+        const cui_dock_private_node *slot = &d->state.nodes[child];
+        double desired = cui_dock_axis_desired(
+            available, nv, unknown, known, (cui_dock_slot_size){slot->has_size, slot->size}, min);
         out[index].bounds.w = (float)desired; /* Temporary axis extent. */
         desired_total += desired;
     }
@@ -1128,11 +1115,7 @@ static void cui_dock_private_children_geometry(const cui_dock *d, size_t node, c
         if (!out[j].visible)
             continue;
         double min = horizontal ? out[j].minimum.width : out[j].minimum.height;
-        double span = out[j].bounds.w;
-        if (minsum > available && minsum > 0)
-            span = available * min / minsum;
-        else if (desired_total > available && desired_total > minsum)
-            span = min + fmax(0, span - min) * (available - minsum) / (desired_total - minsum);
+        double span = cui_dock_axis_share(available, minsum, desired_total, min, out[j].bounds.w);
         out[j].bounds = r;
         if (horizontal) {
             out[j].bounds.x = (float)position;

@@ -928,9 +928,10 @@ Set Dock visual width or height to `-1` to fill that axis. A definite Row
 shares width with other growing panes and gives its inner height to a growing
 Dock. In a root Column, give a workspace Row height `-1` between fixed-height
 toolbars. The Row passes its current height to the Dock when the window resizes.
-Beside a trailing auto-growing Textarea, the Dock can use the current edit
-frame's height for tab groups and horizontal splits. A vertical split can
-settle on the next frame. See [Dock and editor layout](docs/DOCK.md#keep-a-dock-above-a-growing-editor).
+Above a trailing auto-growing Textarea, a filling Dock with definite width
+sizes tab groups and nested splits on the edit frame. The allocation changes
+pane bounds and divider ranges while preserving the saved layout. See
+[Dock and editor layout](docs/DOCK.md#keep-a-dock-above-a-growing-editor).
 See [retained height allocation](docs/RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar).
 
 ## Compose and verify

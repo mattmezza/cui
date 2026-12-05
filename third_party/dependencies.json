@@ -6,7 +6,7 @@
     "license": "Zlib",
     "license_file": "third_party/clay/LICENSE",
     "sha256": {
-      "third_party/clay/clay.h": "59bd14207ccd8a4e5fa4a2332736d864860f4ac76b9adaf50660d75420646295",
+      "third_party/clay/clay.h": "da11d8d54d6820976f2325f4f5df160c283ffe8cb32345a91abddf1bbef3636b",
       "third_party/clay/LICENSE": "5dd30f9f52093076b7574458f5efb8242fe6cbbd4669d4a2914e7616810d0df8"
     }
   },

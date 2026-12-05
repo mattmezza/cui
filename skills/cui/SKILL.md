@@ -2044,8 +2044,9 @@ its first rendered byte. Canvas still splits paint. Immediate C exposes the
 highlighter and streaming controls. Retained builders expose document text
 and format.
 The standard Pages gallery uses Canvas fonts. The opt-in shaped WASM profile
-supports tracked text with explicit fonts and reuses bounded text tiles while
-the viewport, clip and text paint match. See
+supports tracked text, weights available from the supplied variable fonts and
+optional italic faces. It reuses bounded text tiles while the viewport, clip
+and text paint match. See
 `docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm` for the local build and
 `docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery` for frame timings.
 See `docs/TEXT_VIEW.md`.

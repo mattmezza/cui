@@ -68,8 +68,10 @@ chain. Retained C uses the matching `CUI_BRIDGE_FONT_WEIGHT_*` constants in
 `cui_bridge_set_text_defaults_v2` and `cui_bridge_register_font_face_v1`.
 Use a matching library build when requesting an added weight.
 
-The WASM Theme gallery uses the corresponding CSS weight for both measurement
-and paint. Its appearance follows the browser's available font faces.
+The standard WASM Theme gallery uses the corresponding CSS weight for both
+measurement and paint. Its appearance follows the browser's available font
+faces. The opt-in shaped build uses the weights and italic faces supplied
+with your font bundle. [Build the shaped gallery](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
 A distinct family ID can select an actual condensed face for a portion of a UI.
 The retained release queue uses this pattern with its own size and line height.
 [Condensed Table example](TABLE.md#use-a-condensed-face-in-a-retained-table)
@@ -121,6 +123,18 @@ instance it shaped with and can still be painted. For each registration, a
 missing axis tag, duplicate tag, nonfinite value, out-of-range value,
 unsupported font or failed open leaves the previous face installed.
 At most 32 axes are supported per instance.
+
+Use a matching italic file when copying an italic style from the shaped
+Theme preview into a native app. Register the same weight as the snippet.
+
+```c
+const cui_text_style emphasis = {.weight = CUI_TEXT_WEIGHT_BOLD, .italic = true};
+const cui_font_axis axis = {
+    CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), (float)cui_text_weight_number(emphasis.weight)
+};
+bool installed = cui_font_register_style_with_axes(font, emphasis, "fonts/italic.ttf", &axis, 1);
+/* For a fixed-weight italic font, use cui_font_register_style instead. */
+```
 
 ### Use a variable font in retained C
 

@@ -75,10 +75,12 @@ Use `e57d0cc95` in the `git archive` command above to reproduce this baseline.
 
 ## Shaped text in the WASM gallery
 
-The opt-in shaped gallery now reuses its font-owned glyph coverage. Its
-three faces each have 128 cache slots with up to 16 KiB of coverage per slot.
-That is up to 6 MiB of coverage plus slot metadata, independent of the
-per-command paint limits. Larger glyphs bypass the cache.
+The opt-in shaped gallery reuses its font-owned glyph coverage. Each face
+has 128 cache slots with up to 16 KiB of coverage per slot. The three-face
+static font benchmark setup can retain up to 6 MiB of coverage plus slot
+metadata. A supplied variable face can open up to nine independent weight
+instances that borrow the same font bytes. Glyph coverage is allocated on
+demand per instance. Larger glyphs bypass the cache.
 The Draw V2 text painter can read a source cell directly when the raster
 and destination grids match. Resampled text keeps the bilinear path.
 Both paths preserve clipping and distinguish zero-coverage cells from

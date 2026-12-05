@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_sharing as SHARING
 from build_web import write_gallery_bundle
 from retain_gallery_assets import retain
-from verify_developer_site import SHAPED_FONTS, gallery_bundle, verify_gallery_bundle
+from verify_developer_site import SHAPED_FONTS, SHAPED_ITALICS, gallery_bundle, verify_gallery_bundle
 
 
 class Head(HTMLParser):
@@ -64,7 +64,7 @@ class SharingTests(unittest.TestCase):
         self.assertNotIn(f'"./{prefix}{demo_font}"', home)
         shaped_fonts = sorted(SHAPED_FONTS & names.keys())
         for bad in ('gallery.wasm', 'api-index.json', 'secure_input.js', 'assets/fonts/geist.woff2',
-                    demo_font, *shaped_fonts):
+                    demo_font, *shaped_fonts, *(SHAPED_ITALICS & names.keys())):
             with self.subTest(asset=bad), self.assertRaisesRegex(ValueError, 'asset differs'):
                 verify_gallery_bundle(lambda path: b'old' if path == prefix + bad else fetch(path),
                                       home, info)
@@ -85,7 +85,8 @@ class SharingTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(OUTPUT / name, destination)
             (out / 'themes.json').write_bytes((out / 'themes.json').read_bytes() + b'\n')
-            new_prefix, hashes = write_gallery_bundle(out, template, (OUTPUT / 'gallery.js').read_text())
+            fonts = sorted((SHAPED_FONTS | SHAPED_ITALICS) & names.keys())
+            new_prefix, hashes = write_gallery_bundle(out, template, (OUTPUT / 'gallery.js').read_text(), fonts)
             self.assertNotEqual(old_prefix, new_prefix)
             if SHAPED_FONTS <= names.keys():
                 broken_prefix, broken = write_gallery_bundle(

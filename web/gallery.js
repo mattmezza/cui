@@ -797,6 +797,7 @@ const textWeights = [
  [100,'THIN'], [200,'EXTRA_LIGHT'], [300,'LIGHT'], [800,'EXTRA_BOLD'], [900,'BLACK'],
 ];
 const textFamilyControl=$('text-family');
+const shapedItalicAssets='__CUI_SHAPED_ITALIC_ASSETS__';
 const bundledTextFamilies={4:'Geist',5:'Geist Mono'};
 const notoSansFace='Noto Sans Width Demo';
 const loadedBundledTextFamilies=new Set();
@@ -852,6 +853,17 @@ function typographyUsage(){
                                     weight,$('text-italic').checked,textPaintControl.value,textAlignmentControl.value,
                                     Number(textLineHeightControl.value),textWrapControl.value,Number(textTrackingControl.value));
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
+}
+function syncShapedTypography(){
+ if(!shapedFonts||selected?.name!=='Theme')return;
+ const family=Number(textFamilyControl.value),italic=$('text-italic'),weight=$('text-weight');
+ const hasItalic=!!wasm.gallery_font_weights(family,1);
+ $('text-italic-control').hidden=!hasItalic;
+ if(!hasItalic)italic.checked=false;
+ const weights=wasm.gallery_font_weights(family,Number(italic.checked));
+ for(const option of weight.options)option.disabled=!(weights&(1<<Number(option.value)));
+ if(weight.selectedOptions[0]?.disabled)weight.value='0';
+ weight.hidden=weights===1;
 }
 
 const decoder = new TextDecoder(), encoder = new TextEncoder();
@@ -2955,7 +2967,7 @@ function selectComponent(){
  textWrapControl.hidden=true;textWrapControl.value='0';
  textLineHeightControl.hidden=true;textLineHeightControl.value='0';
  textTrackingControl.hidden=true;textTrackingControl.value='0';
- if(shapedFonts){$('text-weight').hidden=true;$('text-italic-control').hidden=true;}
+ syncShapedTypography();
  $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Slider','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel','Clipboard'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
@@ -3501,8 +3513,10 @@ $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
 async function installShapedFonts(){
  if(!wasm.gallery_install_fonts)return;
- const fonts=await Promise.all(['regular','mono','arabic'].map(async name=>{
-  const response=await fetch(galleryAsset(`assets/fonts/shaped-${name}.ttf`));
+ const fonts=await Promise.all(['regular','mono','arabic','italic','mono-italic'].map(async (name,index)=>{
+  const path=`assets/fonts/shaped-${name}.ttf`;
+  if(index>=3&&!shapedItalicAssets.includes(path))return null;
+  const response=await fetch(galleryAsset(path));
   if(!response.ok)throw Error(`Cannot load the ${name} gallery font`);
   const bytes=await response.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>4*1024*1024)throw Error(`Invalid ${name} gallery font size`);
@@ -3511,12 +3525,13 @@ async function installShapedFonts(){
  const pointers=[];
  try{
   for(const bytes of fonts){
+   if(!bytes){pointers.push(0);continue;}
    const pointer=wasm.malloc(bytes.byteLength);
    if(!pointer)throw Error('Cannot allocate gallery font storage');
    pointers.push(pointer);
    new Uint8Array(wasm.memory.buffer,pointer,bytes.byteLength).set(new Uint8Array(bytes));
   }
-  if(!wasm.gallery_install_fonts(...fonts.flatMap((font,i)=>[pointers[i],font.byteLength])))
+  if(!wasm.gallery_install_fonts(...fonts.flatMap((font,i)=>[pointers[i],font?.byteLength??0])))
    throw Error('Cannot initialize gallery shaping fonts');
  }catch(error){
   for(const pointer of pointers)wasm.free(pointer);
@@ -3536,6 +3551,7 @@ try{
  window.cuiGallery={exports:wasm,stories,catalog,documents,themes,video:videoHost,render,shadowStats:()=>shadowRenderer.stats(),get themeChoice(){return themeChoice;}};$('home-story-count').textContent=String(Object.keys(stories).length);route();
 }catch(error){fatal(error);}
 
+for(const id of ['text-family','text-italic'])$(id).addEventListener('change',syncShapedTypography);
 for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic'])$(id).addEventListener('change',requestFrame);
 
 $('plot-mode').addEventListener('change',()=>{

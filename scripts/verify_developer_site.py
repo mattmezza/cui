@@ -17,6 +17,7 @@ FONTS = {'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2'}
 DEMO_FONTS = {'assets/fonts/noto-sans-variable.woff2'}
 SHAPED_FONTS = frozenset(f'assets/fonts/shaped-{name}.ttf'
                          for name in ('regular', 'mono', 'arabic'))
+SHAPED_ITALICS = frozenset(f'assets/fonts/shaped-{name}.ttf' for name in ('italic', 'mono-italic'))
 SHELL = {'gallery.css', 'gallery.js'}
 RUNTIME = SHELL | DATA | FONTS | {'gallery.wasm', 'secure_input.js'}
 
@@ -30,14 +31,14 @@ def gallery_bundle(digests):
         if not match or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError('Invalid gallery bundle path or checksum: ' + path)
         version, name = match.groups()
-        if name not in RUNTIME | DEMO_FONTS | SHAPED_FONTS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
+        if name not in RUNTIME | DEMO_FONTS | SHAPED_FONTS | SHAPED_ITALICS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
             raise ValueError('Invalid file in gallery bundle: ' + path)
         versions.add(version)
         names[name] = digest
     fingerprint = hashlib.sha256(json.dumps(names, sort_keys=True).encode('utf-8')).hexdigest()[:16]
     if versions != {fingerprint} or not RUNTIME <= names.keys():
         raise ValueError('Gallery bundle is incomplete or its path does not match its inventory')
-    if SHAPED_FONTS & names.keys() and not SHAPED_FONTS <= names.keys():
+    if (SHAPED_FONTS | SHAPED_ITALICS) & names.keys() and not SHAPED_FONTS <= names.keys():
         raise ValueError('Gallery bundle must include all three shaped fonts')
     return f'gallery-assets/{fingerprint}/', names
 
@@ -67,6 +68,11 @@ def verify_gallery_bundle(fetch, home, info):
         if (f"url('./{name}')".encode('ascii') in assets['gallery.css']) != (name in assets):
             raise ValueError('Gallery typography stylesheet and asset inventory disagree: ' + name)
     script = assets['gallery.js']
+    optional_fonts = sorted(SHAPED_ITALICS & digests.keys())
+    if optional_fonts or b'const shapedItalicAssets=' in script:
+        expected = 'const shapedItalicAssets=' + json.dumps(optional_fonts) + ';'
+        if expected.encode('ascii') not in script:
+            raise ValueError('Shaped italic assets disagree with the gallery runtime')
     if b'new URL(name, import.meta.url)' not in script:
         raise ValueError('Gallery assets must resolve relative to the gallery entry script')
     for name in DATA | {'gallery.wasm'}:

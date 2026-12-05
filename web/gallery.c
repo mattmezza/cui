@@ -4327,30 +4327,87 @@ static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float wid
 #ifdef CUI_GALLERY_SHAPED_TEXT
 static cui_font *gallery_font;
 static cui_canvas_text_tile gallery_text_tile;
+static unsigned gallery_style_weights[2][2];
 
-/* The browser owns the three immutable buffers for the module lifetime.
- * Install all faces together before initializing the layout context. */
+static bool gallery_set_font_style(cui_font *regular, cui_font *face, cui_text_weight weight,
+                                   bool italic, bool mono) {
+    cui_text_style style = {.weight = weight, .italic = italic};
+    if (!mono)
+        return face == regular || cui_font_set_style(regular, style, face);
+    if (!cui_font_set_style(regular, (cui_text_style){.weight = weight,
+                                                     .italic = italic,
+                                                     .monospace = true},
+                            face))
+        return false;
+    /* The gallery uses IDs 3 and 5 for generic and bundled monospace. */
+    style.family = 3;
+    if (!cui_font_set_style(regular, style, face))
+        return false;
+    style.family = 5;
+    return cui_font_set_style(regular, style, face);
+}
+
+/* Install the whole font set before creating the context. The browser owns
+ * immutable file buffers and each supported weight has its own face. */
 int gallery_install_fonts(const void *regular_bytes, size_t regular_size, const void *mono_bytes,
-                          size_t mono_size, const void *arabic_bytes, size_t arabic_size) {
+                          size_t mono_size, const void *arabic_bytes, size_t arabic_size,
+                          const void *italic_bytes, size_t italic_size,
+                          const void *mono_italic_bytes, size_t mono_italic_size) {
     const size_t face_limit = 4u * 1024 * 1024;
+    const void *data[2][2] = {{regular_bytes, italic_bytes}, {mono_bytes, mono_italic_bytes}};
+    const size_t sizes[2][2] = {{regular_size, italic_size}, {mono_size, mono_italic_size}};
     if (gallery_font || ui || regular_size > face_limit || mono_size > face_limit ||
-        arabic_size > face_limit)
+        arabic_size > face_limit || italic_size > face_limit || mono_italic_size > face_limit)
         return 0;
-    cui_font *regular = cui_font_open_memory(regular_bytes, regular_size);
-    cui_font *mono = cui_font_open_memory(mono_bytes, mono_size);
+    cui_font *faces[2][2][CUI_TEXT_WEIGHT_COUNT] = {0};
     cui_font *arabic = cui_font_open_memory(arabic_bytes, arabic_size);
-    if (!regular || !mono || !arabic || !cui_font_set_fallbacks(regular, &arabic, 1) ||
-        !cui_font_set_missing_glyph_policy(regular, CUI_FONT_MISSING_GLYPH_PLACEHOLDER) ||
-        !cui_font_set_style(regular, (cui_text_style){.monospace = true}, mono) ||
-        !cui_font_set_style(regular, (cui_text_style){.family = 3}, mono) ||
-        !cui_font_set_style(regular, (cui_text_style){.family = 5}, mono)) {
-        cui_font_close(regular);
-        cui_font_close(mono);
-        cui_font_close(arabic);
-        return 0;
+    cui_font *regular = cui_font_open_memory(regular_bytes, regular_size);
+    faces[0][0][0] = regular;
+    if (!regular || !arabic || !cui_font_set_fallbacks(regular, &arabic, 1) ||
+        !cui_font_set_missing_glyph_policy(regular, CUI_FONT_MISSING_GLYPH_PLACEHOLDER))
+        goto fail;
+    unsigned weights[2][2] = {0};
+    for (size_t mono = 0; mono < 2; ++mono) {
+        for (size_t italic = 0; italic < 2; ++italic) {
+            if (italic && !sizes[mono][italic])
+                continue;
+            cui_font **styles = faces[mono][italic];
+            if (!styles[0])
+                styles[0] = cui_font_open_memory(data[mono][italic], sizes[mono][italic]);
+            if (!styles[0])
+                goto fail;
+            for (cui_text_weight weight = CUI_TEXT_WEIGHT_NORMAL; weight < CUI_TEXT_WEIGHT_COUNT;
+                 ++weight) {
+                if (weight != CUI_TEXT_WEIGHT_NORMAL) {
+                    const cui_font_axis axis = {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'),
+                                                (float)cui_text_weight_number(weight)};
+                    styles[weight] = cui_font_open_memory_with_axes(data[mono][italic],
+                                                                   sizes[mono][italic], &axis, 1);
+                }
+                if (!styles[weight])
+                    continue;
+                if (!gallery_set_font_style(regular, styles[weight], weight, italic != 0,
+                                            mono != 0))
+                    goto fail;
+                weights[mono][italic] |= 1u << weight;
+            }
+        }
     }
+    memcpy(gallery_style_weights, weights, sizeof weights);
     gallery_font = regular;
     return 1;
+
+fail:
+    for (size_t mono = 0; mono < 2; ++mono)
+        for (size_t italic = 0; italic < 2; ++italic)
+            for (size_t weight = 0; weight < CUI_TEXT_WEIGHT_COUNT; ++weight)
+                cui_font_close(faces[mono][italic][weight]);
+    cui_font_close(arabic);
+    return 0;
+}
+
+unsigned gallery_font_weights(unsigned family, int italic) {
+    return gallery_style_weights[family == 3][italic != 0];
 }
 #else
 static cui_size measure(void *user, cui_str text, float size) {

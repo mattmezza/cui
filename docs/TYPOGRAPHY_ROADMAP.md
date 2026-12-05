@@ -126,11 +126,15 @@ With CMake, Ninja, uv and an unpacked
 [WASI SDK 34](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34),
 set `CUI_WASI_SDK` to the SDK directory and `CUI_GALLERY_FONTS` to a
 directory with `regular.ttf`, `mono.ttf` and `arabic.ttf` (up to 4 MiB each)
-and their redistribution notices in `LICENSE.txt`. Use regular faces for
-the two typography choices. This profile has no weight or italic switch and
-does not build with the optional regex archive. CMake pins and verifies the
-FreeType and HarfBuzz archives. Fonts are fetched from the built site's
-fingerprinted runtime bundle at startup.
+and their redistribution notices in `LICENSE.txt`. Always choose regular
+default styles for `regular.ttf` and `mono.ttf`. If a file has a `wght`
+axis, the Theme preview offers the named weights its range can open.
+Add `italic.ttf` for proportional italic, `mono-italic.ttf` for monospace
+italic, or both. Each italic file supplies its own available weights. A
+static face provides its default weight. Include licenses for all supplied
+files. The runtime fetches them from the fingerprinted bundle and borrows
+the immutable bytes for its lifetime. This profile requires a build without
+the optional regex archive. CMake pins and verifies FreeType and HarfBuzz.
 
 ```sh
 python scripts/build_web.py --wasi-sdk "$CUI_WASI_SDK" \
@@ -143,6 +147,13 @@ Visit `http://127.0.0.1:8000/#Theme` and change Letter spacing. Run
 to check tracked widths, mobile mixed-direction gradient pixels, copied C
 and Draw V2 compositing in headless Chromium. The test uses a setup with
 Noto Sans Regular, Adwaita Mono Regular and Noto Sans Arabic Regular.
+
+To verify weight and italic, use the variable Adwaita Sans upright and italic
+files for `regular.ttf` and `italic.ttf`, the static Adwaita Mono upright and
+italic files for `mono.ttf` and `mono-italic.ttf`, and Noto Sans Arabic Regular
+for `arabic.ttf`. Build the same way and add `--with-variants` to the browser
+test. It checks the available weights, changed glyph pixels and widths,
+copied C, family changes and startup rejection of invalid italic bytes.
 
 The companion fixture uses a Latin font with an `fi` ligature and an Arabic
 font with joining. Set `CUI_TEST_LATIN_FONT` and `CUI_TEST_ARABIC_FONT`

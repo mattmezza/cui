@@ -83,6 +83,54 @@ def check_mixed_paragraph(page, width):
     check_glyph_pixels(page, mixed[0], width, 2)
 
 
+def check_variants(page):
+    assert page.evaluate('''() => [0, 3].flatMap(family => [0, 1].map(italic =>
+        cuiGallery.exports.gallery_font_weights(family, italic)))''') == [511, 511, 1, 1]
+    assert page.locator('#text-weight option:enabled').count() == 9
+    select(page, '#text-size', '36')
+    select(page, '#text-paint', '2')
+
+    def sample(weight, italic, family):
+        heading, = [c for c in page.evaluate(PAINTS) if c['type'] == 2 and c['kind'] == 1]
+        assert heading['family'] == family, heading
+        assert page.evaluate('''i => [22, 23].map(field =>
+            cuiGallery.exports.gallery_command(i, field))''', heading['i']) == [weight, italic]
+        if weight != 4:
+            check_glyph_pixels(page, heading, 1280, 1)
+        pixels = page.evaluate('''async ([x, y, w, h]) => {
+            const ctx = document.querySelector('#preview').getContext('2d');
+            const data = ctx.getImageData(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h)).data;
+            let tinted = 0;
+            for (let i = 0; i < data.length; i += 4)
+                if (Math.max(data[i], data[i + 2]) - data[i + 1] > 24) ++tinted;
+            return {tinted, sha: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))};
+        }''', heading['rect'])
+        assert pixels['tinted'] > 10, pixels
+        return heading['rect'][2], pixels['sha']
+
+    select(page, '#text-weight', '4')
+    thin_width, thin = sample(4, 0, 0)
+    select(page, '#text-weight', '8')
+    heavy_width, upright = sample(8, 0, 0)
+    assert heavy_width > thin_width and thin != upright, (thin_width, heavy_width)
+    previous = page.evaluate('cuiGallery.frame')
+    page.locator('#text-italic').check()
+    wait_for_frame(page, 'Theme', previous)
+    _, italic = sample(8, 1, 0)
+    assert italic != upright
+    code = page.locator('#snippet').inner_text()
+    assert 'CUI_TEXT_WEIGHT_BLACK' in code and '.italic = true' in code, code
+    select(page, '#text-family', '3')
+    assert page.locator('#text-weight').is_hidden()
+    assert page.locator('#text-weight').input_value() == '0'
+    sample(0, 1, 3)
+    previous = page.evaluate('cuiGallery.frame')
+    page.locator('#text-italic').uncheck()
+    wait_for_frame(page, 'Theme', previous)
+    sample(0, 0, 3)
+    select(page, '#text-family', '0')
+
+
 def check_table_hover_reuse(page):
     page.evaluate('tiles.length = 0; location.hash = "DataTable"')
     wait_for_frame(page, 'DataTable')
@@ -98,7 +146,7 @@ def check_table_hover_reuse(page):
     assert uploads == [0, 0], uploads
 
 
-def check_gallery(browser, base, width, dpr):
+def check_gallery(browser, base, width, dpr, with_variants):
     page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=dpr)
     try:
         errors = []
@@ -107,10 +155,13 @@ def check_gallery(browser, base, width, dpr):
         page.goto(base + '#Theme', wait_until='domcontentloaded')
         wait_for_frame(page, 'Theme')
         assert page.locator('#text-tracking').is_visible()
-        assert page.locator('#text-weight').is_hidden()
+        assert page.locator('#text-weight').is_visible() == with_variants
+        assert page.locator('#text-italic-control').is_visible() == with_variants
         assert page.locator('#text-family option').all_text_contents() == ['Regular face', 'Monospace face']
         if width == 1280:
             check_heading(page)
+            if with_variants:
+                check_variants(page)
         else:
             check_mixed_paragraph(page, width)
         assert page.evaluate('browserTextPaints') == 0
@@ -134,16 +185,31 @@ def check_gallery(browser, base, width, dpr):
         page.close()
 
 
+def check_invalid_italic(browser, base):
+    page = browser.new_page()
+    try:
+        page.route('**/shaped-italic.ttf', lambda route: route.fulfill(body=b'invalid font'))
+        page.goto(base + '#Theme', wait_until='domcontentloaded')
+        page.wait_for_function('''() => document.querySelector('#preview-note').textContent
+            .includes('Cannot initialize gallery shaping fonts')''')
+        assert page.evaluate('window.cuiGallery === undefined')
+    finally:
+        page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--chromium')
+    parser.add_argument('--with-variants', action='store_true', help='Use the documented variable and italic test fonts')
     args = parser.parse_args()
     info = json.loads((args.directory / 'build-info.json').read_text(encoding='utf-8'))
     assert info['build_options']['CUI_GALLERY_SHAPED_TEXT']
     assets = info['gallery_assets_sha256']
     assert all(any(path.endswith(f'/assets/fonts/shaped-{name}.ttf') for path in assets)
                for name in ('regular', 'mono', 'arabic'))
+    assert all(any(path.endswith(f'/assets/fonts/shaped-{name}.ttf') for path in assets) == args.with_variants
+               for name in ('italic', 'mono-italic'))
     server = ThreadingHTTPServer(
         ('127.0.0.1', 0), partial(QuietServerHandler, directory=str(args.directory.resolve())))
     Thread(target=server.serve_forever, daemon=True).start()
@@ -152,8 +218,10 @@ def main():
             browser = pw.chromium.launch(
                 headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
             base = f'http://127.0.0.1:{server.server_port}/'
-            check_gallery(browser, base, 1280, 1)
-            check_gallery(browser, base, 390, 2)
+            check_gallery(browser, base, 1280, 1, args.with_variants)
+            check_gallery(browser, base, 390, 2, args.with_variants)
+            if args.with_variants:
+                check_invalid_italic(browser, base)
             browser.close()
     finally:
         server.shutdown()

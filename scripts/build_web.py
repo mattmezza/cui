@@ -2,7 +2,7 @@
 """Build the static browser gallery with pinned Zig 0.16.0. No Node build toolchain."""
 from site_language import website_data
 from icon_assets import embedded_names
-from verify_developer_site import SHAPED_FONTS
+from verify_developer_site import SHAPED_FONTS, SHAPED_ITALICS
 import argparse
 import hashlib
 import json
@@ -86,7 +86,7 @@ def versioned_index(template, header):
         raise ValueError('Expected one web version placeholder')
     return template.replace('__CUI_VERSION__', html.escape(public_version(header), quote=True))
 
-SHAPED_EXPORTS = ['gallery_install_fonts', 'gallery_typography_tracking',
+SHAPED_EXPORTS = ['gallery_install_fonts', 'gallery_font_weights', 'gallery_typography_tracking',
                   'gallery_prepare_shaped_text', 'gallery_shaped_text_field',
                   'gallery_shaped_text_pixels', 'gallery_shaped_text_key',
                   'gallery_shaped_text_key_data']
@@ -115,8 +115,11 @@ def write_gallery_bundle(out, index, javascript, extra_assets=()):
     return prefix, hashes
 
 def build_shaped_gallery(out, sdk, font_directory):
-    fonts = [(font_directory / Path(name).name.removeprefix('shaped-'), name)
-             for name in sorted(SHAPED_FONTS)]
+    fonts = []
+    for name in sorted(SHAPED_FONTS | SHAPED_ITALICS):
+        source = font_directory / Path(name).name.removeprefix('shaped-')
+        if name in SHAPED_FONTS or source.exists():
+            fonts.append((source, name))
     for font, _ in fonts:
         if not font.is_file() or not 0 < font.stat().st_size <= 4 * 1024 * 1024:
             raise ValueError(f'Expected an explicit font file of at most 4 MiB: {font}')
@@ -143,7 +146,8 @@ def build_shaped_gallery(out, sdk, font_directory):
     notices[0] = ('FreeType', 'This software is based in part on the work of the FreeType Team.\n\n'
                   + notices[0][1])
     notices.append(('Shaped gallery fonts', font_notices))
-    return ''.join(f'\n\n{name}\n{"=" * len(name)}\n{license_text}\n' for name, license_text in notices)
+    licenses = ''.join(f'\n\n{name}\n{"=" * len(name)}\n{license_text}\n' for name, license_text in notices)
+    return licenses, [name for _, name in fonts]
 
 
 def main():
@@ -151,7 +155,7 @@ def main():
     p.add_argument('--output', type=Path, default=ROOT / 'build/web')
     p.add_argument('--zig', default='zig')
     p.add_argument('--regex-library', type=Path, help='Optional compiled wasm32-wasip1 libcui_regex.a; default needs no Rust/archive')
-    p.add_argument('--shaped-fonts', type=Path, help='Opt in with regular.ttf, mono.ttf, arabic.ttf and LICENSE.txt')
+    p.add_argument('--shaped-fonts', type=Path, help='Opt in with regular.ttf, mono.ttf, arabic.ttf and LICENSE.txt. Add italic.ttf or mono-italic.ttf for italic faces.')
     p.add_argument('--wasi-sdk', type=Path, help='Unpacked WASI SDK 34 for the shaped-font profile')
     args = p.parse_args()
     if bool(args.shaped_fonts) != bool(args.wasi_sdk) or (args.shaped_fonts and args.regex_library):
@@ -159,9 +163,10 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     shaping_notices = ''
+    shaped_assets = []
     version = None
     if args.shaped_fonts:
-        shaping_notices = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts)
+        shaping_notices, shaped_assets = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts)
     else:
         version = subprocess.check_output([args.zig, 'version'], text=True).strip()
         if version != '0.16.0':
@@ -185,6 +190,8 @@ def main():
     index = (ROOT / 'web/index.html').read_text(encoding='utf-8')
     index = versioned_index(index, (ROOT / 'include/cui/cui.h').read_text(encoding='utf-8'))
     javascript = (ROOT / 'web/gallery.js').read_text(encoding='utf-8')
+    javascript = javascript.replace("'__CUI_SHAPED_ITALIC_ASSETS__'",
+                                    json.dumps(sorted(SHAPED_ITALICS.intersection(shaped_assets))))
     attachment_example = (ROOT / 'web/attachment_slots_example.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_ATTACHMENT_SLOTS__'", json.dumps(attachment_example))
     badge_example = (ROOT / 'examples/badge_recipes/inbox.h').read_text(encoding='utf-8')
@@ -272,7 +279,7 @@ def main():
              'docs': ['docs/VIDEO_PLAYER.md', 'docs/VIDEO_GUIDE.md']}}
     ]
     (out / 'catalog.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    prefix, gallery_assets = write_gallery_bundle(out, index, javascript, sorted(SHAPED_FONTS) if args.shaped_fonts else ())
+    prefix, gallery_assets = write_gallery_bundle(out, index, javascript, shaped_assets)
     notices = (ROOT / 'LICENSE').read_text(encoding='utf-8') + '\n\nClay layout engine\n==================\n' + (ROOT / 'third_party/clay/LICENSE').read_text(encoding='utf-8') + '\n\nNanoSVG\n=======\n' + (ROOT / 'third_party/nanosvg/LICENSE').read_text(encoding='utf-8') + '\n\nGPUI Kit icons\n==============\n' + (ROOT / 'third_party/gpui_icons/LICENSE').read_text(encoding='utf-8') + '\n\n' + (ROOT / 'web/TOOLCHAIN_NOTICES.txt').read_text(encoding='utf-8')
     notices += '\n\nGPUI Kit theme presets\n======================\n' + (ROOT / 'third_party/gpui_themes/LICENSE').read_text(encoding='utf-8')
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')

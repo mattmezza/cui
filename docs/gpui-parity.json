@@ -13064,7 +13064,7 @@
             "tests/web/test_shaped_text_wasm.py",
             "docs/LETTER_SPACING.md"
           ],
-          "scope": "CUI extension. The local WASI SDK profile uses explicit faces and the native provider for shaped advances and pixels. Headless Chromium verifies Theme tracking, mixed-direction gradients, Button V2 compositing and exact reuse of bounded text tiles between frames. Preview size and scale changes invalidate tile reuse. The default Pages profile uses Canvas fonts."
+          "scope": "CUI extension. The local WASI SDK profile uses explicit faces and the native provider for shaped advances and pixels. Headless Chromium verifies Theme tracking, variable font weights, supplied italic faces, mixed-direction gradients, Button V2 compositing and exact reuse of bounded text tiles between frames. Preview size and scale changes invalidate tile reuse. The default Pages profile uses Canvas fonts."
         },
         {
           "name": "measurement-only paragraph wrap keeps a kerned word that fits",

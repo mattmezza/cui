@@ -238,13 +238,19 @@ it does not establish HSLA popup or tab coverage.
 
 ## CI execution
 
-Pages builds the default and regex-enabled gallery once, then shares those exact
-artifacts with five independent browser-check groups. All existing checks remain
-required; deployment waits for the build and every group. Each group has a private
+Pages builds the default and regex-enabled galleries in parallel. Five independent
+browser-check groups use the exact regex-enabled gallery that Pages will publish.
+The regex acceptance group also downloads the default gallery to check both builds.
+Deployment waits for both builds and all five groups. Each group has a private
 runner and headless Chromium, so probes and temporary servers remain isolated.
-The transfer contains only generated gallery/fixture files, including `.nojekyll`;
-its artifact expires after one day. Dependency versions and Action revisions remain
-pinned. No cross-revision CUI gallery or fixture binary cache is used.
+The generated gallery and fixture artifacts include `.nojekyll` and expire after
+one day. They are scoped to one workflow run. Dependency versions and Action
+revisions remain pinned.
+
+In the sequential build, the default gallery step took 40 seconds in
+[run 47482593854](https://github.com/mattmezza/cui/actions/runs/47482593854).
+The parallel jobs overlap that work with Rust setup and the publishable build.
+Total time depends on runner availability, compilation and artifact transfers.
 
 The gallery requests the catalog, guide content, theme presets, API index and
 icon inventory at URLs keyed by each file's content. This gives a fresh page

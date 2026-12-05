@@ -334,7 +334,7 @@ bool cui_title_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_title
         info = o.host->query(o.host->user);
     bool acted = cui_base_title_bar(ui, id, state, info, o);
     cui_box box = {.width = o.width > 0 ? o.width : -1,
-                   .height = 34,
+                   .height = CUI_TITLE_BAR_DEFAULT_HEIGHT,
                    .row = true,
                    .align_y = CUI_ALIGN_CENTER,
                    .border = theme->title_bar_border,

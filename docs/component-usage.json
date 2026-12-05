@@ -3114,7 +3114,7 @@
       ],
       "state_ownership": "Caller retains cui_title_bar_state and window interface binding.",
       "interaction": "on_close callback handles application close; window host functions implement native window behavior.",
-      "usage": "Provide cui_sdl3_window_interface or an equivalent host. Decorated Cocoa windows use native traffic lights; SDL borderless windows use client controls. Keep host/user pointers valid during calls. Scoped title labels inherit box typography and clip to the title lane.",
+      "usage": "Provide cui_sdl3_window_interface or an equivalent host. Decorated Cocoa windows use native traffic lights, and SDL borderless windows use client controls. Keep host/user pointers valid during calls. Scoped title labels inherit box typography and clip to the title lane. A retained TitleBar reserves its fixed height above a filling viewport on the resize frame.",
       "docs": [
         "docs/CHROME.md"
       ],

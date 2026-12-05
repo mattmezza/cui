@@ -3,6 +3,7 @@
 #define CUI_CHROME_LAYOUT_INTERNAL_H
 #include "cui/cui_chrome.h"
 
+#define CUI_TITLE_BAR_DEFAULT_HEIGHT 34.0f
 #define CUI_STATUS_BAR_FIT_REGION_LIMIT 64
 
 typedef struct {

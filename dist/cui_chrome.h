@@ -295,6 +295,7 @@ static inline bool cui_text_paints_supported(const cui_draw_list *list, bool lin
 #ifndef CUI_CHROME_LAYOUT_INTERNAL_H
 #define CUI_CHROME_LAYOUT_INTERNAL_H
 
+#define CUI_TITLE_BAR_DEFAULT_HEIGHT 34.0f
 #define CUI_STATUS_BAR_FIT_REGION_LIMIT 64
 
 typedef struct {
@@ -724,7 +725,7 @@ bool cui_title_bar(cui_context *ui, cui_id id, const cui_theme *theme, cui_title
         info = o.host->query(o.host->user);
     bool acted = cui_base_title_bar(ui, id, state, info, o);
     cui_box box = {.width = o.width > 0 ? o.width : -1,
-                   .height = 34,
+                   .height = CUI_TITLE_BAR_DEFAULT_HEIGHT,
                    .row = true,
                    .align_y = CUI_ALIGN_CENTER,
                    .border = theme->title_bar_border,

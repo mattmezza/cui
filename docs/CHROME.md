@@ -134,3 +134,21 @@ areas, and window-manager-specific capabilities are not fully integrated. The
 close override is portable rather than Linux-only. Custom box style replaces the
 outer source style rather than implementing arbitrary incremental refinements.
 Physical Cocoa traffic lights and platform window-manager behavior remain open.
+
+### Place a TitleBar above a filling document
+
+Create a `CUI_BRIDGE_TITLE_BAR`, a `CUI_BRIDGE_TEXT_VIEW` and a
+`CUI_BRIDGE_STATUS_BAR` in that order inside a definite retained Column. Add
+one `CUI_BRIDGE_ITEM` to the TitleBar for the window title. Set the TextView
+to take the space between the bars.
+
+```c
+cui_bridge_set_visual_size(app, document, -1, -1);
+cui_bridge_set_gap(app, page, 8);
+```
+
+The Column reserves 34 logical pixels for the TitleBar plus the StatusBar's
+current wrapped height. The document takes the remaining height on the first
+frame and on every resize. To display a wrapping subtitle below the title,
+place both in a header Column sized `(-1, 0)`. The page reserves the title,
+subtitle and header gap together at the current width.

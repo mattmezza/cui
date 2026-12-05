@@ -404,7 +404,12 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 ## Active work and acceptance gaps
 
 Current implementation focuses on C layout and typography alongside remaining
-component API gaps. Resizable respects consumed pointer input. A consumed
+component API gaps. A retained TitleBar and wrapped StatusBar reserve their
+heights around a filling TextView on the resize frame. Headless C also covers
+a nested header with a wrapping subtitle, inherited typography and preserved
+document focus. [Window layout](docs/CHROME.md#place-a-titlebar-above-a-filling-document)
+
+Resizable respects consumed pointer input. A consumed
 release ends the gesture at the last applied pane size. Every divider reports
 its position and reachable limits
 after panes redistribute. Immediate C dividers support direct assistive

@@ -8815,7 +8815,7 @@ static void group_box_reserves_workspace_height(bool trailing, float width, bool
     cui_bridge_destroy(app);
 }
 
-static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
+static void status_bar_reserves_workspace_height(bool nested, bool wrapped, bool with_title) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -8828,6 +8828,24 @@ static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
     const cui_bridge_node page = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Workspace") : root;
     if (nested)
         assert(cui_bridge_set_visual_size(app, page, -1, -1) == CUI_BRIDGE_OK);
+    cui_bridge_node title = {0}, header_group = {0}, subtitle = {0};
+    if (with_title) {
+        if (nested) {
+            header_group = add(app, page, CUI_BRIDGE_COLUMN, "Window header");
+            assert(cui_bridge_set_visual_size(app, header_group, -1, 0) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_gap(app, header_group, 4) == CUI_BRIDGE_OK);
+        }
+        const cui_bridge_node parent = nested ? header_group : page;
+        title = add(app, parent, CUI_BRIDGE_TITLE_BAR, "Window title bar");
+        const cui_bridge_node name = add(app, title, CUI_BRIDGE_ITEM, "Window title");
+        assert(cui_bridge_set_text(app, name, "Release workspace") == CUI_BRIDGE_OK);
+        if (nested) {
+            subtitle = add(app, parent, CUI_BRIDGE_LABEL, "Release status");
+            assert(cui_bridge_set_text(app, subtitle,
+                                       "Review changes and publish when all checks pass.") ==
+                   CUI_BRIDGE_OK);
+        }
+    }
     const cui_bridge_node viewport = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report");
     const cui_bridge_node shell =
         wrapped ? add(app, page, CUI_BRIDGE_COLUMN, "Report footer") : page;
@@ -8885,10 +8903,25 @@ static void status_bar_reserves_workspace_height(bool nested, bool wrapped) {
             assert(cui_bridge_set_text(app, left, "review\nrequested") == CUI_BRIDGE_OK);
             assert(cui_bridge_set_text(app, center, "") == CUI_BRIDGE_OK);
         }
-        app->height = i == 3 ? 310 : 410;
+        const float narrow_height = with_title && nested ? 378 : 310;
+        app->height = i == 3 ? narrow_height : 410;
         step_width(app, widths[i]);
         const cui_bridge_rect footer = bounds(app, bar), content = bounds(app, viewport);
         const cui_bridge_rect area = wrapped ? bounds(app, shell) : footer;
+        if (with_title) {
+            const cui_bridge_rect header = bounds(app, title);
+            assert(header.y == 16 && header.height == 34);
+            assert(header.x == 16 && header.width == widths[i] - 32);
+            const cui_bridge_rect group = nested ? bounds(app, header_group) : header;
+            assert(content.y == group.y + group.height + 8);
+            if (nested) {
+                const cui_bridge_rect caption = bounds(app, subtitle);
+                assert(caption.y == header.y + header.height + 4);
+                assert(caption.y + caption.height == group.y + group.height);
+                if (i == 3)
+                    assert(caption.height > 28);
+            }
+        }
         assert(fabsf(area.y + area.height - (app->height - 16)) < .01f);
         assert(fabsf(content.y + content.height + 8 - area.y) < .01f);
         assert(area.x == 16 && area.width == widths[i] - 32 && content.height > 0);
@@ -12440,10 +12473,12 @@ int main(void) {
     choices_reserve_workspace_height(false, true, true);
     form_reserves_editing_height(false);
     form_reserves_editing_height(true);
-    status_bar_reserves_workspace_height(false, false);
-    status_bar_reserves_workspace_height(true, false);
-    status_bar_reserves_workspace_height(false, true);
-    status_bar_reserves_workspace_height(true, true);
+    status_bar_reserves_workspace_height(false, false, false);
+    status_bar_reserves_workspace_height(true, false, false);
+    status_bar_reserves_workspace_height(false, true, false);
+    status_bar_reserves_workspace_height(true, true, false);
+    status_bar_reserves_workspace_height(false, false, true);
+    status_bar_reserves_workspace_height(true, true, true);
     toolbar_reserves_workspace_height(false);
     toolbar_reserves_workspace_height(true);
     action_row_reserves_workspace_height(false, false, false);

@@ -1176,7 +1176,7 @@ is an allocation-free building block, not a renderer.
 
 **Interaction:** on_close callback handles application close; window host functions implement native window behavior.
 
-**Usage:** Provide cui_sdl3_window_interface or an equivalent host. Decorated Cocoa windows use native traffic lights; SDL borderless windows use client controls. Keep host/user pointers valid during calls. Scoped title labels inherit box typography and clip to the title lane.
+**Usage:** Provide cui_sdl3_window_interface or an equivalent host. Decorated Cocoa windows use native traffic lights, and SDL borderless windows use client controls. Keep host/user pointers valid during calls. Scoped title labels inherit box typography and clip to the title lane. A retained TitleBar reserves its fixed height above a filling viewport on the resize frame.
 
 API: `cui_title_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHROME.md).
 

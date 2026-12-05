@@ -522,6 +522,10 @@ You can also use a retained Toolbar in place of the fixed toolbar Row.
 Its preset and, under a typography scope, the heights of supported hosted
 controls contribute on the current step.
 [Toolbar and a growing viewport](TOOLBAR.md#fit-a-toolbar-above-a-growing-viewport)
+A retained TitleBar reserves its 34-pixel height above a filling viewport.
+Inside a definite-width header Column, any wrapping subtitle contributes its
+current height on the same frame.
+[TitleBar and a filling document](CHROME.md#place-a-titlebar-above-a-filling-document)
 A retained StatusBar can replace the fixed footer Row. With definite width,
 the Column uses the tallest wrapped status label and the bar spacing to size
 the footer and viewport on the same frame.

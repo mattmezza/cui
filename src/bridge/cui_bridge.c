@@ -27073,6 +27073,10 @@ static bool bridge_measure_flow_child_height(cui_bridge_app *app,
         return bridge_measure_flow_textarea_height(app, child, available, type, intrinsics, height);
     if (child->kind == CUI_BRIDGE_TOOLBAR)
         return bridge_measure_toolbar_height(app, child, type, height);
+    if (child->kind == CUI_BRIDGE_TITLE_BAR) {
+        *height = CUI_TITLE_BAR_DEFAULT_HEIGHT;
+        return true;
+    }
     if (child->kind == CUI_BRIDGE_STATUS_BAR)
         return bridge_measure_status_bar_height(app, child, type, available, height);
     if (child->kind == CUI_BRIDGE_ALERT)
@@ -27253,6 +27257,7 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
     return pane->kind == CUI_BRIDGE_BUTTON || pane->kind == CUI_BRIDGE_CLIPBOARD ||
            pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
+           pane->kind == CUI_BRIDGE_TITLE_BAR ||
            pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
            pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
            pane->kind == CUI_BRIDGE_RESIZABLE || pane->kind == CUI_BRIDGE_SLIDER ||

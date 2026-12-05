@@ -22597,7 +22597,8 @@ static bool bridge_dock_watch_allocation(const cui_prepaint_info *info, const vo
 }
 
 static void bridge_dock_begin_allocation(cui_bridge_app *app, const cui_bridge_node_record *node,
-                                         cui_dock_view_options *options, float assigned_height) {
+                                         cui_dock_view_options *options, float assigned_height,
+                                         bool fit_height) {
     const bool fill_width = node->visual_width == -1, fill_height = node->visual_height == -1;
     const float assigned_width = fill_width ? bridge_layout_parent_width(app, node) : -1;
     const bool measure_width = fill_width && assigned_width < 0;
@@ -22614,9 +22615,9 @@ static void bridge_dock_begin_allocation(cui_bridge_app *app, const cui_bridge_n
     const cui_id allocation = bridge_dock_allocation_id(node->id);
     cui_begin_box(app->ui, allocation,
                   (cui_box){.width = measure_width ? -1 : width,
-                            .height = measure_height ? -1 : height,
+                            .height = measure_height || fit_height ? -1 : height,
                             .fixed_width = !measure_width,
-                            .fixed_height = !measure_height,
+                            .fixed_height = !measure_height && !fit_height,
                             .clip = true});
     cui_core_clip_semantic_descendants(app->ui, allocation, true);
     (void)cui_track_bounds(app->ui, allocation, &node->dock->allocation);
@@ -22628,12 +22629,12 @@ static void bridge_dock_begin_allocation(cui_bridge_app *app, const cui_bridge_n
                                                       .payload_bytes = sizeof measured,
                                                       .command_budget = 1});
     }
-    const bool collapsed = width <= 0 || height <= 0;
+    const bool collapsed = width <= 0 || (!fit_height && height <= 0);
     options->disabled |= collapsed;
     options->width = width > 0 ? width : 1;
     options->height = height > 0 ? height : 1;
     cui_begin_absolute_box(app->ui, 0, (cui_box){.inert = collapsed},
-                           (cui_rect){0, 0, options->width, options->height});
+                           (cui_rect){0, 0, options->width, fit_height ? -1 : options->height});
 }
 
 static unsigned bridge_dock_panel_controls(const cui_dock_panel *panel) {
@@ -22647,8 +22648,26 @@ static unsigned bridge_dock_panel_controls(const cui_dock_panel *panel) {
            (close_menu_only ? CUI_DOCK_PANEL_HIDE_TAB_CLOSE_INTERNAL : 0);
 }
 
+static void bridge_retire_dock_region(void *user, uint64_t key, bool toolbar) {
+    const cui_bridge_node_record *dock = user;
+    cui_bridge_app *app = dock->owner;
+    for (uint32_t i = dock->first_child; i; i = app->nodes[i].next_sibling) {
+        const cui_bridge_node_record *item = &app->nodes[i];
+        if (item->id != key)
+            continue;
+        if (toolbar) {
+            if (item->dock_toolbar)
+                bridge_retire_surface_subtree(app, item->dock_toolbar);
+        } else {
+            for (uint32_t child = item->first_child; child; child = app->nodes[child].next_sibling)
+                bridge_retire_surface_subtree(app, child);
+        }
+        break;
+    }
+}
+
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
-                               float assigned_height) {
+                               float assigned_height, float height_limit) {
     bridge_dock_owned *owned = node->dock;
     if (!owned->initialized || owned->live_panels || owned->refresh_panels) {
         owned->count = 0;
@@ -22694,15 +22713,34 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     const cui_size window = bridge_root_inner_extent(app);
     options.width = node->visual_width > 0 ? node->visual_width : window.width;
     options.height = node->visual_height > 0 ? node->visual_height : window.height;
-    options.disabled = node->disabled;
+    options.disabled = node->disabled || app->render_disabled;
     options.hide_menu = true;
     options.now_seconds = app->now_seconds;
     const bool fill = node->visual_width == -1 || node->visual_height == -1;
+    const bool fit_height =
+        height_limit > 0 && node->visual_height == -1 &&
+        (node->visual_width != -1 || bridge_layout_parent_width(app, node) > 0) &&
+        cui_dock_view_can_fit_height_internal(owned->model, owned->view);
+    const size_t first = fit_height ? cui_core_scroll_window_cursor(app->ui) : 0;
+    if (fit_height) {
+        if (!cui_begin_focus_scope_v1(app->ui, node->id,
+                                      (cui_focus_scope_options_v1){.pass_escape = true})) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            return;
+        }
+        if (assigned_height < 1) {
+            (void)cui_discard_previous_scope_input(app->ui, node->id);
+            cui_dock_view_cancel_input_internal(app->ui, owned->view);
+            bridge_retire_surface_descendants(app, node);
+        }
+    }
     if (fill)
-        bridge_dock_begin_allocation(app, node, &options, assigned_height);
+        bridge_dock_begin_allocation(app, node, &options,
+                                     height_limit > 0 && !fit_height ? -1 : assigned_height,
+                                     fit_height);
     cui_dock_view_result result = cui_dock_view_render_close_internal(
         app->ui, node->id, &app->theme, owned->model, owned->view, owned->panels, owned->count,
-        options,
+        options, fit_height,
         (cui_dock_close_handler_internal){.callback =
                                               owned->live_panels ? bridge_dock_request_close : NULL,
                                           .user = node,
@@ -22711,6 +22749,14 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     if (fill) {
         cui_end_box(app->ui);
         cui_end_box(app->ui);
+    }
+    if (fit_height) {
+        cui_end_focus_scope(app->ui);
+        if (!cui_core_omit_collapsed_height(app->ui, bridge_dock_allocation_id(node->id), first)) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
+        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node});
     }
     if (result.error != CUI_DOCK_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
@@ -24983,6 +25029,13 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                 bridge_retire_surface_descendants(app, node);
             continue;
         }
+        if (node->kind == CUI_BRIDGE_DOCK) {
+            cui_dock_view_finish_fit_internal(app->ui, node->dock->view, bridge_retire_dock_region,
+                                              node);
+            if (node->dock->allocation.h < 1)
+                bridge_retire_surface_descendants(app, node);
+            continue;
+        }
         if (node->kind == CUI_BRIDGE_RESIZABLE || bridge_layout_kind(node->kind)) {
             const float height = cui_bounds(app->ui, node->id).h;
             if (height < 1) {
@@ -25137,7 +25190,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                              &binding, app->now_seconds))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_DOCK) {
-        bridge_render_dock(app, slot, node, assigned_height);
+        bridge_render_dock(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_SETTINGS) {
         bridge_render_settings(app, slot, node, assigned_height, 0);
     } else if (node->kind == CUI_BRIDGE_QUESTIONNAIRE) {
@@ -27122,6 +27175,7 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
     case CUI_BRIDGE_SIDEBAR:
     case CUI_BRIDGE_SETTINGS:
     case CUI_BRIDGE_RESIZABLE:
+    case CUI_BRIDGE_DOCK:
         return true;
     default:
         return false;
@@ -27162,6 +27216,9 @@ static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, flo
         break;
     case CUI_BRIDGE_RESIZABLE:
         bridge_render_resizable(app, node, height, height_limit);
+        break;
+    case CUI_BRIDGE_DOCK:
+        bridge_render_dock(app, slot, node, height, height_limit);
         break;
     case CUI_BRIDGE_ROW:
     case CUI_BRIDGE_COLUMN:

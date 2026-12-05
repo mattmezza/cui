@@ -225,6 +225,17 @@ A collapsed Row removes its targets and discards queued input from its
 previous scope when the allocation is already zero during submission.
 [Side-by-side panes](../RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
 
+A retained Dock can project the height through a tabs-only workspace and
+through horizontal split trees at a definite width. Divider reduction and
+split sizes remain synchronous. The resolved cross-axis height sizes the
+tab groups, reserves the title and capped toolbar, and clips each panel
+body. Core retires zero-height regions and detached popup paint. The bridge
+then closes their popup models and leaves saved panel state intact.
+Vertical splits still use the existing measured path. They allocate along
+the changing axis, so same-frame support must resolve the model's minimums,
+ratios and slot sizes against the final height before placing dividers.
+[Dock and editor layout](../DOCK.md#keep-a-dock-above-a-growing-editor)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_dock.h"
+#include "../core/cui_column_width_internal.h"
+#include "../core/cui_layout_bounds_internal.h"
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_resizable.h"
 #include "cui_dock_close_internal.h"
@@ -22,6 +25,8 @@ typedef struct {
     cui_tab_drag_state drag;
     cui_menu_tree_state menu;
     bool menu_initialized, menu_submitted, menu_closable;
+    cui_id fitted_body, fitted_toolbar;
+    uint64_t fitted_panel;
     cui_dock_zoom_control menu_zoom_control;
     uint64_t menu_key;
     cui_menu_entry menu_entries[CUI_DOCK_CUSTOM_MENU_LIMIT + 10];
@@ -52,6 +57,7 @@ struct dock_scene {
     cui_dock_view_result result;
     cui_dock_close_handler_internal request_close;
     cui_dock_close_request_internal close_request;
+    bool fit_height;
     bool pending_close, pending_reorder, pending_zoom, zoom_in, cross_destination;
     uint64_t zoom_key;
     bool pending_bulk, keep_active, pending_menu_split, pending_balance, pending_custom;
@@ -184,6 +190,8 @@ static void dock_drag_events(dock_scene *s) {
     size_t count;
     const cui_event *events = cui_frame_events(s->ui, &count);
     for (size_t e = 0; e < count; ++e) {
+        if (s->fit_height && cui_event_consumed(s->ui, e))
+            continue;
         cui_event event = events[e];
         if (event.type == CUI_EVENT_POINTER_MOVE || event.type == CUI_EVENT_POINTER_DOWN ||
             event.type == CUI_EVENT_POINTER_UP) {
@@ -528,6 +536,39 @@ static void dock_retire_menu(cui_context *ui, dock_cache *cache) {
     cache->menu_initialized = false;
 }
 
+void cui_dock_view_cancel_input_internal(cui_context *ui, cui_dock_view *view) {
+    view->dragging = view->crossed = false;
+    for (size_t i = 0; i < view->count; ++i) {
+        dock_cache *cache = &view->cache[i];
+        cache->drag = (cui_tab_drag_state){0};
+        cache->resize.active_handle = 0;
+        cache->resize.dragging = false;
+        dock_retire_menu(ui, cache);
+    }
+}
+
+static bool dock_region_omitted(cui_context *ui, cui_id id) {
+    cui_rect extent;
+    return id && (!cui_core_completed_box_bounds(ui, id, &extent) || extent.h < 1);
+}
+
+void cui_dock_view_finish_fit_internal(cui_context *ui, cui_dock_view *view,
+                                       cui_dock_omit_region_internal retire, void *user) {
+    if (dock_region_omitted(ui, view->id))
+        cui_dock_view_cancel_input_internal(ui, view);
+    for (size_t i = 0; i < view->count; ++i) {
+        dock_cache *cache = &view->cache[i];
+        if (!cache->fitted_panel)
+            continue;
+        if (dock_region_omitted(ui, cache->fitted_toolbar)) {
+            dock_retire_menu(ui, cache);
+            retire(user, cache->fitted_panel, true);
+        }
+        if (dock_region_omitted(ui, cache->fitted_body))
+            retire(user, cache->fitted_panel, false);
+    }
+}
+
 static void dock_close_suffix(cui_context *ui, const cui_choice_item *item, size_t index,
                               void *user) {
     dock_scene *s = user;
@@ -836,12 +877,54 @@ static bool dock_title_valid(const cui_dock_panel *panel) {
            (!panel->title_suffix || panel->title_suffix_width > 0);
 }
 static void dock_render_node(dock_scene *, cui_dock_node, float, float);
+
+static bool dock_can_fit_height(const cui_dock *model, cui_dock_node node) {
+    cui_dock_node_info info;
+    if (!cui_dock_node_get(model, node, &info) || info.kind == CUI_DOCK_SPLIT_VERTICAL)
+        return false;
+    for (size_t i = 0; i < info.child_count; ++i) {
+        cui_dock_node child;
+        if (!cui_dock_child_at(model, node, i, &child, NULL) || !dock_can_fit_height(model, child))
+            return false;
+    }
+    return true;
+}
+
+bool cui_dock_view_can_fit_height_internal(const cui_dock *model, const cui_dock_view *view) {
+    cui_dock_node node = cui_dock_root(model);
+    if (view->zoomed && cui_dock_panel_find(model, view->zoom_key, &node, NULL))
+        return true;
+    return dock_can_fit_height(model, node);
+}
+
+static bool dock_begin_fitted_region(dock_scene *s, cui_id id, float height, size_t *first) {
+    if (!s->fit_height)
+        return true;
+    *first = cui_core_scroll_window_cursor(s->ui);
+    if (!cui_begin_focus_scope_v1(s->ui, id, (cui_focus_scope_options_v1){.pass_escape = true})) {
+        s->result.error = CUI_DOCK_CAPACITY;
+        return false;
+    }
+    if (height < 1)
+        (void)cui_discard_previous_scope_input(s->ui, id);
+    return true;
+}
+
+static void dock_end_fitted_region(dock_scene *s, cui_id id, size_t first) {
+    if (!s->fit_height)
+        return;
+    cui_end_focus_scope(s->ui);
+    if (!cui_core_omit_collapsed_height(s->ui, id, first))
+        s->result.error = CUI_DOCK_CAPACITY;
+}
+
 static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache *cache, float w,
                              float h) {
     cui_id group = cui_dock_group_id(s->id, info.id);
     cui_begin_box(s->ui, group,
                   (cui_box){.width = w,
-                            .height = h,
+                            .height = s->fit_height ? 1 : h,
+                            .height_percent = s->fit_height,
                             .fixed_width = w == 0,
                             .fixed_height = h == 0,
                             .clip = true,
@@ -860,6 +943,8 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
         cui_end_box(s->ui);
         return;
     }
+    if (s->fit_height)
+        cui_begin_box(s->ui, 0, (cui_box){.width = w, .height = 1, .height_percent = true});
     info.active_panel = displayed;
     info.has_active = true;
     cui_id selected = 0;
@@ -905,7 +990,9 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
     bool simple = s->options.panel_style == CUI_DOCK_PANEL_AUTO && visible_count == 1 &&
                   !s->options.collapsed;
     bool hidden_title = simple && initial && initial->hide_title_bar;
-    float header_height = hidden_title ? 0 : fminf(simple ? 30 : s->options.tab_height, h);
+    float header_height = hidden_title ? 0 : simple ? 30 : s->options.tab_height;
+    if (!s->fit_height)
+        header_height = fminf(header_height, h);
     bool group_drag = dock_group_draggable(s->options, s->dock, info.id);
     if (!s->options.allow_reorder || s->options.disabled || s->options.collapsed || simple ||
         !group_drag)
@@ -1014,6 +1101,8 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
         }
     }
     if (s->options.collapsed) {
+        if (s->fit_height)
+            cui_end_box(s->ui);
         cui_end_box(s->ui);
         return;
     }
@@ -1027,15 +1116,27 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                     (active->toolbar || toolbar_zoom || toolbar_restore || menu);
     float toolbar_height =
         controls ? fminf(s->options.toolbar_height, fmaxf(0, h - header_height)) : 0;
+    if (s->fit_height)
+        cui_begin_box(s->ui, 0, (cui_box){.width = w, .height = -1});
+    cache->fitted_panel = s->fit_height && active ? active->key : 0;
     if (controls) {
-        cui_begin_box(s->ui, dock_part(s->id, info.id, UINT64_C(0x2e89ac418f65c15a)),
+        const cui_id toolbar = dock_part(s->id, info.id, UINT64_C(0x2e89ac418f65c15a));
+        size_t first = 0;
+        if (!dock_begin_fitted_region(s, toolbar, toolbar_height, &first))
+            goto finish;
+        if (s->fit_height && toolbar_height < 1)
+            dock_retire_menu(s->ui, cache);
+        cui_begin_box(s->ui, toolbar,
                       (cui_box){.width = w,
                                 .max_width = w,
-                                .height = toolbar_height,
-                                .fixed_height = toolbar_height == 0,
+                                .height = s->fit_height ? 1 : toolbar_height,
+                                .height_percent = s->fit_height,
+                                .fixed_height = !s->fit_height && toolbar_height == 0,
                                 .row = true,
                                 .clip = true,
                                 .background = s->theme->surface});
+        if (s->fit_height)
+            cui_core_cap_percent_height(s->ui, s->options.toolbar_height);
         if (active->toolbar) {
             cui_begin_box(s->ui, dock_part(s->id, info.id, UINT64_C(0x4f856e247ac4c168)),
                           (cui_box){.width = -1,
@@ -1043,7 +1144,8 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                                     .clip = true,
                                     .inert = s->options.disabled || active->disabled});
             if (s->request_close.prepare_toolbar)
-                s->request_close.prepare_toolbar(active, group, (cui_size){w, h},
+                s->request_close.prepare_toolbar(active, group,
+                                                 (cui_size){w, s->fit_height ? toolbar_height : h},
                                                  (toolbar_zoom || toolbar_restore) + menu);
             active->toolbar(s->ui, active->key, active->user);
             cui_end_box(s->ui);
@@ -1066,18 +1168,25 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
         }
         dock_render_menu(s, cache, info, active);
         cui_end_box(s->ui);
+        if (s->fit_height)
+            cache->fitted_toolbar = toolbar;
+        dock_end_fitted_region(s, toolbar, first);
     }
     float content_height = fmaxf(0, h - header_height - toolbar_height);
-    cui_begin_box(s->ui, dock_part(s->id, info.id, UINT64_C(0x3721baf9de47c631)),
+    const cui_id body = dock_part(s->id, info.id, UINT64_C(0x3721baf9de47c631));
+    size_t first = 0;
+    if (!dock_begin_fitted_region(s, body, content_height, &first))
+        goto finish;
+    cui_begin_box(s->ui, body,
                   (cui_box){.width = w,
                             .max_width = w,
-                            .height = content_height,
-                            .fixed_height = content_height == 0,
+                            .height = s->fit_height ? -1 : content_height,
+                            .fixed_height = !s->fit_height && content_height == 0,
                             .clip = true,
                             .inert = s->options.disabled || (active && active->disabled)});
     if (s->options.inner_padding && info.panel_count > 1 &&
         (!active || !active->omit_inner_padding)) {
-        cui_begin_box(s->ui, 0, (cui_box){.height = fminf(8, content_height)});
+        cui_begin_box(s->ui, 0, (cui_box){.height = s->fit_height ? 8 : fminf(8, content_height)});
         cui_end_box(s->ui);
     }
     if (active && active->render)
@@ -1088,6 +1197,14 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
     if (changed && s->options.focus_content && active && active->focus_target)
         cui_focus(s->ui, active->focus_target);
     cui_end_box(s->ui);
+    if (s->fit_height)
+        cache->fitted_body = body;
+    dock_end_fitted_region(s, body, first);
+finish:
+    if (s->fit_height) {
+        cui_end_box(s->ui);
+        cui_end_box(s->ui);
+    }
     cui_end_box(s->ui);
 }
 typedef struct dock_child_scene {
@@ -1194,13 +1311,17 @@ static void dock_render_nary(dock_scene *s, cui_dock_node_info info, dock_cache 
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = horizontal ? CUI_RESIZABLE_HORIZONTAL : CUI_RESIZABLE_VERTICAL;
     options.extent = extent;
-    options.cross_size = cross;
+    options.cross_size = s->fit_height ? 0 : cross;
     options.disabled = s->options.disabled;
     options.key_step = s->options.key_step;
     options.reduced_motion = s->options.reduced_motion;
     options.now_seconds = s->options.now_seconds;
     options.box = (cui_box){
         .width = w, .height = h, .fixed_width = w == 0, .fixed_height = h == 0, .clip = true};
+    if (s->fit_height) {
+        options.box.height = 1;
+        options.box.height_percent = true;
+    }
     uint64_t policy_key = 0;
     bool allowed = !s->options.allow_operation ||
                    (dock_first_active(s->dock, info.id, &policy_key, s->options) &&
@@ -1320,7 +1441,7 @@ static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h
     cui_resizable_options options = cui_resizable_options_default();
     options.axis = horizontal ? CUI_RESIZABLE_HORIZONTAL : CUI_RESIZABLE_VERTICAL;
     options.extent = extent;
-    options.cross_size = cross;
+    options.cross_size = s->fit_height ? 0 : cross;
     options.disabled = s->options.disabled;
     options.key_step = s->options.key_step;
     options.reduced_motion = s->options.reduced_motion;
@@ -1329,7 +1450,8 @@ static void dock_render_node(dock_scene *s, cui_dock_node node, float w, float h
     options.box.fixed_width = w == 0;
     options.box.fixed_height = h == 0;
     options.box.width = w;
-    options.box.height = h;
+    options.box.height = s->fit_height ? 1 : h;
+    options.box.height_percent = s->fit_height;
     cui_resizable_error resize = cui_resizable(s->ui, cui_dock_group_id(s->id, node), s->theme,
                                                &cache->resize, panels, 2, options);
     if (resize != CUI_RESIZABLE_OK && resize != CUI_RESIZABLE_INFEASIBLE) {
@@ -1379,12 +1501,10 @@ static bool dock_custom_menu_valid(cui_id view, uint64_t key, const cui_menu_ent
     }
     return true;
 }
-cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id id,
-                                                         const cui_theme *theme, cui_dock *model,
-                                                         cui_dock_view *view,
-                                                         const cui_dock_panel *panels, size_t count,
-                                                         cui_dock_view_options options,
-                                                         cui_dock_close_handler_internal handler) {
+cui_dock_view_result cui_dock_view_render_close_internal(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_dock *model, cui_dock_view *view,
+    const cui_dock_panel *panels, size_t count, cui_dock_view_options options, bool fit_height,
+    cui_dock_close_handler_internal handler) {
     cui_dock_view_result invalid = {.error = CUI_DOCK_INVALID};
     if (!ui || !id || !theme || !model || !view || (count && !panels) ||
         count > CUI_DOCK_PANEL_LIMIT || !isfinite(options.width) || options.width <= 0 ||
@@ -1431,6 +1551,8 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id
         cui_dock_node_info cached;
         dock_cache *cache = &view->cache[i];
         cache->menu_submitted = false;
+        cache->fitted_body = cache->fitted_toolbar = 0;
+        cache->fitted_panel = 0;
         if (!cui_dock_node_get(model, cache->node, &cached)) {
             if (handler.panel_controls)
                 dock_retire_menu(ui, cache);
@@ -1446,6 +1568,7 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id
                         .panel_count = count,
                         .options = options,
                         .request_close = handler,
+                        .fit_height = fit_height,
                         .result = {.error = CUI_DOCK_OK, .fit_minimum = true}};
     dock_drag_events(&scene);
     size_t leaves = 0;
@@ -1458,7 +1581,8 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id
     scene.result.fit_minimum = fit;
     cui_begin_box(ui, id,
                   (cui_box){.width = options.width,
-                            .height = options.height,
+                            .height = fit_height ? 1 : options.height,
+                            .height_percent = fit_height,
                             .clip = true,
                             .background = theme->background});
     cui_interact(ui, id, CUI_ROLE_GROUP, cui_string("Dock workspace"), options.disabled, false, 0);
@@ -1638,7 +1762,7 @@ cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_
                                           const cui_dock_panel *panels, size_t count,
                                           cui_dock_view_options options) {
     return cui_dock_view_render_close_internal(ui, id, theme, model, view, panels, count, options,
-                                               (cui_dock_close_handler_internal){0});
+                                               false, (cui_dock_close_handler_internal){0});
 }
 
 struct cui_dock_workspace {

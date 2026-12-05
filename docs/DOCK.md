@@ -221,6 +221,19 @@ the Dock stays parked until space returns. Sizing preserves panel IDs,
 selection and split ratios and produces no interaction event.
 The current foreign wrappers retain their documented sizing contracts.
 
+### Keep a Dock above a growing editor
+
+Put a filling Dock before an auto-growing Textarea in a definite retained
+Column. Give the Dock `-1` height and either a fixed width or a width its
+container can resolve. You can also place it in a filling Row with another
+viewport. Tabs and horizontal splits, including nested splits, use the
+current Dock height on the edit frame. Each panel's tabs and toolbar stay
+above the clipped body. When either region has no space, its controls and
+popups leave the frame. The layout preserves panel IDs, selection and split
+ratios. A Dock with vertical splits can settle on a follow-up frame.
+[Configure the editor](TEXTAREA.md#reflow-a-retained-textarea) ·
+[Compose side-by-side panes](RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
+
 ## Add actions to a retained panel toolbar
 
 Create one named Row on a direct Dock Item. It sits above the body and

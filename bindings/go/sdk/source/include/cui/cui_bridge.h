@@ -4104,6 +4104,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Height zero keeps the 200-pixel default. Chart height must be nonnegative.
  * Dock accepts -1 on either axis. A root Row or Column can resolve the
  * allocation immediately when its other in-flow children have known sizes.
+ * A filling Dock with a known width uses the edit frame's height for tabs
+ * and horizontal splits when a trailing Textarea grows in a definite Column.
+ * Vertical splits still use the measured path in this layout.
  * A measured container can require a follow-up frame. Positive Dock sizes
  * fix that axis and zero keeps its window-based default.
  * Sidebar height -1 fills a definite Row or shares the remaining height of

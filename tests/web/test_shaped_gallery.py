@@ -147,7 +147,8 @@ def check_table_hover_reuse(page):
 
 
 def check_gallery(browser, base, width, dpr, with_variants):
-    page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=dpr)
+    page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=dpr,
+                            permissions=['clipboard-read', 'clipboard-write'])
     try:
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -180,10 +181,61 @@ def check_gallery(browser, base, width, dpr, with_variants):
         if width == 1280:
             check_table_hover_reuse(page)
             check_northstar_resize(page)
+        check_text_view(page, width)
         assert page.evaluate('browserTextPaints') == 0
         assert not errors, errors
     finally:
         page.close()
+
+
+def check_text_view(page, width):
+    page.evaluate('location.hash = "TextView"')
+    wait_for_frame(page, 'TextView')
+
+    def set_control(selector, value=None):
+        frame = page.evaluate('cuiGallery.frame')
+        control = page.locator(selector)
+        if value is None:
+            control.check()
+        else:
+            control.select_option(value)
+        wait_for_frame(page, 'TextView', frame)
+
+    def sample():
+        runs = [run for run in page.evaluate(PAINTS) if run['type'] == 2]
+        arabic, = [run for run in runs if run['text'].strip() == 'سلام']
+        numbers, = [run for run in runs if run['text'] == '12-34']
+        code, = [run for run in runs if run['text'] == 'cui_text_view']
+        context = [run for run in runs if run['paragraph'].startswith('مراجعة CUI')]
+        assert arabic['family'] == 0 and arabic['size'] == 18
+        assert code['family'] == 3
+        assert page.evaluate('i => cuiGallery.exports.gallery_command(i, 22)', numbers['i']) == 3
+        assert context and all(run['paragraph'].endswith('workspace settings.') for run in context)
+        return arabic, code, {run['rect'][1] for run in context}
+
+    set_control('#text-view-format', '3')
+    set_control('#text-view-reading-type')
+    natural, natural_code, natural_rows = sample()
+    set_control('#text-tracking', '3')
+    tracked, tracked_code, tracked_rows = sample()
+    assert tracked['rect'][2] > natural['rect'][2]
+    assert tracked_code['rect'][2] > natural_code['rect'][2]
+    if width == 390:
+        assert len(tracked_rows) > len(natural_rows), (natural_rows, tracked_rows)
+    assert 'CUI_TEXT_DEFAULT_LETTER_SPACING' in page.locator('#snippet').inner_text()
+
+    canvas = page.locator('#preview')
+    canvas.scroll_into_view_if_needed()
+    rect = canvas.bounding_box()
+    x, y, advance, line_height = tracked['rect']
+    page.mouse.dblclick(rect['x'] + x + advance * .55, rect['y'] + y + line_height * .5)
+    selection = '() => [2, 3].map(i => cuiGallery.exports.gallery_text_view_stats(i)).sort((a,b) => a-b)'
+    page.wait_for_function(f'() => {{ const [a, b] = ({selection})(); return b - a === 8; }}')
+    selected = page.evaluate(selection)
+    set_control('#text-tracking', '0')
+    assert page.evaluate(selection) == selected
+    page.keyboard.press('Control+c')
+    page.wait_for_function('async () => await navigator.clipboard.readText() === "سلام"')
 
 
 def check_northstar_resize(page):

@@ -16160,6 +16160,17 @@
           "scope": "Immediate and retained C can select a named monospace face or restore the default. Headless C checks code measurement, line wrapping, stable selection and retained redraw. Chromium verifies serif body and bundled Geist Mono for inline and fenced code."
         },
         {
+          "name": "bilingual document preview and Unicode word selection",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/web/test_shaped_gallery.py",
+            "tests/web/test_site_extensions.py",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "TextView double-click groups Arabic letters with their combining marks and leaves adjacent punctuation separate. Both gallery builds offer the bilingual Markdown sample. The shaped build exposes letter spacing, keeps paragraph context in wrapped prose, and verifies body and code advances, reflow and UTF-8 copy after a spacing change. The default Canvas build leaves letter spacing unavailable."
+        },
+        {
           "name": "grapheme-aware wrapping, hit testing and selection",
           "status": "tested",
           "evidence": [

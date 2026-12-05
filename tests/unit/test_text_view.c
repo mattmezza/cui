@@ -104,6 +104,19 @@ static void test_multi_click_ranges(void) {
     assert(cui_text_view_selection_range_at(&f.state, 18, 2, &r) && r.begin == 18 && r.end == 19);
     assert(cui_text_view_selection_range_at(&f.state, 2, 4, &r) && r.begin == 0 && r.end == 19);
     assert(!cui_text_view_selection_range_at(&f.state, SIZE_MAX, 2, &r));
+    const char arabic[] = u8"\u0633\u064E\u0644\u0627\u0645";
+    const char bilingual[] = u8"\u0633\u064E\u0644\u0627\u0645\u060C 42";
+    const size_t punctuation = sizeof arabic - 1;
+    assert(cui_text_view_set_text(&f.state, text(bilingual)) == CUI_TEXT_VIEW_OK);
+    for (size_t offset = 0; offset < punctuation; ++offset) {
+        assert(cui_text_view_selection_range_at(&f.state, offset, 2, &r));
+        assert(r.begin == 0 && r.end == punctuation);
+    }
+    assert(cui_text_view_selection_range_at(&f.state, punctuation, 2, &r));
+    assert(r.begin == punctuation && r.end == punctuation + 2);
+    const size_t digits = punctuation + 3;
+    assert(cui_text_view_selection_range_at(&f.state, digits, 2, &r));
+    assert(r.begin == digits && r.end == sizeof bilingual - 1);
     char long_word[301];
     memset(long_word, 'a', 300);
     long_word[300] = 0;

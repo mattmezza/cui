@@ -1870,8 +1870,8 @@ static void cui_word_segment(cui_word_scan_result *result, size_t start, size_t 
  * UAX #29 revision 47 WB3..WB999. WB4 ignores Extend/Format/ZWJ for the
  * significant-property context, except at start or immediately after newline.
  * WB3c and WB3d inspect actual adjacent scalars before that ignore rule. */
-static bool cui_word_scan(cui_str text, size_t offset, cui_word_scan_result *result,
-                          uint8_t *starts) {
+static inline bool cui_word_scan(cui_str text, size_t offset, cui_word_scan_result *result,
+                                 uint8_t *starts) {
     if ((text.length && !text.data) || offset > text.length)
         return false;
     *result = (cui_word_scan_result){.next = text.length,

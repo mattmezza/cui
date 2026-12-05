@@ -1197,8 +1197,11 @@ selection between two visually reordered number groups. Interleaved spans
 split into visual fragments and keep their original byte order for selection.
 Native tests cover paint and hits for these fragments, link activation on both
 sides of an intervening non-link span, and per-span fallback for a combining
-cluster crossing a style boundary. Cross-style shaping, TextView coverage in
-the shaped WASM profile, and default Canvas tracking and span shaping remain open.
+cluster crossing a style boundary. The bilingual TextView example uses
+the shaped WASM provider for letter spacing and contextual wrapped lines.
+Chromium checks measured body and code runs, reflow, Arabic word selection
+and copied UTF-8 text. Cross-style shaping and default Canvas tracking and
+span shaping remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

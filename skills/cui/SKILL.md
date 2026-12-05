@@ -2045,7 +2045,9 @@ highlighter and streaming controls. Retained builders expose document text
 and format.
 The standard Pages gallery uses Canvas fonts. The opt-in shaped WASM profile
 supports tracked text, weights available from the supplied variable fonts and
-optional italic faces. It accepts the same pinned WASI regex archive as the
+optional italic faces. In TextView, **Bilingual Markdown** demonstrates
+Arabic word selection and letter spacing with distinct body and code faces.
+The shaped profile accepts the same pinned WASI regex archive as the
 standard gallery. It reuses bounded text tiles across resize when the scale,
 text paint and clip over the glyphs stay the same. See
 `docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm` for the local build and

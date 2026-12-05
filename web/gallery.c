@@ -572,7 +572,8 @@ static cui_text_view_span text_view_spans[512];
 static cui_text_view_block text_view_blocks[256];
 static cui_text_view_glyph text_view_glyphs[4096];
 static cui_text_view_highlight text_view_highlights[32];
-static int text_view_format, text_view_scrollable, text_view_fade;
+enum { GALLERY_TEXT_VIEW_BILINGUAL = 3 };
+static int text_view_sample, text_view_scrollable, text_view_fade;
 static bool text_view_reading_type;
 static uint32_t text_view_code_family;
 static cui_text_view_motion text_view_motion = {.duration = .35f};
@@ -4476,12 +4477,12 @@ static void gallery_text_view_link(const cui_text_view_link_event *event, void *
     ++text_view_links;
     cui_invalidate(context);
 }
-void gallery_text_view_options(int format, int scrollable, int fade, int reading_type,
+void gallery_text_view_options(int sample, int scrollable, int fade, int reading_type,
                                uint32_t code_family) {
-    if (format < 0 || format > 2)
-        format = 0;
-    if (format != text_view_format) {
-        text_view_format = format;
+    if (sample < 0 || sample > GALLERY_TEXT_VIEW_BILINGUAL)
+        sample = CUI_TEXT_VIEW_MARKDOWN;
+    if (sample != text_view_sample) {
+        text_view_sample = sample;
         text_view_link_feedback = "Activate a link.";
         gallery_text_view_load();
     }
@@ -4547,8 +4548,19 @@ static bool gallery_text_view_load(void) {
         "<p><a href='https://example.com/reference'>Preview the "
         "<img src='lake' alt='lake' width='56' height='32'> reference</a>.</p>"
         "<ul><li>First task</li><li>Second task</li></ul>",
-        ("Project notes\nA bold idea with emphasis and inline code.\n"
-         "First task\u2028Second task\u2029Final task")};
+        "Project notes\nA bold idea with emphasis and inline code.\n"
+        "First task\u2028Second task\u2029Final task",
+        u8"# Studio handoff\n\n"
+        u8"\u0633\u0644\u0627\u0645 **12-34**\n\n"
+        u8"\u0645\u0631\u0627\u062C\u0639\u0629 CUI release notes and workspace settings.\n\n"
+        "Read the [handoff guide](https://example.com/cui) before opening the draft.\n\n"
+        "Use `cui_text_view` to show this document in your app.\n\n"
+        "> Keep the source text and the displayed selection together.\n\n"
+        "1. Check the release numbers\n"
+        "2. Open the handoff notes\n"};
+    const cui_text_view_format format = text_view_sample == GALLERY_TEXT_VIEW_BILINGUAL
+                                            ? CUI_TEXT_VIEW_MARKDOWN
+                                            : (cui_text_view_format)text_view_sample;
     if (!cui_text_view_init(
             &text_view_state,
             (cui_text_view_workspace){.source = text_view_source,
@@ -4565,13 +4577,13 @@ static bool gallery_text_view_load(void) {
                                       .glyph_capacity = 4096,
                                       .highlights = text_view_highlights,
                                       .highlight_capacity = 32},
-            (cui_text_view_format)text_view_format))
+            format))
         return false;
-    snprintf(text_view_document, sizeof(text_view_document), "%s", documents[text_view_format]);
+    snprintf(text_view_document, sizeof(text_view_document), "%s", documents[text_view_sample]);
     text_view_error = cui_text_view_set_text(&text_view_state, cui_string(text_view_document));
     if (text_view_error != CUI_TEXT_VIEW_OK)
         return false;
-    if (text_view_format == CUI_TEXT_VIEW_MARKDOWN) {
+    if (text_view_sample == CUI_TEXT_VIEW_MARKDOWN) {
         cui_str rendered = cui_text_view_rendered_text(&text_view_state);
         const char *hit = strstr(rendered.data, "bold");
         if (hit) {
@@ -6361,7 +6373,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (cui_button(ui, cui_id_from(ui, "text-view-append"), &t, cui_string("Append update"),
                        disabled)) {
             size_t length = strlen(text_view_document);
-            const char *suffix = text_view_format == CUI_TEXT_VIEW_HTML
+            const char *suffix = text_view_state.format == CUI_TEXT_VIEW_HTML
                                      ? "<p>Update: review completed.</p>"
                                      : "\n\nUpdate: review completed.";
             size_t extra = strlen(suffix);
@@ -6379,14 +6391,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_end_box(ui);
         cui_end_box(ui);
         cui_begin_box(ui, 0, (cui_box){.width = width - 48, .fixed_width = true});
-        if (text_view_reading_type)
-            cui_set_text_defaults_v2(ui,
-                                     (cui_text_defaults_v2){.fields = CUI_TEXT_DEFAULT_FAMILY |
-                                                                      CUI_TEXT_DEFAULT_FONT_SIZE |
-                                                                      CUI_TEXT_DEFAULT_LINE_HEIGHT,
-                                                            .style = {.family = 2},
-                                                            .font_size = 18,
-                                                            .line_height = 28});
+        cui_text_defaults_v2 type = {0};
+        if (text_view_reading_type) {
+            type.fields =
+                CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+#ifndef CUI_GALLERY_SHAPED_TEXT
+            type.style.family = 2; /* Canvas serif stack. */
+#endif
+            type.font_size = 18;
+            type.line_height = 28;
+        }
+        if (typography_tracking != 0) {
+            type.fields |= CUI_TEXT_DEFAULT_LETTER_SPACING;
+            type.style.letter_spacing = typography_tracking;
+        }
+        if (type.fields)
+            (void)cui_set_text_defaults_v2(ui, type);
         cui_text_view_options options = cui_text_view_default();
         options.height = text_view_scrollable ? 320 : -1;
         options.dt = host_dt;

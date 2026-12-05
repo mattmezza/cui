@@ -198,7 +198,9 @@ same way. Reflow, movement, density changes and clips crossing the rectangle
 still prepare the affected tiles again. The supplied font set is fixed for
 the renderer lifetime. Navigation clears the cache, and oversized keys
 bypass it. Layout and painter-ordered drawing still run each frame.
-The shaped profile remains opt-in.
+The shaped profile remains opt-in. **Bilingual Markdown** in TextView shows
+how scoped letter spacing changes wrapping and hit geometry with regular
+and monospace faces. [TextView guide](TEXT_VIEW.md#apply-typography-to-a-reading-pane)
 [Frame submission benchmark](PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
 
 ### Original tracking design

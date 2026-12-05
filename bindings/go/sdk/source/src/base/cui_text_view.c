@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../core/cui_text_break_internal.h"
 #include "../core/cui_unicode_grapheme.h"
+#include "../core/cui_unicode_word.h"
 #include "cui_text_view_layout_internal.h"
 #include <math.h>
 #include <string.h>
@@ -1690,6 +1691,8 @@ static unsigned cui_text_view_character_kind(unsigned c) {
         (c >= 0xc0 && c <= 0x24f) || (c >= 0x400 && c <= 0x4ff) || (c >= 0x1e00 && c <= 0x1eff) ||
         (c >= 0x300 && c <= 0x36f))
         return 1;
+    if (cui_word_extensible(cui_word_property(c) & 31u))
+        return 1;
     if (cui_text_line_separator(c))
         return 3;
     if ((c >= 9 && c <= 12) || c == 32 || c == 0xa0 || c == 0x1680 ||
@@ -1705,8 +1708,8 @@ size_t cui_text_view_step_grapheme(cui_str text, size_t offset, bool backwards) 
     return backwards ? previous : next;
 }
 
-/* Keep the legacy word classes and 128-unit window, counting visible
- * graphemes so punctuation and emoji never return a partial cluster. */
+/* Count visible graphemes in the legacy 128-unit window. The word classes
+ * supplement the original ranges with letters and numbers from Unicode. */
 static bool cui_text_view_word_range(cui_str segment, size_t offset, cui_text_view_range *out) {
     size_t a = 0, b = 0;
     unsigned kind = 0, preceding = 0;

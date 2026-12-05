@@ -205,6 +205,15 @@ def text_view_link_events(page):
         state='attached')
 
 
+def text_view_bilingual(page):
+    page.locator('#text-view-format').select_option('3')
+    page.locator('#accessible [role="group"][aria-label^="Studio handoff"]').wait_for(state='attached')
+    assert page.locator('#text-tracking').is_hidden()
+    assert page.locator('#accessible [role="link"][aria-label="handoff guide"]').count() == 1
+    page.locator('#text-view-format').select_option('0')
+    page.locator('#accessible [role="group"][aria-label^="Project notes"]').wait_for(state='attached')
+
+
 def text_view_keyboard_scroll(page):
     page.reload()
     page.wait_for_function('window.cuiGallery?.renderedComponent==="TextView"')
@@ -652,6 +661,7 @@ def main():
                 text_view_scroll_anchor(page)
                 text_view_touch_selection(page)
                 text_view_keyboard_scroll(page)
+                text_view_bilingual(page)
                 assert not errors, errors
                 print('PASS: TextView typography, line breaks, link activation, scroll anchoring, touch selection and keyboard scrolling')
                 return
@@ -698,6 +708,7 @@ def main():
             text_view_unicode_lines(page)
             text_view_link_events(page)
             text_view_keyboard_scroll(page)
+            text_view_bilingual(page)
             change('motion-duration',.7)
             change('motion-stagger',.08)
             change('motion-easing',1)

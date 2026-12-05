@@ -823,7 +823,7 @@ for(const [id,name] of Object.entries(bundledTextFamilies)){
   if(!faces.some(face=>face.status==='loaded'))return;
   option.disabled=false;
   loadedBundledTextFamilies.add(Number(id));
-  if(id==='5'&&selected?.name==='TextView'&&$('text-view-reading-type').checked)requestFrame();
+  if(id==='5'&&!shapedFonts&&selected?.name==='TextView'&&$('text-view-reading-type').checked)requestFrame();
  },()=>{});
 }
 function loadWidthDemoFont(){
@@ -2105,8 +2105,9 @@ function render(){
  wasm.gallery_command_palette_options(Number($('command-modal').checked),Number($('command-loading').checked),Number($('command-filterable').checked),Number($('command-details').checked),Number($('command-large-text').checked),Number($('command-surface-style').checked));
  wasm.gallery_text_view_motion(Number($('motion-duration').value),Number($('motion-stagger').value),Number($('motion-easing').value));
  const readingTypography=$('text-view-reading-type').checked;
+ const readingCodeFamily=shapedFonts?3:loadedBundledTextFamilies.has(5)?5:0;
  wasm.gallery_text_view_options(Number($('text-view-format').value),Number($('text-view-scroll').checked),
-  Number($('text-view-fade').checked),Number(readingTypography),readingTypography&&loadedBundledTextFamilies.has(5)?5:0);
+  Number($('text-view-fade').checked),Number(readingTypography),readingTypography?readingCodeFamily:0);
  const chartKind=Number($('chart-kind').value), chartHasDots=chartKind===0||chartKind===4;
  const chartHasLegend=chartKind===0||chartKind===1||chartKind===4;
  const chartShowsLegend=chartHasLegend&&$('chart-series-legend').checked;
@@ -2135,7 +2136,7 @@ function render(){
  const paragraphTypography=typographyPaint===1||typographyPaint>=3;
  textAlignmentControl.hidden=textWrapControl.hidden=!typographyPreview||!paragraphTypography;
  textLineHeightControl.hidden=!typographyPreview||typographyPaint===2;
- textTrackingControl.hidden=!typographyPreview||!shapedFonts;
+ textTrackingControl.hidden=!shapedFonts||(!typographyPreview&&selected.name!=='TextView');
  wasm.gallery_typography_tracking?.(Number(textTrackingControl.value));
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),
   Number($('text-weight').value),Number($('text-italic').checked),typographyPaint,Number(textAlignmentControl.value),
@@ -2412,7 +2413,11 @@ cui_end_box(ui);`:content;
   $('snippet').textContent=$('chrome-typography').checked?scopedTypographyUsage(usage,20,28):usage;
  }
  if(selected.name==='Sidebar')$('snippet').textContent=$('sidebar-large-text').checked?'__CUI_SIDEBAR_TYPOGRAPHY__':snippets.Sidebar;
- if(selected.name==='TextView')$('snippet').textContent=$('text-view-reading-type').checked?'__CUI_TEXT_VIEW_READING_PANE__':snippets.TextView;
+ if(selected.name==='TextView'){
+  const usage=readingTypography||Number(textTrackingControl.value)
+   ?'__CUI_TEXT_VIEW_READING_PANE__':snippets.TextView;
+  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
+ }
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
  if(selected.name==='VirtualList')$('snippet').textContent=

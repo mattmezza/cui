@@ -41,14 +41,20 @@ document initialized in persistent application state.
 
 void reading_pane(cui_context *ui, cui_id pane, cui_id document,
                   const cui_theme *theme, cui_text_view_state *state,
-                  uint32_t reading_family, uint32_t code_family, float width) {
+                  uint32_t reading_family, uint32_t code_family, float width,
+                  float letter_spacing) {
     cui_begin_box(ui, pane, (cui_box){.width = width, .fixed_width = true});
-    (void)cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
+    cui_text_defaults_v2 typography = {
         .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
                   CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
         .style = {.family = reading_family, .weight = CUI_TEXT_WEIGHT_MEDIUM},
         .font_size = 18, .line_height = 28
-    });
+    };
+    if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING) {
+        typography.fields |= CUI_TEXT_DEFAULT_LETTER_SPACING;
+        typography.style.letter_spacing = letter_spacing;
+    }
+    (void)cui_set_text_defaults_v2(ui, typography);
     (void)cui_text_view_with_code_family_v1(
         ui, document, theme, state, cui_text_view_default(), code_family,
         (cui_text_view_link_handler){0});
@@ -76,9 +82,9 @@ In retained C, use `cui_bridge_set_text_defaults_v2` on a Row or Column that
 contains the TextView and call `cui_bridge_text_view_set_code_family_v1` on
 the document handle. You can choose the family before setting text or change
 it while the view is open. The foreign-language builders currently omit this
-setter. The gallery's **Reading typography** control pairs serif body text
-with the bundled Geist Mono face and keeps the default monospace face
-available while the font loads.
+setter. **Reading typography** uses 18 px type and a 28 px line height.
+The standard gallery pairs a browser serif face with Geist Mono when it
+loads. The shaped gallery uses the supplied regular and monospace faces.
 [Typography guide](TYPOGRAPHY.md#share-typography-with-a-box)
 
 ### Set letter spacing in a native reading pane
@@ -98,9 +104,12 @@ if (cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING) {
 The value is in logical pixels between eligible shaped clusters. Zero restores
 natural spacing. The current width and spacing determine the visual lines
 together. Styled TextView uses the provider's cluster geometry within a
-painted span, including mixed directions and zero letter spacing. Native SDL with a
-tracking-capable font provider supports this scope. The WASM gallery currently
-supports size, line height and face. In retained C, use
+painted span, including mixed directions and zero letter spacing. Native SDL
+with a tracking-capable font provider and the optional shaped WASM build
+support this scope. Choose **Bilingual Markdown** in the gallery to see
+Arabic, English and a bold numeric range within one paragraph. In the shaped
+build, **Letter spacing** changes both wrapping and selection geometry.
+In retained C, use
 `CUI_BRIDGE_TEXT_DEFAULT_LETTER_SPACING` with `cui_bridge_set_text_defaults_v2`
 on the containing Row or Column.
 
@@ -315,6 +324,10 @@ separators between tasks.
 In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Right-to-left cells place the first byte boundary on the right.
+A double-click on a word selects its complete graphemes. Letter and number
+classes from Unicode cover scripts such as Arabic and Hebrew. The selection
+keeps the bounded word window. Arabic punctuation stays separate from adjacent
+words, and emoji stay individual graphemes.
 A drag within one TextView uses logical byte edges when either endpoint has
 shaped right-to-left, mixed-direction, or paragraph-context geometry. This
 covers two visually reordered number groups, changes in inline style, wrapped

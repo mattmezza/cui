@@ -606,11 +606,19 @@ static void drag_between_reordered_number_spans(cui_font *font) {
     cui_destroy(ui);
 }
 
-static void interleaved_bidi_text_view_styles(cui_font *font) {
+static void interleaved_link_clicked(cui_str uri, const cui_event *event, void *user) {
+    const cui_str expected = cui_string("https://x.test");
+    assert(uri.length == expected.length && !memcmp(uri.data, expected.data, expected.length));
+    assert(event->pointer_button == CUI_POINTER_PRIMARY);
+    ++*(unsigned *)user;
+}
+
+static void interleaved_bidi_text_view_styles(cui_font *font, bool linked) {
     const char mixed[] = "abc \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
     const char tail[] = " \xd8\xb9\xd9\x84\xd9\x8a\xd9\x83\xd9\x85";
     char source[64];
-    const int n = snprintf(source, sizeof source, "**%s**%s", mixed, tail);
+    const int n = snprintf(source, sizeof source,
+                           linked ? "[**%s**](https://x.test)%s" : "**%s**%s", mixed, tail);
     assert(n > 0 && (size_t)n < sizeof source);
 
     cui_context *ui = cui_create(config(font));
@@ -638,23 +646,96 @@ static void interleaved_bidi_text_view_styles(cui_font *font) {
     assert(interleaved);
     cui_release_text_geometry(&geometry);
 
-    /* The bold span would need two paint commands on either side of the
-     * plain span. Retain a coherent per-span paint and hit layout here. */
     const cui_theme theme = cui_theme_light();
     assert(cui_text_view_select(&view, 0, split));
-    const cui_draw_list draws = draw_text_view(ui, &view, &theme, 350, 0);
+    cui_text_view_options options = cui_text_view_default();
+    unsigned activations = 0;
+    options.on_link = linked ? interleaved_link_clicked : NULL;
+    options.link_user = &activations;
+    const cui_draw_list draws = draw_text_view_options(ui, &view, &theme, 350, 0, options);
+    const size_t offsets[] = {0, sizeof "abc " - 1, split, display.length};
     size_t parts = 0;
     for (size_t i = 0; i < draws.count; ++i) {
         const cui_draw_command *draw = &draws.commands[i];
         if (draw->type != CUI_DRAW_TEXT)
             continue;
-        const size_t bytes = parts ? display.length - split : split;
-        assert(draw->text_source.paragraph.length == bytes);
-        assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == bytes);
+        assert(parts < 3 && draw->text_source.paragraph.length == display.length);
+        assert(!memcmp(draw->text_source.paragraph.data, display.data, display.length));
+        assert(draw->text_source.byte_start == offsets[parts]);
+        assert(draw->text_source.byte_end == offsets[parts + 1]);
+        assert((draw->text_style.weight == CUI_TEXT_WEIGHT_BOLD) == (parts < 2));
         ++parts;
     }
-    assert(parts == 2);
+    assert(parts == 3);
+    const cui_text_view_glyph *left = text_view_cell(&view, 0);
+    const cui_text_view_glyph *right = text_view_cell(&view, offsets[1]);
+    const cui_text_view_glyph *middle = text_view_cell(&view, split + 1);
+    assert(left->bounds.x < middle->bounds.x && middle->bounds.x < right->bounds.x);
+    assert(cui_text_view_hit(&view, right->bounds.x + right->bounds.w * .75f,
+                             right->bounds.y + 4) == offsets[1]);
     assert_text_view_drag_paint(draws, &view, &theme, 0, split);
+    if (linked) {
+        const float clicks[] = {view.viewport.x + left->bounds.x + left->bounds.w * .5f,
+                                view.viewport.x + middle->bounds.x + middle->bounds.w * .5f,
+                                view.viewport.x + right->bounds.x + right->bounds.w * .5f};
+        const float y = view.viewport.y + left->bounds.y + 4;
+        size_t total = 0, links = 0;
+        const cui_semantic *nodes = cui_semantics(ui, &total);
+        for (size_t i = 0; i < total; ++i) {
+            if (nodes[i].role != CUI_ROLE_LINK)
+                continue;
+            const cui_rect r = cui_bounds(ui, nodes[i].id);
+            assert(r.x + r.w <= clicks[1] || r.x > clicks[1]);
+            ++links;
+        }
+        assert(links == 2);
+        for (size_t i = 0; i < sizeof clicks / sizeof clicks[0]; ++i) {
+            cui_event event = {.type = CUI_EVENT_POINTER_DOWN,
+                               .pointer_button = CUI_POINTER_PRIMARY,
+                               .x = clicks[i],
+                               .y = y};
+            assert(cui_queue_event(ui, event));
+            event.type = CUI_EVENT_POINTER_UP;
+            assert(cui_queue_event(ui, event));
+            (void)draw_text_view_options(ui, &view, &theme, 350, 0, options);
+            assert(activations == (i == 2 ? 2u : 1u));
+        }
+    }
+    cui_destroy(ui);
+}
+
+static void bidi_style_boundary_with_combining_mark(cui_font *font) {
+    const cui_str display = cui_string("\xd8\xb3\xd9\x8e");
+    cui_text_geometry reference = {0};
+    assert(cui_font_text_geometry_line(font, (cui_text_line_source){display, 0, display.length}, 32,
+                                       tracking(0), &reference) == CUI_TEXT_LAYOUT_OK);
+    cui_text_selection_rect rects[2];
+    size_t length;
+    assert(reference.ops->selection(reference.session, 0, display.length, rects, 2, &length) ==
+           CUI_TEXT_LAYOUT_OK);
+    assert(length == 1 && rects[0].byte_start == 0 && rects[0].byte_end == display.length);
+    cui_release_text_geometry(&reference);
+
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string("\xd8\xb3**\xd9\x8e**")) == CUI_TEXT_VIEW_OK);
+    const cui_theme theme = cui_theme_light();
+    assert(cui_text_view_select(&view, 0, display.length));
+    const cui_draw_list draws = draw_text_view(ui, &view, &theme, 220, 0);
+    size_t parts = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *draw = &draws.commands[i];
+        if (draw->type == CUI_DRAW_TEXT) {
+            assert(draw->text_source.paragraph.length == 2);
+            assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == 2);
+            ++parts;
+        }
+    }
+    assert(parts == 2);
+    assert_text_view_drag_paint(draws, &view, &theme, 0, display.length);
     cui_destroy(ui);
 }
 
@@ -1305,7 +1386,9 @@ int main(int argc, char **argv) {
         wrapped_bidi_text_view(font);
         bidi_text_view_across_styles(font);
         drag_between_reordered_number_spans(font);
-        interleaved_bidi_text_view_styles(font);
+        interleaved_bidi_text_view_styles(font, false);
+        interleaved_bidi_text_view_styles(font, true);
+        bidi_style_boundary_with_combining_mark(font);
         long_wrapped_bidi_text_view(font);
         bidi_text_view_separators_and_colors(font);
         assert(cui_font_set_fallbacks(font, NULL, 0));

@@ -334,14 +334,18 @@ direction as it wraps. U+2028 starts a visual line in the same paragraph.
 Hard paragraph separators start a new directional context.
 
 TextView resolves each eligible line's visual order from the paragraph.
-Each formatting span uses its own font, with the same byte range and advance
-for hit cells and paint. A line uses this layout when each span occupies one
-contiguous visual interval and its shaped cells fit the width already reserved.
-Lines with interleaved spans, incompatible cluster boundaries, or inline
-images use the per-span layout. Cross-style ligatures and other shaping that
-joins glyphs across a style boundary remain open. The ordinary fallback also
-applies when reprocessing the full paragraph would exceed the 256 KiB
-per-layout budget. The frame owns the shared paragraph bytes for draw commands.
+A formatting span can occupy several visual fragments. Each fragment keeps its
+own font and uses the same byte range and advance for hit cells and paint.
+A split link has a separate focus and hit region for each visible piece,
+like a link across multiple lines. Text between those pieces stays outside the
+link's hit regions, and either piece opens the same destination.
+
+TextView uses the per-span layout when a shaped cluster crosses a style
+boundary, a fragment exceeds the width already reserved, a line contains an
+inline image, or repeated analysis would exceed the 256 KiB per-layout budget.
+Cross-style ligatures and other shaping that joins glyphs across a style
+boundary remain open. The frame owns the shared paragraph bytes for contextual
+draw commands.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into

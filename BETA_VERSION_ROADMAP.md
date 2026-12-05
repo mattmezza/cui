@@ -1188,11 +1188,13 @@ shaping would exceed the per-layout input budget.
 Compatible inline formatting spans share paragraph direction and visual
 ordering in native TextView. Headless C checks an Arabic and bold numeric
 line before and after wrapping, including paint, logical hits and
-selection between two visually reordered number groups. Interleaved styles
-fall back together for consistent geometry.
-Splitting visually interleaved spans, shaping across style boundaries,
-bidirectional drag affinity across blocks, browser tracking and Canvas
-color and fade shaping remain open.
+selection between two visually reordered number groups. Interleaved spans
+split into visual fragments and keep their original byte order for selection.
+Native tests cover paint and hits for these fragments, link activation on both
+sides of an intervening non-link span, and per-span fallback for a combining
+cluster crossing a style boundary. Cross-style shaping, bidirectional drag
+affinity across blocks, browser tracking and Canvas color and fade shaping
+remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

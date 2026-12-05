@@ -16222,7 +16222,7 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Native TextView applies the paragraph's visual order to adjacent styled spans on the same line and across wrapping. Headless C verifies that a bold numeric span keeps its font, draw position, direction, hit geometry and selection in an Arabic paragraph. Forward and reverse drags between two reordered number spans retain the logical UTF-8 edges. Interleaved styles fall back to the per-span layout. Splitting interleaved spans and shaping across style boundaries remain open."
+          "scope": "Native TextView applies the paragraph's visual order to adjacent styled spans on the same line and across wrapping. Headless C verifies that a bold numeric span keeps its font, draw position, direction, hit geometry and selection in an Arabic paragraph. Forward and reverse drags between two reordered number spans retain the logical UTF-8 edges. Visually interleaved styles can split into fragments on either side of another span. Headless C verifies their paint, selection and hit geometry, including both sides of a split link and the inactive gap between them. A combining cluster crossing a style boundary keeps the per-span fallback. Shaping across style boundaries remains open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

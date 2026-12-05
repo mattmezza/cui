@@ -122,8 +122,9 @@ static void init_text_view(cui_text_view_state *view, text_view_buffers *buffers
                                                      .glyph_capacity = 32},
                            format));
 }
-static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
-                                    const cui_theme *theme, float width, float spacing) {
+static cui_draw_list draw_text_view_options(cui_context *ui, cui_text_view_state *view,
+                                            const cui_theme *theme, float width, float spacing,
+                                            cui_text_view_options options) {
     assert(cui_begin_frame(ui, width + 40, 120, 0));
     cui_begin_box(ui, 1, (cui_box){0});
     assert(cui_set_text_defaults_v2(
@@ -131,7 +132,6 @@ static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
                                        CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LETTER_SPACING,
                                    .font_size = 32,
                                    .style.letter_spacing = spacing}));
-    cui_text_view_options options = cui_text_view_default();
     options.width = width;
     options.height = 80;
     assert(cui_text_view(ui, 2, theme, view, options));
@@ -139,6 +139,10 @@ static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
     cui_draw_list draws = cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     return draws;
+}
+static cui_draw_list draw_text_view(cui_context *ui, cui_text_view_state *view,
+                                    const cui_theme *theme, float width, float spacing) {
+    return draw_text_view_options(ui, view, theme, width, spacing, cui_text_view_default());
 }
 static void rtl_text_view(cui_font *font) {
     const char sample[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
@@ -418,6 +422,236 @@ static void styled_directional_text_view_drag(cui_font *font) {
     draws = draw_text_view(ui, &view, &theme, resized_width, 0);
     assert(!view.selecting && view.anchor == rtl_end && view.cursor == tail_end);
     assert_text_view_drag_paint(draws, &view, &theme, rtl_end, tail_end);
+    cui_destroy(ui);
+}
+
+static cui_text_layout_status widen_contextual_geometry(void *font, cui_text_line_source source,
+                                                        float size, cui_text_style style,
+                                                        cui_text_geometry *out) {
+    const cui_text_layout_status status =
+        cui_font_text_geometry_line(font, source, size, style, out);
+    if (status == CUI_TEXT_LAYOUT_OK &&
+        source.byte_end - source.byte_start < source.paragraph.length)
+        out->width += size * 4;
+    return status;
+}
+
+static void wrapped_bidi_text_view(cui_font *font) {
+    const cui_str source = cui_string("\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 12-34");
+    const size_t line_start = sizeof "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 " - 1;
+    const cui_str prefix = {source.data, line_start};
+    const cui_str tail = {source.data + line_start, source.length - line_start};
+    const float width = fmaxf(cui_font_measure_styled(font, prefix, 32, tracking(0)).width,
+                              cui_font_measure_styled(font, tail, 32, tracking(0)).width) +
+                        1;
+    const cui_text_line_source expected_source = {source, line_start, source.length};
+    cui_text_geometry geometry = {0};
+    assert(cui_font_text_geometry_line(font, expected_source, 32, tracking(0), &geometry) ==
+           CUI_TEXT_LAYOUT_OK);
+    cui_text_selection_rect rects[8];
+    size_t count;
+    assert(geometry.ops->selection(geometry.session, line_start, source.length, rects, 8, &count) ==
+           CUI_TEXT_LAYOUT_OK);
+    assert(count == tail.length && rects[0].byte_start > line_start);
+
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&view, source) == CUI_TEXT_VIEW_OK);
+    assert(cui_text_view_select(&view, line_start, line_start + 2));
+    const cui_theme theme = cui_theme_light();
+    const cui_draw_list draws = draw_text_view(ui, &view, &theme, width, 0);
+    float top = text_view_cell(&view, line_start)->line_top;
+    assert(top > text_view_cell(&view, 0)->line_top);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_text_view_glyph *cell = text_view_cell(&view, rects[i].byte_start);
+        assert(cell->line_top == top && cell->text.end == rects[i].byte_end);
+        assert(fabsf(cell->bounds.x - rects[i].bounds.x) < .05f);
+        assert(fabsf(cell->bounds.w - rects[i].bounds.w) < .05f);
+    }
+    size_t lines = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *draw = &draws.commands[i];
+        if (draw->type != CUI_DRAW_TEXT)
+            continue;
+        assert(draw->text_source.paragraph.length == source.length);
+        assert(!memcmp(draw->text_source.paragraph.data, source.data, source.length));
+        assert(draw->text_source.byte_start == (lines ? line_start : 0));
+        assert(draw->text_source.byte_end == (lines ? source.length : line_start));
+        ++lines;
+    }
+    assert(lines == 2);
+    assert_text_view_drag_paint(draws, &view, &theme, line_start, line_start + 2);
+    cui_release_text_geometry(&geometry);
+    cui_destroy(ui);
+
+    /* A wider contextual shape must not overrun the width already assigned
+     * to the line. Both geometry and paint then use the isolated slice. */
+    cui_config constrained = config(font);
+    constrained.text_geometry_line = widen_contextual_geometry;
+    ui = cui_create(constrained);
+    assert(ui);
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_PLAIN);
+    assert(cui_text_view_set_text(&view, source) == CUI_TEXT_VIEW_OK);
+    const cui_draw_list fallback = draw_text_view(ui, &view, &theme, width, 0);
+    assert(text_view_cell(&view, line_start)->bounds.x <
+           text_view_cell(&view, source.length - 1)->bounds.x);
+    size_t isolated = 0;
+    for (size_t i = 0; i < fallback.count; ++i) {
+        const cui_draw_command *draw = &fallback.commands[i];
+        if (draw->type == CUI_DRAW_TEXT && draw->text.length == tail.length &&
+            !memcmp(draw->text.data, tail.data, tail.length)) {
+            assert(draw->text_source.paragraph.length == tail.length);
+            assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == tail.length);
+            ++isolated;
+        }
+    }
+    assert(isolated == 1);
+    cui_destroy(ui);
+}
+
+static cui_text_layout_status isolated_text_view_geometry(void *font, cui_text_line_source source,
+                                                          float size, cui_text_style style,
+                                                          cui_text_geometry *out) {
+    assert(source.byte_start == 0 && source.byte_end == source.paragraph.length);
+    return cui_font_text_geometry_line(font, source, size, style, out);
+}
+
+static void long_wrapped_bidi_text_view(cui_font *font) {
+    /* One repeated word per line makes reprocessing the full paragraph for
+     * all lines exceed the native text preparation budget. */
+    static const char word[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 ";
+    enum { repeats = 256, text_bytes = repeats * (sizeof word - 1) };
+    char text[text_bytes], source[text_bytes + 1], rendered[text_bytes + 1];
+    cui_text_view_mapping mapping[text_bytes + 1];
+    cui_text_view_span spans[2];
+    cui_text_view_block blocks[2];
+    cui_text_view_glyph glyphs[text_bytes];
+    for (size_t i = 0; i < repeats; ++i)
+        memcpy(text + i * (sizeof word - 1), word, sizeof word - 1);
+    cui_text_view_state view;
+    assert(cui_text_view_init(&view,
+                              (cui_text_view_workspace){.source = source,
+                                                        .source_capacity = sizeof source,
+                                                        .rendered = rendered,
+                                                        .rendered_capacity = sizeof rendered,
+                                                        .mapping = mapping,
+                                                        .mapping_capacity = text_bytes + 1,
+                                                        .spans = spans,
+                                                        .span_capacity = 2,
+                                                        .blocks = blocks,
+                                                        .block_capacity = 2,
+                                                        .glyphs = glyphs,
+                                                        .glyph_capacity = text_bytes},
+                              CUI_TEXT_VIEW_PLAIN));
+    assert(cui_text_view_set_text(&view, (cui_str){text, sizeof text}) == CUI_TEXT_VIEW_OK);
+    cui_config limited = config(font);
+    limited.text_geometry_line = isolated_text_view_geometry;
+    cui_context *ui = cui_create(limited);
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    options.scrollable = true;
+    const float width = cui_font_measure_styled(font, cui_string(word), 32, tracking(0)).width + 8;
+    const cui_draw_list draws = draw_text_view_options(ui, &view, &theme, width, 0, options);
+    assert(view.height >= (repeats / 2) * glyphs[0].line_height);
+    size_t visible_lines = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *draw = &draws.commands[i];
+        if (draw->type == CUI_DRAW_TEXT) {
+            assert(draw->text_source.paragraph.length == draw->text.length);
+            ++visible_lines;
+        }
+    }
+    assert(visible_lines >= 2);
+    cui_destroy(ui);
+}
+
+static bool color_bidi_code(cui_str code, cui_str language, size_t byte, cui_color *color,
+                            void *user) {
+    (void)code;
+    (void)language;
+    if (byte != *(const size_t *)user)
+        return false;
+    *color = (cui_color){230, 15, 10, 255};
+    return true;
+}
+
+static void bidi_text_view_separators_and_colors(cui_font *font) {
+    const char text[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85\xe2\x80\xa8"
+                        "12-34\xe2\x80\xa9"
+                        "12-34";
+    char fenced[64];
+    const int written = snprintf(fenced, sizeof fenced, "```txt\n%s\n```", text);
+    assert(written > 0 && (size_t)written < sizeof fenced);
+
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(fenced)) == CUI_TEXT_VIEW_OK);
+    const size_t line_start = sizeof "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85\xe2\x80\xa8" - 1;
+    size_t color_byte = line_start + 4;
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    options.highlighter = color_bidi_code;
+    options.highlighter_user = &color_byte;
+    const cui_draw_list draws = draw_text_view_options(ui, &view, &theme, 220, 0, options);
+
+    const cui_draw_command *colored = NULL;
+    size_t digit_lines = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *draw = &draws.commands[i];
+        if (draw->type != CUI_DRAW_TEXT || draw->text.length != 5 ||
+            memcmp(draw->text.data, "12-34", 5))
+            continue;
+        if (!digit_lines) {
+            assert(draw->text_source.paragraph.length == line_start + 5);
+            assert(draw->text_source.byte_start == line_start);
+            assert(draw->text_source.byte_end == line_start + 5);
+            assert(draw->text_color_count == 1);
+            assert(draw->text_colors[0].byte_start == color_byte);
+            assert(draw->text_colors[0].byte_end == color_byte + 1);
+            colored = draw;
+        } else {
+            assert(draw->text_source.paragraph.length == 5);
+            assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == 5);
+            assert(draw->text_color_count == 0);
+        }
+        ++digit_lines;
+    }
+    assert(digit_lines == 2 && colored);
+    const cui_text_view_glyph *first = text_view_cell(&view, line_start);
+    const cui_text_view_glyph *last = text_view_cell(&view, color_byte);
+    assert(first->bounds.x > last->bounds.x);
+    const cui_text_view_glyph *new_first = text_view_cell(&view, line_start + 8);
+    const cui_text_view_glyph *new_last = text_view_cell(&view, line_start + 12);
+    assert(new_first->bounds.x < new_last->bounds.x);
+
+    /* The one colored glyph sits in the same visual cell used by selection. */
+    cui_software *renderer = cui_software_create(260, 160, font);
+    assert(renderer);
+    cui_draw_command command = *colored;
+    command.bounds.y = 0;
+    assert(cui_software_render(renderer, &(cui_draw_list){&command, 1, 260, 160},
+                               (cui_color){0, 0, 0, 255}));
+    unsigned width, height;
+    const unsigned char *pixels = cui_software_pixels(renderer, &width, &height);
+    const float color_x = view.viewport.x + last->bounds.x;
+    size_t red = 0;
+    for (unsigned y = 0; y < height; ++y)
+        for (unsigned x = 0; x < width; ++x) {
+            const unsigned char *pixel = pixels + (y * width + x) * 4;
+            if (pixel[0] > 100 && pixel[0] > pixel[1] * 2) {
+                assert(x >= color_x - 1 && x < color_x + last->bounds.w + 1);
+                ++red;
+            }
+        }
+    assert(red);
+    cui_software_destroy(renderer);
     cui_destroy(ui);
 }
 
@@ -922,6 +1156,9 @@ int main(int argc, char **argv) {
         clusters(font, "abc مرحبا 123");
         mixed_text_view(font);
         styled_directional_text_view_drag(font);
+        wrapped_bidi_text_view(font);
+        long_wrapped_bidi_text_view(font);
+        bidi_text_view_separators_and_colors(font);
         assert(cui_font_set_fallbacks(font, NULL, 0));
         cui_font_close(arabic);
     }

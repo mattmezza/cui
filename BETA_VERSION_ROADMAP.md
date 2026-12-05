@@ -1179,8 +1179,14 @@ Tests also cover monospace code, negative tracking and reflow that splits a
 ligature. Native syntax colors and streaming fades retain
 one shaped run per eligible visual span. Headless C verifies identical glyph
 coverage under syntax colors, fade across an appended word, and reduced motion.
-Browser tracking, Canvas color and fade splits, paragraph-wide bidi shaping,
-and bidirectional drag affinity across document blocks remain open.
+Wrapped native spans retain their paragraph direction when the contextual
+shape fits the reserved advance. Headless C verifies native cell positions
+and selection paint on a wrapped Arabic and numeric paragraph, direction
+reset at a hard break, and syntax-color pixels at a soft break. A long
+paragraph in a narrow pane falls back to isolated lines when repeated
+shaping would exceed the per-layout input budget.
+Browser tracking, Canvas color and fade splits, paragraph-wide bidi shaping
+across styles, and bidirectional drag affinity across blocks remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

@@ -324,10 +324,24 @@ order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
 `CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION` identifies geometry projected from a
 mixed-direction shaped span.
 
+Native hosts with matching contextual geometry and
+`CUI_TEXT_CAP_COLOR_SPANS` preserve paragraph direction when a formatting
+span containing right-to-left text or bidi controls wraps. U+2028 starts a
+visual line in the same paragraph. Hard paragraph separators start a new
+directional context. The renderer and hit cells use the same paragraph and
+byte range, including when syntax colors apply. Contextual geometry is used
+when it fits the advance already reserved for that span and can be mapped to
+its cells. TextView also counts the full paragraph once per wrapped line
+against a 256 KiB input budget per layout, with room reserved for the document's
+ordinary text. A paragraph that would exceed the remaining budget uses isolated
+lines for both painting and hit geometry. The frame owns a copy of the shared
+paragraph for contextual draw commands.
+
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
 the new layout. Paragraph-wide shaping across separately styled spans and
-bidirectional drag affinity across document blocks remain open. Explicit range APIs use rendered UTF-8 byte offsets.
+bidirectional drag affinity across document blocks remain open. Explicit
+range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard

@@ -2418,6 +2418,9 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 
 #include <math.h>
 
+/* Upper bound on bytes visitable during one native text preparation session. */
+#define CUI_TEXT_PREPARE_INPUT_LIMIT ((size_t)256 * 1024)
+
 /* Apply the explicit fields of a validated typography scope. */
 bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
@@ -2425,6 +2428,9 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
 /* Validate all of the source and borrow only the bytes before its first break. */
 bool cui_core_first_visual_line(cui_str text, cui_str *line);
 bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Find the next hard break and report whether this paragraph contains strong
+ * RTL text or explicit bidi controls. The returned end excludes the break. */
+size_t cui_core_text_paragraph_end(cui_str, size_t from, size_t *next, bool *directional);
 /* Preferred line width and longest unbreakable width for untracked text.
  * Either output may be omitted. */
 bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,
@@ -10089,6 +10095,24 @@ static unsigned cui_core_bidi_strong_direction(uint32_t scalar) {
             end = middle;
     }
     return cui_core_bidi_transitions[begin] & 3u;
+}
+size_t cui_core_text_paragraph_end(cui_str text, size_t from, size_t *next, bool *directional) {
+    size_t offset = from;
+    *directional = false;
+    for (size_t start = offset; start < text.length; start = offset) {
+        uint32_t cp;
+        if (!cui_core_text_scalar(text, &offset, &cp))
+            break;
+        if (cui_text_paragraph_separator(cp)) {
+            *next = offset;
+            return start;
+        }
+        if (!*directional && cp >= 0x80)
+            *directional = (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ||
+                           cui_core_bidi_strong_direction(cp) == 2;
+    }
+    *next = text.length;
+    return text.length;
 }
 /* UAX #9 P2/P3, using the validated text of one hard paragraph. */
 bool cui_core_paragraph_rtl(cui_str paragraph) {

@@ -1731,7 +1731,7 @@ static bool text_record_admit(cui_text_owner_internal *o, const cui_draw_command
 #else
     cui_str text = c->text;
 #endif
-    if ((text.length && !text.data) || text.length > (size_t)256 * 1024)
+    if ((text.length && !text.data) || text.length > CUI_TEXT_PREPARE_INPUT_LIMIT)
         return false;
 #ifdef CUI_TEXT_BIDI
     size_t offset = 0, start = 0, lines = 1, bytes = 0;
@@ -1746,7 +1746,7 @@ static bool text_record_admit(cui_text_owner_internal *o, const cui_draw_command
             ++lines;
         if (!c->text_source.paragraph.data && paragraph_separator(cp)) {
             size_t n = before - start;
-            if (n > 65536 || (n && lines > ((size_t)256 * 1024 - bytes) / n))
+            if (n > 65536 || (n && lines > (CUI_TEXT_PREPARE_INPUT_LIMIT - bytes) / n))
                 return false;
             bytes += n * lines;
             if (cp == 0xd && offset < text.length && text.data[offset] == '\n')
@@ -1756,7 +1756,7 @@ static bool text_record_admit(cui_text_owner_internal *o, const cui_draw_command
         }
     }
     size_t n = text.length - start;
-    if (n > 65536 || (n && lines > ((size_t)256 * 1024 - bytes) / n))
+    if (n > 65536 || (n && lines > (CUI_TEXT_PREPARE_INPUT_LIMIT - bytes) / n))
         return false;
     bytes += n * lines;
 #else
@@ -1764,7 +1764,8 @@ static bool text_record_admit(cui_text_owner_internal *o, const cui_draw_command
         return false;
     size_t bytes = text.length;
 #endif
-    if (o->input_bytes > (size_t)256 * 1024 || bytes > (size_t)256 * 1024 - o->input_bytes)
+    if (o->input_bytes > CUI_TEXT_PREPARE_INPUT_LIMIT ||
+        bytes > CUI_TEXT_PREPARE_INPUT_LIMIT - o->input_bytes)
         return false;
     o->input_bytes += bytes;
     return true;
@@ -1885,7 +1886,7 @@ bool cui_text_prepare_line(cui_text_prepare_session *s, cui_font *font, const cu
     }
 #endif
     if (ok && (c->text_source.paragraph.length > 65536 ||
-               (!c->text_source.paragraph.data && c->text.length > (size_t)256 * 1024))) {
+               (!c->text_source.paragraph.data && c->text.length > CUI_TEXT_PREPARE_INPUT_LIMIT))) {
         o->error = CUI_ERROR_CAPACITY;
         ok = false;
     }

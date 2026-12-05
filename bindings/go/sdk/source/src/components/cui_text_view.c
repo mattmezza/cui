@@ -4,6 +4,7 @@
 #include "../core/cui_column_width_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
+#include "../core/cui_text_paint_internal.h"
 #include "cui/cui_components.h"
 #include "cui_scroll_private.h"
 #include "cui_text_defaults_internal.h"
@@ -57,10 +58,11 @@ typedef struct {
 
 typedef struct {
     cui_context *ui;
+    const cui_text_view_state *document;
     cui_text_style face;
     uint32_t code_family;
-    bool combine_clusters;
-    size_t color_capacity;
+    bool combine_clusters, contextual_lines;
+    size_t color_capacity, context_bytes_remaining;
 } cui_text_view_measurement;
 
 static cui_text_style cui_text_view_text_style(cui_text_style face, uint32_t code_family,
@@ -116,6 +118,34 @@ static cui_str cui_text_view_slice(cui_str s, cui_text_view_range r) {
     return r.begin <= r.end && r.end <= s.length ? (cui_str){s.data + r.begin, r.end - r.begin}
                                                  : (cui_str){0};
 }
+enum { CUI_TEXT_VIEW_GLYPH_PARAGRAPH_CONTEXT = 1u << 10 };
+typedef struct {
+    size_t span, next;
+    cui_text_view_range paragraph;
+    bool directional;
+} cui_text_view_paragraph_cursor;
+
+static cui_text_line_source cui_text_view_paragraph_source(const cui_text_view_state *document,
+                                                           cui_text_view_paragraph_cursor *cursor,
+                                                           const cui_text_view_glyph *first,
+                                                           size_t end) {
+    const cui_text_view_range span = document->workspace.spans[first->span].text;
+    if (cursor->span != first->span)
+        *cursor = (cui_text_view_paragraph_cursor){.span = first->span, .next = span.begin};
+    const cui_str text = {document->workspace.rendered, span.end};
+    while (cursor->paragraph.end <= first->text.begin && cursor->next < span.end) {
+        cursor->paragraph.begin = cursor->next;
+        cursor->paragraph.end =
+            cui_core_text_paragraph_end(text, cursor->next, &cursor->next, &cursor->directional);
+    }
+    const cui_text_view_range range = cursor->paragraph;
+    if (!cursor->directional || first->text.begin < range.begin || end > range.end ||
+        (first->text.begin == range.begin && end == range.end))
+        return (cui_text_line_source){0};
+    return (cui_text_line_source){cui_text_view_slice(text, range), first->text.begin - range.begin,
+                                  end - range.begin};
+}
+
 /* When two boundary grids differ, end a hit cell only at a boundary of
  * both. This keeps both a ligature and an extended grapheme intact. */
 static size_t cui_text_view_combine_cells(cui_text_view_glyph *glyphs,
@@ -159,16 +189,18 @@ typedef enum {
 } cui_text_view_direction;
 
 static cui_text_view_direction cui_text_view_cluster_direction(cui_text_geometry geometry,
-                                                               const cui_text_selection_rect *r) {
+                                                               const cui_text_selection_rect *r,
+                                                               size_t source_offset) {
     cui_text_caret carets[2];
     size_t count = 0;
-    if (geometry.ops->carets(geometry.session, r->byte_start, carets, 2, &count) !=
+    const size_t byte_start = r->byte_start + source_offset;
+    if (geometry.ops->carets(geometry.session, byte_start, carets, 2, &count) !=
             CUI_TEXT_LAYOUT_OK ||
         count > 2)
         return CUI_TEXT_VIEW_UNKNOWN;
     for (size_t i = 0; i < count; ++i) {
         if (carets[i].run_index != r->run_index || carets[i].affinity != CUI_TEXT_DOWNSTREAM ||
-            carets[i].byte_offset != r->byte_start)
+            carets[i].byte_offset != byte_start)
             continue;
         const float left = fabsf(carets[i].x - r->bounds.x);
         const float right = fabsf(carets[i].x - (r->bounds.x + r->bounds.w));
@@ -189,28 +221,28 @@ static int cui_text_view_compare_cluster_bytes(const void *left, const void *rig
 
 static size_t cui_text_view_project_mixed(cui_text_geometry geometry, cui_text_view_glyph *glyphs,
                                           size_t count, cui_text_selection_rect *rects,
-                                          size_t length, size_t bytes) {
+                                          size_t length, size_t bytes, size_t source_offset) {
     float edge = 0;
     for (size_t i = 0; i < length; ++i) {
         const cui_text_selection_rect *r = &rects[i];
         if (!isfinite(r->bounds.x) || !isfinite(r->bounds.w) || r->bounds.w < 0 ||
             fabsf(r->bounds.x - edge) >= .05f || r->byte_start >= r->byte_end ||
             r->byte_end > bytes)
-            return count;
+            return 0;
         edge = r->bounds.x + r->bounds.w;
     }
     if (fabsf(edge - geometry.width) >= .05f)
-        return count;
+        return 0;
 
     qsort(rects, length, sizeof(*rects), cui_text_view_compare_cluster_bytes);
     cui_text_view_glyph local[32], *projected = local;
     const size_t capacity = length < count ? length : count;
     if (capacity > sizeof local / sizeof local[0]) {
         if (capacity > SIZE_MAX / sizeof(*projected))
-            return count;
+            return 0;
         projected = malloc(capacity * sizeof(*projected));
         if (!projected)
-            return count;
+            return 0;
     }
     const size_t start = glyphs[0].text.begin;
     const float origin = glyphs[0].bounds.x;
@@ -227,7 +259,7 @@ static size_t cui_text_view_project_mixed(cui_text_geometry geometry, cui_text_v
             run = CUI_TEXT_VIEW_UNKNOWN;
         if (r->bounds.w > 0) {
             if (run == CUI_TEXT_VIEW_UNKNOWN)
-                run = cui_text_view_cluster_direction(geometry, r);
+                run = cui_text_view_cluster_direction(geometry, r, source_offset);
             if (run == CUI_TEXT_VIEW_UNKNOWN ||
                 (cell != CUI_TEXT_VIEW_UNKNOWN &&
                  (cell != run || x > right + .05f || end < left - .05f)))
@@ -262,20 +294,21 @@ static size_t cui_text_view_project_mixed(cui_text_geometry geometry, cui_text_v
         cell_start = glyph;
     }
     /* Keep all original cells if a grapheme would span unrelated visual runs. */
-    if (byte == bytes && glyph == count && cell_start == count && has_ltr && has_rtl) {
+    const bool maps = byte == bytes && glyph == count && cell_start == count && has_ltr && has_rtl;
+    if (maps)
         memcpy(glyphs, projected, written * sizeof(*glyphs));
-        count = written;
-    }
     if (projected != local)
         free(projected);
-    return count;
+    return maps ? written : 0;
 }
 
-static size_t cui_text_view_project_run(const cui_text_view_measurement *measure, cui_str text,
-                                        cui_text_view_glyph *glyphs, size_t count) {
+static size_t cui_text_view_project_run(const cui_text_view_measurement *measure,
+                                        cui_text_line_source source, cui_text_view_glyph *glyphs,
+                                        size_t count) {
     const size_t start = glyphs[0].text.begin;
-    const cui_str run =
-        cui_text_view_slice(text, (cui_text_view_range){start, glyphs[count - 1].text.end});
+    const cui_str run = {source.paragraph.data + source.byte_start,
+                         source.byte_end - source.byte_start};
+    const bool contextual = source.paragraph.length != run.length;
     const bool combine = measure->combine_clusters || run.length <= measure->color_capacity;
     const float origin = glyphs[0].bounds.x;
     const cui_rect tail = glyphs[count - 1].bounds;
@@ -283,25 +316,35 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     cui_text_geometry geometry = {0};
     const cui_text_style face =
         cui_text_view_text_style(measure->face, measure->code_family, glyphs[0].flags);
-    if (cui_get_text_geometry_line(measure->ui, (cui_text_line_source){run, 0, run.length},
-                                   glyphs[0].font_size, face, &geometry) != CUI_TEXT_LAYOUT_OK)
-        return count;
+    if (cui_get_text_geometry_line(measure->ui, source, glyphs[0].font_size, face, &geometry) !=
+        CUI_TEXT_LAYOUT_OK)
+        return 0;
 
     cui_text_selection_rect local[32], *rects = local;
     size_t needed = 0, written = 0;
     const bool matching_width = fabsf(geometry.width - reserved) < .05f;
     bool maps = isfinite(geometry.width) && geometry.width >= 0 &&
                 (matching_width || geometry.width < reserved) &&
-                geometry.ops->selection(geometry.session, 0, run.length, NULL, 0, &needed) ==
-                    CUI_TEXT_LAYOUT_OK &&
+                geometry.ops->selection(geometry.session, source.byte_start, source.byte_end, NULL,
+                                        0, &needed) == CUI_TEXT_LAYOUT_OK &&
                 needed > 0 && needed <= run.length && (combine || needed == count);
     if (maps && needed > sizeof local / sizeof local[0])
         rects = needed <= SIZE_MAX / sizeof(*rects) ? malloc(needed * sizeof(*rects)) : NULL;
     maps = maps && rects &&
-           geometry.ops->selection(geometry.session, 0, run.length, rects, needed, &written) ==
-               CUI_TEXT_LAYOUT_OK &&
+           geometry.ops->selection(geometry.session, source.byte_start, source.byte_end, rects,
+                                   needed, &written) == CUI_TEXT_LAYOUT_OK &&
            written == needed;
+    if (contextual)
+        for (size_t i = 0; maps && i < written; ++i) {
+            maps = rects[i].byte_start >= source.byte_start &&
+                   rects[i].byte_end <= source.byte_end && rects[i].byte_start < rects[i].byte_end;
+            if (maps) {
+                rects[i].byte_start -= source.byte_start;
+                rects[i].byte_end -= source.byte_start;
+            }
+        }
     const bool have_shaped_rects = maps;
+    size_t projected = 0;
     float edge = 0;
     /* The rectangles are in visual order. Only project spans with a single
      * logical direction and preserve byte order in the caller's workspace. */
@@ -320,7 +363,7 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
             checked_direction = false;
         if (maps && !checked_direction && rect->bounds.w > 0) {
             const cui_text_view_direction direction =
-                cui_text_view_cluster_direction(geometry, rect);
+                cui_text_view_cluster_direction(geometry, rect, source.byte_start);
             if (written == 1)
                 rtl = direction == CUI_TEXT_VIEW_RTL;
             maps = direction == (rtl ? CUI_TEXT_VIEW_RTL : CUI_TEXT_VIEW_LTR);
@@ -329,7 +372,7 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
         edge = rect->bounds.x + rect->bounds.w;
         byte = reversed ? rect->byte_start : rect->byte_end;
     }
-    if (maps && !matching_width) {
+    if (maps && !matching_width && !contextual) {
         /* Joining can reduce the width of an RTL span after layout measured
          * its prefixes. Use the actual paint extent inside the reserved space. */
         maps = rtl &&
@@ -338,16 +381,17 @@ static size_t cui_text_view_project_run(const cui_text_view_measurement *measure
     }
     if (maps && (combine || !rtl) && byte == (reversed ? 0 : run.length) &&
         fabsf(edge - geometry.width) < .05f)
-        count = cui_text_view_combine_cells(glyphs, rects, written, rtl);
+        projected = cui_text_view_combine_cells(glyphs, rects, written, rtl);
     else if (have_shaped_rects && combine &&
-             (matching_width ||
+             (contextual || matching_width ||
               fabsf(geometry.width -
                     cui_measure_text_ex(measure->ui, run, glyphs[0].font_size, face).width) < .05f))
-        count = cui_text_view_project_mixed(geometry, glyphs, count, rects, written, run.length);
+        projected = cui_text_view_project_mixed(geometry, glyphs, count, rects, written, run.length,
+                                                source.byte_start);
     if (rects != local)
         free(rects);
     cui_release_text_geometry(&geometry);
-    return count;
+    return projected;
 }
 
 static size_t cui_text_view_run_end(const cui_text_view_glyph *glyphs, size_t i, size_t count) {
@@ -359,16 +403,64 @@ static size_t cui_text_view_run_end(const cui_text_view_glyph *glyphs, size_t i,
     return end;
 }
 
+/* The shaper analyzes the whole paragraph for each wrapped line. Reserve
+ * that work up front so a narrow pane never repeats it without a bound. */
+static bool cui_text_view_reserve_paragraph(size_t *remaining, const cui_text_view_glyph *glyphs,
+                                            size_t end, size_t count,
+                                            cui_text_view_paragraph_cursor cursor) {
+    const size_t bytes = cursor.paragraph.end - cursor.paragraph.begin;
+    if (bytes > *remaining)
+        return false;
+    size_t cost = bytes;
+    while (end < count && glyphs[end].span == cursor.span &&
+           glyphs[end].text.begin < cursor.paragraph.end) {
+        if (bytes > *remaining - cost)
+            return false;
+        cost += bytes;
+        end = cui_text_view_run_end(glyphs, end, count);
+    }
+    *remaining -= cost;
+    return true;
+}
+
 static size_t cui_text_view_project_glyphs(void *user, cui_str text, cui_text_view_glyph *glyphs,
                                            size_t count) {
-    size_t written = 0;
+    cui_text_view_measurement *measure = user;
+    cui_text_view_paragraph_cursor paragraph = {.span = SIZE_MAX};
+    size_t checked_end = 0, written = 0;
+    bool paragraph_admitted = false;
     for (size_t i = 0; i < count;) {
         if (glyphs[i].flags & CUI_TEXT_VIEW_INLINE_IMAGE) {
             glyphs[written++] = glyphs[i++];
             continue;
         }
         const size_t end = cui_text_view_run_end(glyphs, i, count);
-        const size_t run = cui_text_view_project_run(user, text, glyphs + i, end - i);
+        const size_t byte_end = glyphs[end - 1].text.end;
+        const cui_str slice =
+            cui_text_view_slice(text, (cui_text_view_range){glyphs[i].text.begin, byte_end});
+        size_t run = 0;
+        if (measure->contextual_lines &&
+            (measure->combine_clusters || slice.length <= measure->color_capacity)) {
+            const cui_text_line_source context =
+                cui_text_view_paragraph_source(measure->document, &paragraph, &glyphs[i], byte_end);
+            if (context.paragraph.data) {
+                if (checked_end != paragraph.paragraph.end) {
+                    checked_end = paragraph.paragraph.end;
+                    paragraph_admitted = cui_text_view_reserve_paragraph(
+                        &measure->context_bytes_remaining, glyphs, end, count, paragraph);
+                }
+                if (paragraph_admitted) {
+                    run = cui_text_view_project_run(measure, context, glyphs + i, end - i);
+                    for (size_t j = 0; j < run; ++j)
+                        glyphs[i + j].flags |= CUI_TEXT_VIEW_GLYPH_PARAGRAPH_CONTEXT;
+                }
+            }
+        }
+        if (!run)
+            run = cui_text_view_project_run(measure, (cui_text_line_source){slice, 0, slice.length},
+                                            glyphs + i, end - i);
+        if (!run)
+            run = end - i;
         if (written != i)
             memmove(glyphs + written, glyphs + i, run * sizeof(*glyphs));
         written += run;
@@ -976,9 +1068,10 @@ static void cui_text_view_range_background(cui_context *ui, cui_id id, cui_rect 
 static size_t cui_text_view_collect_colors(const cui_text_view_state *s,
                                            const cui_text_view_glyph *first,
                                            const cui_text_view_glyph *last,
-                                           cui_text_view_presentation p, cui_text_view_options o) {
+                                           cui_text_view_presentation p, cui_text_view_options o,
+                                           size_t offset) {
     size_t count = 0;
-    const size_t start = first->text.begin;
+    const size_t start = first->text.begin - offset;
     for (const cui_text_view_glyph *g = first; g <= last; ++g) {
         cui_color color = cui_text_view_foreground(s, g, p.style, o);
         color.a = (uint8_t)(color.a * cui_text_view_stream_opacity(s, g->text.begin));
@@ -994,12 +1087,15 @@ static size_t cui_text_view_collect_colors(const cui_text_view_state *s,
 static void cui_text_view_paint_colored_text(cui_context *ui, cui_id leaf,
                                              const cui_text_view_glyph *first,
                                              const cui_text_view_glyph *last, cui_str line,
-                                             cui_text_style face, const cui_text_color_span *colors,
-                                             size_t count, cui_rect bounds, float text_left,
-                                             float ink_offset, bool link) {
-    const cui_text_line_source source = {line, 0, line.length};
+                                             cui_text_line_source source, cui_text_style face,
+                                             const cui_text_color_span *colors, size_t count,
+                                             cui_rect bounds, float text_left, float ink_offset,
+                                             bool link) {
+    const bool contextual = source.paragraph.data != NULL;
+    if (!contextual)
+        source = (cui_text_line_source){line, 0, line.length};
     const cui_color base = colors[0].color;
-    if (count == 1 ||
+    if ((!contextual && count == 1) ||
         !cui_text_context_line_colored(ui, source, first->font_size, base, first->line_height, face,
                                        colors + 1, count - 1))
         cui_text_line(ui, line, first->font_size, base, first->line_height, face);
@@ -1007,7 +1103,7 @@ static void cui_text_view_paint_colored_text(cui_context *ui, cui_id leaf,
     const bool strike = (first->flags & CUI_TEXT_VIEW_STRIKE) != 0;
     if (!link && !strike)
         return;
-    const size_t start = first->text.begin;
+    const size_t start = first->text.begin - source.byte_start;
     const cui_text_view_glyph *g = first;
     for (size_t i = 0; i < count; ++i) {
         const cui_text_view_range bytes = {start + colors[i].byte_start,
@@ -1329,6 +1425,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
     }
     cui_text_view_range selection = {s->anchor < s->cursor ? s->anchor : s->cursor,
                                      s->anchor > s->cursor ? s->anchor : s->cursor};
+    cui_text_view_paragraph_cursor paragraph = {.span = SIZE_MAX};
     size_t run_end = 0;
     bool colored = false;
     for (size_t i = 0; i < s->glyph_count;) {
@@ -1360,7 +1457,12 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
             }
         }
         cui_text_view_glyph *last = &s->workspace.glyphs[end - 1];
-        const size_t color_count = colored ? cui_text_view_collect_colors(s, first, last, p, o) : 0;
+        const cui_text_line_source context =
+            first->flags & CUI_TEXT_VIEW_GLYPH_PARAGRAPH_CONTEXT
+                ? cui_text_view_paragraph_source(s, &paragraph, first, last->text.end)
+                : (cui_text_line_source){0};
+        const size_t color_count =
+            colored ? cui_text_view_collect_colors(s, first, last, p, o, context.byte_start) : 0;
         cui_rect r = cui_text_view_cell_bounds(first, last);
         const float text_left = r.x;
         cui_id leaf = cui_text_view_part_id(id, UINT64_C(0x164b82d900000000), first->text.begin);
@@ -1417,10 +1519,12 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                 cui_end_box(ui);
             }
         } else if (colored) {
-            cui_text_view_paint_colored_text(ui, leaf, first, last, line, face, p.colors,
+            cui_text_view_paint_colored_text(ui, leaf, first, last, line, context, face, p.colors,
                                              color_count, r, text_left, ink_offset, is_link);
         } else {
-            cui_text_line(ui, line, first->font_size, color, first->line_height, face);
+            if (!context.paragraph.data || !cui_text_context_line(ui, context, first->font_size,
+                                                                  color, first->line_height, face))
+                cui_text_line(ui, line, first->font_size, color, first->line_height, face);
             if (is_link)
                 cui_text_view_quad(ui, leaf ^ UINT64_C(0x756e646572000000),
                                    (cui_rect){0, r.h - 2 - ink_offset, r.w, 1}, color);
@@ -1621,10 +1725,13 @@ static bool cui_text_view_render(cui_context *ui, cui_id id, const cui_theme *th
     char resource[CUI_TEXT_VIEW_BYTE_LIMIT];
     cui_text_view_presentation presentation = {
         .style = style, .face = face, .code_family = code_family, .link_label_buffer = resource};
+    const bool contextual_lines = (cui_text_capabilities(ui) & CUI_TEXT_CAP_COLOR_SPANS) != 0;
     cui_text_view_measurement measurement = {.ui = ui,
+                                             .document = s,
                                              .face = face,
                                              .code_family = code_family,
-                                             .combine_clusters = !o.highlighter && !o.stream_fade};
+                                             .combine_clusters = !o.highlighter && !o.stream_fade,
+                                             .contextual_lines = contextual_lines};
     float width = o.width > 0         ? o.width
                   : definite          ? allocated
                   : s->viewport.w > 0 ? s->viewport.w
@@ -1720,8 +1827,7 @@ static bool cui_text_view_render(cui_context *ui, cui_id id, const cui_theme *th
     const cui_text_view_glyph previous_drag_glyph =
         drag_glyph != SIZE_MAX ? s->workspace.glyphs[drag_glyph] : (cui_text_view_glyph){0};
     cui_text_color_span local_colors[32];
-    if ((o.highlighter || o.stream_fade) &&
-        (cui_text_capabilities(ui) & CUI_TEXT_CAP_COLOR_SPANS)) {
+    if ((o.highlighter || o.stream_fade) && contextual_lines) {
         const size_t capacity =
             s->text_length < CUI_TEXT_COLOR_SPAN_MAX ? s->text_length : CUI_TEXT_COLOR_SPAN_MAX;
         /* One scratch buffer serves all visible lines, including table cells. A line has at
@@ -1734,6 +1840,8 @@ static bool cui_text_view_render(cui_context *ui, cui_id id, const cui_theme *th
             presentation.colors = local_colors;
         measurement.color_capacity = presentation.color_capacity;
     }
+    /* Keep room for the ordinary document text within the native work limit. */
+    measurement.context_bytes_remaining = CUI_TEXT_PREPARE_INPUT_LIMIT - s->text_length;
     const cui_text_view_project_glyphs_fn project =
         cui_has_text_geometry_line(ui) && (measurement.combine_clusters ||
                                            measurement.color_capacity || face.letter_spacing != 0)

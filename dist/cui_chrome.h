@@ -150,6 +150,9 @@ bool cui_base_title_bar(cui_context *ui, cui_id id, cui_title_bar_state *state,
 
 #include <math.h>
 
+/* Upper bound on bytes visitable during one native text preparation session. */
+#define CUI_TEXT_PREPARE_INPUT_LIMIT ((size_t)256 * 1024)
+
 /* Apply the explicit fields of a validated typography scope. */
 bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
@@ -157,6 +160,9 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
 /* Validate all of the source and borrow only the bytes before its first break. */
 bool cui_core_first_visual_line(cui_str text, cui_str *line);
 bool cui_core_paragraph_rtl(cui_str paragraph);
+/* Find the next hard break and report whether this paragraph contains strong
+ * RTL text or explicit bidi controls. The returned end excludes the break. */
+size_t cui_core_text_paragraph_end(cui_str, size_t from, size_t *next, bool *directional);
 /* Preferred line width and longest unbreakable width for untracked text.
  * Either output may be omitted. */
 bool cui_core_fitting_text_widths(cui_context *, cui_str, float size, float line_height,

@@ -476,9 +476,9 @@ and keeps its offset. A filling Scrollable also resizes on the edit frame
 above an auto-growing Textarea with horizontal or both axes enabled. Give it
 width and height `-1` and supply its scroll extents.
 See `docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows`.
-A single vertical VirtualList above a trailing
-auto-growing Textarea updates its mounted rows and scrollbar on the edit
-frame. See `docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane`
+A filling VirtualList above a trailing auto-growing Textarea updates
+its mounted items and scrollbar on the edit frame. In horizontal mode the
+current width selects the item window and the final height sizes its cards. See `docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane`
 and `docs/SCROLL.md#fill-the-height-of-a-retained-workspace`.
 Use `cui_bridge_set_responsive_panes_v2` with
 `CUI_BRIDGE_RESPONSIVE_FIT_CONTENT_V2` on a pane whose width follows its
@@ -1273,7 +1273,7 @@ definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
 For same-frame resize from typing in a trailing editor, use a single filling
-TextView, Scrollable, vertical VirtualList, DataTable, Tree,
+TextView, Scrollable, VirtualList, DataTable, Tree,
 MessageScroller, Sidebar, Settings, Resizable or ordinary Row with visual height `-1`
 in an ordinary definite Column. DataTable resolves current data requests, Tree aligns visible Item
 reveals, and MessageScroller keeps the tail or reading position within the
@@ -1283,7 +1283,7 @@ in the splitter or compact stack. Resizable fits its divider and a filling
 TextView directly in a pane or inside a plain Column. In a filling Row,
 use explicit widths or shared widths for supported side-by-side viewports.
 A definite Column can share height across multiple supported filling panes,
-such as a TextView and vertical VirtualList, on the edit frame.
+such as a TextView and VirtualList, on the edit frame.
 See `docs/RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor`.
 A filling responsive group with definite width also fits on the edit frame.
 Its filling panes share the height when stacked. See

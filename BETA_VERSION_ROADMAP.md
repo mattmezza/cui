@@ -443,6 +443,11 @@ Horizontal and two-axis Scrollable panes also fit the edit frame. Headless C
 checks simultaneous scroll and edit input, both track bounds, keyboard focus,
 ordered vertical Change notifications and a short viewport.
 [Scrollable above an editor](docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
+A horizontal VirtualList now fits timeline cards and the bottom scrollbar
+on the edit frame, alone or stacked with a TextView. Headless C checks the
+mounted item window, wheel and edit event order, hidden scrollbars, collapse
+and reopening, and accessibility reveal.
+[Timeline sizing](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 Retained Dock uses the edit frame's height for tabs and nested splits in
 both directions. Headless C checks binary and n-ary pane placement, minimums,
 drag and accessibility resize, toolbar popup dismissal, hidden input and

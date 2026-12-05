@@ -16594,7 +16594,7 @@ struct bridge_flow_scroll {
     bridge_flow_scroll *next;
     cui_bridge_node_record *node;
     cui_bridge_event_payload *change;
-    float initial_y, estimated_height, previous_height;
+    float initial_offset, estimated_height, previous_height;
     cui_bridge_node tree_reveal;
     cui_rect previous_document_viewport;
     bool keep_document_line, reconcile_children;
@@ -16824,7 +16824,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     }
     if (flowing)
         bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node,
-                                                           .initial_y = initial_y,
+                                                           .initial_offset = initial_y,
                                                            .tree_reveal = requested_reveal});
     if (result.selection_changed) {
         for (size_t i = 0; i < count; ++i)
@@ -19773,7 +19773,7 @@ static void bridge_finish_fitted_data_table(cui_bridge_app *app, const bridge_fl
     const cui_bridge_node_record *node = fit->node;
     bridge_data_table_owned *table = node->data_table;
     if (table->fitted_body.height < 1) {
-        table->state.scroll_y = table->state.scrollbar.y = fit->initial_y;
+        table->state.scroll_y = table->state.scrollbar.y = fit->initial_offset;
         bridge_data_table_end_drag(&table->state);
         bridge_data_table_clear_load_more(table);
         bridge_data_table_clear_window_demand(table);
@@ -19895,7 +19895,7 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                         table->row_count < table->row_capacity;
     options.load_more_threshold = table->load_more_threshold;
     const bridge_flow_scroll fit = {.node = node,
-                                    .initial_y = table->state.scroll_y,
+                                    .initial_offset = table->state.scroll_y,
                                     .table_disabled = options.disabled,
                                     .table_can_load = options.load_more,
                                     .table_load_pending = table->state.load_pending,
@@ -22076,6 +22076,37 @@ static bool bridge_scroll_viewport_omitted(cui_context *ui, cui_id id, cui_scrol
     return true;
 }
 
+static bool bridge_render_virtual_horizontal_flow(
+    cui_context *ui, const cui_theme *theme, bridge_virtual_binding *binding,
+    cui_virtual_widget_state *state, cui_scroll_options scroll, cui_virtual_view view) {
+    const cui_id id = binding->list->id;
+    const cui_virtual_list *model = binding->list->virtual_list;
+    /* The width and item window are known. Each mounted item fills the clip's
+       eventual height, and its X is local to the precision of this window. */
+    cui_scroll_options shell = scroll;
+    shell.content_width = 0;
+    cui_scroll_private_begin_flow_shell_y(ui, id, theme, &state->scroll, shell, false);
+    const float before_finish = state->scroll.x;
+    for (size_t i = view.begin; i < view.end; ++i) {
+        const cui_id key = binding->app->nodes[binding->slots[i]].id;
+        const cui_id item = cui_virtual_item_id(id, key);
+        const float extent = (float)cui_virtual_height(model, i);
+        const float x = (float)(cui_virtual_offset(model, i) - view.scroll);
+        cui_begin_absolute_box(ui, item, (cui_box){.clip = true}, (cui_rect){x, 0, extent, -1});
+        bridge_virtual_item(ui, theme, binding, i, key, item, (cui_size){extent, 0});
+        cui_end_box(ui);
+    }
+    const bool projected = cui_scroll_private_end_flow_y(
+        ui, id, theme, &state->scroll, scroll,
+        (cui_scroll_y_projection){.focus_target = id,
+                                  .selectable = !scroll.disabled,
+                                  .last_viewport = &state->last_viewport,
+                                  .horizontal_origin = view.scroll});
+    if (state->scroll.x != before_finish)
+        cui_invalidate(ui);
+    return projected;
+}
+
 static bool bridge_render_virtual_flow_y(cui_bridge_app *app, cui_bridge_node_record *node,
                                          bridge_virtual_binding *binding,
                                          cui_virtual_widget_options options, float height_limit) {
@@ -22086,7 +22117,8 @@ static bool bridge_render_virtual_flow_y(cui_bridge_app *app, cui_bridge_node_re
     if (!cui_virtual_widget_scroll_options(model, options, &scroll))
         return false;
     cui_context *ui = app->ui;
-    if (!scroll.disabled && cui_scroll_layout(scroll).maximum_y > 0)
+    const cui_scroll_geometry estimate = cui_scroll_layout(scroll);
+    if (!scroll.disabled && (estimate.maximum_x > 0 || estimate.maximum_y > 0))
         cui_core_apply_scroll_reveal(ui, node->id, &state->scroll.x, &state->scroll.y);
     const cui_size previous_viewport = state->last_viewport;
     const cui_virtual_widget_result input =
@@ -22094,6 +22126,9 @@ static bool bridge_render_virtual_flow_y(cui_bridge_app *app, cui_bridge_node_re
     state->last_viewport = previous_viewport;
     if (input.error != CUI_VIRTUAL_OK)
         return false;
+    if (options.horizontal)
+        return bridge_render_virtual_horizontal_flow(ui, &app->theme, binding, state, scroll,
+                                                     input.view);
     const float before_finish = state->scroll.y;
 
     /* A larger viewport can only add rows to the usual window, even when
@@ -22216,7 +22251,7 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
         if (before != *offset)
             change = bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0, NULL);
         bridge_track_flow_scroll(
-            app, (bridge_flow_scroll){.node = node, .change = change, .initial_y = before});
+            app, (bridge_flow_scroll){.node = node, .change = change, .initial_offset = before});
         return;
     }
     cui_virtual_widget_result result =
@@ -22553,7 +22588,7 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     if (fitting) {
         cui_end_focus_scope(app->ui);
-        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node, .initial_y = before});
+        bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node, .initial_offset = before});
     }
 }
 static size_t bridge_description_items(const cui_bridge_app *app,
@@ -25061,7 +25096,7 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
             if (app->frame_error != CUI_BRIDGE_OK)
                 continue;
             if (cui_bounds(app->ui, node->id).h <= 0) {
-                node->tree_state.scroll = record->initial_y;
+                node->tree_state.scroll = record->initial_offset;
                 if (node->tree_drag)
                     node->tree_drag->state = (cui_tree_drop_state){0};
                 if (record->tree_reveal.slot)
@@ -25079,7 +25114,7 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
         if (node->kind == CUI_BRIDGE_SIDEBAR) {
             cui_sidebar_state *state = &node->sidebar_state;
             if (state->viewport.h < 1) {
-                state->scroll.y = record->initial_y;
+                state->scroll.y = record->initial_offset;
                 state->scroll.dragging_y = false;
             }
             if (cui_bounds(app->ui, node->id).h < 1)
@@ -25122,17 +25157,17 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
             }
             continue;
         }
-        cui_scroll_state *scroll = node->kind == CUI_BRIDGE_VIRTUAL_LIST
-                                       ? &node->virtual_state.scroll
-                                       : &node->scroll_state;
+        const bool virtual_list = node->kind == CUI_BRIDGE_VIRTUAL_LIST;
+        cui_scroll_state *scroll = virtual_list ? &node->virtual_state.scroll : &node->scroll_state;
         if (cui_bounds(app->ui, node->id).h <= 0) {
             scroll->dragging_x = scroll->dragging_y = false;
             bridge_retire_surface_descendants(app, node);
         }
-        node->value = scroll->y;
+        const float offset = virtual_list && node->virtual_horizontal ? scroll->x : scroll->y;
+        node->value = offset;
         if (record->change)
-            record->change->value = node->value;
-        else if (record->initial_y != scroll->y)
+            record->change->value = offset;
+        else if (record->initial_offset != offset)
             bridge_change_at(app, node->own_slot, app->last_core_frame, 0, NULL);
     }
     /* Finalize the other panes' queued payloads before moving any entries.
@@ -25225,7 +25260,7 @@ static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record
         }
         if (flowing)
             bridge_track_flow_scroll(
-                app, (bridge_flow_scroll){.node = node, .change = change, .initial_y = before_y});
+                app, (bridge_flow_scroll){.node = node, .change = change, .initial_offset = before_y});
     }
 }
 
@@ -27224,7 +27259,7 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
     case CUI_BRIDGE_TEXT_VIEW:
         return app->notification_slot_width <= 0;
     case CUI_BRIDGE_VIRTUAL_LIST:
-        return !node->virtual_horizontal;
+        return true;
     case CUI_BRIDGE_SCROLLABLE:
         return bridge_is_fitting_scrollable(node);
     case CUI_BRIDGE_ROW:

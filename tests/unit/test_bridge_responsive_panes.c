@@ -9827,6 +9827,156 @@ static void flow_scroll_applies_deferred_horizontal_input(void) {
     cui_destroy(ui);
 }
 
+static void horizontal_virtual_list_fits_above_editor(bool stacked) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 560,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node stack = root;
+    cui_bridge_node document = {0};
+    if (stacked) {
+        stack = add(app, root, CUI_BRIDGE_COLUMN, "Panels");
+        document = add(app, stack, CUI_BRIDGE_TEXT_VIEW, "Shot list");
+        assert(cui_bridge_set_visual_size(app, stack, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, stack, 8) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document, "Notes on the selected sequence.") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node list = add(app, stack, CUI_BRIDGE_VIRTUAL_LIST, "Timeline");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, list, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    assert(cui_bridge_virtual_list_set_axis_v1(app, list, CUI_BRIDGE_VIRTUAL_LIST_HORIZONTAL) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1, .min_rows = 1, .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    const char *notes = "Review\nCut 1\nCut 2\nCut 3";
+    assert(cui_bridge_set_text(app, editor, notes) == CUI_BRIDGE_OK);
+    cui_bridge_virtual_list_row_v1 rows[30];
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        char label[16];
+        snprintf(label, sizeof label, "Clip %02u", (unsigned)i);
+        rows[i] = (cui_bridge_virtual_list_row_v1){add(app, list, CUI_BRIDGE_ITEM, label),
+                                                  i % 2 ? 94.75f : 78.5f};
+        assert(cui_bridge_set_text(app, rows[i].item, label) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_virtual_list_set_rows_v1(app, list, sizeof rows[0], rows,
+                                               sizeof rows / sizeof rows[0]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, list, 800.5) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    empty(app);
+    const cui_bridge_rect before = bounds(app, list);
+    const cui_bridge_node_record *timeline = bridge_node(app, list);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    const cui_id bar = cui_scrollbar_id(timeline->id, false);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, strlen("Review"), strlen(notes)) == CUI_EDIT_OK);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                               .x = before.x + 24, .y = before.y + 24,
+                                               .dx = -80, .scroll_precise = true}));
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width + 60);
+
+    const cui_bridge_rect after = bounds(app, list);
+    const cui_rect track = cui_bounds(app->ui, bar);
+    const cui_size viewport = timeline->virtual_state.last_viewport;
+    assert(after.height > before.height && viewport.height > before.height);
+    if (stacked) {
+        const cui_bridge_rect reading = bounds(app, document);
+        assert(reading.height == after.height && reading.y + reading.height + 8 == after.y);
+    }
+    assert(track.w == after.width && track.y == after.y + viewport.height);
+    assert(track.h > 0 && track.y + track.h == after.y + after.height);
+    assert(bounds(app, editor).y == after.y + after.height + 8);
+    assert(bounds(app, footer).y == options.height - 42);
+    assert(timeline->virtual_state.scroll.x == 880.5f && viewport.width == after.width);
+    const cui_virtual_view window = cui_virtual_viewport(timeline->virtual_list, 880.5,
+                                                         after.width, 1);
+    assert(window.begin > 0 && window.end < sizeof rows / sizeof rows[0]);
+    cui_bridge_rect row;
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+        const bool mounted = i >= window.begin && i < window.end;
+        assert(cui_bridge_virtual_list_item_bounds(app, list, rows[i].item, &row) ==
+               (mounted ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE));
+        if (mounted) {
+            const double start = cui_virtual_offset(timeline->virtual_list, i);
+            assert(fabsf(row.x - (float)(after.x + start - 880.5)) < .02f);
+            assert(row.y == after.y && row.width == rows[i].extent && row.height == viewport.height);
+        }
+    }
+    /* The fitted enclosing group hides items wholly outside its semantic clip. */
+    const size_t reveal = window.begin + (stacked ? 1 : 0);
+    const cui_id first =
+        cui_virtual_item_id(timeline->id, bridge_node(app, rows[reveal].item)->id);
+    assert(cui_accessibility_action_supported(app->ui, first, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == list.slot &&
+           event.value == 880.5);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Review"));
+    empty(app);
+
+    bridge_node(app, list)->virtual_state.scroll.dragging_x = true;
+    app->height -= (stacked ? bounds(app, stack).height : after.height) - 8;
+    assert(cui_bridge_queue_text(app, notes + strlen("Review")) == CUI_BRIDGE_OK);
+    step_width(app, options.width + 60);
+    assert(cui_bridge_node_bounds(app, list, &row) == CUI_BRIDGE_INVALID_STATE);
+    assert(!cui_accessibility_action_supported(app->ui, first, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    assert(cui_bounds(app->ui, bar).h == 0 && !timeline->virtual_state.scroll.dragging_x);
+    assert(timeline->value == 880.5);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    empty(app);
+
+    app->height = options.height;
+    step_width(app, options.width + 60);
+    assert(bounds(app, list).height == before.height && timeline->value == 880.5);
+    assert(cui_focused(app->ui) == edit->id);
+    empty(app);
+    assert(cui_queue_accessibility_action(app->ui, first, CUI_ACCESSIBILITY_SCROLL_INTO_VIEW));
+    step_width(app, options.width + 60);
+    empty(app);
+    step_width(app, options.width + 60);
+    assert(timeline->value == cui_virtual_offset(timeline->virtual_list, reveal));
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[reveal].item, &row) ==
+           CUI_BRIDGE_OK);
+    assert(fabsf(row.x - bounds(app, list).x) < .02f && cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == list.slot &&
+           event.value == timeline->value);
+    empty(app);
+
+    const cui_bridge_scrollbar_style_v1 hidden = {.struct_size = sizeof hidden,
+                                                   .schema_version = 1,
+                                                   .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, list, &hidden) == CUI_BRIDGE_OK);
+    step_width(app, options.width + 60);
+    assert(cui_bounds(app->ui, bar).h == 0);
+    assert(timeline->virtual_state.last_viewport.height == bounds(app, list).height);
+    assert(cui_bridge_virtual_list_item_bounds(app, list, rows[reveal].item, &row) ==
+           CUI_BRIDGE_OK);
+    assert(row.height == bounds(app, list).height);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void stacked_panes_fit_around_a_trailing_editor(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -11610,6 +11760,8 @@ int main(void) {
     trailing_editor_fits_scroll_axes(false);
     trailing_editor_fits_scroll_axes(true);
     flow_scroll_applies_deferred_horizontal_input();
+    horizontal_virtual_list_fits_above_editor(false);
+    horizontal_virtual_list_fits_above_editor(true);
     stacked_panes_fit_around_a_trailing_editor(false);
     stacked_panes_fit_around_a_trailing_editor(true);
     stacked_editor_reserves_workspace_height();

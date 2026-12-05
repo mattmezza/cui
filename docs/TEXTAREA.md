@@ -392,11 +392,11 @@ the parent reserves the tallest pane side by side and both heights plus the
 gap when stacked. A trailing Textarea can size to its committed rows at the
 current width during resize, including inside those groups. When input
 changes that height, a single filling Scrollable, TextView,
-vertical VirtualList, DataTable, Tree, MessageScroller, Sidebar, Settings,
+VirtualList, DataTable, Tree, MessageScroller, Sidebar, Settings,
 Resizable or ordinary Row in a definite Column can resize in the same frame.
 A filling Row can pass the final height to several supported panes with
 definite widths. A definite Column can also share the height across its
-supported filling panes, such as a TextView and vertical VirtualList.
+supported filling panes, such as a TextView and VirtualList.
 [Vertically stacked panes](RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
 A filling responsive pane group shares the available height when its panes
 stack. The breakpoint and the edit can both take effect in one frame.

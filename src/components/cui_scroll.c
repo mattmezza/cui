@@ -204,7 +204,6 @@ void cui_scroll_private_begin_flow_shell_y(cui_context *ui, cui_id id, const cui
                             .fixed_height = reserve_bottom,
                             .height_percent = !reserve_bottom,
                             .clip = true,
-                            .offset_x = -state->x,
                             .offset_y = -state->y});
     if (!options.disabled)
         cui_core_mark_scroll_reveal_viewport(ui, id, !options.horizontal);
@@ -221,8 +220,7 @@ bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *
                                    cui_scroll_y_projection geometry) {
     options = cui_scroll_resolve(theme, options);
     const cui_scroll_geometry estimate = cui_scroll_flow_geometry(options);
-    if (cui_base_scrollable_finish_geometry(ui, id, state, options, estimate))
-        (void)cui_set_box_scroll_offset(ui, cui_scroll_viewport_id(id), -state->x, -state->y);
+    cui_base_scrollable_finish_geometry(ui, id, state, options, estimate);
     cui_end_box(ui);
     cui_end_box(ui);
     geometry.owner = id;

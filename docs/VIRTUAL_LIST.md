@@ -167,6 +167,20 @@ accessibility reveal there. An initially zero-height submission can
 reopen on the next frame.
 [Set up the composer](TEXTAREA.md#reflow-a-retained-textarea)
 
+For a clip timeline, give the same layout a horizontal VirtualList.
+
+```c
+cui_bridge_set_visual_size(app, timeline, -1, -1);
+cui_bridge_virtual_list_set_axis_v1(app, timeline, CUI_BRIDGE_VIRTUAL_LIST_HORIZONTAL);
+```
+
+The current width selects the mounted Items. Their heights and the bottom
+scrollbar follow the final height on the edit frame. Item extents remain
+widths. A hidden scrollbar returns its lane to the cards. The list can
+share its height with a TextView in a [stacked workspace](RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor).
+In a clipped enclosing pane, assistive technology can reveal mounted Items
+that are still at least partially visible.
+
 A positive width fixes the list's width. Width zero or unresolved fill uses
 300 logical pixels. Height zero or unresolved fill uses 160. At a definite
 zero allocation on either axis, the list omits its viewport and ends any

@@ -57,6 +57,7 @@ typedef struct cui_scroll_y_projection {
      * Its range has already been reduced against the allocated width. */
     cui_id horizontal_bar, horizontal_thumb;
     float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
     bool show_horizontal_bar;
 } cui_scroll_y_projection;
 

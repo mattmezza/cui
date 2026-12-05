@@ -154,7 +154,11 @@ offset to keep only the rows in the normal visible window plus overscan.
 Only that window contributes row bounds, paint, hit regions and semantics.
 Core publishes the clamped offset and viewport together. A wheel delta
 released by a nested control can still schedule a fresh virtual window
-after submission, as in an ordinary VirtualList.
+after submission, as in an ordinary VirtualList. A horizontal retained
+VirtualList selects the window from the definite width before layout and
+positions mounted Items relative to the reduced horizontal offset. Their
+height grows with the final clip and the scroll track follows below them.
+The usual Change reports the active axis in either orientation.
 [VirtualList setup](../VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
 
 A filling retained DataTable allocates its body from the final height after
@@ -252,7 +256,7 @@ so no fill pane reserves an estimated fixed height ahead of another. This also
 applies within a filling Column that receives its own final height from a
 parent. If a filling sibling cannot use the in-flow path, that Column falls
 back to the existing estimated-height composition. The retained regression
-checks a TextView and vertical VirtualList in direct and nested layouts.
+checks a TextView and VirtualList in direct and nested layouts, with both list axes.
 [Stacked panes](../RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
 
 Other viewport families request another frame when the committed editor

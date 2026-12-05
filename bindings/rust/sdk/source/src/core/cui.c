@@ -5594,6 +5594,8 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         (!!geometry.horizontal_bar != !!geometry.horizontal_thumb) ||
         (geometry.horizontal_bar && !geometry.in_flow) ||
         !isfinite(geometry.horizontal_offset) || !isfinite(geometry.horizontal_maximum) ||
+        !isfinite(geometry.horizontal_origin) || geometry.horizontal_origin < 0 ||
+        geometry.horizontal_origin > FLT_MAX ||
         geometry.horizontal_offset < 0 || geometry.horizontal_offset > geometry.horizontal_maximum ||
         !isfinite(geometry.anchor.top) || !isfinite(geometry.anchor.bottom) ||
         !isfinite(geometry.anchor.fraction) || geometry.anchor.top < 0 ||
@@ -6587,6 +6589,9 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             cui_core_scroll_omit_box_range(ui, row->first_box, row->past_box);
         }
         const float draw_offset = height > 0 ? (float)(g->content_origin - offset) : 0;
+        if (g->in_flow)
+            viewport->config.clip.childOffset.x =
+                height > 0 ? (float)(g->horizontal_origin - g->horizontal_offset) : 0;
         if (g->panel || g->in_flow)
             viewport->config.clip.childOffset.y = draw_offset;
         else

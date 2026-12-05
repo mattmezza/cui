@@ -536,29 +536,52 @@ use those IDs in the copied code.
 Register two family IDs against the same variable font at different widths.
 Use the Noto Sans variable font file with `wdth` and `wght` from the
 [Noto Sans project](https://github.com/notofonts/latin-greek-cyrillic).
-This helper registers one face during native font setup.
+This helper installs all the weights used at each width during native font setup.
 
 ```c
 #include <cui/cui_text.h>
 
-bool register_noto_width(cui_font *font, cui_text_style face,
+bool register_noto_width(cui_font *font, uint32_t family,
                          const char *path, float width_percent) {
-    const cui_font_axis axes[] = {
-        {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), width_percent},
-        {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), cui_text_weight_number(face.weight)},
+    const cui_font_axis width = {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), width_percent};
+    const cui_font_weight_variant weights[] = {
+        {CUI_TEXT_WEIGHT_NORMAL, 400},
+        {CUI_TEXT_WEIGHT_SEMIBOLD, 625},
+        {CUI_TEXT_WEIGHT_BOLD, 750},
     };
-    return cui_font_register_style_with_axes(
-        font, face, path, axes, sizeof axes / sizeof axes[0]);
+    return cui_font_register_weight_variants(font, path, (cui_font_weight_variants){
+        .family = family,
+        .weights = weights,
+        .weight_count = sizeof weights / sizeof weights[0],
+        .axes = &width,
+        .axis_count = 1,
+    });
 }
 ```
 
-With a [configured native font host](TEXT.md), pass a regular
-`cui_text_style` with `.family = 6` and width `100`. Register another with
-`.family = 7` and width `75`. After successful registration on an existing
-context, call `cui_text_metrics_changed(ui)` between frames. Use either style
-with `cui_text_paragraph` or as part of a [scoped typography token](TYPOGRAPHY_TOKENS.md).
-The native font backend shapes and rasterizes the selected face instance.
-Register each weight or italic face the application uses.
+With a [configured native font host](TEXT.md), call
+`register_noto_width(font, 6, path, 100)` for the main UI and
+`register_noto_width(font, 7, path, 75)` for condensed text. Use
+`(cui_text_style){.family = 7, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}` with
+`cui_text_paragraph` or a [scoped typography token](TYPOGRAPHY_TOKENS.md).
+That style selects the condensed 625 face for both measurement and paint.
+Use a second registration with `.italic = true` and your italic font file
+if the family needs matching italic styles.
+
+Each call installs the complete group or preserves all existing registrations.
+The numeric `axis_value` belongs to the loaded face. Styles select that face by
+family, named weight, italic and monospace. Use the font's supported `wght`
+values and supply any additional axes once for the group. For a collection,
+set `.face` to select a collection face or named instance. Family zero's
+upright proportional regular face is the original `cui_font_open` face.
+After successful registration on an existing context, call
+`cui_text_metrics_changed(ui)` between frames on each affected context.
+
+`cui_font_register_memory_weight_variants` accepts embedded immutable font
+bytes. Keep those bytes alive through the lifetime of every face and shaped
+layout that uses them. The native C font provider exposes group registration.
+For retained SDL bridge applications, use the per-style
+`cui_bridge_register_font_face_with_axes_v2` entry point.
 
 ### Select faces and formatting in retained C
 

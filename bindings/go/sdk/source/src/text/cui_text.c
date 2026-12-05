@@ -293,33 +293,34 @@ void cui_font_close(cui_font *f) {
         FT_Done_FreeType(f->library);
     free(f);
 }
-bool cui_font_set_style(cui_font *font, cui_text_style style, cui_font *variant) {
-    if (!font || !valid_style(style) ||
-        (!style.family && style.weight == CUI_TEXT_WEIGHT_NORMAL && !style.italic &&
-         !style.monospace) ||
-        font == variant)
-        return false;
-    cui_font_family *family = family_find(font, style.family, variant != NULL);
-    if (!family) {
-        return variant == NULL;
-    }
+static bool valid_style_slot(cui_text_style style) {
+    return valid_style(style) && (style.family || style.weight != CUI_TEXT_WEIGHT_NORMAL ||
+                                  style.italic || style.monospace);
+}
+static void replace_style(cui_font_family *family, cui_text_style style, cui_font *variant,
+                          bool take_ownership) {
     cui_font **slot = &family->variants[style.weight][style.italic][style.monospace];
     bool *owned = &family->owns_variant[style.weight][style.italic][style.monospace];
     if (*slot == variant)
-        return true;
+        return;
     if (*owned)
         cui_font_close(*slot);
     *slot = variant;
-    *owned = false;
+    *owned = take_ownership;
+}
+bool cui_font_set_style(cui_font *font, cui_text_style style, cui_font *variant) {
+    if (!font || !valid_style_slot(style) || font == variant)
+        return false;
+    cui_font_family *family = family_find(font, style.family, variant != NULL);
+    if (!family)
+        return variant == NULL;
+    replace_style(family, style, variant, false);
     return true;
 }
 bool cui_font_register_style_face(cui_font *font, cui_text_style style, const char *path,
                                   cui_font_face_index face, const cui_font_axis *axes,
                                   size_t count) {
-    if (!font || !valid_style(style) ||
-        (!style.family && style.weight == CUI_TEXT_WEIGHT_NORMAL && !style.italic &&
-         !style.monospace) ||
-        !path)
+    if (!font || !valid_style_slot(style) || !path)
         return false;
     cui_font *variant = cui_font_open_face(path, face, axes, count);
     if (!variant)
@@ -329,12 +330,7 @@ bool cui_font_register_style_face(cui_font *font, cui_text_style style, const ch
         cui_font_close(variant);
         return false;
     }
-    cui_font **slot = &family->variants[style.weight][style.italic][style.monospace];
-    bool *owned = &family->owns_variant[style.weight][style.italic][style.monospace];
-    if (*owned)
-        cui_font_close(*slot);
-    *slot = variant;
-    *owned = true;
+    replace_style(family, style, variant, true);
     return true;
 }
 bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, const char *path,
@@ -343,6 +339,51 @@ bool cui_font_register_style_with_axes(cui_font *font, cui_text_style style, con
 }
 bool cui_font_register_style(cui_font *font, cui_text_style style, const char *path) {
     return cui_font_register_style_with_axes(font, style, path, NULL, 0);
+}
+static bool register_weight_variants(cui_font *font, const char *path, const void *data,
+                                     size_t size, cui_font_weight_variants variants) {
+    if (!font || !variants.weights || !variants.weight_count ||
+        variants.weight_count > CUI_TEXT_WEIGHT_COUNT || variants.axis_count >= CUI_FONT_AXIS_MAX ||
+        (variants.axis_count && !variants.axes))
+        return false;
+    cui_font_axis axes[CUI_FONT_AXIS_MAX] = {{CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'), 0}};
+    if (variants.axis_count)
+        memcpy(axes + 1, variants.axes, variants.axis_count * sizeof(*axes));
+
+    cui_text_style style = {
+        .family = variants.family, .italic = variants.italic, .monospace = variants.monospace};
+    cui_font *opened[CUI_TEXT_WEIGHT_COUNT] = {0};
+    for (size_t i = 0; i < variants.weight_count; ++i) {
+        style.weight = variants.weights[i].weight;
+        if (!valid_style_slot(style) || opened[style.weight])
+            goto fail;
+        axes[0].value = variants.weights[i].axis_value;
+        opened[style.weight] =
+            font_open(path, data, size, variants.face, axes, variants.axis_count + 1);
+        if (!opened[style.weight])
+            goto fail;
+    }
+    cui_font_family *family = family_find(font, variants.family, true);
+    if (!family)
+        goto fail;
+    for (size_t i = 0; i < variants.weight_count; ++i) {
+        style.weight = variants.weights[i].weight;
+        replace_style(family, style, opened[style.weight], true);
+    }
+    return true;
+fail:
+    for (size_t i = 0; i < CUI_TEXT_WEIGHT_COUNT; ++i)
+        cui_font_close(opened[i]);
+    return false;
+}
+bool cui_font_register_weight_variants(cui_font *font, const char *path,
+                                       cui_font_weight_variants variants) {
+    return path && register_weight_variants(font, path, NULL, 0, variants);
+}
+bool cui_font_register_memory_weight_variants(cui_font *font, const void *data, size_t size,
+                                              cui_font_weight_variants variants) {
+    return data && size && size <= (uintmax_t)LONG_MAX &&
+           register_weight_variants(font, NULL, data, size, variants);
 }
 static void replace_fallbacks(cui_font *font, cui_font **entries, size_t count, bool owned) {
     cui_font **old = font->fallbacks;

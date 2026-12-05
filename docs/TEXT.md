@@ -234,6 +234,15 @@ registration also accepts axes. This path uses the native adapter's FreeType
 C entry point is available on SDL.
 [Native and retained examples](TYPOGRAPHY.md#register-a-variable-font-once-per-style)
 
+Use `cui_font_register_weight_variants` for a family that uses several weights
+from one variable file. It installs one fixed face per requested named weight,
+using the numeric `wght` coordinate and any axes shared by the group. Opening
+all faces succeeds before any existing slot is replaced. The matching
+`cui_font_register_memory_weight_variants` owns the opened faces and borrows
+the immutable bytes, including while a shaped layout retains a face after
+replacement or close. Refresh affected contexts with `cui_text_metrics_changed`
+between frames. [Set up regular and condensed families](TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c)
+
 ## Native letter spacing
 
 See [Letter spacing](LETTER_SPACING.md) for the opt-in cluster tracking API,

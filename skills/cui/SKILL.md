@@ -1047,6 +1047,13 @@ immediate C or `cui_bridge_register_font_face_with_axes_v1` in retained SDL C.
 Each registered instance fixes its axes for measurement and paint. Use the
 existing family/weight style key and the font's supported ranges.
 See `docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style`.
+Use `cui_font_register_weight_variants` or
+`cui_font_register_memory_weight_variants` on the native C font provider to
+open several named weights with shared axes in one transaction. Set each
+weight's numeric `wght` coordinate and pass other axes, such as `wdth`, once.
+The memory variant borrows immutable bytes through the lifetime of the faces
+and any layouts that retain them. Refresh cached text metrics between frames.
+See `docs/TYPOGRAPHY.md#use-a-regular-and-condensed-family-in-c`.
 For TTC or OTC files and named variable instances, use
 `cui_font_open_face`, `cui_font_open_memory_face` or
 `cui_font_register_style_face` in native C, or

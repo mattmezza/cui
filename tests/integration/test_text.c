@@ -159,6 +159,75 @@ static void variation_frame(cui_context *ui, cui_text_style style, float width, 
                list.commands[i].text_style.family == style.family);
     assert(cui_last_error(ui) == CUI_OK);
 }
+static void weight_variants(const char *path, const char *static_path) {
+    const uint32_t width_tag = CUI_FONT_AXIS_TAG('w', 'd', 't', 'h');
+    const uint32_t weight_tag = CUI_FONT_AXIS_TAG('w', 'g', 'h', 't');
+    const cui_font_axis regular_axes[] = {{width_tag, 60}, {weight_tag, 425}};
+    const cui_font_axis bold_axes[] = {{width_tag, 60}, {weight_tag, 775.5f}};
+    const cui_font_axis wide = {width_tag, 140};
+    cui_font *font = cui_font_open(path);
+    cui_font *regular = cui_font_open_with_axes(path, regular_axes, 2);
+    cui_font *bold = cui_font_open_with_axes(path, bold_axes, 2);
+    cui_font *expanded = cui_font_open_with_axes(path, &wide, 1);
+    assert(font && regular && bold && expanded);
+
+    const cui_text_style body = {.family = 25};
+    const cui_text_style heading = {.family = 25, .weight = CUI_TEXT_WEIGHT_BOLD};
+    const cui_text_style italic = {.family = 25, .italic = true};
+    const cui_text_style unlisted = {.family = 25, .weight = CUI_TEXT_WEIGHT_BLACK};
+    assert(cui_font_set_style(font, italic, expanded));
+    const cui_font_weight_variant weights[] = {{body.weight, 425}, {heading.weight, 775.5f}};
+    const cui_font_weight_variants variants = {
+        .family = 25, .weights = weights, .weight_count = 2, .axes = regular_axes, .axis_count = 1};
+    assert(cui_font_register_weight_variants(font, path, variants));
+    matches(font, body, regular);
+    matches(font, heading, bold);
+    matches(font, italic, expanded);
+    matches(font, unlisted, regular);
+    assert(draw(font, body).hash != draw(font, heading).hash);
+
+    cui_font_weight_variant invalid[] = {{body.weight, 400}, {heading.weight, 999}};
+    cui_font_weight_variants replace = variants;
+    replace.weights = invalid;
+    replace.axes = &wide;
+    assert(!cui_font_register_weight_variants(font, path, replace));
+    invalid[1] = invalid[0];
+    assert(!cui_font_register_weight_variants(font, path, replace));
+    replace.weights = weights;
+    assert(!cui_font_register_weight_variants(font, static_path, replace));
+    replace.axes = &bold_axes[1];
+    assert(!cui_font_register_weight_variants(font, path, replace));
+    replace.axes = &wide;
+    replace.family = 0;
+    assert(!cui_font_register_weight_variants(font, path, replace));
+    matches(font, body, regular);
+    matches(font, heading, bold);
+
+    cui_context *ui = cui_create((cui_config){.measure_styled = cui_font_measure_styled,
+                                              .measure_user = font,
+                                              .text_geometry_line = cui_font_text_geometry_line});
+    assert(ui);
+    const cui_str sample = cui_string("WW WW");
+    const float lane = (cui_font_measure(regular, sample, 24).width +
+                        cui_font_measure(expanded, sample, 24).width) /
+                       2;
+    variation_frame(ui, body, lane, 1);
+    const cui_font_weight_variant wide_regular = {body.weight, 400};
+    replace = (cui_font_weight_variants){
+        .family = 25, .weights = &wide_regular, .weight_count = 1, .axes = &wide, .axis_count = 1};
+    assert(cui_font_register_weight_variants(font, path, replace));
+    cui_text_metrics_changed(ui);
+    variation_frame(ui, body, lane, 2);
+    matches(font, body, expanded);
+    matches(font, heading, bold);
+    matches(font, italic, expanded);
+    matches(font, unlisted, expanded);
+    cui_destroy(ui);
+    cui_font_close(font);
+    cui_font_close(regular);
+    cui_font_close(bold);
+    cui_font_close(expanded);
+}
 static void variable_font(const char *path, const char *static_path) {
     const cui_font_axis narrow = {CUI_FONT_AXIS_TAG('w', 'd', 't', 'h'), 60};
     const cui_font_axis wide = {narrow.tag, 140};
@@ -275,6 +344,17 @@ static void font_collection(const char *path, const char *variable_path) {
         matches(first, code, overridden);
     }
 
+    const cui_font_weight_variant weights[] = {{code.weight, weight.value}};
+    const cui_font_weight_variants variants = {.family = code.family,
+                                               .monospace = true,
+                                               .face = compact,
+                                               .weights = weights,
+                                               .weight_count = 1};
+    assert(cui_font_register_memory_weight_variants(first, bytes, size, variants));
+    assert(!cui_font_register_memory_weight_variants(first, bytes, SIZE_MAX, variants));
+    assert(!cui_font_register_memory_weight_variants(first, NULL, size, variants));
+    matches(first, code, overridden);
+
     cui_text_layout *saved = NULL;
     const cui_text_layout_status status = cui_font_layout_line(
         first, cui_string("WiiW"), 24, code, CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL, &saved);
@@ -303,6 +383,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 3) {
         variable_font(argv[1], argv[2]);
+        weight_variants(argv[1], argv[2]);
         return 0;
     }
     assert(argc == 1);

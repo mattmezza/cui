@@ -1387,7 +1387,10 @@ weight, width and other supported axes. Headless checks cover advance changes,
 ink changes, a retained Label reflowing after replacement, and an older text
 layout keeping its instance. C can select a collection face or named
 instance, and the optional Linux Fontconfig provider resolves installed
-families. Per-draw axes and macOS and Windows family discovery remain open.
+families. Native C can now register several weight instances from one file
+or embedded font in a single call, with shared axes such as `wdth`. Headless
+tests cover layout reflow and preserving the prior family on failure.
+Per-draw axes and macOS and Windows family discovery remain open.
 [Weight guide](docs/TYPOGRAPHY.md#choose-a-font-weight) · [Variable fonts](docs/TYPOGRAPHY.md#register-a-variable-font-once-per-style)
 
 InputGroup and NumberInput now reserve their current heights beside a

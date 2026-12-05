@@ -68,6 +68,31 @@ bool cui_font_register_style_with_axes(cui_font *, cui_text_style, const char *p
  * style slot. An invalid selection leaves the previous registration intact. */
 bool cui_font_register_style_face(cui_font *, cui_text_style, const char *path, cui_font_face_index,
                                   const cui_font_axis *, size_t count);
+typedef struct {
+    cui_text_weight weight;
+    float axis_value;
+} cui_font_weight_variant;
+typedef struct {
+    uint32_t family;
+    bool italic, monospace;
+    cui_font_face_index face;
+    const cui_font_weight_variant *weights;
+    size_t weight_count;
+    const cui_font_axis *axes;
+    size_t axis_count;
+} cui_font_weight_variants;
+/* Open and own a variable face for each listed weight in one family/style group.
+ * Each weight selects a unique style slot and axis_value sets that face's wght.
+ * Optional axes apply to every face. They exclude wght and have at most
+ * CUI_FONT_AXIS_MAX - 1 entries. Supply 1 to CUI_TEXT_WEIGHT_COUNT weights.
+ * The default family's upright proportional regular slot remains reserved.
+ * Failure preserves all slots. Success replaces only the listed slots.
+ * Arrays are consumed during the call on the font's owning thread. The memory
+ * form borrows immutable bytes until all resulting faces and layouts release them.
+ * Call cui_text_metrics_changed between frames on contexts using the font. */
+bool cui_font_register_weight_variants(cui_font *, const char *path, cui_font_weight_variants);
+bool cui_font_register_memory_weight_variants(cui_font *, const void *data, size_t size,
+                                              cui_font_weight_variants);
 enum { CUI_FONT_FALLBACK_MAX = 32 };
 /* Explicit, ordered, nonrecursive fallback chain; at most 32 entries.
  * Borrowed fonts must remain alive until chain replacement/clear or owner close.

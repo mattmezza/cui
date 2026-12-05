@@ -154,6 +154,10 @@ wrapped height. Several configured fitting Labels can share the width left
 by measurable actions, editor fields and popup triggers. The widest Labels
 wrap to a common limit and shorter ones keep their natural widths.
 [Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
+Group plain or fitting wrapping Labels in a content-sized Column to keep
+a title and subtitle together beside an action. The Column keeps its
+natural width when it fits and wraps both Labels on the same resize frame.
+[Stacked text in an action Row](RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default
 text layout. Labels remain passive. The high-level language builders expose

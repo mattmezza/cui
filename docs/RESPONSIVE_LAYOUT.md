@@ -929,13 +929,29 @@ page's available inner width. When the page narrows, the title wraps and the
 document receives the remaining height on the same step. For a full-width
 summary, set the summary and action Row to width `-1`, height `0`, and give
 the title Label width `-1`. The summary can also follow the document. For a
-review note beside an approval button, add a Column inside the action Row.
-Give it a fixed width, let it grow into the remaining width, or leave both
-axes at `0` so it fits its contents. A fitting Column contributes its
-current height when its natural width and the other controls fit in the Row.
-For a long note that needs to wrap as the Row narrows, use an assigned width
-so the Column can measure the wrapped height on that step.
-[Action Row example](#fit-an-action-row-above-a-growing-workspace)
+review note or a title and subtitle beside an approval button, mount a
+Column inside a definite action Row. Leave the text Column at width and
+height `0`. Use plain Labels or configure wrapping Labels with width `0`.
+
+```c
+/* heading and summary are Labels in copy. copy and approve share header.
+ * header and document are children of a definite-height page Column. */
+cui_bridge_set_visual_size(app, header, -1, 0);
+cui_bridge_set_gap(app, header, 12);
+cui_bridge_set_visual_size(app, copy, 0, 0);
+cui_bridge_set_gap(app, copy, 4);
+cui_bridge_set_visual_size(app, document, -1, -1);
+```
+
+The text Column stays as wide as its widest Label while there is room.
+When the Row narrows, the action keeps its measured width and the Labels
+wrap in the space left for their Column. The Row accounts for the Column's
+padding and line heights before allocating the viewport. It can also share
+this space with other fitting text blocks. For a Column with other kinds
+of children, give it a positive width or use width `-1` to grow into the
+remaining width. If the controls, gaps and text insets leave no usable
+width, stack the header at your narrow breakpoint.
+[Supported action controls](#fit-an-action-row-above-a-growing-workspace)
 
 The same layout can put a caption and a StatusBar in a footer Column. Give
 the footer a definite width and height `0`. Its padding, gap and wrapped

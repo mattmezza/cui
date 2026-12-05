@@ -1748,8 +1748,10 @@ subsets keep their compatibility checks and documented limitations.
    An ordinary fitting Column reserves its wrapping title and action Row
    above or below a filling document. It supports an assigned width or its
    natural width within the page. The Row can contain a nested pane with a
-   fixed, growing or natural width. Headless C verifies compact and wrapped
-   summaries, inherited typography and an anchored footer beside a sidebar.
+   fixed, growing or natural width. A title and subtitle in a fitting
+   Column can wrap as a group beside a measurable Button. Headless C verifies
+   compact and wrapped summaries, inherited typography, sibling widths,
+   one activation during resize and an anchored footer.
    [Stacked summary](docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content)
    A trailing Textarea reserves its committed rows at the new width on resize.
    Headless C verifies TextView and Scrollable layouts, scoped typography,

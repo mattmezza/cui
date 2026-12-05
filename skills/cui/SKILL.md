@@ -528,6 +528,9 @@ the widths at `0` to fit measurable contents within the definite page width,
 or use `-1` for a full-width summary. Its height includes padding and the gap.
 A measurable nested pane can use a fixed width, share the remaining width
 or fit its contents when its natural width and the other controls fit in the Row.
+A fitting Column containing only plain or configured wrapping Labels of
+width `0` can also shrink beside measurable actions. The title and subtitle
+wrap together and reserve the new height on the same step.
 See `docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content`.
 Content-sized Rows and Columns reserve the complete wrapped paragraph height.
 Use a scroll viewport or a line-limited Label when the region has a height limit.

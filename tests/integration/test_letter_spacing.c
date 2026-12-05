@@ -512,6 +512,152 @@ static void wrapped_bidi_text_view(cui_font *font) {
     cui_destroy(ui);
 }
 
+static void bidi_text_view_across_styles(cui_font *font) {
+    const char source[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 **12-34**";
+    const cui_str display = cui_string("\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 12-34");
+    const size_t split = sizeof "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 " - 1;
+    const cui_str prefix = {display.data, split};
+    const cui_str numbers = {display.data + split, display.length - split};
+    const float narrow =
+        fmaxf(cui_font_measure_styled(font, prefix, 32, tracking(0)).width,
+              cui_font_measure_styled(font, numbers, 32,
+                                      (cui_text_style){.weight = CUI_TEXT_WEIGHT_BOLD})
+                  .width) +
+        1;
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(source)) == CUI_TEXT_VIEW_OK);
+    const cui_theme theme = cui_theme_light();
+    const size_t numbers_end = display.length;
+    assert(cui_text_view_select(&view, 0, split + 2));
+    for (size_t frame = 0; frame < 2; ++frame) {
+        const cui_draw_list draws = draw_text_view(ui, &view, &theme, frame ? narrow : 250, 0);
+        const cui_text_view_glyph *arabic = text_view_cell(&view, 0);
+        const cui_text_view_glyph *one = text_view_cell(&view, split);
+        const cui_text_view_glyph *four = text_view_cell(&view, numbers_end - 1);
+        assert(one->span != arabic->span && (one->flags & CUI_TEXT_VIEW_BOLD));
+        assert(one->bounds.x > four->bounds.x);
+        assert(frame ? one->line_top > arabic->line_top
+                     : one->line_top == arabic->line_top && arabic->bounds.x > one->bounds.x);
+        assert(cui_text_view_hit(&view, one->bounds.x + one->bounds.w * .25f, one->bounds.y + 4) ==
+               split);
+        size_t parts = 0;
+        for (size_t i = 0; i < draws.count; ++i) {
+            const cui_draw_command *draw = &draws.commands[i];
+            if (draw->type != CUI_DRAW_TEXT)
+                continue;
+            assert(draw->text_source.paragraph.length == display.length);
+            assert(!memcmp(draw->text_source.paragraph.data, display.data, display.length));
+            if (parts == 1) {
+                float left = INFINITY;
+                for (size_t j = 0; j < view.glyph_count; ++j)
+                    if (view.workspace.glyphs[j].span == one->span)
+                        left = fminf(left, view.workspace.glyphs[j].bounds.x);
+                assert(fabsf(draw->bounds.x - (view.viewport.x + left)) < .05f);
+                assert(draw->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+                assert(draw->text_source.byte_start == split);
+                assert(draw->text_source.byte_end == numbers_end);
+            } else {
+                assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == split);
+            }
+            ++parts;
+        }
+        assert(parts == 2);
+        assert_text_view_drag_paint(draws, &view, &theme, 0, split + 2);
+    }
+    cui_destroy(ui);
+}
+
+static void drag_between_reordered_number_spans(cui_font *font) {
+    const char source[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 **12** - *34*";
+    const size_t first = sizeof "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 " - 1;
+    const size_t last = first + sizeof "12 - 3" - 1;
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(source)) == CUI_TEXT_VIEW_OK);
+    const cui_theme theme = cui_theme_light();
+    (void)draw_text_view(ui, &view, &theme, 300, 0);
+    const cui_text_view_glyph *one = text_view_cell(&view, first);
+    const cui_text_view_glyph *four = text_view_cell(&view, last);
+    assert(one->bounds.x > four->bounds.x && one->span != four->span);
+    assert(!((one->flags | four->flags) &
+             (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION)));
+    cui_text_view_selection selection;
+    cui_text_view_selection_member member[1];
+    assert(cui_text_view_selection_init(&selection, member, 1));
+    assert(cui_text_view_selection_register(
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
+    const float y = view.viewport.y + one->bounds.y + 4;
+    const float a = view.viewport.x + one->bounds.x + one->bounds.w * .25f;
+    const float b = view.viewport.x + four->bounds.x + four->bounds.w * .75f;
+    assert(cui_text_view_selection_project(&selection, 1, a, y, b, y));
+    assert(view.anchor == first && view.cursor == last + 1);
+    const cui_draw_list draws = draw_text_view(ui, &view, &theme, 300, 0);
+    assert_text_view_drag_paint(draws, &view, &theme, first, last + 1);
+    assert(cui_text_view_selection_project(&selection, 1, b, y, a, y));
+    assert(view.anchor == last + 1 && view.cursor == first);
+    cui_destroy(ui);
+}
+
+static void interleaved_bidi_text_view_styles(cui_font *font) {
+    const char mixed[] = "abc \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85";
+    const char tail[] = " \xd8\xb9\xd9\x84\xd9\x8a\xd9\x83\xd9\x85";
+    char source[64];
+    const int n = snprintf(source, sizeof source, "**%s**%s", mixed, tail);
+    assert(n > 0 && (size_t)n < sizeof source);
+
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, (cui_str){source, (size_t)n}) == CUI_TEXT_VIEW_OK);
+    const cui_text_view_range block = view.workspace.blocks[0].text;
+    const cui_str display = {view.workspace.rendered + block.begin, block.end - block.begin};
+    const size_t split = sizeof mixed - 1;
+    assert(display.length == split + sizeof tail - 1);
+    assert(!memcmp(display.data, mixed, split));
+    const cui_text_line_source full = {display, 0, display.length};
+    cui_text_geometry geometry = {0};
+    assert(cui_font_text_geometry_line(font, full, 32, tracking(0), &geometry) ==
+           CUI_TEXT_LAYOUT_OK);
+    cui_text_selection_rect rects[32];
+    size_t length;
+    assert(geometry.ops->selection(geometry.session, 0, split, rects, 32, &length) ==
+           CUI_TEXT_LAYOUT_OK);
+    bool interleaved = false;
+    for (size_t i = 1; i < length; ++i)
+        interleaved |= rects[i].bounds.x > rects[i - 1].bounds.x + rects[i - 1].bounds.w + .05f;
+    assert(interleaved);
+    cui_release_text_geometry(&geometry);
+
+    /* The bold span would need two paint commands on either side of the
+     * plain span. Retain a coherent per-span paint and hit layout here. */
+    const cui_theme theme = cui_theme_light();
+    assert(cui_text_view_select(&view, 0, split));
+    const cui_draw_list draws = draw_text_view(ui, &view, &theme, 350, 0);
+    size_t parts = 0;
+    for (size_t i = 0; i < draws.count; ++i) {
+        const cui_draw_command *draw = &draws.commands[i];
+        if (draw->type != CUI_DRAW_TEXT)
+            continue;
+        const size_t bytes = parts ? display.length - split : split;
+        assert(draw->text_source.paragraph.length == bytes);
+        assert(draw->text_source.byte_start == 0 && draw->text_source.byte_end == bytes);
+        ++parts;
+    }
+    assert(parts == 2);
+    assert_text_view_drag_paint(draws, &view, &theme, 0, split);
+    cui_destroy(ui);
+}
+
 static cui_text_layout_status isolated_text_view_geometry(void *font, cui_text_line_source source,
                                                           float size, cui_text_style style,
                                                           cui_text_geometry *out) {
@@ -1157,6 +1303,9 @@ int main(int argc, char **argv) {
         mixed_text_view(font);
         styled_directional_text_view_drag(font);
         wrapped_bidi_text_view(font);
+        bidi_text_view_across_styles(font);
+        drag_between_reordered_number_spans(font);
+        interleaved_bidi_text_view_styles(font);
         long_wrapped_bidi_text_view(font);
         bidi_text_view_separators_and_colors(font);
         assert(cui_font_set_fallbacks(font, NULL, 0));

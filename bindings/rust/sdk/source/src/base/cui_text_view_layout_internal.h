@@ -3,6 +3,9 @@
 #define CUI_TEXT_VIEW_LAYOUT_INTERNAL_H
 #include "cui/cui_text_view.h"
 
+/* Contextual layout can reorder cells even when a cell itself reads LTR. */
+enum { CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT = 1u << 10, CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT = 1u << 11 };
+
 /* Omitted views stop routing input. Line anchoring can reuse the last measurement. */
 static inline void cui_text_view_omit_geometry_internal(cui_text_view_state *state,
                                                         bool keep_measurement) {

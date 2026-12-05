@@ -2025,21 +2025,21 @@ See `docs/TEXT_VIEW.md` section `Switch format while the view is open`.
 Styled and retained C support letter spacing with a tracking-capable native
 provider. The styled view uses shaped geometry for pointer hits and selection
 highlights within a painted span. A drag between text cells in one block uses
-logical UTF-8 edges when either endpoint has right-to-left or mixed-direction
-geometry. This includes crossing a style or wrapped line. Native
-`CUI_TEXT_CAP_COLOR_SPANS` hosts preserve direction within a wrapping
-formatting span when its contextual shape fits the reserved advance.
-U+2028 keeps paragraph direction. Hard paragraph breaks reset it.
-Long paragraphs use isolated-line shaping when reprocessing the full
-paragraph per line would exceed the layout's bounded input budget.
-Paragraph-wide shaping across styles remains open.
+logical UTF-8 edges when either endpoint has right-to-left, mixed-direction,
+or paragraph-context geometry. This includes crossing a style or wrapped
+line and dragging between reordered number groups. Native
+`CUI_TEXT_CAP_COLOR_SPANS` hosts preserve direction across wraps and compatible
+formatting spans. Each span keeps its font. Interleaved spans, incompatible
+clusters and paragraphs that exceed the work budget fall back to per-span
+layout. U+2028 keeps paragraph direction. Hard paragraph breaks reset it.
+Shaping across style boundaries remains open.
 `CUI_TEXT_VIEW_GLYPH_RTL` identifies cells whose first byte is on the right.
 Native hosts that advertise `CUI_TEXT_CAP_COLOR_SPANS` preserve shaping in
 TextView through syntax foreground changes and streaming fades. Each cell uses
 its first rendered byte. Canvas still splits paint. Immediate C exposes the
 highlighter and streaming controls. Retained builders expose document text
 and format.
-Paragraph-wide bidi across styled spans and browser tracking remain open.
+Visually interleaved styles and browser tracking remain open.
 See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
 immediate C, a definite zero inner width omits a growing view and keeps its

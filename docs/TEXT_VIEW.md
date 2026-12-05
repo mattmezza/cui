@@ -316,8 +316,10 @@ In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Right-to-left cells place the first byte boundary on the right.
 A drag between text cells within one block uses their logical byte edges
-when either endpoint has shaped right-to-left or mixed-direction geometry.
-This works across inline styles and wrapped lines, including when the pane
+when either endpoint has shaped right-to-left, mixed-direction, or
+paragraph-context geometry. This includes drags between two left-to-right
+number groups whose visual order is reversed. It works across inline styles
+and wrapped lines, including when the pane
 wraps while the pointer is held. Highlights follow the selected cells and
 can occupy separate visual regions. Copy returns the selected bytes in source
 order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
@@ -325,23 +327,26 @@ order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
 mixed-direction shaped span.
 
 Native hosts with matching contextual geometry and
-`CUI_TEXT_CAP_COLOR_SPANS` preserve paragraph direction when a formatting
-span containing right-to-left text or bidi controls wraps. U+2028 starts a
-visual line in the same paragraph. Hard paragraph separators start a new
-directional context. The renderer and hit cells use the same paragraph and
-byte range, including when syntax colors apply. Contextual geometry is used
-when it fits the advance already reserved for that span and can be mapped to
-its cells. TextView also counts the full paragraph once per wrapped line
-against a 256 KiB input budget per layout, with room reserved for the document's
-ordinary text. A paragraph that would exceed the remaining budget uses isolated
-lines for both painting and hit geometry. The frame owns a copy of the shared
-paragraph for contextual draw commands.
+`CUI_TEXT_CAP_COLOR_SPANS` keep paragraph direction across soft wraps and
+compatible formatting spans. For example, the number range in
+`سلام **12-34**` keeps both its bold style and the enclosing Arabic paragraph's
+direction as it wraps. U+2028 starts a visual line in the same paragraph.
+Hard paragraph separators start a new directional context.
+
+TextView resolves each eligible line's visual order from the paragraph.
+Each formatting span uses its own font, with the same byte range and advance
+for hit cells and paint. A line uses this layout when each span occupies one
+contiguous visual interval and its shaped cells fit the width already reserved.
+Lines with interleaved spans, incompatible cluster boundaries, or inline
+images use the per-span layout. Cross-style ligatures and other shaping that
+joins glyphs across a style boundary remain open. The ordinary fallback also
+applies when reprocessing the full paragraph would exceed the 256 KiB
+per-layout budget. The frame owns the shared paragraph bytes for draw commands.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
-the new layout. Paragraph-wide shaping across separately styled spans and
-bidirectional drag affinity across document blocks remain open. Explicit
-range APIs use rendered UTF-8 byte offsets.
+the new layout. Bidirectional drag affinity across document blocks remains
+open. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard

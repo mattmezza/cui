@@ -16176,7 +16176,7 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. Headless real-font tests cover positive and negative spacing, reflow, shaped cluster positions, selection highlights and pointer hits in left-to-right, right-to-left and mixed-direction spans. Browser letter spacing and paragraph-wide bidi across styled spans remain open."
+          "scope": "Styled C and retained C inherit letter spacing with a tracking-capable native provider. Headless real-font tests cover positive and negative spacing, reflow, shaped cluster positions, selection highlights and pointer hits in left-to-right, right-to-left and mixed-direction spans. Browser letter spacing and shaping across style boundaries remain open."
         },
         {
           "name": "left-to-right ligature hit testing and selection",
@@ -16204,7 +16204,7 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Native shaped TextView keeps visual order within each painted span. Headless C checks both edges of real-font Latin and Arabic cells, visual selection fragments, forward and reverse selection across inline styles, and a pointer drag across wrapped lines after a live resize. Copy follows UTF-8 source order. Paragraph-wide shaping across styles and drag affinity across blocks remain open."
+          "scope": "Native shaped TextView keeps visual order within each painted span. Headless C checks both edges of real-font Latin and Arabic cells, visual selection fragments, forward and reverse selection across inline styles, and a pointer drag across wrapped lines after a live resize. Copy follows UTF-8 source order. Shaping across style boundaries and drag affinity across blocks remain open."
         },
         {
           "name": "paragraph direction on wrapped native text spans",
@@ -16213,7 +16213,16 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "With matching contextual geometry and color-span capability, Styled and retained C use the same paragraph direction for paint and hit geometry inside a wrapped formatting span. Tests cover a numeric continuation in an Arabic paragraph, U+2028, hard paragraph resets, selection and software syntax-color pixels. Candidates that exceed the reserved advance stay on the isolated-line path. A long paragraph at a narrow width also uses isolated lines when full-paragraph work would exceed the per-layout budget. Directional ordering across separate formatting spans remains open."
+          "scope": "With matching contextual geometry and color-span capability, Styled and retained C use the same paragraph direction for paint and hit geometry inside a wrapped formatting span. Tests cover a numeric continuation in an Arabic paragraph, U+2028, hard paragraph resets, selection and software syntax-color pixels. Candidates that exceed the reserved advance stay on the isolated-line path. A long paragraph at a narrow width also uses isolated lines when full-paragraph work would exceed the per-layout budget."
+        },
+        {
+          "name": "paragraph direction across compatible formatting spans",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_letter_spacing.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Native TextView applies the paragraph's visual order to adjacent styled spans on the same line and across wrapping. Headless C verifies that a bold numeric span keeps its font, draw position, direction, hit geometry and selection in an Arabic paragraph. Forward and reverse drags between two reordered number spans retain the logical UTF-8 edges. Interleaved styles fall back to the per-span layout. Splitting interleaved spans and shaping across style boundaries remain open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

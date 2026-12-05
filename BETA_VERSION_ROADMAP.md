@@ -1185,8 +1185,14 @@ and selection paint on a wrapped Arabic and numeric paragraph, direction
 reset at a hard break, and syntax-color pixels at a soft break. A long
 paragraph in a narrow pane falls back to isolated lines when repeated
 shaping would exceed the per-layout input budget.
-Browser tracking, Canvas color and fade splits, paragraph-wide bidi shaping
-across styles, and bidirectional drag affinity across blocks remain open.
+Compatible inline formatting spans share paragraph direction and visual
+ordering in native TextView. Headless C checks an Arabic and bold numeric
+line before and after wrapping, including paint, logical hits and
+selection between two visually reordered number groups. Interleaved styles
+fall back together for consistent geometry.
+Splitting visually interleaved spans, shaping across style boundaries,
+bidirectional drag affinity across blocks, browser tracking and Canvas
+color and fade shaping remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

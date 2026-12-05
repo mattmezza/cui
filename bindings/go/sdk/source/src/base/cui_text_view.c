@@ -3210,10 +3210,11 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     }
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
-    const bool logical_edges = anchor_cell && cursor_cell &&
-                               anchor_cell->block == cursor_cell->block &&
-                               ((anchor_cell->flags | cursor_cell->flags) &
-                                (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION));
+    const bool logical_edges =
+        anchor_cell && cursor_cell && anchor_cell->block == cursor_cell->block &&
+        ((anchor_cell->flags | cursor_cell->flags) &
+         (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION |
+          CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT | CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT));
     if (logical_edges) {
         /* A visual band can cross bytes outside the two logical edges, even
          * when the drag crosses a format change or wraps within the block. */

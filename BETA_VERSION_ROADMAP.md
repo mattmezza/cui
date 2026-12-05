@@ -1721,7 +1721,10 @@ subsets keep their compatibility checks and documented limitations.
    the same. Chromium matches the resized frame against a cold redraw. The
    shaped profile uploaded 29 KB in the sampled resize frame, down from
    853 KB. Median resize submission was 21.60 ms for shaped text and 13.05 ms
-   for Canvas in the latest run. The Pages build uses Canvas.
+   for Canvas in the latest run. A dual-renderer build can keep Canvas
+   as the default and offer shaped text in Theme and TextView on demand.
+   Browser checks cover download isolation, navigation, reload and fallback.
+   Pages still needs pinned font and SDK preparation for the optional module.
    [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) ·
    [Frame timings](docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
    Single-line Label ellipsis uses the current width and preserves the full

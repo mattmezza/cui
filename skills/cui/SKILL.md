@@ -2068,6 +2068,8 @@ The standard Pages gallery uses Canvas fonts. The opt-in shaped WASM profile
 supports tracked text, weights available from the supplied variable fonts and
 optional italic faces. In TextView, **Bilingual Markdown** demonstrates
 Arabic word selection and letter spacing with distinct body and code faces.
+For a local gallery with both renderers, build with `--optional-shaped-text`
+and use **Try shaped text** in Theme or TextView. Canvas remains the default.
 The shaped profile accepts the same pinned WASI regex archive as the
 standard gallery. It reuses bounded text tiles across resize when the scale,
 text paint and clip over the glyphs stay the same. See

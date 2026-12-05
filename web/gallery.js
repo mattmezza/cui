@@ -18,8 +18,11 @@ import {dialogUsage} from "./modules/cui_dialog_usage.js";
 import {themeTypographySnippet,notoSansFamily,notoSansCondensedFamily} from "./modules/cui_typography_usage.js";
 
 const galleryAsset = name => new URL(name, import.meta.url);
+const optionalShapedText='__CUI_GALLERY_OPTIONAL_SHAPED__';
+const shapedTextRequested=optionalShapedText&&new URL(location.href).searchParams.get('text')==='shaped';
 let shadowRenderer;
 let shapedFonts=false;
+let shapedTextFailed=false;
 let shapedTextRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
@@ -27,7 +30,9 @@ const $ = id => document.getElementById(id);
 // Freeze the asset root before shareable paths change the current document URL.
 const siteAssetRoot=new URL('.',document.baseURI);
 const siteBaseElement=document.querySelector('base')||document.head.appendChild(document.createElement('base'));
-siteBaseElement.href=siteAssetRoot.href;
+const fragmentLinkBase=new URL(siteAssetRoot);
+if(shapedTextRequested)fragmentLinkBase.searchParams.set('text','shaped');
+siteBaseElement.href=fragmentLinkBase.href;
 const controlShadowLabel=document.createElement('label');
 controlShadowLabel.id='control-shadow-control';controlShadowLabel.hidden=true;
 const controlShadowInput=document.createElement('input');
@@ -587,6 +592,7 @@ function shareRoute(path,raw,title,description){
  document.body.dataset.route=raw;
  if(!raw.startsWith('docs/'))document.querySelector('link[rel=alternate][type="text/markdown"]')?.remove();
  const address=new URL(path,siteAssetRoot);address.hash=raw;
+ if(shapedTextRequested)address.searchParams.set('text','shaped');
  if(location.href!==address.href)history.replaceState(null,'',address.href);
  const canonical=new URL(path,document.body.dataset.siteUrl||'https://matteo.merola.co/cui/').href;
  document.querySelector('link[rel=canonical]')?.setAttribute('href',canonical);
@@ -791,6 +797,20 @@ textTrackingControl.hidden=true;
 for(const [value,label] of [['0','Natural spacing'],['-0.5','Tight · −0.5px'],['1','Wide · 1px'],['3','Wider · 3px'],['6','Display · 6px']])
  textTrackingControl.add(new Option(label,value));
 textPaintControl.after(textAlignmentControl,textWrapControl,textLineHeightControl,textTrackingControl);
+const textProfileLink=document.createElement('a');
+textProfileLink.id='text-profile';
+textProfileLink.hidden=true;
+textTrackingControl.after(textProfileLink);
+function syncTextProfileLink(){
+ const typography=selected.name==='Theme'||selected.name==='TextView';
+ textProfileLink.hidden=!optionalShapedText||(!typography&&!shapedTextRequested);
+ if(textProfileLink.hidden)return;
+ const address=new URL(location.href);
+ if(shapedTextRequested)address.searchParams.delete('text');
+ else address.searchParams.set('text','shaped');
+ textProfileLink.href=address.href;
+ textProfileLink.textContent=shapedTextRequested?'Use Canvas text':'Try shaped text';
+}
 // Preserve the C weight IDs when mapping to the browser's numeric scale.
 const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
@@ -2492,7 +2512,8 @@ cui_end_box(ui);`:content;
   ? ' · Reorder by dragging or with Alt+Shift+'+(tabsLayout===2?'Up or Down':'Left or Right')+
     (tabsLayout?' · Hold a dragged tab near an edge to scroll':'') : '';
  const inputHelp=selected.name==='Plot'&&!plotViewportActive()?'':' · Mouse, Tab, Enter / Space and arrow keys';
- $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes${inputHelp}${reorderHelp}`;
+ const textProfileNote=shapedTextFailed?' · Shaped text unavailable. Using Canvas text.':'';
+ $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes${inputHelp}${reorderHelp}${textProfileNote}`;
 }
 function startClipboardWrite(ticket,pointer,length){
  if(typeof navigator.clipboard?.writeText!=='function')return 0;
@@ -2884,6 +2905,7 @@ function selectComponent(){
  if(selected.name==='Theme')loadWidthDemoFont();
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.start(selected.name);else videoHost.stop();
  document.title=`${selected.name} · CUI`;shareRoute(selected.example?'examples/northstar/':`components/${componentSlug(selected.name)}/`,selected.example?'examples/northstar':encodeURIComponent(selected.name),document.title,selected.description||`Explore CUI ${selected.name}: its C11 API, interactive WebAssembly example, application-owned state and implementation scope. Complete component coverage remains in progress.`); $('name').textContent=selected.name; $('status').textContent=selected.status.replaceAll('_',' ');
+ syncTextProfileLink();
  const live=selected.example||selected.name in stories;
  window.cuiGallery.renderedComponent=live?'':selected.name;
  if(modelStories.has(selected.name))$('status').textContent+=' / base model'; $('preview-card').hidden=!live; $('pending').hidden=live;
@@ -3523,12 +3545,12 @@ $('date-typography').addEventListener('change',requestFrame);
 $('date-display-pattern').addEventListener('change',requestFrame);
 $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
-async function installShapedFonts(){
- if(!wasm.gallery_install_fonts)return;
+async function installShapedFonts(signal){
+ if(typeof OffscreenCanvas!=='function')throw Error('Shaped text requires OffscreenCanvas');
  const fonts=await Promise.all(['regular','mono','arabic','italic','mono-italic'].map(async (name,index)=>{
   const path=`assets/fonts/shaped-${name}.ttf`;
   if(index>=3&&!shapedItalicAssets.includes(path))return null;
-  const response=await fetch(galleryAsset(path));
+  const response=await fetch(galleryAsset(path),{signal});
   if(!response.ok)throw Error(`Cannot load the ${name} gallery font`);
   const bytes=await response.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>4*1024*1024)throw Error(`Invalid ${name} gallery font size`);
@@ -3549,15 +3571,39 @@ async function installShapedFonts(){
   for(const pointer of pointers)wasm.free(pointer);
   throw error;
  }
- shapedFonts=true;
- shapedTextRenderer=createShapedTextRenderer(wasm);
- textFamilyControl.replaceChildren(new Option('Regular face','0'),new Option('Monospace face','3'));
+ return createShapedTextRenderer(wasm);
+}
+async function initializeGallery(moduleResponse,requiresShaping=false,signal){
+ const response=await moduleResponse;
+ if(!response.ok)throw Error('Cannot fetch WebAssembly module');
+ const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{setCanvasFont(ctx,size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{setCanvasFont(ctx,size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
+ const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),imports);
+ wasm=instance.exports;
+ wasm._initialize();
+ if(requiresShaping&&!wasm.gallery_install_fonts)throw Error('Shaped text module is missing its font provider');
+ const renderer=wasm.gallery_install_fonts?await installShapedFonts(signal):null;
+ if(!wasm.gallery_init())throw Error('CUI initialization failed');
+ shapedTextRenderer=renderer;
+ shapedFonts=Boolean(renderer);
+ if(shapedFonts)textFamilyControl.replaceChildren(new Option('Regular face','0'),new Option('Monospace face','3'));
+ shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));
+}
+async function loadGallery(){
+ if(shapedTextRequested){
+  try{
+   if(typeof OffscreenCanvas!=='function')throw Error('Shaped text requires OffscreenCanvas');
+   const signal=AbortSignal.timeout(20000);
+   await initializeGallery(fetch(galleryAsset('gallery-shaped.wasm'),{signal}),true,signal);
+   return;
+  }catch{
+   wasm=null;
+   shapedTextFailed=true;
+  }
+ }
+ await initializeGallery(fetch(galleryAsset('gallery.wasm')));
 }
 try{
- const [response,data,docs,presets]=await Promise.all([fetch(galleryAsset('gallery.wasm')),fetch(galleryAsset('catalog.json'),{cache:'no-cache'}).then(r=>r.json()),fetch(galleryAsset('docs.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch(galleryAsset('themes.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
- const module=await WebAssembly.compile(await response.arrayBuffer());
- const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{setCanvasFont(ctx,size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{setCanvasFont(ctx,size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
- const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();await installShapedFonts();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');
+ const [,data,docs,presets]=await Promise.all([loadGallery(),fetch(galleryAsset('catalog.json'),{cache:'no-cache'}).then(r=>r.json()),fetch(galleryAsset('docs.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch(galleryAsset('themes.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);catalog=data;documents=docs;themes=presets;
  let saved;try{saved=localStorage.getItem('cui.theme');}catch{}themeChoice=saved==='system'||saved==='high-contrast'||themes.some(theme=>theme.id===saved)?saved:'system';buildPaletteMenu();syncTheme();
  const regexOption=$('input-mode').querySelector('option[value="9"]');regexOption.disabled=!wasm.gallery_regex_available();regexOption.textContent=regexOption.disabled?'Unicode letters · regex (unavailable)':'Unicode letters · regex';
  window.cuiGallery={exports:wasm,stories,catalog,documents,themes,video:videoHost,render,shadowStats:()=>shadowRenderer.stats(),get themeChoice(){return themeChoice;}};$('home-story-count').textContent=String(Object.keys(stories).length);route();

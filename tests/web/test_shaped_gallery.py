@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Thread
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 from test_gradient_gallery import PAINTS, check_glyph_pixels
@@ -278,6 +279,54 @@ def check_invalid_italic(browser, base):
         page.close()
 
 
+def check_optional_selection(browser, base, shaped_names):
+    page = browser.new_page()
+    requested = set()
+    page.on('request', lambda request: requested.add(urlsplit(request.url).path.split('/')[-1]))
+    try:
+        page.goto(base + 'components/theme/', wait_until='domcontentloaded')
+        wait_for_frame(page, 'Theme')
+        assert 'gallery.wasm' in requested and requested.isdisjoint(shaped_names), requested
+        assert page.locator('#text-tracking').is_hidden()
+        switch = page.locator('#text-profile')
+        assert switch.inner_text() == 'Try shaped text'
+        requested.clear()
+        switch.click()
+        wait_for_frame(page, 'Theme')
+        assert 'gallery.wasm' not in requested and shaped_names <= requested, requested
+        assert page.locator('#text-tracking').is_visible()
+        assert page.locator('link[rel=canonical]').get_attribute('href').endswith('/components/theme/')
+        page.locator('#catalog a[href="#TextView"]').click()
+        wait_for_frame(page, 'TextView')
+        assert urlsplit(page.url).query == 'text=shaped'
+        page.reload(wait_until='domcontentloaded')
+        wait_for_frame(page, 'TextView')
+        assert page.locator('#text-tracking').is_visible()
+        assert switch.inner_text() == 'Use Canvas text'
+        switch.click()
+        wait_for_frame(page, 'TextView')
+        assert not urlsplit(page.url).query and page.locator('#text-tracking').is_hidden()
+    finally:
+        page.close()
+
+
+def check_canvas_fallback(browser, base):
+    for path, body in [('gallery-shaped.wasm', b'invalid wasm'), ('shaped-regular.ttf', b'invalid font')]:
+        page = browser.new_page()
+        requested = set()
+        page.on('request', lambda request: requested.add(urlsplit(request.url).path.split('/')[-1]))
+        try:
+            page.route('**/' + path, lambda route: route.fulfill(body=body))
+            page.goto(base + 'components/theme/?text=shaped', wait_until='domcontentloaded')
+            wait_for_frame(page, 'Theme')
+            assert {path, 'gallery-shaped.wasm', 'gallery.wasm'} <= requested, requested
+            assert page.locator('#text-tracking').is_hidden()
+            assert 'Shaped text unavailable. Using Canvas text.' in page.locator('#preview-note').text_content()
+            assert page.evaluate('!cuiGallery.exports.gallery_install_fonts')
+        finally:
+            page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
@@ -285,7 +334,8 @@ def main():
     parser.add_argument('--with-variants', action='store_true', help='Use the documented variable and italic test fonts')
     args = parser.parse_args()
     info = json.loads((args.directory / 'build-info.json').read_text(encoding='utf-8'))
-    assert info['build_options']['CUI_GALLERY_SHAPED_TEXT']
+    optional = info['build_options'].get('CUI_GALLERY_SHAPED_TEXT_OPTIONAL', False)
+    assert optional or info['build_options']['CUI_GALLERY_SHAPED_TEXT']
     assets = info['gallery_assets_sha256']
     assert all(any(path.endswith(f'/assets/fonts/shaped-{name}.ttf') for path in assets)
                for name in ('regular', 'mono', 'arabic'))
@@ -299,9 +349,14 @@ def main():
             browser = pw.chromium.launch(
                 headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
             base = f'http://127.0.0.1:{server.server_port}/'
+            if optional:
+                shaped_names = {Path(path).name for path in assets if Path(path).name.startswith('shaped-')}
+                check_optional_selection(browser, base, shaped_names | {'gallery-shaped.wasm'})
+                check_canvas_fallback(browser, base)
+                base += '?text=shaped'
             check_gallery(browser, base, 1280, 1, args.with_variants)
             check_gallery(browser, base, 390, 2, args.with_variants)
-            if args.with_variants:
+            if args.with_variants and not optional:
                 check_invalid_italic(browser, base)
             browser.close()
     finally:

@@ -18,6 +18,7 @@ DEMO_FONTS = {'assets/fonts/noto-sans-variable.woff2'}
 SHAPED_FONTS = frozenset(f'assets/fonts/shaped-{name}.ttf'
                          for name in ('regular', 'mono', 'arabic'))
 SHAPED_ITALICS = frozenset(f'assets/fonts/shaped-{name}.ttf' for name in ('italic', 'mono-italic'))
+SHAPED_MODULE = 'gallery-shaped.wasm'
 SHELL = {'gallery.css', 'gallery.js'}
 RUNTIME = SHELL | DATA | FONTS | {'gallery.wasm', 'secure_input.js'}
 
@@ -31,22 +32,25 @@ def gallery_bundle(digests):
         if not match or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError('Invalid gallery bundle path or checksum: ' + path)
         version, name = match.groups()
-        if name not in RUNTIME | DEMO_FONTS | SHAPED_FONTS | SHAPED_ITALICS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
+        if name not in RUNTIME | DEMO_FONTS | SHAPED_FONTS | SHAPED_ITALICS | {SHAPED_MODULE} and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
             raise ValueError('Invalid file in gallery bundle: ' + path)
         versions.add(version)
         names[name] = digest
     fingerprint = hashlib.sha256(json.dumps(names, sort_keys=True).encode('utf-8')).hexdigest()[:16]
     if versions != {fingerprint} or not RUNTIME <= names.keys():
         raise ValueError('Gallery bundle is incomplete or its path does not match its inventory')
-    if (SHAPED_FONTS | SHAPED_ITALICS) & names.keys() and not SHAPED_FONTS <= names.keys():
+    if (SHAPED_FONTS | SHAPED_ITALICS | {SHAPED_MODULE}) & names.keys() and not SHAPED_FONTS <= names.keys():
         raise ValueError('Gallery bundle must include all three shaped fonts')
     return f'gallery-assets/{fingerprint}/', names
 
 
 def verify_gallery_bundle(fetch, home, info):
     prefix, digests = gallery_bundle(info.get('gallery_assets_sha256'))
-    shaped = info.get('build_options', {}).get('CUI_GALLERY_SHAPED_TEXT', False)
-    if shaped is not bool(SHAPED_FONTS & digests.keys()):
+    options = info.get('build_options', {})
+    optional = SHAPED_MODULE in digests
+    standalone = not optional and SHAPED_FONTS <= digests.keys()
+    if (options.get('CUI_GALLERY_SHAPED_TEXT', False) is not standalone or
+            options.get('CUI_GALLERY_SHAPED_TEXT_OPTIONAL', False) is not optional):
         raise ValueError('Shaped fonts disagree with the gallery build profile')
     if info.get('shell_assets_sha256') != {prefix + name: digests[name] for name in SHELL}:
         raise ValueError('Missing or inconsistent gallery shell checksums')
@@ -68,6 +72,10 @@ def verify_gallery_bundle(fetch, home, info):
         if (f"url('./{name}')".encode('ascii') in assets['gallery.css']) != (name in assets):
             raise ValueError('Gallery typography stylesheet and asset inventory disagree: ' + name)
     script = assets['gallery.js']
+    if optional or b'const optionalShapedText=' in script:
+        expected = 'const optionalShapedText=' + json.dumps(optional) + ';'
+        if expected.encode('ascii') not in script:
+            raise ValueError('Optional shaped module disagrees with the gallery runtime')
     optional_fonts = sorted(SHAPED_ITALICS & digests.keys())
     if optional_fonts or b'const shapedItalicAssets=' in script:
         expected = 'const shapedItalicAssets=' + json.dumps(optional_fonts) + ';'
@@ -75,7 +83,7 @@ def verify_gallery_bundle(fetch, home, info):
             raise ValueError('Shaped italic assets disagree with the gallery runtime')
     if b'new URL(name, import.meta.url)' not in script:
         raise ValueError('Gallery assets must resolve relative to the gallery entry script')
-    for name in DATA | {'gallery.wasm'}:
+    for name in DATA | {'gallery.wasm'} | ({SHAPED_MODULE} if optional else set()):
         if f"fetch(galleryAsset('{name}')".encode('ascii') not in script:
             raise ValueError('Published gallery uses a different runtime path for ' + name)
     return assets

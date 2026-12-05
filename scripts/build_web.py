@@ -2,7 +2,7 @@
 """Build the browser gallery with pinned Zig or the WASI SDK."""
 from site_language import website_data
 from icon_assets import embedded_names
-from verify_developer_site import SHAPED_FONTS, SHAPED_ITALICS
+from verify_developer_site import SHAPED_FONTS, SHAPED_ITALICS, SHAPED_MODULE
 import argparse
 import hashlib
 import json
@@ -114,7 +114,7 @@ def write_gallery_bundle(out, index, javascript, extra_assets=()):
     (out / 'index.html').write_text(index, encoding='utf-8', newline='\n')
     return prefix, hashes
 
-def build_shaped_gallery(out, sdk, font_directory, regex_library):
+def build_shaped_gallery(out, sdk, font_directory, regex_library, module_name):
     fonts = []
     for name in sorted(SHAPED_FONTS | SHAPED_ITALICS):
         source = font_directory / Path(name).name.removeprefix('shaped-')
@@ -137,7 +137,7 @@ def build_shaped_gallery(out, sdk, font_directory, regex_library):
                     '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS),
                     f'-DCUI_GALLERY_REGEX_LIBRARY:FILEPATH={regex_library or ""}'], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'gallery', '-j', '2'], check=True)
-    shutil.copyfile(build / 'gallery.wasm', out / 'gallery.wasm')
+    shutil.copyfile(build / 'gallery.wasm', out / module_name)
     for source, name in fonts:
         destination = out / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -158,9 +158,13 @@ def main():
     p.add_argument('--regex-library', type=Path, help='Optional compiled wasm32-wasip1 libcui_regex.a; default needs no Rust/archive')
     p.add_argument('--shaped-fonts', type=Path, help='Opt in with regular.ttf, mono.ttf, arabic.ttf and LICENSE.txt. Add italic.ttf or mono-italic.ttf for italic faces.')
     p.add_argument('--wasi-sdk', type=Path, help='Unpacked WASI SDK 34 for the shaped-font profile')
+    p.add_argument('--optional-shaped-text', action='store_true',
+                   help='Build both renderers and keep Canvas as the default')
     args = p.parse_args()
     if bool(args.shaped_fonts) != bool(args.wasi_sdk):
         p.error('--shaped-fonts and --wasi-sdk must be provided together')
+    if args.optional_shaped_text and not args.shaped_fonts:
+        p.error('--optional-shaped-text requires --shaped-fonts and --wasi-sdk')
     regex_library = args.regex_library.resolve() if args.regex_library else None
     if regex_library and not regex_library.is_file():
         p.error('--regex-library must point to a compiled wasm32-wasip1 archive')
@@ -169,9 +173,7 @@ def main():
     shaping_notices = ''
     shaped_assets = []
     version = None
-    if args.shaped_fonts:
-        shaping_notices, shaped_assets = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts, regex_library)
-    else:
+    if not args.shaped_fonts or args.optional_shaped_text:
         version = subprocess.check_output([args.zig, 'version'], text=True).strip()
         if version != '0.16.0':
             raise RuntimeError(f'Expected Zig 0.16.0, found {version}')
@@ -181,6 +183,12 @@ def main():
             '-I', str(ROOT / 'include'), '-I', str(ROOT / 'third_party/clay'),
             *[str(ROOT / s) for s in SOURCES], *regex_link, '-lm', '-Wl,-z,stack-size=8388608',
             *[f'-Wl,--export={s}' for s in EXPORTS], '-o', str(out / 'gallery.wasm')], check=True)
+    if args.shaped_fonts:
+        module_name = SHAPED_MODULE if args.optional_shaped_text else 'gallery.wasm'
+        shaping_notices, shaped_assets = build_shaped_gallery(
+            out, args.wasi_sdk, args.shaped_fonts, regex_library, module_name)
+        if args.optional_shaped_text:
+            shaped_assets.append(module_name)
     shutil.copytree(ROOT / 'web/modules', out / 'modules', dirs_exist_ok=True)
     shutil.copytree(ROOT / 'web/assets', out / 'assets', dirs_exist_ok=True)
     for name in ['gallery.css', 'secure_input.js']:
@@ -191,6 +199,8 @@ def main():
     javascript = (ROOT / 'web/gallery.js').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SHAPED_ITALIC_ASSETS__'",
                                     json.dumps(sorted(SHAPED_ITALICS.intersection(shaped_assets))))
+    javascript = javascript.replace("'__CUI_GALLERY_OPTIONAL_SHAPED__'",
+                                    json.dumps(args.optional_shaped_text))
     attachment_example = (ROOT / 'web/attachment_slots_example.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_ATTACHMENT_SLOTS__'", json.dumps(attachment_example))
     badge_example = (ROOT / 'examples/badge_recipes/inbox.h').read_text(encoding='utf-8')
@@ -241,7 +251,7 @@ def main():
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
     profile = 'web-default-icons'
     if args.shaped_fonts:
-        profile += '-shaped'
+        profile += '-optional-shaped' if args.optional_shaped_text else '-shaped'
     if regex_library:
         profile += '-regex'
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out),
@@ -302,7 +312,9 @@ def main():
     info = json.loads((out / 'build-info.json').read_text())
     info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(regex_library),
                              'target': 'wasm32-wasi', 'zig': version}
-    if args.shaped_fonts:
+    if args.optional_shaped_text:
+        info['build_options'].update(CUI_GALLERY_SHAPED_TEXT_OPTIONAL=True, wasi_sdk='34.0')
+    elif args.shaped_fonts:
         info['build_options'].update(CUI_GALLERY_SHAPED_TEXT=True, wasi_sdk='34.0')
         del info['build_options']['zig']
     info['gallery_assets_sha256'] = {prefix + name: digest for name, digest in gallery_assets.items()}

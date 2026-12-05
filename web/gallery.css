@@ -64,3 +64,4 @@ body.home-route aside{display:none}body.home-route.menu-open aside{display:flex;
 @media(max-width:480px){header>.brand{position:relative;min-width:118px;padding-bottom:11px}.version{display:block;position:absolute;left:36px;bottom:0;font-size:7px;line-height:1;max-width:none;overflow:visible;margin:0}#palette-label{max-width:65px}}
 @media(max-width:360px){#palette-label{display:none}.header-actions{gap:7px}}
 @media(max-width:950px){.header-actions>.header-link{display:none}}
+#text-profile{color:var(--accent);text-decoration:underline;text-underline-offset:.18em}

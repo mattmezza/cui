@@ -143,9 +143,19 @@ python scripts/build_web.py --wasi-sdk "$CUI_WASI_SDK" \
 python -m http.server --bind 127.0.0.1 --directory build/shaped-gallery
 ```
 
+For one deployment with both renderers, add `--optional-shaped-text` and put
+Zig 0.16.0 on PATH or pass `--zig`. Theme and TextView show **Try shaped text**
+in this build. The link reloads the preview with `?text=shaped`, which stays
+in the address as you browse. **Use Canvas text** returns to the default.
+If the optional module or a font fails to load, the gallery explains the
+fallback and uses Canvas. The module and all shaped fonts share the
+fingerprinted asset path with the standard runtime, but only load for the
+shaped preview. Its build receipt sets `CUI_GALLERY_SHAPED_TEXT_OPTIONAL`.
+This is a build option. The public Pages workflow still uses Canvas only.
+
 Add `--regex-library "$CUI_WASM_REGEX"` to the build command to enable the
-Unicode regex Input demo in the same WASM module. The build receipt records
-`web-default-icons-shaped-regex` and both provider flags. Use the pinned
+Unicode regex Input demo in each compiled module. A shaped-only build
+records `web-default-icons-shaped-regex` and both provider flags. Use the pinned
 `wasm32-wasip1` archive from the [WASM regex guide](INPUT_REGEX.md#enable-regex-in-the-wasm-gallery).
 
 Visit `http://127.0.0.1:8000/#Theme` and change Letter spacing. Run

@@ -6,6 +6,8 @@
 <body style="margin:0">
 <canvas aria-label="Shaped text sample"></canvas>
 <script type="module">
+import {prepareShapedText} from "./cui_shaped_text.js";
+
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
 let exports;
@@ -68,6 +70,14 @@ try {
     new Uint8Array(exports.memory.buffer, rtlPtr, rtl.byteLength).set(new Uint8Array(rtl));
     exports.probe_init(latinPtr, latin.byteLength, rtlPtr, rtl.byteLength);
     window.probe = {
+        rejectsSmallTile() {
+            const index = Array.from({length: exports.probe_commands()}, (_, i) => i)
+                .find(i => exports.probe_command(i, 0) === 2);
+            const scale = devicePixelRatio;
+            const status = exports.gallery_prepare_shaped_text(index, canvas.width, canvas.height,
+                scale, 0, 0, canvas.width / scale, canvas.height / scale, 1);
+            return status !== 0 && exports.gallery_shaped_text_field(2) === 0;
+        },
         shaping: (sample, spacing) => exports.probe_shaping(sample, spacing),
         rejects: () => Boolean(exports.probe_reject_tracking()),
         snapshot(sample, spacing) {
@@ -79,10 +89,48 @@ try {
             canvas.style.height = `${height}px`;
             canvas.width = width * scale;
             canvas.height = height * scale;
-            const data = new Uint8ClampedArray(exports.memory.buffer, exports.probe_pixels(),
-                                              canvas.width * canvas.height * 4);
-            ctx.putImageData(new ImageData(data, canvas.width, canvas.height), 0, 0);
+            const commands = Array.from({length: exports.probe_commands()}, (_, index) => {
+                const field = n => exports.probe_command(index, n);
+                const type = ['rect', 'border', 'shapedText', 'clipPush', 'clipPop'][field(0)];
+                return {type, bounds: [1, 2, 3, 4].map(field), rgba: [5, 6, 7, 8].map(field)};
+            });
+            const prepared = prepareShapedText(exports, commands, canvas.width, canvas.height, scale);
+            const clips = [];
+            ctx.setTransform(scale, 0, 0, scale, 0, 0);
+            function push(bounds) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(...bounds);
+                ctx.clip();
+            }
+            for (const [index, {type, bounds, rgba}] of commands.entries()) {
+                if (type === 'shapedText') {
+                    for (const _ of clips) ctx.restore();
+                    prepared.draw(index, ctx);
+                    for (const clip of clips) push(clip);
+                } else if (type === 'clipPush') {
+                    clips.push(bounds);
+                    push(bounds);
+                } else if (type === 'clipPop') {
+                    clips.pop();
+                    ctx.restore();
+                } else if (type === 'rect') {
+                    ctx.fillStyle = `rgba(${rgba[0]},${rgba[1]},${rgba[2]},${rgba[3] / 255})`;
+                    ctx.fillRect(...bounds);
+                } else {
+                    throw Error(`Fixture cannot paint ${type}`);
+                }
+            }
             const painted = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const reference = new Uint8Array(exports.memory.buffer, exports.probe_pixels(), painted.length);
+            let delta = 0;
+            for (let i = 0; i < painted.length; i += 4) {
+                const a = painted[i + 3], b = reference[i + 3];
+                delta = Math.max(delta, Math.abs(a - b));
+                for (let channel = 0; channel < 3; ++channel)
+                    delta = Math.max(delta, Math.abs(painted[i + channel] * a - reference[i + channel] * b) / 255);
+            }
+            if (delta > 2) throw Error(`Tile paint differed from software paint by ${delta}`);
             let left = canvas.width, right = 0, red = 0, blue = 0, hash = 2166136261;
             for (let offset = 0; offset < painted.length; offset += 4) {
                 if (painted[offset + 3] < 32) continue;
@@ -94,7 +142,7 @@ try {
                 hash = Math.imul(hash ^ offset ^ (painted[offset + 3] << 24), 16777619);
             }
             return {left: left / scale, right: right / scale, red, blue, hash,
-                    rows: exports.probe_rows(), width, scale};
+                    rows: exports.probe_rows(), bytes: prepared.bytes, width, scale};
         },
         destroy() {
             exports.probe_destroy();

@@ -13,6 +13,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 FIXTURE = Path(__file__).resolve().with_name('shaped_text_fixture')
+TILE_HOST = FIXTURE.parents[2] / 'web/modules/cui_shaped_text.js'
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -50,6 +51,10 @@ def check(page, scale):
     assert narrow['rows'] > wide['rows'] and narrow['width'] == 312 and narrow['right'] < narrow['width']
     page.set_viewport_size({'width': 600, 'height': 360})
     assert snapshot(6, 6) == wide
+    overlap = snapshot(7, 6)
+    assert overlap['rows'] == 2 and 0 < overlap['bytes'] < 560 * 240 * scale * scale * 4 // 6
+    assert page.evaluate('probe.rejectsSmallTile()')
+    assert snapshot(7, 6) == overlap
     page.evaluate('probe.destroy()')
 
 
@@ -62,7 +67,8 @@ def main():
     args = parser.parse_args()
     with TemporaryDirectory(prefix='cui-wasm-shaped-text-') as directory:
         for source, name in ((FIXTURE / 'index.html', 'index.html'), (args.wasm, 'probe.wasm'),
-                             (args.font, 'latin.ttf'), (args.rtl_font, 'rtl.ttf')):
+                             (args.font, 'latin.ttf'), (args.rtl_font, 'rtl.ttf'),
+                             (TILE_HOST, 'cui_shaped_text.js')):
             shutil.copyfile(source, Path(directory) / name)
         with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=directory)) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
@@ -82,7 +88,7 @@ def main():
             finally:
                 server.shutdown()
                 thread.join()
-    print('PASS: WASM tracking, clusters, carets, selection, reflow and Canvas pixels at DPR 1 and 2')
+    print('PASS: WASM tracking, clusters, carets, selection, reflow and clipped text tiles at DPR 1 and 2')
 
 
 if __name__ == '__main__':

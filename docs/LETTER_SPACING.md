@@ -41,7 +41,8 @@ The capability does not guarantee that a particular font covers the text.
 | --- | --- |
 | Native HarfBuzz + Bidi, software, SDL_Renderer, SDL_GPU and Sokol GLCORE | Supported |
 | Native build without Bidi | Unavailable |
-| Canvas gallery provider | Unavailable |
+| Default Canvas gallery provider | Unavailable |
+| Opt-in shaped WASM gallery | Supported with the supplied fonts |
 
 The native bridge host configures the capability. Retained C sets the spacing
 with `cui_bridge_set_text_defaults_v2` and
@@ -62,16 +63,17 @@ zero, boolean submission/drawing returns false, and void text helpers submit
 nothing. Prefer boolean paragraph/contextual APIs when failure matters. Invalid
 values return the existing invalid/failure result. No provider silently counts
 UTF-8 bytes, draws individual characters or substitutes solid default text.
-The gallery leaves this capability disabled. Its headless Chromium probe
+The default gallery leaves this capability disabled. Its headless Chromium probe
 measured an extra 5 px on a single Latin glyph with `letterSpacing = "5px"`,
 while the Arabic sample kept its original width. The default `TextMetrics`
 interface exposes whole-run measurements. CUI needs cluster positions as
 well as the same trailing-edge rule in both layout and paint.
 [HTML canvas text metrics](https://html.spec.whatwg.org/multipage/canvas.html#textmetrics)
 
-The optional [WASM shaping fixture](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
-exercises the shared native provider in Chromium using CUI software pixels.
-It is a development test separate from the gallery provider.
+The optional [shaped WASM gallery](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
+measures, wraps and positions text with the native provider. Theme exposes a
+Letter spacing control and copyable C. The companion browser fixture checks
+tracking geometry and compares composited glyph tiles with the software renderer.
 
 ## Shaping and negative values
 

@@ -4,6 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {canvasParagraphDirection,paintGradientText} from "./modules/cui_text_paint.js";
+import {prepareShapedText} from "./modules/cui_shaped_text.js";
 import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,windowDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,disclosureScopedUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {badgeLabelUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
@@ -18,6 +19,7 @@ import {themeTypographySnippet,notoSansFamily,notoSansCondensedFamily} from "./m
 
 const galleryAsset = name => new URL(name, import.meta.url);
 let shadowRenderer;
+let shapedFonts=false;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
 const $ = id => document.getElementById(id);
@@ -781,7 +783,13 @@ textLineHeightControl.id='text-line-height';textLineHeightControl.setAttribute('
 textLineHeightControl.hidden=true;
 for(const [value,label] of [['0','Default line height'],['1','Tight · 1×'],['1.5','Relaxed · 1.5×'],['2','Loose · 2×']])
  textLineHeightControl.add(new Option(label,value));
-textPaintControl.after(textAlignmentControl,textWrapControl,textLineHeightControl);
+const textTrackingControl=document.createElement('select');
+textTrackingControl.id='text-tracking';
+textTrackingControl.setAttribute('aria-label','Letter spacing');
+textTrackingControl.hidden=true;
+for(const [value,label] of [['0','Natural spacing'],['-0.5','Tight · −0.5px'],['1','Wide · 1px'],['3','Wider · 3px'],['6','Display · 6px']])
+ textTrackingControl.add(new Option(label,value));
+textPaintControl.after(textAlignmentControl,textWrapControl,textLineHeightControl,textTrackingControl);
 // Preserve the C weight IDs when mapping to the browser's numeric scale.
 const textWeights = [
  [400,'NORMAL'], [500,'MEDIUM'], [600,'SEMIBOLD'], [700,'BOLD'],
@@ -817,6 +825,7 @@ for(const [id,name] of Object.entries(bundledTextFamilies)){
  },()=>{});
 }
 function loadWidthDemoFont(){
+ if(shapedFonts)return;
  if(textFamilyControl.querySelector(`option[value="${notoSansFamily}"]`))return;
  const regular=addTextFamily(notoSansFamily,'Noto Sans');
  const condensed=addTextFamily(notoSansCondensedFamily,'Noto Sans Condensed');
@@ -840,7 +849,7 @@ function typographyUsage(){
  const weight='CUI_TEXT_WEIGHT_'+(textWeights[Number($('text-weight').value)]?.[1]??'NORMAL');
  const usage=themeTypographySnippet(Number(textFamilyControl.value),Number($('text-size').value),
                                     weight,$('text-italic').checked,textPaintControl.value,textAlignmentControl.value,
-                                    Number(textLineHeightControl.value),textWrapControl.value);
+                                    Number(textLineHeightControl.value),textWrapControl.value,Number(textTrackingControl.value));
  if($('snippet').textContent!==usage)$('snippet').textContent=usage;
 }
 
@@ -1692,7 +1701,8 @@ function fatal(error){$('preview-note').textContent=`Browser preview unavailable
 function wasiImports(){
  return {
   proc_exit:code=>{throw new Error(`CUI exited ${code}`)},
-  fd_close:()=>8,fd_seek:()=>8,fd_fdstat_get:()=>8,
+  fd_close:()=>8,fd_seek:()=>8,fd_fdstat_get:()=>8,fd_fdstat_set_flags:()=>8,
+  fd_read:()=>8,fd_prestat_get:()=>8,fd_prestat_dir_name:()=>8,path_open:()=>8,
   fd_write:(fd,iovs,count,written)=>{const dv=new DataView(wasm.memory.buffer);let size=0;for(let i=0;i<count;i++){size+=dv.getUint32(iovs+i*8+4,true);}dv.setUint32(written,size,true);return 0;},
   environ_sizes_get:(count,bytes)=>{const dv=new DataView(wasm.memory.buffer);dv.setUint32(count,0,true);dv.setUint32(bytes,0,true);return 0;},
   environ_get:()=>0,
@@ -2112,6 +2122,8 @@ function render(){
  const paragraphTypography=typographyPaint===1||typographyPaint>=3;
  textAlignmentControl.hidden=textWrapControl.hidden=!typographyPreview||!paragraphTypography;
  textLineHeightControl.hidden=!typographyPreview||typographyPaint===2;
+ textTrackingControl.hidden=!typographyPreview||!shapedFonts;
+ wasm.gallery_typography_tracking?.(Number(textTrackingControl.value));
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),
   Number($('text-weight').value),Number($('text-italic').checked),typographyPaint,Number(textAlignmentControl.value),
   textLineHeightControl.hidden?0:Number(textLineHeightControl.value),Number(textWrapControl.value));
@@ -2197,7 +2209,7 @@ cui_end_box(ui);`:content;
  const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||
    checkboxGradient||switchGradient||toggleGradient||radioGradient||sliderGradient||progressGradient||
    (story===stories.Command&&$('command-surface-style').checked);
- const scale=backgroundFrame?Math.fround(dpr):dpr;
+ const scale=backgroundFrame||shapedFonts?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale);
  let physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -2220,6 +2232,7 @@ cui_end_box(ui);`:content;
   const type=wasm.gallery_command(i,0);
   if(type===CUI_BACKGROUND_COMMAND&&backgroundFrame)return {type:'background'};
   if(!Number.isInteger(type)||type<0||type>8)throw Error('Unsupported CUI draw command');
+  if(shapedFonts&&type===2)return {type:'shapedText'};
   if(type===6){
    const n=wasm.gallery_command(i,71);
    if(!Number.isSafeInteger(n)||n<=0||n%3||n>262144-meshVertices)throw Error('CUI mesh vertex capacity');
@@ -2233,6 +2246,7 @@ cui_end_box(ui);`:content;
  const prepared=shadowRenderer.prepare(commands,ctx,width,height);
  const meshes=meshRenderer.prepare(commands,ctx,width,height);
  const backgrounds=backgroundFrame?prepareBackgrounds(wasm,commands,physicalWidth,physicalHeight,scale):null;
+ const shaped=shapedFonts?prepareShapedText(wasm,commands,physicalWidth,physicalHeight,scale):null;
  if(backgroundFrame)backgroundCanvas??=new OffscreenCanvas(1,1);
  else backgroundCanvas=null;
  const destination=backgroundCanvas??canvas;
@@ -2253,11 +2267,11 @@ cui_end_box(ui);`:content;
   const f=n=>wasm.gallery_command(i,n);const type=f(0),x=f(1),y=f(2),w=f(3),h=f(4);
   if(type===3){paint.save();paint.beginPath();paint.rect(x,y,w,h);paint.clip();clips.push([x,y,w,h]);continue;}
   if(type===4){if(clips.length){paint.restore();clips.pop();}continue;}
-  if(type===6||type===7||type===8||type===CUI_BACKGROUND_COMMAND){
+  if(type===6||type===7||type===8||type===CUI_BACKGROUND_COMMAND||(type===2&&shaped)){
    // Prepared physical masks own clipping; a fractional browser
    // clip would incorrectly trim covered boundary pixels.
    for(let n=0;n<clips.length;n++)paint.restore();
-   (type===CUI_BACKGROUND_COMMAND?backgrounds:type===6?meshes:prepared).draw(i,paint,{unclipped:true});
+   (type===CUI_BACKGROUND_COMMAND?backgrounds:type===6?meshes:type===2?shaped:prepared).draw(i,paint,{unclipped:true});
    for(const bounds of clips){paint.save();paint.beginPath();paint.rect(...bounds);paint.clip();}
    continue;
   }
@@ -2938,6 +2952,8 @@ function selectComponent(){
  textAlignmentControl.hidden=true;textAlignmentControl.value='-1';
  textWrapControl.hidden=true;textWrapControl.value='0';
  textLineHeightControl.hidden=true;textLineHeightControl.value='0';
+ textTrackingControl.hidden=true;textTrackingControl.value='0';
+ if(shapedFonts){$('text-weight').hidden=true;$('text-italic-control').hidden=true;}
  $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Slider','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel','Clipboard'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
@@ -3435,7 +3451,7 @@ async function copyCode(button,code){
 $('copy-install').addEventListener('click',()=>copyCode($('copy-install'),$('install-code').textContent));
 $('choice-typography').addEventListener('change',requestFrame);
 $('copy-quickstart').addEventListener('click',()=>copyCode($('copy-quickstart'),$('quickstart-code').textContent));
-for(const control of [textPaintControl,textAlignmentControl,textWrapControl,textLineHeightControl])
+for(const control of [textPaintControl,textAlignmentControl,textWrapControl,textLineHeightControl,textTrackingControl])
  control.addEventListener('change',requestFrame);
 $('copy-snippet').addEventListener('click',()=>copyCode($('copy-snippet'),$('snippet').textContent));
 $('theme').addEventListener('change',()=>{const mode=$('theme').value;themeChoice=mode==='3'?'system':mode==='2'?'high-contrast':mode==='1'?darkDefault:lightDefault;syncTheme();});
@@ -3481,11 +3497,37 @@ $('date-typography').addEventListener('change',requestFrame);
 $('date-display-pattern').addEventListener('change',requestFrame);
 $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>{const open=document.body.classList.toggle('menu-open');if(open&&document.body.classList.contains('home-route')&&innerWidth>700)$('search').focus();};new ResizeObserver(requestFrame).observe(canvas);
 window.addEventListener('resize',()=>{if(selected?.name==='DatePicker')requestFrame();});
+async function installShapedFonts(){
+ if(!wasm.gallery_install_fonts)return;
+ const fonts=await Promise.all(['regular','mono','arabic'].map(async name=>{
+  const response=await fetch(galleryAsset(`assets/fonts/shaped-${name}.ttf`));
+  if(!response.ok)throw Error(`Cannot load the ${name} gallery font`);
+  const bytes=await response.arrayBuffer();
+  if(!bytes.byteLength||bytes.byteLength>4*1024*1024)throw Error(`Invalid ${name} gallery font size`);
+  return bytes;
+ }));
+ const pointers=[];
+ try{
+  for(const bytes of fonts){
+   const pointer=wasm.malloc(bytes.byteLength);
+   if(!pointer)throw Error('Cannot allocate gallery font storage');
+   pointers.push(pointer);
+   new Uint8Array(wasm.memory.buffer,pointer,bytes.byteLength).set(new Uint8Array(bytes));
+  }
+  if(!wasm.gallery_install_fonts(...fonts.flatMap((font,i)=>[pointers[i],font.byteLength])))
+   throw Error('Cannot initialize gallery shaping fonts');
+ }catch(error){
+  for(const pointer of pointers)wasm.free(pointer);
+  throw error;
+ }
+ shapedFonts=true;
+ textFamilyControl.replaceChildren(new Option('Regular face','0'),new Option('Monospace face','3'));
+}
 try{
  const [response,data,docs,presets]=await Promise.all([fetch(galleryAsset('gallery.wasm')),fetch(galleryAsset('catalog.json'),{cache:'no-cache'}).then(r=>r.json()),fetch(galleryAsset('docs.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch(galleryAsset('themes.json'),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
  const module=await WebAssembly.compile(await response.arrayBuffer());
  const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{setCanvasFont(ctx,size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{setCanvasFont(ctx,size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
- const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');
+ const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();await installShapedFonts();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');
  let saved;try{saved=localStorage.getItem('cui.theme');}catch{}themeChoice=saved==='system'||saved==='high-contrast'||themes.some(theme=>theme.id===saved)?saved:'system';buildPaletteMenu();syncTheme();
  const regexOption=$('input-mode').querySelector('option[value="9"]');regexOption.disabled=!wasm.gallery_regex_available();regexOption.textContent=regexOption.disabled?'Unicode letters · regex (unavailable)':'Unicode letters · regex';
  window.cuiGallery={exports:wasm,stories,catalog,documents,themes,video:videoHost,render,shadowStats:()=>shadowRenderer.stats(),get themeChoice(){return themeChoice;}};$('home-story-count').textContent=String(Object.keys(stories).length);route();

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_software.h"
+#include "cui_shaped_text_bridge.h"
 #include <assert.h>
 #include <math.h>
 #include <stdint.h>
@@ -18,6 +19,7 @@ static cui_font *font, *arabic;
 static cui_context *ui;
 static cui_software *software;
 static cui_draw_list_v2 frame;
+static cui_canvas_text_tile tile;
 
 void probe_init(const unsigned char *latin, size_t latin_size, const unsigned char *rtl,
                 size_t rtl_size) {
@@ -107,24 +109,65 @@ bool probe_reject_tracking(void) {
            !sentinel;
 }
 
+static void render_overlap(unsigned width, float spacing) {
+    static const cui_text_gradient_stop stops[] = {{0, {150, 12, 30, 255}},
+                                                   {1, {20, 70, 200, 255}}};
+    static cui_draw_command_v2 commands[8];
+    const cui_draw_command clipped[] = {
+        {.type = CUI_DRAW_RECT, .bounds = {0, 0, width, height}, .color = {248, 243, 238, 255}},
+        {.type = CUI_DRAW_CLIP_PUSH, .bounds = {13.25f, 16.75f, 210, 35}},
+        {.type = CUI_DRAW_CLIP_PUSH, .bounds = {24.25f, 22.25f, 105.5f, 21.25f}},
+        {.type = CUI_DRAW_TEXT,
+         .bounds = {12, 10, 180, 48},
+         .font_size = size,
+         .text_style = {.letter_spacing = spacing},
+         .text = cui_string("A سلام 123 B"),
+         .text_paint =
+             {.kind = CUI_TEXT_PAINT_LINEAR, .x0 = 12, .x1 = 192, .stops = stops, .stop_count = 2}},
+        {.type = CUI_DRAW_RECT, .bounds = {52, 28, 22, 10}, .color = {40, 160, 65, 255}},
+        {.type = CUI_DRAW_CLIP_POP},
+        {.type = CUI_DRAW_CLIP_POP},
+        {.type = CUI_DRAW_TEXT,
+         .bounds = {12, 62, 180, 48},
+         .font_size = size,
+         .text_style = {.letter_spacing = spacing},
+         .text = cui_string("fi AB"),
+         .color = {50, 110, 180, 170}},
+    };
+    for (size_t i = 0; i < sizeof clipped / sizeof *clipped; ++i)
+        commands[i] = (cui_draw_command_v2){.kind = clipped[i].type, .payload.legacy = clipped[i]};
+    frame = (cui_draw_list_v2){.header_size = sizeof frame,
+                               .abi_version = CUI_DRAW_ABI_V2,
+                               .command_stride = sizeof *commands,
+                               .commands = commands,
+                               .count = sizeof commands / sizeof *commands,
+                               .width = width,
+                               .height = height,
+                               .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1};
+}
+
 bool probe_render(unsigned sample, unsigned width, unsigned scale, float spacing) {
-    if (sample >= sizeof samples / sizeof *samples || width < 96 || width > 600 || scale < 1 ||
-        scale > 2)
+    const unsigned overlap = sizeof samples / sizeof *samples;
+    if (sample > overlap || width < 96 || width > 600 || scale < 1 || scale > 2)
         return false;
     assert(cui_software_resize(software, width * scale, height * scale));
     cui_software_v2_info info = {.size = sizeof info};
     assert(cui_software_query_v2(software, &info) == CUI_OK);
-    const cui_frame_v2_options settings = {.size = sizeof settings, .support = info.draw};
-    assert(cui_begin_frame_v2(ui, width, height, 0, &settings));
-    cui_begin_box(ui, 1, (cui_box){.width = width, .padding = 12});
-    const cui_str text = cui_string(samples[sample]);
-    const cui_text_color_span ink = {0, 1, {20, 100, 220, 255}};
-    assert(cui_text_paragraph_colored(ui, text, size, (cui_color){200, 40, 20, 255}, 42,
-                                      (cui_text_style){.letter_spacing = spacing}, sample == 6,
-                                      text.length > 1 && sample != 4 ? &ink : NULL,
-                                      text.length > 1 && sample != 4 ? 1 : 0));
-    cui_end_box(ui);
-    assert(cui_end_frame_v2(ui, &frame));
+    if (sample == overlap) {
+        render_overlap(width, spacing);
+    } else {
+        const cui_frame_v2_options settings = {.size = sizeof settings, .support = info.draw};
+        assert(cui_begin_frame_v2(ui, width, height, 0, &settings));
+        cui_begin_box(ui, 1, (cui_box){.width = width, .padding = 12});
+        const cui_str text = cui_string(samples[sample]);
+        const cui_text_color_span ink = {0, 1, {20, 100, 220, 255}};
+        assert(cui_text_paragraph_colored(ui, text, size, (cui_color){200, 40, 20, 255}, 42,
+                                          (cui_text_style){.letter_spacing = spacing}, sample == 6,
+                                          text.length > 1 && sample != 4 ? &ink : NULL,
+                                          text.length > 1 && sample != 4 ? 1 : 0));
+        cui_end_box(ui);
+        assert(cui_end_frame_v2(ui, &frame));
+    }
     info.defaults.scale_x = info.defaults.scale_y = scale;
     return cui_software_render_v2(software, &frame, (cui_color){0}, &info.defaults) == CUI_OK;
 }
@@ -140,7 +183,37 @@ const unsigned char *probe_pixels(void) {
     return cui_software_pixels(software, NULL, NULL);
 }
 
+size_t probe_commands(void) {
+    return frame.count;
+}
+
+float probe_command(size_t index, unsigned field) {
+    assert(index < frame.count && field < 9);
+    const cui_draw_command *c = &frame.commands[index].payload.legacy;
+    const float data[] = {c->type,    c->bounds.x, c->bounds.y, c->bounds.w, c->bounds.h,
+                          c->color.r, c->color.g,  c->color.b,  c->color.a};
+    return data[field];
+}
+
+int gallery_prepare_shaped_text(size_t index, unsigned width, unsigned height_pixels, float scale,
+                                double left, double top, double right, double bottom,
+                                size_t limit) {
+    const cui_draw_command *c = index < frame.count ? &frame.commands[index].payload.legacy : NULL;
+    return cui_canvas_text_prepare(&tile, font, c, width, height_pixels, scale, left, top, right,
+                                   bottom, limit);
+}
+
+unsigned gallery_shaped_text_field(unsigned field) {
+    const unsigned data[] = {tile.x, tile.y, tile.width, tile.height};
+    return field < sizeof data / sizeof *data ? data[field] : 0;
+}
+
+const unsigned char *gallery_shaped_text_pixels(void) {
+    return tile.pixels;
+}
+
 void probe_destroy(void) {
+    cui_canvas_text_release(&tile);
     cui_software_destroy(software);
     cui_destroy(ui);
     cui_font_close(font);

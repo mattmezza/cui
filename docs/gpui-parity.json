@@ -13057,6 +13057,16 @@
           "scope": "Headless Chromium compares glyph pixels with RTL and LTR references across soft wrapping, U+2028, hard breaks and a leading isolate. Canvas retains Core's physical alignment and shapes each visible line independently. Full contextual line shaping, cluster tracking and contextual editor geometry remain open."
         },
         {
+          "name": "opt-in shaped WASM gallery letter spacing",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_shaped_gallery.py",
+            "tests/web/test_shaped_text_wasm.py",
+            "docs/LETTER_SPACING.md"
+          ],
+          "scope": "CUI extension. The local WASI SDK profile uses explicit faces and the native provider for shaped advances and pixels. Headless Chromium verifies Theme tracking and mixed-direction gradients and Button V2 compositing. The default Pages profile still uses Canvas fonts."
+        },
+        {
           "name": "measurement-only paragraph wrap keeps a kerned word that fits",
           "status": "tested",
           "evidence": [

@@ -27,6 +27,9 @@ static unsigned page_touch_cancels;
 #include "cui/cui_dropdown_button_metadata.h"
 #include "cui/cui_dropdown_button_styles.h"
 #include "cui/cui_scroll_events.h"
+#ifdef CUI_GALLERY_SHAPED_TEXT
+#include "modules/cui_shaped_text_bridge.h"
+#endif
 #ifdef CUI_GALLERY_REGEX
 #include "cui/cui_regex.h"
 #endif
@@ -260,6 +263,13 @@ static int typography_paint_mode;
 static int typography_alignment = -1;
 static float typography_line_height_ratio;
 static cui_text_wrap_mode typography_wrap;
+static float typography_tracking;
+#ifdef CUI_GALLERY_SHAPED_TEXT
+void gallery_typography_tracking(float value) {
+    if (isfinite(value) && value >= -.5f && value <= 6)
+        typography_tracking = value;
+}
+#endif
 static const char typography_title[] = "WiiW: Build with CUI";
 static const char typography_mixed_text[] =
     u8"\u0645\u0631\u0627\u062C\u0639\u0629 CUI release notes and workspace settings"
@@ -4314,6 +4324,35 @@ static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float wid
     return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};
 }
 
+#ifdef CUI_GALLERY_SHAPED_TEXT
+static cui_font *gallery_font;
+static cui_canvas_text_tile gallery_text_tile;
+
+/* The browser owns the three immutable buffers for the module lifetime.
+ * Install all faces together before initializing the layout context. */
+int gallery_install_fonts(const void *regular_bytes, size_t regular_size, const void *mono_bytes,
+                          size_t mono_size, const void *arabic_bytes, size_t arabic_size) {
+    const size_t face_limit = 4u * 1024 * 1024;
+    if (gallery_font || ui || regular_size > face_limit || mono_size > face_limit ||
+        arabic_size > face_limit)
+        return 0;
+    cui_font *regular = cui_font_open_memory(regular_bytes, regular_size);
+    cui_font *mono = cui_font_open_memory(mono_bytes, mono_size);
+    cui_font *arabic = cui_font_open_memory(arabic_bytes, arabic_size);
+    if (!regular || !mono || !arabic || !cui_font_set_fallbacks(regular, &arabic, 1) ||
+        !cui_font_set_missing_glyph_policy(regular, CUI_FONT_MISSING_GLYPH_PLACEHOLDER) ||
+        !cui_font_set_style(regular, (cui_text_style){.monospace = true}, mono) ||
+        !cui_font_set_style(regular, (cui_text_style){.family = 3}, mono) ||
+        !cui_font_set_style(regular, (cui_text_style){.family = 5}, mono)) {
+        cui_font_close(regular);
+        cui_font_close(mono);
+        cui_font_close(arabic);
+        return 0;
+    }
+    gallery_font = regular;
+    return 1;
+}
+#else
 static cui_size measure(void *user, cui_str text, float size) {
     (void)user;
     return (cui_size){host_measure(text.data, text.length, size), size * 1.25f};
@@ -4344,6 +4383,7 @@ static bool measure_line_baseline(void *user, cui_str text, float size, float li
     *out = (height - metrics.ascent - metrics.descent) * .5f + metrics.ascent;
     return true;
 }
+#endif
 int gallery_font_metrics(float size, int weight, int italic, int monospace, float *out) {
     if (!out)
         return 0;
@@ -4558,6 +4598,10 @@ float gallery_app_stat(int field) {
 int gallery_init(void) {
     if (ui)
         return 1;
+#ifdef CUI_GALLERY_SHAPED_TEXT
+    if (!gallery_font)
+        return 0;
+#endif
     if (!cui_color_entry_init(&color_entry, (cui_color_entry_value){true, chosen_color}))
         return 0;
     if (cui_color_hsla_entry_init(&color_popup.entry, (cui_color_hsla_value){0}) !=
@@ -4664,11 +4708,26 @@ int gallery_init(void) {
                                  .max_elements = 512,
                                  .max_commands = 2048,
                                  .frame_bytes = 65536,
+#ifdef CUI_GALLERY_SHAPED_TEXT
+                                 .measure_user = gallery_font,
+                                 .measure = cui_font_measure,
+                                 .measure_styled = cui_font_measure_styled,
+                                 .font_metrics = cui_font_get_metrics,
+                                 .text_geometry = cui_font_text_geometry,
+                                 .text_geometry_line = cui_font_text_geometry_line,
+                                 .text_capabilities = cui_font_text_capabilities()
+#else
                                  .measure = measure,
                                  .measure_styled = measure_styled,
-                                 .font_metrics = measure_font_metrics});
+                                 .font_metrics = measure_font_metrics
+#endif
+    });
     if (ui) {
+#ifdef CUI_GALLERY_SHAPED_TEXT
+        cui_set_text_line_baseline_provider(ui, cui_font_text_line_baseline);
+#else
         cui_set_text_line_baseline_provider(ui, measure_line_baseline);
+#endif
         (void)cui_set_edit_clipboard(ui, &gallery_edit_clipboard);
         (void)cui_set_text_input_value_capacity_v1(ui, 4096);
     }
@@ -7867,7 +7926,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                       .clip = true});
         const cui_text_style typography_style = {.family = typography_family,
                                                  .weight = (cui_text_weight)typography_weight,
-                                                 .italic = typography_italic};
+                                                 .italic = typography_italic,
+                                                 .letter_spacing = typography_tracking};
         const cui_text_gradient_stop stops[] = {{0, {244, 40, 90, 255}}, {1, {30, 90, 250, 255}}};
         const cui_text_paint gradient = {
             .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
@@ -7905,7 +7965,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 ui, (cui_text_defaults_v2){
                         .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_FAMILY |
                                   CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
-                                  CUI_TEXT_DEFAULT_LINE_HEIGHT,
+                                  CUI_TEXT_DEFAULT_LINE_HEIGHT | CUI_TEXT_DEFAULT_LETTER_SPACING,
                         .font_size = typography_size,
                         .line_height = line_height,
                         .style = typography_style});
@@ -10018,7 +10078,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         size_t length = strlen(clipboard_status);
         memcpy(preview, clipboard_status, length + 1);
         bool shortened = false;
-        while (length && host_measure(preview, length, t.font_size) > width - 68) {
+        while (length &&
+               cui_measure_text(ui, (cui_str){preview, length}, t.font_size).width > width - 68) {
             shortened = true;
             length--;
             while (length && ((unsigned char)preview[length] & 0xc0) == 0x80)
@@ -10655,6 +10716,23 @@ static const cui_draw_command *gallery_legacy_command(unsigned i) {
                ? &v->payload.legacy
                : NULL;
 }
+#ifdef CUI_GALLERY_SHAPED_TEXT
+int gallery_prepare_shaped_text(unsigned index, unsigned width, unsigned height, float scale,
+                                double left, double top, double right, double bottom,
+                                size_t limit) {
+    return cui_canvas_text_prepare(&gallery_text_tile, gallery_font, gallery_legacy_command(index),
+                                   width, height, scale, left, top, right, bottom, limit);
+}
+unsigned gallery_shaped_text_field(unsigned field) {
+    const unsigned data[] = {gallery_text_tile.x, gallery_text_tile.y, gallery_text_tile.width,
+                             gallery_text_tile.height};
+    return field < sizeof data / sizeof *data ? data[field] : 0;
+}
+const unsigned char *gallery_shaped_text_pixels(void) {
+    return gallery_text_tile.pixels;
+}
+#endif
+
 static unsigned char *gallery_background_pixels;
 static size_t gallery_background_capacity;
 static cui_background_prepared_query gallery_background_raster;

@@ -8,8 +8,8 @@ function gradientPaintSnippet(perLine=false){
 cui_text_paint paint = {.kind = CUI_TEXT_PAINT_LINEAR, .${perLine?'y1':'x1'} = 1,
     .anchor = CUI_TEXT_ANCHOR_${perLine?'LINE':'BLOCK'}, .stops = stops, .stop_count = 2};`;
 }
-export function themeTypographySnippet(family,size,weight,italic,paint,align,lineHeightRatio=0,wrapValue='0'){
- const style=`{.family = ${family}, .weight = ${weight}, .italic = ${italic}}`;
+export function themeTypographySnippet(family,size,weight,italic,paint,align,lineHeightRatio=0,wrapValue='0',tracking=0){
+ const style=`{.family = ${family}, .weight = ${weight}, .italic = ${italic}${tracking?`, .letter_spacing = ${tracking}`:''}}`;
  const alignment='CUI_TEXT_ALIGN_'+(['LEFT','CENTER','RIGHT','START','END'][align]??(paint==='5'?'CENTER':'LEFT'));
  const wrap='CUI_TEXT_WRAP_'+(['WORDS','NONE','ANYWHERE'][wrapValue]??'WORDS');
  const lineHeight=size*(lineHeightRatio||(paint==='5'?1.75:1.25));
@@ -30,7 +30,7 @@ bool ok = cui_text_paragraph(ui, cui_string("WiiW: Build with CUI"),
 cui_begin_box(ui, id, (cui_box){.width = -1});
 cui_set_text_defaults_v2(ui, (cui_text_defaults_v2){
     .fields = CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT | CUI_TEXT_DEFAULT_ITALIC |
-              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT,
+              CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT${tracking?' |\n              CUI_TEXT_DEFAULT_LETTER_SPACING':''},
     .style = ${style},
     .font_size = ${size}, .line_height = ${lineHeight}});
 cui_label(ui, &theme, cui_string("WiiW: Build with CUI"));

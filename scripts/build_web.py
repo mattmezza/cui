@@ -85,17 +85,23 @@ def versioned_index(template, header):
         raise ValueError('Expected one web version placeholder')
     return template.replace('__CUI_VERSION__', html.escape(public_version(header), quote=True))
 
+SHAPED_FONTS = ['assets/fonts/shaped-regular.ttf', 'assets/fonts/shaped-mono.ttf',
+                'assets/fonts/shaped-arabic.ttf']
+SHAPED_EXPORTS = ['gallery_install_fonts', 'gallery_typography_tracking',
+                  'gallery_prepare_shaped_text', 'gallery_shaped_text_field',
+                  'gallery_shaped_text_pixels']
+
 GALLERY_DATA = ('catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json')
 
 
-def write_gallery_bundle(out, index, javascript):
+def write_gallery_bundle(out, index, javascript, extra_assets=()):
     """Publish one immutable URL prefix for a self-contained gallery runtime."""
     (out / 'gallery.js').write_text(javascript, encoding='utf-8', newline='\n')
     modules = [path.relative_to(out).as_posix() for path in sorted((out / 'modules').rglob('*.js'))]
     fonts = ['assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2',
              'assets/fonts/noto-sans-variable.woff2']
     names = ['gallery.css', 'gallery.js', 'secure_input.js', 'gallery.wasm',
-             *modules, *fonts, *GALLERY_DATA]
+             *modules, *fonts, *extra_assets, *GALLERY_DATA]
     hashes = {name: hashlib.sha256((out / name).read_bytes()).hexdigest() for name in names}
     fingerprint = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode('utf-8')).hexdigest()
     prefix = f'gallery-assets/{fingerprint[:16]}/'
@@ -108,28 +114,68 @@ def write_gallery_bundle(out, index, javascript):
     (out / 'index.html').write_text(index, encoding='utf-8', newline='\n')
     return prefix, hashes
 
+def build_shaped_gallery(out, sdk, font_directory):
+    fonts = [font_directory / Path(name).name.removeprefix('shaped-') for name in SHAPED_FONTS]
+    for font in fonts:
+        if not font.is_file() or not 0 < font.stat().st_size <= 4 * 1024 * 1024:
+            raise ValueError(f'Expected an explicit font file of at most 4 MiB: {font}')
+    font_notices = (font_directory / 'LICENSE.txt').read_text(encoding='utf-8').strip()
+    if not font_notices:
+        raise ValueError('Supply the font licenses and notices in --shaped-fonts/LICENSE.txt')
+    version = (sdk / 'VERSION').read_text(encoding='utf-8').splitlines()
+    if not version or version[0] != '34.0':
+        raise ValueError('The shaped gallery requires WASI SDK 34.0')
+    toolchain = (sdk / 'share/cmake/wasi-sdk-p1.cmake').resolve(strict=True)
+    build = ROOT / 'build/gallery-shaped-wasm'
+    subprocess.run(['cmake', '-S', str(ROOT / 'web/shaped_gallery'), '-B', str(build), '-G', 'Ninja',
+                    f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', '-DCMAKE_BUILD_TYPE=MinSizeRel',
+                    '-DCUI_GALLERY_SOURCES=' + ';'.join(SOURCES),
+                    '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS)], check=True)
+    subprocess.run(['cmake', '--build', str(build), '--target', 'gallery', '-j', '2'], check=True)
+    shutil.copyfile(build / 'gallery.wasm', out / 'gallery.wasm')
+    for source, name in zip(fonts, SHAPED_FONTS):
+        destination = out / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+    notices = [(name, (build / 'licenses' / f'{name}.txt').read_text(encoding='utf-8'))
+               for name in ('FreeType', 'HarfBuzz', 'SheenBidi')]
+    notices[0] = ('FreeType', 'This software is based in part on the work of the FreeType Team.\n\n'
+                  + notices[0][1])
+    notices.append(('Shaped gallery fonts', font_notices))
+    return ''.join(f'\n\n{name}\n{"=" * len(name)}\n{license_text}\n' for name, license_text in notices)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', type=Path, default=ROOT / 'build/web')
     p.add_argument('--zig', default='zig')
     p.add_argument('--regex-library', type=Path, help='Optional compiled wasm32-wasip1 libcui_regex.a; default needs no Rust/archive')
+    p.add_argument('--shaped-fonts', type=Path, help='Opt in with regular.ttf, mono.ttf, arabic.ttf and LICENSE.txt')
+    p.add_argument('--wasi-sdk', type=Path, help='Unpacked WASI SDK 34 for the shaped-font profile')
     args = p.parse_args()
-    version = subprocess.check_output([args.zig, 'version'], text=True).strip()
-    if version != '0.16.0':
-        raise RuntimeError(f'Expected Zig 0.16.0, found {version}')
-    regex_link = []
-    if args.regex_library:
-        library = args.regex_library.resolve(strict=True)
-        if not library.is_file():
-            raise ValueError('regex library must be a compiled archive file')
-        regex_link = ['-DCUI_GALLERY_REGEX=1', str(library)]
+    if bool(args.shaped_fonts) != bool(args.wasi_sdk) or (args.shaped_fonts and args.regex_library):
+        p.error('Shaped fonts require --wasi-sdk and a build without --regex-library')
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    subprocess.run([args.zig, 'cc', '-target', 'wasm32-wasi', '-mexec-model=reactor',
-        '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
-        '-I', str(ROOT / 'include'), '-I', str(ROOT / 'third_party/clay'),
-        *[str(ROOT / s) for s in SOURCES], *regex_link, '-lm', '-Wl,-z,stack-size=8388608',
-        *[f'-Wl,--export={s}' for s in EXPORTS], '-o', str(out / 'gallery.wasm')], check=True)
+    shaping_notices = ''
+    version = None
+    if args.shaped_fonts:
+        shaping_notices = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts)
+    else:
+        version = subprocess.check_output([args.zig, 'version'], text=True).strip()
+        if version != '0.16.0':
+            raise RuntimeError(f'Expected Zig 0.16.0, found {version}')
+        regex_link = []
+        if args.regex_library:
+            library = args.regex_library.resolve(strict=True)
+            if not library.is_file():
+                raise ValueError('regex library must be a compiled archive file')
+            regex_link = ['-DCUI_GALLERY_REGEX=1', str(library)]
+        subprocess.run([args.zig, 'cc', '-target', 'wasm32-wasi', '-mexec-model=reactor',
+            '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
+            '-I', str(ROOT / 'include'), '-I', str(ROOT / 'third_party/clay'),
+            *[str(ROOT / s) for s in SOURCES], *regex_link, '-lm', '-Wl,-z,stack-size=8388608',
+            *[f'-Wl,--export={s}' for s in EXPORTS], '-o', str(out / 'gallery.wasm')], check=True)
     shutil.copytree(ROOT / 'web/modules', out / 'modules', dirs_exist_ok=True)
     shutil.copytree(ROOT / 'web/assets', out / 'assets', dirs_exist_ok=True)
     for name in ['gallery.css', 'secure_input.js']:
@@ -186,7 +232,9 @@ def main():
     settings_workspaces = model + '\n' + example.split('#include "workspace_pages.h"\n', 1)[1]
     javascript = javascript.replace("'__CUI_SETTINGS_WORKSPACE_EXAMPLE__'", json.dumps(settings_workspaces))
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
-    subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out), '--profile', 'web-default-icons' + ('-regex' if args.regex_library else '')], check=True)
+    profile = 'web-default-icons' + ('-regex' if args.regex_library else '-shaped' if args.shaped_fonts else '')
+    subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out),
+                    '--profile', profile], check=True)
     icon_archive = json.loads((ROOT / 'third_party/gpui_icons/icons.json').read_text())
     defaults = embedded_names(icon_archive)
     icons = [{'name': name, 'embedded': name in defaults} for name in sorted(icon_archive['icons'])]
@@ -223,13 +271,13 @@ def main():
              'docs': ['docs/VIDEO_PLAYER.md', 'docs/VIDEO_GUIDE.md']}}
     ]
     (out / 'catalog.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    prefix, gallery_assets = write_gallery_bundle(out, index, javascript)
+    prefix, gallery_assets = write_gallery_bundle(out, index, javascript, SHAPED_FONTS if args.shaped_fonts else ())
     notices = (ROOT / 'LICENSE').read_text(encoding='utf-8') + '\n\nClay layout engine\n==================\n' + (ROOT / 'third_party/clay/LICENSE').read_text(encoding='utf-8') + '\n\nNanoSVG\n=======\n' + (ROOT / 'third_party/nanosvg/LICENSE').read_text(encoding='utf-8') + '\n\nGPUI Kit icons\n==============\n' + (ROOT / 'third_party/gpui_icons/LICENSE').read_text(encoding='utf-8') + '\n\n' + (ROOT / 'web/TOOLCHAIN_NOTICES.txt').read_text(encoding='utf-8')
     notices += '\n\nGPUI Kit theme presets\n======================\n' + (ROOT / 'third_party/gpui_themes/LICENSE').read_text(encoding='utf-8')
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')
     notices += '\n\nGeist Sans and Geist Mono 1.9.2\n=============================\n' + (ROOT / 'web/assets/fonts/OFL.txt').read_text(encoding='utf-8')
     notices += '\n\nNoto Sans from Fontsource 5.3.0\n==============================\n' + (ROOT / 'web/assets/fonts/OFL-NotoSans.txt').read_text(encoding='utf-8')
-    (out / 'LICENSE.txt').write_text(notices, encoding='utf-8')
+    (out / 'LICENSE.txt').write_text(notices + shaping_notices, encoding='utf-8')
     downloads = out / 'downloads'
     downloads.mkdir(exist_ok=True)
     archive = downloads / 'cui-native.tar.gz'
@@ -239,6 +287,9 @@ def main():
     info = json.loads((out / 'build-info.json').read_text())
     info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(args.regex_library),
                              'target': 'wasm32-wasi', 'zig': version}
+    if args.shaped_fonts:
+        info['build_options'].update(CUI_GALLERY_SHAPED_TEXT=True, wasi_sdk='34.0')
+        del info['build_options']['zig']
     info['gallery_assets_sha256'] = {prefix + name: digest for name, digest in gallery_assets.items()}
     info['shell_assets_sha256'] = {prefix + name: gallery_assets[name] for name in ('gallery.css', 'gallery.js')}
     info['gallery_wasm_sha256'] = gallery_assets['gallery.wasm']

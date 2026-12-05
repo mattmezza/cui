@@ -1197,8 +1197,8 @@ selection between two visually reordered number groups. Interleaved spans
 split into visual fragments and keep their original byte order for selection.
 Native tests cover paint and hits for these fragments, link activation on both
 sides of an intervening non-link span, and per-span fallback for a combining
-cluster crossing a style boundary. Cross-style shaping, browser tracking and
-Canvas color and fade shaping remain open.
+cluster crossing a style boundary. Cross-style shaping, TextView coverage in
+the shaped WASM profile, and default Canvas tracking and span shaping remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient
@@ -1673,12 +1673,11 @@ subsets keep their compatibility checks and documented limitations.
    open.
    [Font collection guide](docs/TYPOGRAPHY.md#select-a-face-from-a-font-collection)
    [Linux system fonts](docs/TYPOGRAPHY.md#use-an-installed-system-font-on-linux)
-   Headless Chromium showed that Canvas tracking adds a final gap and can
-   change shaped advances. An optional WASM fixture now verifies CUI's shared
-   HarfBuzz, FreeType and Bidi provider, with caret and selection geometry,
-   narrow-width wrapping, and actual Canvas paint at DPR 1 and 2. The
-   gallery still needs explicit font loading and positioned glyph coverage
-   composed into its draw order.
+   The optional shaped WASM gallery loads explicit faces and composes tight
+   glyph tiles with the existing draw commands. Headless Chromium checks
+   tracked widths, copied C, mobile mixed-direction gradients and V2 paint.
+   The default Pages gallery uses Canvas fonts. Frame-time evidence and a
+   default rollout remain open.
    [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
    Single-line Label ellipsis uses the current width and preserves the full
    accessible name in immediate and retained C. Wrapping previews also support

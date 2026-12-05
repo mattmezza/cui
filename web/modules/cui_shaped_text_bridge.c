@@ -35,9 +35,10 @@ size_t cui_canvas_text_key(unsigned char *bytes, const cui_draw_command *command
         return 0;
     /* Copy scalar fields and byte ranges explicitly. Draw commands and their
      * shape inputs borrow storage that becomes invalid after the next frame. */
-    const float values[] = {command->bounds.x, command->bounds.y, command->bounds.w,
-                            command->bounds.h, command->font_size, style.letter_spacing,
-                            paint.x0, paint.y0, paint.x1, paint.y1};
+    /* Preparation positions an already laid-out line at (x, y). Its layout
+     * dimensions are unused, and the resolved paint carries its own anchors. */
+    const float values[] = {command->bounds.x, command->bounds.y, command->font_size,
+                            style.letter_spacing, paint.x0, paint.y0, paint.x1, paint.y1};
     const uint32_t flags[] = {style.family, (uint32_t)style.weight, style.italic, style.monospace,
                              command->text.data != NULL, source.paragraph.data != NULL,
                              (uint32_t)paint.kind, (uint32_t)paint.anchor};
@@ -83,13 +84,20 @@ void cui_canvas_text_release(cui_canvas_text_tile *tile) {
 }
 
 static cui_error text_tile_cover(cui_cpu_v2_surface *surface, cui_cpu_v2_text_range range,
-                                 cui_cpu_v2_glyph_cover *bounds) {
+                                 cui_cpu_v2_glyph_cover *bounds, cui_cpu_v2_clip *ink) {
     size_t pixels = 0;
     bool has_ink = false;
     for (const cui_text_recorded_glyph_internal *g = range.first; g; g = g->next) {
         cui_cpu_v2_glyph_cover cover;
         if (!cui_cpu_v2_glyph_query(g, surface, &cover))
             return CUI_ERROR_INVALID_ACTION;
+        /* Include every glyph, even those entirely outside the current clip.
+         * One source pixel beyond its bitmap includes the bilinear support. */
+        const double density = g->source_density;
+        ink->left = fmin(ink->left, (g->x - 1.0) / density);
+        ink->top = fmin(ink->top, (g->y - 1.0) / density);
+        ink->right = fmax(ink->right, (g->x + 1.0 + g->width) / density);
+        ink->bottom = fmax(ink->bottom, (g->y + 1.0 + g->height) / density);
         if (cover.x1 <= cover.x0 || cover.y1 <= cover.y0)
             continue;
         if (!cui_cpu_v2_add(&pixels, (size_t)(cover.x1 - cover.x0) * (cover.y1 - cover.y0),
@@ -173,9 +181,19 @@ cui_error cui_canvas_text_prepare(cui_canvas_text_tile *tile, cui_font *font,
     cui_cpu_v2_surface surface = {.options = &options, .clip = {left, top, right, bottom}};
     cui_cpu_v2_text_range range = {session.first, session.last};
     cui_cpu_v2_glyph_cover bounds = {0};
-    cui_error error = text_tile_cover(&surface, range, &bounds);
+    cui_cpu_v2_clip ink = {INFINITY, INFINITY, -INFINITY, -INFINITY};
+    cui_error error = text_tile_cover(&surface, range, &bounds, &ink);
     if (error == CUI_OK)
         error = text_tile_paint(tile, &surface, range, bounds, limit);
+    if (tile->width && tile->height) {
+        /* Roundoff and the raster loop's floor/ceil cannot expose samples
+         * beyond one more physical pixel on each side. */
+        const double pad = 1.0 / scale;
+        tile->ink[0] = ink.left - pad;
+        tile->ink[1] = ink.top - pad;
+        tile->ink[2] = ink.right + pad;
+        tile->ink[3] = ink.bottom + pad;
+    }
     cui_text_prepare_session_end(&session);
     return error;
 }

@@ -86,7 +86,7 @@ try {
                     return 4;
                 },
                 gallery_prepare_shaped_text: () => 0,
-                gallery_shaped_text_field: field => field < 2 ? 0 : side,
+                gallery_shaped_text_field: field => field < 2 || field === 4 || field === 5 ? 0 : side,
                 gallery_shaped_text_pixels: () => 8,
             };
             const limited = createShapedTextRenderer(mock);
@@ -113,11 +113,9 @@ try {
         },
         shaping: (sample, spacing) => exports.probe_shaping(sample, spacing),
         rejects: () => Boolean(exports.probe_reject_tracking()),
-        snapshot(sample, spacing, variant = 0) {
+        snapshot(sample, spacing, variant = 0, scale = devicePixelRatio, height = 240) {
             const width = Math.min(560, innerWidth - 8);
-            const height = 240;
-            const scale = devicePixelRatio;
-            if (!exports.probe_render(sample, width, scale, spacing, variant)) throw new Error('Paint failed');
+            if (!exports.probe_render(sample, width, height, scale, spacing, variant)) throw new Error('Paint failed');
             canvas.style.width = `${width}px`;
             canvas.style.height = `${height}px`;
             canvas.width = width * scale;

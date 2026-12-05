@@ -14,7 +14,6 @@ static const char *const samples[] = {"A",
                                       "A سلام 123 B",
                                       "A سلام 123 B and a fi ligature in flowing text"};
 static const float size = 32;
-static const unsigned height = 240;
 static cui_font *font, *arabic;
 static cui_context *ui;
 static cui_software *software;
@@ -109,7 +108,7 @@ bool probe_reject_tracking(void) {
            !sentinel;
 }
 
-static void render_overlap(unsigned width, float spacing, unsigned variant) {
+static void render_overlap(unsigned width, unsigned height, float spacing, unsigned variant) {
     static const cui_text_gradient_stop stops[] = {{0, {150, 12, 30, 255}},
                                                    {1, {20, 70, 200, 255}}};
     static const cui_text_gradient_stop alternate[] = {{0, {100, 140, 12, 255}},
@@ -162,6 +161,16 @@ static void render_overlap(unsigned width, float spacing, unsigned variant) {
         clipped[3] = rect;
         break;
     }
+    case 8:
+    case 9:
+        clipped[7].text = cui_string("A                         B");
+        clipped[7].bounds.x = variant == 9 ? 320 : 12;
+        clipped[7].bounds.w = width;
+        break;
+    case 10:
+        clipped[7].bounds.w -= 10;
+        clipped[7].bounds.h += 5;
+        break;
     }
     for (size_t i = 0; i < sizeof clipped / sizeof *clipped; ++i)
         commands[i] = (cui_draw_command_v2){.kind = clipped[i].type, .payload.legacy = clipped[i]};
@@ -175,15 +184,17 @@ static void render_overlap(unsigned width, float spacing, unsigned variant) {
                                .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1};
 }
 
-bool probe_render(unsigned sample, unsigned width, unsigned scale, float spacing, unsigned variant) {
+bool probe_render(unsigned sample, unsigned width, unsigned height, unsigned scale, float spacing,
+                  unsigned variant) {
     const unsigned overlap = sizeof samples / sizeof *samples;
-    if (sample > overlap || width < 96 || width > 600 || scale < 1 || scale > 2)
+    if (sample > overlap || width < 96 || width > 600 || height < 64 || height > 360 || scale < 1 ||
+        scale > 2)
         return false;
     assert(cui_software_resize(software, width * scale, height * scale));
     cui_software_v2_info info = {.size = sizeof info};
     assert(cui_software_query_v2(software, &info) == CUI_OK);
     if (sample == overlap) {
-        render_overlap(width, spacing, variant);
+        render_overlap(width, height, spacing, variant);
     } else {
         const cui_frame_v2_options settings = {.size = sizeof settings, .support = info.draw};
         assert(cui_begin_frame_v2(ui, width, height, 0, &settings));
@@ -242,9 +253,11 @@ const unsigned char *gallery_shaped_text_key_data(void) {
     return fixture_key;
 }
 
-unsigned gallery_shaped_text_field(unsigned field) {
+double gallery_shaped_text_field(unsigned field) {
     const unsigned data[] = {tile.x, tile.y, tile.width, tile.height};
-    return field < sizeof data / sizeof *data ? data[field] : 0;
+    if (field < 4)
+        return data[field];
+    return field < 8 ? tile.ink[field - 4] : 0;
 }
 
 const unsigned char *gallery_shaped_text_pixels(void) {

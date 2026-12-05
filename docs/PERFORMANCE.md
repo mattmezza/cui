@@ -139,6 +139,15 @@ raw and 2.24 MB with local gzip, plus 4.94 MB of raw font files. The Canvas
 module was 13.84 MB raw and 5.24 MB with local gzip. These are stored
 payload sizes. Actual transfers depend on browser caching and server encoding.
 
+Keeping tiles whose glyphs are unaffected by the resize cut the sampled
+Northstar resize upload from 852,896 to 29,104 bytes. In the follow-up
+Chromium 149 run with the same font files, regex archive and workload,
+Northstar's shaped resize took 21.60 / 29.60 ms. Canvas took 13.05 / 20.50 ms.
+At a steady width, shaped Northstar took 8.20 / 12.20 ms and Canvas took
+4.15 / 6.10 ms. Both steady profiles uploaded zero tile bytes. The two
+runs measure CPU frame submission and their timings vary with host load.
+The resized Northstar frame matches a cold redraw pixel for pixel.
+
 Build the [shaped profile](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
 and the ordinary gallery from the same revision with the same regex
 setting. Set the two directories below to those builds. The baseline

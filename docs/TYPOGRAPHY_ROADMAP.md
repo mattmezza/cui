@@ -180,21 +180,25 @@ for Latin, ligatures, combining marks, Arabic and mixed direction. It checks
 positive and negative spacing, no trailing gap, rejection of reversed cluster
 progression, reflow at narrow and wide widths, and the actual Canvas pixels
 at DPR 1 and 2. It compares clipped, translucent and overlapping tiles with
-the software renderer and checks recovery from a rejected preparation.
+the software renderer and checks recovery from a rejected preparation. The
+fixture also resizes around glyphs that start fully or partly outside the
+viewport. Northstar compares a resized frame with a cold redraw.
 In the overlap case the two tiles transfer less than one sixth of the full
 frame's RGBA payload. Tile storage is capped at 4 MiB per command and 16 MiB
 for tiles prepared for a frame. Capacity or font errors reject the frame
 before Canvas paint. The MinSizeRel gallery module measures about 4.57 MB
 raw and 1.73 MB gzip, plus about 2.28 MB of raw fonts in the test setup.
 
-The renderer owns a bounded ready-to-draw tile cache for the previous
-frame. Reuse requires the same logical clip, viewport, device scale and
-an exact copy of the paint inputs, including contextual text, spans and
-gradient stops. The supplied font set is fixed for the renderer lifetime.
-Navigation clears the cache. Oversized keys bypass it. Pixel tests cover
-in-place text edits, clip changes and replay in updated painter order.
-The steady Northstar workload now takes 5.15 ms median and the
-changing-width workload takes 31.30 ms. The shaped profile remains opt-in.
+The renderer keeps up to 4 MiB of ready-to-draw tiles from the previous frame.
+Reuse requires the same device scale and paint inputs, including the line's
+position, contextual text, spans and resolved gradient stops. The C renderer
+records a conservative ink rectangle before clipping. The browser reuses a
+tile through resize if the old and new clips intersect that rectangle in the
+same way. Reflow, movement, density changes and clips crossing the rectangle
+still prepare the affected tiles again. The supplied font set is fixed for
+the renderer lifetime. Navigation clears the cache, and oversized keys
+bypass it. Layout and painter-ordered drawing still run each frame.
+The shaped profile remains opt-in.
 [Frame submission benchmark](PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
 
 ### Original tracking design

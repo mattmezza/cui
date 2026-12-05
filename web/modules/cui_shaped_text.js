@@ -15,9 +15,18 @@ function tileKey(wasm, index, offset) {
 }
 
 function cachedTile(entry, key, clip) {
-    return entry && key && entry.key.length === key.length &&
-        entry.clip.every((edge, i) => edge === clip[i]) &&
-        entry.key.every((byte, i) => byte === key[i]) ? entry : null;
+    if (!entry || !key || entry.key.length !== key.length ||
+        !entry.key.every((byte, i) => byte === key[i])) return null;
+    const {ink} = entry.tile;
+    // Only clip changes that can affect ink invalidate the tile. The ink
+    // bounds include glyphs fully hidden at the previous viewport size.
+    const sameInkClip = entry.clip.every((edge, i) => {
+        if (edge === clip[i]) return true;
+        if (!ink) return false;
+        return i < 2 ? Math.max(edge, ink[i]) === Math.max(clip[i], ink[i])
+                     : Math.min(edge, ink[i]) === Math.min(clip[i], ink[i]);
+    });
+    return sameInkClip ? entry : null;
 }
 
 function renderTile(wasm, index, width, height, scale, clip, remaining) {
@@ -33,7 +42,10 @@ function renderTile(wasm, index, width, height, scale, clip, remaining) {
     const image = new OffscreenCanvas(w, h);
     const data = new Uint8ClampedArray(memory, pointer, bytes);
     image.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
-    return {image, x, y, bytes};
+    const ink = [4, 5, 6, 7].map(field => wasm.gallery_shaped_text_field(field));
+    if (!ink.every(Number.isFinite) || ink[0] >= ink[2] || ink[1] >= ink[3])
+        throw Error('CUI invalid shaped text ink bounds');
+    return {image, x, y, bytes, ink};
 }
 
 function prepareFrame(wasm, commands, width, height, scale, keyOffset, previous) {
@@ -107,10 +119,14 @@ export function createShapedTextRenderer(wasm) {
     return {
         clear() { previous = null; },
         prepare(commands, width, height, scale) {
-            const reusable = previous && previous.width === width && previous.height === height &&
-                previous.scale === scale ? previous.entries : null;
+            scale = Math.fround(scale);
+            if (!Number.isInteger(width) || width < 0 || width > 16384 ||
+                !Number.isInteger(height) || height < 0 || height > 16384 ||
+                !Number.isFinite(scale) || scale < 1 / 65536 || scale > 16)
+                throw Error('CUI invalid shaped text viewport');
+            const reusable = previous?.scale === scale ? previous.entries : null;
             const {entries, ...frame} = prepareFrame(wasm, commands, width, height, scale, keyOffset, reusable);
-            previous = {width, height, scale, entries};
+            previous = {scale, entries};
             return frame;
         },
     };

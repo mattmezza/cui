@@ -10787,10 +10787,12 @@ int gallery_prepare_shaped_text(unsigned index, unsigned width, unsigned height,
     return cui_canvas_text_prepare(&gallery_text_tile, gallery_font, gallery_legacy_command(index),
                                    width, height, scale, left, top, right, bottom, limit);
 }
-unsigned gallery_shaped_text_field(unsigned field) {
+double gallery_shaped_text_field(unsigned field) {
     const unsigned data[] = {gallery_text_tile.x, gallery_text_tile.y, gallery_text_tile.width,
                              gallery_text_tile.height};
-    return field < sizeof data / sizeof *data ? data[field] : 0;
+    if (field < 4)
+        return data[field];
+    return field < 8 ? gallery_text_tile.ink[field - 4] : 0;
 }
 const unsigned char *gallery_shaped_text_pixels(void) {
     return gallery_text_tile.pixels;

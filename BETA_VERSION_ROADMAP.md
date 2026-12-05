@@ -1684,9 +1684,11 @@ subsets keep their compatibility checks and documented limitations.
    Headless Chromium renders all 78 gallery routes with that build.
    [Combined gallery build](docs/INPUT_REGEX.md#enable-regex-in-the-wasm-gallery)
    The shaped build reuses bounded glyph coverage and completed text tiles.
-   Median DataTable hover submission fell from 18.6 to 4.70 ms. Northstar takes
-   5.15 ms at a steady width and 31.30 ms while the preview width changes.
-   The Pages build uses Canvas.
+   Northstar reuses tiles during resize when their clipped glyph area stays
+   the same. Chromium matches the resized frame against a cold redraw. The
+   shaped profile uploaded 29 KB in the sampled resize frame, down from
+   853 KB. Median resize submission was 21.60 ms for shaped text and 13.05 ms
+   for Canvas in the latest run. The Pages build uses Canvas.
    [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) ·
    [Frame timings](docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
    Single-line Label ellipsis uses the current width and preserves the full

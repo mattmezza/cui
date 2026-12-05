@@ -179,10 +179,39 @@ def check_gallery(browser, base, width, dpr, with_variants):
         assert transferred['tight'] > 0, transferred
         if width == 1280:
             check_table_hover_reuse(page)
+            check_northstar_resize(page)
         assert page.evaluate('browserTextPaints') == 0
         assert not errors, errors
     finally:
         page.close()
+
+
+def check_northstar_resize(page):
+    page.evaluate('location.hash = "examples/northstar"')
+    wait_for_frame(page, 'Northstar workspace')
+    warm_bytes = page.evaluate('''() => {
+        const canvas = document.querySelector('#preview');
+        const width = canvas.width;
+        canvas.style.width = (canvas.clientWidth - 12) + 'px';
+        tiles.length = 0;
+        cuiGallery.render();
+        if (canvas.width >= width) throw Error('The Northstar preview did not narrow');
+        window.savedResize = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        return tiles.reduce((bytes, [w, h]) => bytes + w * h * 4, 0);
+    }''')
+    page.evaluate('location.hash = "home"')
+    page.wait_for_function('document.body.classList.contains("home-route")')
+    page.evaluate('() => { tiles.length = 0; location.hash = "examples/northstar"; }')
+    wait_for_frame(page, 'Northstar workspace')
+    cold = page.evaluate('''() => {
+        const canvas = document.querySelector('#preview');
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        const equal = pixels.width === savedResize.width && pixels.height === savedResize.height &&
+            pixels.data.every((byte, i) => byte === savedResize.data[i]);
+        delete window.savedResize;
+        return {equal, bytes: tiles.reduce((bytes, [w, h]) => bytes + w * h * 4, 0)};
+    }''')
+    assert cold['equal'] and warm_bytes < cold['bytes'], (warm_bytes, cold)
 
 
 def check_invalid_italic(browser, base):
@@ -226,7 +255,7 @@ def main():
     finally:
         server.shutdown()
         server.server_close()
-    print('PASS gallery tracking and copied C, Arabic gradient pixels, Draw V2 composition and hover tile reuse')
+    print('PASS gallery tracking, Arabic gradient pixels, Draw V2 composition and hover and resize tile reuse')
 
 
 if __name__ == '__main__':

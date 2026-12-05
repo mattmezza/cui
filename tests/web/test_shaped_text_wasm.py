@@ -22,8 +22,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 def check(page, scale):
-    def snapshot(sample, spacing, variant=0):
-        return page.evaluate('args => probe.snapshot(...args)', [sample, spacing, variant])
+    def snapshot(sample, spacing, variant=0, height=240, density=scale):
+        return page.evaluate('args => probe.snapshot(...args)', [sample, spacing, variant, density, height])
 
     def uploaded():
         return page.evaluate('probe.lastUpload()')
@@ -71,6 +71,30 @@ def check(page, scale):
         assert snapshot(7, 6, variant) == changed and uploaded() == 0, variant
     page.evaluate('probe.clearTiles()')
     assert snapshot(7, 6) == overlap and uploaded() == overlap['bytes']
+    assert snapshot(7, 6, 10) == overlap and uploaded() == 0
+
+    # An unchanged line keeps its tile while another line reflows or clips.
+    wide = snapshot(7, 0, 8)
+    page.set_viewport_size({'width': 500, 'height': 360})
+    assert snapshot(7, 0, 8, height=160)['bytes'] == wide['bytes'] and uploaded() == 0
+    page.set_viewport_size({'width': 140, 'height': 360})
+    clipped = snapshot(7, 0, 8)
+    assert clipped['blue'] < wide['blue'] and 0 < uploaded() < clipped['bytes']
+    page.set_viewport_size({'width': 600, 'height': 360})
+    assert snapshot(7, 0, 8) == wide and 0 < uploaded() < wide['bytes']
+    clipped = snapshot(7, 0, 8, height=86)
+    assert clipped['blue'] < wide['blue'] and 0 < uploaded() < clipped['bytes']
+    assert snapshot(7, 0, 8) == wide and 0 < uploaded() < wide['bytes']
+
+    # Empty tiles must not obscure text that enters the viewport on growth.
+    page.set_viewport_size({'width': 140, 'height': 360})
+    hidden = snapshot(7, 0, 9)
+    page.set_viewport_size({'width': 600, 'height': 360})
+    visible = snapshot(7, 0, 9)
+    assert visible['bytes'] > hidden['bytes'] and 0 < uploaded() < visible['bytes']
+    other_density = snapshot(7, 0, 9, density=3 - scale)
+    assert uploaded() == other_density['bytes']
+    assert snapshot(7, 0, 9) == visible and uploaded() == visible['bytes']
     if scale == 1:
         assert page.evaluate('probe.cacheBudget(129, 1)') == [516, 4, 516]
         assert page.evaluate('probe.cacheBudget(5, 512)') == [5 << 20, 1 << 20, 5 << 20]
@@ -107,7 +131,7 @@ def main():
             finally:
                 server.shutdown()
                 thread.join()
-    print('PASS: WASM tracking, clusters, reflow, clipped tile reuse and invalidation at DPR 1 and 2')
+    print('PASS: WASM tracking, clusters, reflow, clipped tile reuse and resize at DPR 1 and 2')
 
 
 if __name__ == '__main__':

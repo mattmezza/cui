@@ -16204,7 +16204,16 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Native shaped TextView keeps visual order within each painted span. Headless C checks both edges of real-font Latin and Arabic cells, visual selection fragments, forward and reverse selection across inline styles, and a pointer drag across wrapped lines after a live resize. Copy follows UTF-8 source order. Shaping across style boundaries and drag affinity across blocks remain open."
+          "scope": "Native shaped TextView keeps visual order within each painted span. Headless C checks both edges of real-font Latin and Arabic cells, visual selection fragments, forward and reverse selection across inline styles, and a pointer drag across wrapped lines after a live resize. Copy follows UTF-8 source order. Shaping across style boundaries remains open."
+        },
+        {
+          "name": "directional drag selection across prose blocks",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_letter_spacing.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "When both ends of a directional drag are on text lines in one TextView, prose selections use logical UTF-8 edges across blocks. A line gutter resolves to its nearest visible text edge. Real-font headless C verifies pointer press, move and release across Arabic and Latin paragraphs, reverse shared projection within the same view, copied bytes, intervening selection paint, and spatial selection across table cells. Directional selection between separate TextViews remains open."
         },
         {
           "name": "paragraph direction on wrapped native text spans",

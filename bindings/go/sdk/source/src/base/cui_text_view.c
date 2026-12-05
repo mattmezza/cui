@@ -3154,19 +3154,52 @@ static bool cui_text_view_selection_band(cui_rect r, float ax, float ay, float b
         return x <= lx;
     return true;
 }
+typedef struct {
+    const cui_text_view_glyph *cell;
+    size_t byte;
+    float distance;
+} cui_text_view_drag_edge;
+
+static void cui_text_view_update_drag_edge(cui_text_view_drag_edge *edge,
+                                           const cui_text_view_glyph *cell, cui_rect r, float x,
+                                           float y, bool allow_gutter) {
+    if (r.w <= 0 || y < r.y || y >= r.y + r.h)
+        return;
+    const float distance = x < r.x ? r.x - x : x >= r.x + r.w ? x - (r.x + r.w) : -1;
+    if ((distance < 0 || allow_gutter) && distance <= edge->distance)
+        *edge = (cui_text_view_drag_edge){cell, cui_text_view_cell_hit(cell, x - r.x), distance};
+}
+
+static bool cui_text_view_drag_uses_logical_edges(const cui_text_view_state *s,
+                                                  const cui_text_view_glyph *anchor,
+                                                  const cui_text_view_glyph *cursor) {
+    if (!anchor || !cursor)
+        return false;
+    if (anchor->block != cursor->block &&
+        (s->workspace.blocks[anchor->block].kind == CUI_TEXT_VIEW_TABLE_CELL ||
+         s->workspace.blocks[cursor->block].kind == CUI_TEXT_VIEW_TABLE_CELL))
+        return false;
+    return ((anchor->flags | cursor->flags) &
+            (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION |
+             CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT | CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT)) != 0;
+}
+
 static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_table_mode mode,
                                          bool enabled, bool extend_to_anchor, float ax, float ay,
                                          float bx, float by) {
-    float top = s->viewport.y;
-    float bottom = top + s->viewport.h;
+    const float left = s->viewport.x, right = left + s->viewport.w;
+    const float viewport_bottom = s->viewport.y + s->viewport.h;
+    const bool anchor_inside = ax >= left && ax < right;
+    const bool cursor_inside =
+        bx >= left && bx < right && by >= s->viewport.y && by < viewport_bottom;
+    float top = s->viewport.y, bottom = viewport_bottom;
     /* The scroll viewport still limits the moving end of a standalone drag. */
     if (extend_to_anchor) {
         top = fminf(top, ay);
         bottom = fmaxf(bottom, nextafterf(ay, INFINITY));
     }
     const cui_text_view_glyph *first = NULL, *last = NULL;
-    const cui_text_view_glyph *anchor_cell = NULL, *cursor_cell = NULL;
-    size_t anchor_byte = 0, cursor_byte = 0;
+    cui_text_view_drag_edge anchor = {.distance = INFINITY}, cursor = {.distance = INFINITY};
     for (size_t j = 0; j < s->block_count; ++j)
         s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
     if (enabled)
@@ -3175,22 +3208,17 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
             if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
                 continue;
             cui_rect r = g->bounds;
-            r.x += s->viewport.x;
+            r.x += left;
             r.y += s->viewport.y - s->scroll.y;
-            if (mode != CUI_TEXT_VIEW_TABLE_WRAP &&
-                s->workspace.blocks[g->block].kind == CUI_TEXT_VIEW_TABLE_CELL)
+            const bool table = s->workspace.blocks[g->block].kind == CUI_TEXT_VIEW_TABLE_CELL;
+            if (mode != CUI_TEXT_VIEW_TABLE_WRAP && table)
                 r.x -= s->workspace.blocks[g->block].table_scroll.x;
-            if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= s->viewport.x ||
-                r.x >= s->viewport.x + s->viewport.w)
+            if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= left || r.x >= right)
                 continue;
-            if (ax >= r.x && ax < r.x + r.w && ay >= r.y && ay < r.y + r.h) {
-                anchor_cell = g;
-                anchor_byte = cui_text_view_cell_hit(g, ax - r.x);
-            }
-            if (bx >= r.x && bx < r.x + r.w && by >= r.y && by < r.y + r.h) {
-                cursor_cell = g;
-                cursor_byte = cui_text_view_cell_hit(g, bx - r.x);
-            }
+            if (anchor_inside)
+                cui_text_view_update_drag_edge(&anchor, g, r, ax, ay, !table);
+            if (cursor_inside)
+                cui_text_view_update_drag_edge(&cursor, g, r, bx, by, !table);
             if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
                 if (!first)
                     first = g;
@@ -3210,26 +3238,27 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     }
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
-    const bool logical_edges =
-        anchor_cell && cursor_cell && anchor_cell->block == cursor_cell->block &&
-        ((anchor_cell->flags | cursor_cell->flags) &
-         (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION |
-          CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT | CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT));
+    const bool logical_edges = cui_text_view_drag_uses_logical_edges(s, anchor.cell, cursor.cell);
     if (logical_edges) {
-        /* A visual band can cross bytes outside the two logical edges, even
-         * when the drag crosses a format change or wraps within the block. */
-        a = anchor_byte;
-        b = cursor_byte;
+        /* A visual band can cross bytes outside the actual text boundaries
+         * when the ends of the drag have different reading directions. */
+        a = anchor.byte;
+        b = cursor.byte;
     }
+    const cui_text_view_range selected = {a < b ? a : b, a < b ? b : a};
     bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
     s->anchor = a;
     s->cursor = b;
     for (size_t j = 0; j < s->block_count; ++j) {
         cui_text_view_block *block = &s->workspace.blocks[j];
-        if (logical_edges)
-            block->projected_next = j == anchor_cell->block
-                                        ? (cui_text_view_range){a < b ? a : b, a < b ? b : a}
+        if (logical_edges) {
+            const size_t from =
+                selected.begin > block->text.begin ? selected.begin : block->text.begin;
+            const size_t to = selected.end < block->text.end ? selected.end : block->text.end;
+            block->projected_next = from < to || (a == b && j == anchor.cell->block)
+                                        ? (cui_text_view_range){from, to}
                                         : (cui_text_view_range){0};
+        }
         changed |= block->projected_selection.begin != block->projected_next.begin ||
                    block->projected_selection.end != block->projected_next.end;
         block->projected_selection = block->projected_next;

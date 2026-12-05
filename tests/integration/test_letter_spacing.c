@@ -425,6 +425,101 @@ static void styled_directional_text_view_drag(cui_font *font) {
     cui_destroy(ui);
 }
 
+static void bidi_text_view_drag_across_blocks(cui_font *font) {
+    const char text[] = "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85\n\n**Middle**\n\nFinish";
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(text)) == CUI_TEXT_VIEW_OK);
+    assert(view.block_count == 3);
+    const cui_theme theme = cui_theme_light();
+    cui_text_view_options options = cui_text_view_default();
+    options.custom_style = true;
+    options.style = cui_text_view_style_from_theme(&theme);
+    options.style.font_size = 32;
+    options.style.line_height = 24;
+    options.style.paragraph_gap = 5;
+    (void)draw_text_view_options(ui, &view, &theme, 270, 0, options);
+
+    const cui_text_view_glyph *first = text_view_cell(&view, 0);
+    const cui_text_view_range finish = view.workspace.blocks[2].text;
+    const cui_text_view_glyph *last = text_view_cell(&view, finish.begin + 1);
+    const size_t begin = first->text.end, end = last->text.end;
+    assert(first->block == 0 && last->block == 2 && (first->flags & CUI_TEXT_VIEW_GLYPH_RTL));
+    float ax = view.viewport.x + first->bounds.x + first->bounds.w * .25f;
+    float ay = view.viewport.y + first->bounds.y + 4;
+    float bx = view.viewport.x + last->bounds.x + last->bounds.w * .75f;
+    float by = view.viewport.y + last->bounds.y + 4;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = ax,
+                                           .y = ay}));
+    (void)draw_text_view_options(ui, &view, &theme, 270, 0, options);
+    assert(view.selecting && view.anchor == begin);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = bx, .y = by}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = bx,
+                                           .y = by}));
+    cui_draw_list draws = draw_text_view_options(ui, &view, &theme, 270, 0, options);
+    assert(!view.selecting && view.anchor == begin && view.cursor == end);
+    assert_text_view_drag_paint(draws, &view, &theme, begin, end);
+
+    /* Starting on a line's right gutter resolves to its visible trailing
+     * edge. The far end still uses the pressed side of the Arabic cluster. */
+    const float gutter = view.viewport.x + view.viewport.w - 4;
+    cui_text_view_selection selection;
+    cui_text_view_selection_member member[1];
+    assert(cui_text_view_selection_init(&selection, member, 1));
+    assert(cui_text_view_selection_register(
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
+    assert(cui_text_view_selection_project(&selection, 1, gutter, by, ax, ay));
+    assert(view.anchor == finish.end && view.cursor == begin);
+    draws = draw_text_view_options(ui, &view, &theme, 270, 0, options);
+    assert_text_view_drag_paint(draws, &view, &theme, begin, finish.end);
+    assert(cui_text_view_selection_project(&selection, 1, gutter, ay, bx, by));
+    assert(view.anchor == 0 && view.cursor == end);
+    draws = draw_text_view_options(ui, &view, &theme, 270, 0, options);
+    assert_text_view_drag_paint(draws, &view, &theme, 0, end);
+    cui_destroy(ui);
+}
+
+static void bidi_text_view_table_drag_stays_spatial(cui_font *font) {
+    const char text[] = "| RTL | LTR |\n| --- | --- |\n| \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 | ABC |";
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(text)) == CUI_TEXT_VIEW_OK);
+    assert(view.block_count == 4);
+    const cui_theme theme = cui_theme_light();
+    (void)draw_text_view(ui, &view, &theme, 330, 0);
+    const cui_text_view_block *left = &view.workspace.blocks[2], *right = &view.workspace.blocks[3];
+    assert(left->kind == CUI_TEXT_VIEW_TABLE_CELL && right->kind == CUI_TEXT_VIEW_TABLE_CELL);
+    const cui_text_view_glyph *rtl = text_view_cell(&view, left->text.begin);
+    const cui_text_view_glyph *latin = text_view_cell(&view, right->text.begin);
+    assert((rtl->flags & CUI_TEXT_VIEW_GLYPH_RTL) && rtl->line_top == latin->line_top);
+    const float ax = view.viewport.x + rtl->bounds.x + rtl->bounds.w * .75f;
+    const float bx = view.viewport.x + latin->bounds.x + latin->bounds.w * .75f;
+    const float y = view.viewport.y + rtl->bounds.y + 4;
+    cui_text_view_selection selection;
+    cui_text_view_selection_member member[1];
+    assert(cui_text_view_selection_init(&selection, member, 1));
+    assert(cui_text_view_selection_register(
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
+    assert(cui_text_view_selection_project(&selection, 1, ax, y, bx, y));
+    /* The start lies to the right of every midpoint in the RTL cell. */
+    assert(left->projected_selection.begin == left->projected_selection.end);
+    assert(right->projected_selection.begin == latin->text.begin &&
+           right->projected_selection.end == latin->text.end);
+    cui_destroy(ui);
+}
+
 static cui_text_layout_status widen_contextual_geometry(void *font, cui_text_line_source source,
                                                         float size, cui_text_style style,
                                                         cui_text_geometry *out) {
@@ -1383,6 +1478,8 @@ int main(int argc, char **argv) {
         clusters(font, "abc مرحبا 123");
         mixed_text_view(font);
         styled_directional_text_view_drag(font);
+        bidi_text_view_drag_across_blocks(font);
+        bidi_text_view_table_drag_stays_spatial(font);
         wrapped_bidi_text_view(font);
         bidi_text_view_across_styles(font);
         drag_between_reordered_number_spans(font);

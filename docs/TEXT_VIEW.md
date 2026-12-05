@@ -315,13 +315,15 @@ separators between tasks.
 In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Right-to-left cells place the first byte boundary on the right.
-A drag between text cells within one block uses their logical byte edges
-when either endpoint has shaped right-to-left, mixed-direction, or
-paragraph-context geometry. This includes drags between two left-to-right
-number groups whose visual order is reversed. It works across inline styles
-and wrapped lines, including when the pane
-wraps while the pointer is held. Highlights follow the selected cells and
-can occupy separate visual regions. Copy returns the selected bytes in source
+A drag within one TextView uses logical byte edges when either endpoint has
+shaped right-to-left, mixed-direction, or paragraph-context geometry. This
+covers two visually reordered number groups, changes in inline style, wrapped
+lines, and separate prose blocks. A horizontal gutter inside the view resolves
+to the nearest visible text edge on that line. Between prose endpoints, the
+selection includes the intervening document blocks in source order. Drags
+involving different table cells still follow the visual band so wrapped rows
+retain separate cell ranges. Highlights follow the selected cells and can
+occupy separate visual regions. Copy returns the selected bytes in source
 order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
 `CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION` identifies geometry projected from a
 mixed-direction shaped span.
@@ -349,7 +351,7 @@ draw commands.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
-the new layout. Bidirectional drag affinity across document blocks remains
+the new layout. Directional drag affinity between separate TextViews remains
 open. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,

@@ -1170,11 +1170,12 @@ reflow, including when it moves outside the origin's vertical scroll viewport.
 Headless C verifies cross-view release during resize, copied text and stale
 gesture cancellation after collapse or source replacement. Native TextView
 uses scoped letter spacing for wrapping, layout and paint. Shaped hit cells
-cover mixed directions within a painted span. Dragging between directional
-text cells in one block selects between logical edges across inline styles
-and wrapped lines. A range can paint separate visual highlights. Headless C
-with real fonts covers Arabic and Latin selection in both directions, copied
-text and highlighted cells, including holding the pointer through a resize.
+cover mixed directions within a painted span. Directional drags between
+prose blocks use logical UTF-8 edges, including a pointer in a line gutter.
+Headless C checks forward and reverse Arabic and Latin drags, selection and
+copy of intervening blocks, and the existing spatial selection across table
+cells. A range can paint separate visual highlights. Tests also cover holding
+the pointer across inline styles and reflow during resize.
 Tests also cover monospace code, negative tracking and reflow that splits a
 ligature. Native syntax colors and streaming fades retain
 one shaped run per eligible visual span. Headless C verifies identical glyph
@@ -1193,8 +1194,8 @@ split into visual fragments and keep their original byte order for selection.
 Native tests cover paint and hits for these fragments, link activation on both
 sides of an intervening non-link span, and per-span fallback for a combining
 cluster crossing a style boundary. Cross-style shaping, bidirectional drag
-affinity across blocks, browser tracking and Canvas color and fade shaping
-remain open.
+affinity between separate TextViews, browser tracking and Canvas color and
+fade shaping remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

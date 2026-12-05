@@ -1291,7 +1291,8 @@ new scroll limits. Sidebar keeps its header above the clipped body and moves
 the account footer with the rail. Settings fits its page and navigation
 in the splitter or compact stack. Resizable fits its divider and a filling
 TextView directly in a pane or inside a plain Column. In a filling Row,
-use explicit widths or shared widths for supported side-by-side viewports.
+use resolvable widths for side-by-side viewports. A DataTable or Tree can
+keep its default width beside a TextView that takes the remaining width.
 A definite Column can share height across multiple supported filling panes,
 such as a TextView and VirtualList, on the edit frame.
 See `docs/RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor`.
@@ -1857,7 +1858,10 @@ For a responsive retained C DataTable, pass width `-1` with
 `cui_bridge_set_visual_size` to fit a definite Column or share a definite Row.
 Height `-1` fills a definite Row or shares a definite Column's remaining
 height, including headings and the summary. A positive height sizes the body
-alone. A collapsed grid keeps selection and offsets and stops active drags.
+alone. Width `0` keeps the 480-pixel default beside a growing TextView when
+there is room. Both panes fit the edit frame if their filling Row sits above
+an auto-growing Textarea. A collapsed grid keeps selection and offsets and
+stops active drags.
 Authored column widths and pins stay applied. A keyed refresh restores the
 visible row using the last viewport. See
 `docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane`.

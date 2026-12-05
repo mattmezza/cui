@@ -27688,7 +27688,15 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         }
         const float requested_width = box.row ? bridge_row_requested_width(app, item) : 0;
         const bool shares_width = shared && requested_width == -1;
-        const float row_child_width = shares_width ? share_width : requested_width;
+        float row_child_width = shares_width ? share_width : requested_width;
+        if (!allocated && fitting_row && shared && fills_height && requested_width == 0 &&
+            bridge_can_fit_height(app, item, 0)) {
+            /* The shared allocation has already reserved this preferred width. */
+            const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
+            float preferred;
+            if (bridge_measure_pane_width(app, item, type, &preferred))
+                row_child_width = preferred;
+        }
         const bool project_row_child = fitting_row && row_child_width > 0;
         const bool project_column_child =
             project_stacked_panes ||

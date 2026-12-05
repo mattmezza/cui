@@ -635,12 +635,16 @@ allocation. When the Row has no height, its children and their targets
 are omitted, and document selection and scroll are preserved.
 
 This layout needs a single filling Row in the parent Column. Its filling
-children need definite widths or a share the Row can resolve before
-submission. A Scrollable can use an explicit or default width beside a
-growing document. A nested ordinary Column can pass the height to
-supported stacked viewports. A Dock with definite width can resize its tabs and
-nested splits on the edit frame. An unresolved width can require a
-follow-up frame.
+children need widths the Row can resolve before submission. Set a width to
+`-1` to share the space left after the Row reserves fixed and preferred
+widths. For an inbox, put a DataTable at width `0` and height `-1` beside
+the growing TextView. The table keeps its 480-pixel default width and its
+scrollbar follows the editor on the edit frame. A Tree can keep its
+240-pixel default width the same way. These defaults need room beside the
+growing pane. Use explicit widths or a stacking group when space is tight.
+A nested ordinary Column can pass the height to supported stacked viewports.
+A Dock with definite width can resize its tabs and nested splits on the edit
+frame. An unresolved width can require a follow-up frame.
 [Dock and editor layout](DOCK.md#keep-a-dock-above-a-growing-editor) ·
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 

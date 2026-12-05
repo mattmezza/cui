@@ -593,6 +593,20 @@ rows reserves a narrow gutter even while all rows fit, so the columns stay
 the same width as the scrollbar appears or disappears. An explicitly
 hidden scrollbar leaves the width available to the columns.
 
+For an inbox with a reading pane, put a filling Row before the composer
+and make the table and a TextView children of that Row. The table can keep
+its default 480-pixel width while the TextView takes the rest. Both use the
+height available on the edit frame.
+
+```c
+cui_bridge_set_visual_size(app, inbox, -1, -1);    /* Row */
+cui_bridge_set_visual_size(app, threads, 0, -1);   /* DataTable */
+cui_bridge_set_visual_size(app, reading, -1, -1);  /* TextView */
+```
+
+Use a [stacking pane group](RESPONSIVE_LAYOUT.md#stack-retained-panes-when-they-no-longer-fit)
+if the window can become too narrow for the default-width table.
+
 Keyed selection stays applied. Existing offsets are clamped to the new
 scroll limits. A keyed refresh reuses the most recently laid-out viewport
 when it restores the visible row. A definite zero width or an allocation

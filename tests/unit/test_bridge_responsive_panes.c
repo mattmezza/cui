@@ -6638,7 +6638,7 @@ static void conversation_resizes_with_a_trailing_editor(bool following_tail) {
     cui_bridge_destroy(app);
 }
 
-static void tree_resizes_with_a_trailing_editor(bool mixed_heights) {
+static void tree_resizes_with_a_trailing_editor(bool mixed_heights, bool shared_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -6648,11 +6648,23 @@ static void tree_resizes_with_a_trailing_editor(bool mixed_heights) {
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
-    const cui_bridge_node tree = add(app, root, CUI_BRIDGE_TREE, "Files");
+    cui_bridge_node parent = root;
+    cui_bridge_node document = {0};
+    if (shared_row) {
+        parent = add(app, root, CUI_BRIDGE_ROW, "Files and preview");
+        assert(cui_bridge_set_visual_size(app, parent, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, 12) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node tree = add(app, parent, CUI_BRIDGE_TREE, "Files");
+    if (shared_row) {
+        document = add(app, parent, CUI_BRIDGE_TEXT_VIEW, "Preview");
+        assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document, "Release notes") == CUI_BRIDGE_OK);
+    }
     const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
     const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
     assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, tree, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tree, shared_row ? 0 : -1, -1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
     const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
                                                   .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
@@ -6698,6 +6710,11 @@ static void tree_resizes_with_a_trailing_editor(bool mixed_heights) {
     const float increase = bounds(app, editor).height - notes_height;
     assert(increase > 0 && fabsf(narrowed.height - initial.height + increase) < .02f);
     assert(cui_bounds(app->ui, bar).h == narrowed.height);
+    if (shared_row) {
+        const cui_bridge_rect preview = bounds(app, document);
+        assert(narrowed.width == 240 && preview.x == narrowed.x + narrowed.width + 12);
+        assert(preview.height == narrowed.height);
+    }
     const cui_rect row = cui_bounds(app->ui, center);
     assert(row.h == row_height &&
            fabsf(row.y + row.h / 2 - narrowed.y - narrowed.height / 2) < .02f);
@@ -6942,19 +6959,31 @@ static void data_table_resizes_with_a_trailing_editor(bool wide_columns, bool wi
     cui_bridge_destroy(app);
 }
 
-static void data_table_projects_scrollbar_as_trailing_editor_grows(void) {
+static void data_table_projects_scrollbar_as_trailing_editor_grows(bool shared_row) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
-                                        .width = 420,
+                                        .width = shared_row ? 760 : 420,
                                         .height = 340};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Inbox");
-    const cui_bridge_node table = add(app, root, CUI_BRIDGE_DATA_TABLE, "Threads");
+    cui_bridge_node parent = root;
+    cui_bridge_node document = {0};
+    if (shared_row) {
+        parent = add(app, root, CUI_BRIDGE_ROW, "Review");
+        document = add(app, parent, CUI_BRIDGE_TEXT_VIEW, "Document");
+        assert(cui_bridge_set_visual_size(app, parent, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, parent, 12) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document,
+                                   "Review the available threads before preparing the reply.") ==
+               CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node table = add(app, parent, CUI_BRIDGE_DATA_TABLE, "Threads");
     const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
-    assert(cui_bridge_set_visual_size(app, table, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, shared_row ? 0 : -1, -1) == CUI_BRIDGE_OK);
     const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
                                                   .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
                                                   .width = -1,
@@ -6977,16 +7006,32 @@ static void data_table_projects_scrollbar_as_trailing_editor_grows(void) {
     step_width(app, options.width);
     const cui_rect initial = cui_bounds(app->ui, body);
     assert(fabsf(initial.h - extent - 8) < .02f && cui_bounds(app->ui, bar).h == 0);
+    const cui_bridge_rect initial_table = bounds(app, table);
+    const cui_bridge_rect initial_document =
+        shared_row ? bounds(app, document) : (cui_bridge_rect){0};
+    if (shared_row) {
+        assert(initial_table.width == 480);
+        assert(initial_table.height == initial_document.height);
+        assert(initial_document.x + initial_document.width + 12 == initial_table.x);
+    }
 
     const char reply[] = "Reply\nMore details\nOne more point";
     cui_focus(app->ui, edit->id);
     assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
     assert(cui_bridge_queue_text(app, reply + 5) == CUI_BRIDGE_OK);
-    step_width(app, options.width);
+    step_width(app, options.width - (shared_row ? 80 : 0));
     const cui_rect resized = cui_bounds(app->ui, body);
     const cui_rect track = cui_bounds(app->ui, bar);
     assert(resized.h < extent && resized.w == initial.w);
     assert(track.y == resized.y && track.h == resized.h);
+    if (shared_row) {
+        const cui_bridge_rect current = bounds(app, document);
+        const cui_text_view_state *reading = &bridge_node(app, document)->text_view->state;
+        assert(reading->viewport.w == current.width && reading->viewport.h == current.height);
+        assert(current.width == initial_document.width - 80);
+        assert(bounds(app, table).height == current.height);
+        assert(current.y + current.height == bounds(app, parent).y + bounds(app, parent).height);
+    }
     size_t count;
     const cui_semantic *semantics = cui_semantics(app->ui, &count);
     bool has_bar = false;
@@ -7006,6 +7051,10 @@ static void data_table_projects_scrollbar_as_trailing_editor_grows(void) {
     semantics = cui_semantics(app->ui, &count);
     for (size_t i = 0; i < count; ++i)
         assert(semantics[i].id != bar);
+    if (shared_row) {
+        assert(bounds(app, document).width == initial_document.width);
+        assert(bounds(app, table).height == initial_table.height);
+    }
     cui_bridge_destroy(app);
 }
 
@@ -12467,12 +12516,14 @@ int main(void) {
     sidebar_resizes_with_a_trailing_editor(true);
     conversation_resizes_with_a_trailing_editor(true);
     conversation_resizes_with_a_trailing_editor(false);
-    tree_resizes_with_a_trailing_editor(false);
-    tree_resizes_with_a_trailing_editor(true);
+    tree_resizes_with_a_trailing_editor(false, false);
+    tree_resizes_with_a_trailing_editor(true, false);
+    tree_resizes_with_a_trailing_editor(true, true);
     data_table_resizes_with_a_trailing_editor(false, false);
     data_table_resizes_with_a_trailing_editor(true, false);
     data_table_resizes_with_a_trailing_editor(true, true);
-    data_table_projects_scrollbar_as_trailing_editor_grows();
+    data_table_projects_scrollbar_as_trailing_editor_grows(false);
+    data_table_projects_scrollbar_as_trailing_editor_grows(true);
     text_views_fill_a_reading_workspace(false);
     text_views_fill_a_reading_workspace(true);
     dock_shares_width_in_a_nested_row();

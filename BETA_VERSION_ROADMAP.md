@@ -428,7 +428,10 @@ dismissal of an open child choice.
 A filling ordinary Row above a growing editor gives its supported child
 viewports the final height on the edit frame. Headless C checks fixed and
 shared widths, a nested document above pinned actions, state preservation
-and stale input during collapse. Responsive pane groups with definite width
+and stale input during collapse. A default-width DataTable or Tree can share
+that frame's height with a growing TextView. Headless C checks scrollbar
+appearance during resize and the Tree's focused reveal and selection.
+Responsive pane groups with definite width
 also resize in the edit frame in both orientations. Headless C exercises a
 breakpoint crossing during an edit, pinned actions, preserved document and
 choice state, and popup retirement when the group or a pane loses its height.

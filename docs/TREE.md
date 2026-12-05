@@ -80,6 +80,12 @@ While the Tree is visible, a queued Item reveal also uses that frame's final
 height. If the notes editor takes all the available room, the Tree preserves
 its offset and waits for space before revealing the queued Item.
 
+For a file browser with a preview, put a filling Row before the notes
+editor. Set the Tree to width `0` and height `-1` and the preview TextView
+to `-1` on both axes. The Tree keeps its default 240-pixel width where it
+fits beside the preview. Both panes use the current editor height.
+[Side-by-side panes](RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
+
 Built-in labels and loading text use the pane's font size, face, spacing and
 line height with their theme role colors. Long labels occupy one clipped line
 and keep the complete name for filtering, typeahead and accessibility. Row

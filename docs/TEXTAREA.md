@@ -394,8 +394,11 @@ current width during resize, including inside those groups. When input
 changes that height, a single filling Scrollable, TextView,
 VirtualList, DataTable, Tree, MessageScroller, Sidebar, Settings,
 Resizable or ordinary Row in a definite Column can resize in the same frame.
-A filling Row can pass the final height to several supported panes with
-definite widths. A definite Column can also share the height across its
+A filling Row can pass the final height to several supported panes when
+their widths resolve before submission, such as a default-width DataTable
+beside a growing TextView.
+[Side-by-side panes](RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
+A definite Column can also share the height across its
 supported filling panes, such as a TextView and VirtualList.
 [Vertically stacked panes](RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
 A filling responsive pane group shares the available height when its panes

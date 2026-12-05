@@ -99,8 +99,12 @@ static FT_GlyphSlot raster_glyph_owned(cui_font *font, FT_UInt glyph, float size
         FT_Render_Glyph(font->face->glyph, FT_RENDER_MODE_NORMAL))
         return NULL;
     FT_GlyphSlot slot = font->face->glyph;
-    if (owner) /* V2 cold raster never inserts into the caller-owned cache. */
-        return text_owned_bitmap(slot, owner) ? slot : NULL;
+    if (owner) {
+        if (!text_owned_bitmap(slot, owner))
+            return NULL;
+        if (!owner->populate_glyph_cache)
+            return slot;
+    }
     /* FreeType's negative-pitch layout is left untouched on the uncached path. */
     if (slot->bitmap.pitch < 0 ||
         (slot->bitmap.rows &&

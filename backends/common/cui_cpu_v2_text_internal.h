@@ -75,6 +75,12 @@ static inline unsigned cui_cpu_v2_glyph_sample(const cui_text_recorded_glyph_int
     return cui_cpu_v2_glyph_source_sample(g, lx * g->source_density, ly * g->source_density,
                                           occupied);
 }
+static inline unsigned cui_cpu_v2_glyph_aligned_sample(const cui_text_recorded_glyph_internal *g,
+                                                       double sx, double sy, bool *occupied) {
+    const double x = sx - g->x - .5, y = sy - g->y - .5;
+    *occupied = x >= 0 && x < g->width && y >= 0 && y < g->height;
+    return *occupied ? g->coverage[(size_t)y * g->width + (size_t)x] : 0;
+}
 static inline void cui_cpu_v2_text_paint(cui_cpu_v2_surface *s, cui_cpu_v2_text_range range) {
     for (const cui_text_recorded_glyph_internal *g = range.first; g;
          g = g == range.last ? NULL : g->next) {
@@ -93,8 +99,8 @@ static inline void cui_cpu_v2_text_paint(cui_cpu_v2_surface *s, cui_cpu_v2_text_
                  * an absent halo neighbor into positive-weight zero coverage. */
                 unsigned coverage =
                     aligned
-                        ? cui_cpu_v2_glyph_source_sample(g, x + .5 - s->options->origin_x,
-                                                         y + .5 - s->options->origin_y, &occupied)
+                        ? cui_cpu_v2_glyph_aligned_sample(g, x + .5 - s->options->origin_x,
+                                                          y + .5 - s->options->origin_y, &occupied)
                         : cui_cpu_v2_glyph_sample(g, lx, ly, &occupied);
                 if (!occupied)
                     continue;

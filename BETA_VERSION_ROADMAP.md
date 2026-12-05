@@ -1676,9 +1676,11 @@ subsets keep their compatibility checks and documented limitations.
    The optional shaped WASM gallery loads explicit faces and composes tight
    glyph tiles with the existing draw commands. Headless Chromium checks
    tracked widths, copied C, mobile mixed-direction gradients and V2 paint.
-   The default Pages gallery uses Canvas fonts. Frame-time evidence and a
-   default rollout remain open.
-   [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
+   The shaped build reuses bounded glyph coverage and samples matching pixel
+   grids directly. Median DataTable hover submission fell from 18.6 to
+   10.7 ms. Northstar still takes about 22 ms, so the Pages build uses Canvas.
+   [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) ·
+   [Frame timings](docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
    Single-line Label ellipsis uses the current width and preserves the full
    accessible name in immediate and retained C. Wrapping previews also support
    a line limit at a definite width and put the marker on the last visible row.

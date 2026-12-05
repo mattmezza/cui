@@ -73,6 +73,61 @@ paragraph workload above. Values are p50 / p95 wall time in milliseconds.
 
 Use `e57d0cc95` in the `git archive` command above to reproduce this baseline.
 
+## Shaped text in the WASM gallery
+
+The opt-in shaped gallery now reuses its font-owned glyph coverage. Its
+three faces each have 128 cache slots with up to 16 KiB of coverage per slot.
+That is up to 6 MiB of coverage plus slot metadata, independent of the
+per-command paint limits. Larger glyphs bypass the cache.
+The Draw V2 text painter can read a source cell directly when the raster
+and destination grids match. Resampled text keeps the bilinear path.
+Both paths preserve clipping and distinguish zero-coverage cells from
+pixels outside the glyph.
+
+Headless Chromium 149, Core Ultra 5 235U, Arch Linux x86-64, two
+logical CPUs. Each workload warms 30 frames and measures 60 calls to the
+gallery's frame renderer, one per animation frame. The DataTable
+alternates the pointer between two visible rows of the 1,000-row demo.
+Theme draws the mixed-direction gradient sample at 30 px. Northstar shows
+its Overview page. Reduced motion is active so scheduled animations do
+not alter the workload.
+
+| Workload | Canvas p50 / p95 | Shaped before p50 / p95 | Shaped optimized p50 / p95 |
+| --- | ---: | ---: | ---: |
+| Theme, 1280 px, DPR 1 | 10.30 / 20.70 ms | 24.15 / 36.10 ms | 13.30 / 24.70 ms |
+| Theme, 390 px, DPR 2 | 16.80 / 30.60 ms | 33.65 / 53.10 ms | 18.90 / 30.20 ms |
+| Theme with 3 px tracking, 390 px, DPR 2 | — | 34.85 / 49.60 ms | 19.70 / 33.30 ms |
+| DataTable hover, 1280 px, DPR 2 | 4.00 / 9.50 ms | 18.60 / 24.50 ms | 10.70 / 19.80 ms |
+| Northstar, 1280 px, DPR 2 | 3.75 / 7.80 ms | 31.10 / 39.20 ms | 22.10 / 29.70 ms |
+
+Times cover synchronous layout and draw submission, including
+accessibility DOM updates. Browser compositor work and display latency fall
+outside the timed interval. The before and optimized shaped builds use the
+same WASI SDK 34 MinSizeRel settings and font files. The Canvas build
+uses Zig 0.16.0 at `-O2` with browser-resolved fonts. This comparison
+measures complete profiles. The Northstar gap keeps the shaped profile
+opt-in.
+
+On a separate measured frame at DPR 2, DataTable uploads 347,332 bytes of
+shaped tiles through Canvas `putImageData`. Northstar uploads 922,012
+bytes. The 390 px Theme sample uploads 1,240,504 bytes at natural spacing
+and 1,326,776 bytes with tracking. The Canvas Theme transfers 523,116 bytes
+through the same API and its DataTable and Northstar frames make no such
+call. These are explicit transfers and exclude browser-internal copies.
+The benchmark also reports the current WASM linear memory size, which can
+differ from resident memory and excludes Canvas storage.
+
+Build the [shaped profile](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
+and the ordinary gallery from the same revision with the same regex
+setting. Set the two directories below to those builds. The baseline
+shaped build is `ab7377420`.
+
+```sh
+uv run tests/web/bench_gallery_typography.py \
+  --canvas-directory "$CUI_CANVAS_GALLERY" \
+  --shaped-directory "$CUI_SHAPED_GALLERY"
+```
+
 ## Retained bridge startup allocations
 
 On Linux x86-64 the bridge node record fell from 73,440 to 6,848 bytes.

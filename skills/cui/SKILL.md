@@ -2045,7 +2045,8 @@ highlighter and streaming controls. Retained builders expose document text
 and format.
 The standard Pages gallery uses Canvas fonts. The opt-in shaped WASM profile
 supports tracked text with explicit fonts and the CUI provider. See
-`docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm` for the local build.
+`docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm` for the local build and
+`docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery` for frame timings.
 See `docs/TEXT_VIEW.md`.
 A definite containing column gives same-frame wrapping during resize. For
 immediate C, a definite zero inner width omits a growing view and keeps its

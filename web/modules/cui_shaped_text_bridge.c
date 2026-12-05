@@ -101,7 +101,8 @@ cui_error cui_canvas_text_prepare(cui_canvas_text_tile *tile, cui_font *font,
     cui_text_owner_internal owner = {.allocate = text_allocate,
                                      .release = text_release,
                                      .cpu_limit = 8u * 1024 * 1024,
-                                     .metadata_limit = 512u * 1024};
+                                     .metadata_limit = 512u * 1024,
+                                     .populate_glyph_cache = true};
     cui_text_prepare_session session = {.owner = &owner};
     if (!cui_text_prepare_line(&session, font, command, fmaxf(1, scale))) {
         cui_text_prepare_session_end(&session);

@@ -183,6 +183,26 @@ static void recording_boundaries(cui_font *font) {
     }
 #endif
 }
+static void glyph_cache_owner(cui_font *font) {
+    cui_draw_command c = fixture(7); /* One glyph leaves a single cache entry. */
+    size_t calls = 0;
+    cui_text_owner_internal before = owner(&calls), after = owner(&calls);
+    before.populate_glyph_cache = true;
+    after.populate_glyph_cache = true;
+    cui_text_prepare_session cold = {.owner = &before}, warm = {.owner = &after};
+    assert(!font->glyph_cache);
+    assert(cui_text_prepare_line(&cold, font, &c, 2));
+    assert(font->glyph_cache);
+    assert(cui_text_prepare_line(&warm, font, &c, 2));
+    assert(cold.first && warm.first && !cold.first->next && !warm.first->next);
+    assert(after.dependencies + 2 == before.dependencies);
+    const cui_text_recorded_glyph_internal *a = cold.first, *b = warm.first;
+    assert(a->x == b->x && a->y == b->y && a->width == b->width && a->height == b->height);
+    assert(!memcmp(a->coverage, b->coverage, (size_t)a->width * a->height));
+    cui_text_prepare_session_end(&cold);
+    cui_text_prepare_session_end(&warm);
+    assert(!before.cpu_used && !before.metadata_used && !after.cpu_used && !after.metadata_used);
+}
 #ifdef CUI_TEXT_BIDI
 static void fallback_recording(const char *regular) {
     const char *paths[] = {"/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
@@ -562,6 +582,7 @@ int main(int argc, char **argv) {
     failures(font);
     recording_boundaries(font);
     owned_density64(font, argv[1], argv[2]);
+    glyph_cache_owner(font);
     owned_format_and_casts(font);
 #ifdef CUI_TEXT_BIDI
     fallback_recording(argv[1]);

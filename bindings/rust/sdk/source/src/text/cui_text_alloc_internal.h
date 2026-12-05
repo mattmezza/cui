@@ -21,6 +21,7 @@ typedef struct {
     size_t face_count;
     cui_error error;
     bool callback_active;
+    bool populate_glyph_cache; /* For a host that owns its font cache budget. */
 } cui_text_owner_internal;
 typedef union {
     cui_fundamental_alignment_internal alignment;

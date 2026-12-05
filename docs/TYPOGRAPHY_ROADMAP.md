@@ -168,8 +168,11 @@ In the overlap case the two tiles transfer less than one sixth of the full
 frame's RGBA payload. Tile storage is capped at 4 MiB per command and 16 MiB
 transferred per frame. Capacity or font errors reject the frame before
 Canvas paint. The MinSizeRel gallery module measures about 4.57 MB raw and
-1.73 MB gzip, plus about 2.28 MB of raw fonts in the test setup. These are
-byte counts. Frame-time measurement and a default rollout remain open.
+1.73 MB gzip, plus about 2.28 MB of raw fonts in the test setup. Reusing
+per-face glyph coverage and sampling the matching device grid directly
+improve submission times. The optimized Northstar demo still takes about
+22 ms median on the benchmark host. The shaped profile remains opt-in.
+[Frame submission benchmark](PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
 
 ### Original tracking design
 

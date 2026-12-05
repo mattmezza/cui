@@ -15,8 +15,8 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 /* Keep the supplied scroll extent while fitting layout to the submitted children. */
 bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                       cui_scroll_options);
-/* Vertical flow variant for a definite layout. Input uses the height estimate.
- * The clip and scroll geometry follow the allocated height in this frame. */
+/* Flow variant for a definite layout. Input uses the height estimate.
+ * The clip and enabled scrollbars follow the allocated height in this frame. */
 float cui_scroll_private_flow_viewport_width(cui_scroll_options resolved);
 void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                      cui_scroll_options, cui_scroll_key_route, bool fill_parent);

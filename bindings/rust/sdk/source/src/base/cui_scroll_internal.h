@@ -17,6 +17,11 @@ typedef struct {
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
                                   cui_scroll_key_route, bool reserve_tracks);
+/* A flow viewport supplies geometry with a stable side gutter. */
+bool cui_base_scrollable_geometry(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_geometry, cui_scroll_key_route, bool reserve_tracks);
+bool cui_base_scrollable_finish_geometry(cui_context *, cui_id, cui_scroll_state *,
+                                         cui_scroll_options, cui_scroll_geometry);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);

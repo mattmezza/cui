@@ -472,7 +472,11 @@ Pass the resolved options to its paired end. See `docs/SCROLL.md`.
 Retained Scrollable and VirtualList accept height `-1` in the same setter.
 They fill the inner height of a definite Row or share a definite Column's
 height after fixed siblings and gaps. A zero allocation omits the viewport
-and keeps its offset. A single vertical VirtualList above a trailing
+and keeps its offset. A filling Scrollable also resizes on the edit frame
+above an auto-growing Textarea with horizontal or both axes enabled. Give it
+width and height `-1` and supply its scroll extents.
+See `docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows`.
+A single vertical VirtualList above a trailing
 auto-growing Textarea updates its mounted rows and scrollbar on the edit
 frame. See `docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane`
 and `docs/SCROLL.md#fill-the-height-of-a-retained-workspace`.
@@ -1269,7 +1273,7 @@ definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
 For same-frame resize from typing in a trailing editor, use a single filling
-TextView, vertical Scrollable, vertical VirtualList, DataTable, Tree,
+TextView, Scrollable, vertical VirtualList, DataTable, Tree,
 MessageScroller, Sidebar, Settings, Resizable or ordinary Row with visual height `-1`
 in an ordinary definite Column. DataTable resolves current data requests, Tree aligns visible Item
 reveals, and MessageScroller keeps the tail or reading position within the

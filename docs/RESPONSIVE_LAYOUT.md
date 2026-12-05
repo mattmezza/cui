@@ -566,7 +566,7 @@ The Row reserves the height of its tallest child after the Textarea wraps.
 For a reply composer below a filling pane, mount the pane first. The Column
 measures the Textarea's committed rows at the current width on resize. That
 also works inside a measurable group with a definite width. If typing changes
-the trailing Textarea's height, a single filling TextView, vertical Scrollable,
+the trailing Textarea's height, a single filling TextView, Scrollable,
 vertical VirtualList, DataTable, Tree, MessageScroller or Sidebar can resize in the same
 frame. Use a [filling Row](#fit-side-by-side-panes-above-a-growing-editor) to
 pass the height to multiple side-by-side panes, or an [ordinary
@@ -663,8 +663,10 @@ share the remaining height. The list updates its scrollbar and visible window
 on the edit frame. When there is no height left, the panes leave the layout's
 visible and interactive regions. Deleting lines can bring them back on the
 same frame with the document selection intact. Each filling sibling in the
-Column must support final-height layout. A horizontal VirtualList or a
-two-axis Scrollable can still take a follow-up frame.
+Column must support final-height layout. Scrollable supports horizontal and
+two-axis sizing in this layout. A horizontal VirtualList can still take a
+follow-up frame.
+[Fit a Scrollable](SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 
 ### Stack a filling workspace above a growing editor

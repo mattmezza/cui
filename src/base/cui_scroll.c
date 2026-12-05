@@ -363,10 +363,13 @@ static void cui_scroll_publish(cui_context *ui, cui_id id, const cui_scroll_stat
 }
 bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
                                 cui_scroll_options o) {
+    o = cui_scroll_resolve(NULL, o);
+    return cui_base_scrollable_finish_geometry(ui, id, s, o, cui_scroll_layout(o));
+}
+bool cui_base_scrollable_finish_geometry(cui_context *ui, cui_id id, cui_scroll_state *s,
+                                         cui_scroll_options o, cui_scroll_geometry g) {
     if (!ui || !id || !s)
         return false;
-    o = cui_scroll_resolve(NULL, o);
-    cui_scroll_geometry g = cui_scroll_layout(o);
     float old_x = s->x, old_y = s->y;
     cui_scroll_reduce_input(ui, id, s, o, g, (cui_scroll_key_route){0});
     size_t count;
@@ -383,10 +386,14 @@ bool cui_base_scrollable_finish(cui_context *ui, cui_id id, cui_scroll_state *s,
 bool cui_base_scrollable_internal(cui_context *ui, cui_id id, cui_scroll_state *s,
                                   cui_scroll_options o, cui_scroll_key_route keys,
                                   bool reserve_tracks) {
+    o = cui_scroll_resolve(NULL, o);
+    return cui_base_scrollable_geometry(ui, id, s, o, cui_scroll_layout(o), keys, reserve_tracks);
+}
+bool cui_base_scrollable_geometry(cui_context *ui, cui_id id, cui_scroll_state *s,
+                                  cui_scroll_options o, cui_scroll_geometry g,
+                                  cui_scroll_key_route keys, bool reserve_tracks) {
     if (!ui || !id || !s)
         return false;
-    o = cui_scroll_resolve(NULL, o);
-    cui_scroll_geometry g = cui_scroll_layout(o);
     float old_x = s->x, old_y = s->y;
     if (o.hide_scrollbars)
         s->dragging_x = s->dragging_y = false;

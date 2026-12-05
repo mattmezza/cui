@@ -128,12 +128,14 @@ neither height nor a gap.
 
 A trailing auto-growing editor can change height during its input reducer
 after an earlier filling viewport has selected visible rows and computed
-its scroll range. A single vertical retained Scrollable in an ordinary
-definite Column uses an in-flow grow shell around a percentage-height clip.
-Its content keeps the declared minimum height. After the Column allocates
-height around the edited rows, Core commits the clip, offset, bar and semantic
-range together. The bridge reduces input in declaration order and amends the
-queued scroll Change with the resolved offset. A pane initially omitted at
+its scroll range. A retained Scrollable in an ordinary definite Column
+uses an in-flow grow shell around a percentage-height clip. Its content
+keeps the declared minimum height. After the Column allocates height around
+the edited rows, Core commits the clip, offsets, tracks and semantic range
+together. For horizontal or two-axis scrolling, the clip and bottom lane
+share that allocation. A side lane keeps its width through a height change.
+The bridge reduces input in declaration order and amends the queued vertical
+scroll Change with the resolved offset. A pane initially omitted at
 zero height can reappear on a following frame.
 [Scrollable example](../SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 

@@ -53,6 +53,11 @@ typedef struct cui_scroll_y_projection {
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    bool show_horizontal_bar;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel

@@ -141,21 +141,46 @@ cui_color cui_scroll_private_projected_overlay(cui_context *ui, cui_id owner, cu
 }
 
 float cui_scroll_private_flow_viewport_width(cui_scroll_options options) {
-    if (options.hide_scrollbars)
+    if (options.hide_scrollbars || !options.vertical)
         return options.width;
     return options.width -
            fminf(cui_scroll_component_positive(options.bar_thickness, 10), options.width * .5f);
+}
+
+static float cui_scroll_flow_horizontal_gutter(cui_scroll_options options) {
+    return options.horizontal && !options.hide_scrollbars
+               ? fminf(cui_scroll_component_positive(options.bar_thickness, 10), options.width * .5f)
+               : 0;
+}
+
+static cui_scroll_geometry cui_scroll_flow_geometry(cui_scroll_options options) {
+    const cui_size viewport = {cui_scroll_private_flow_viewport_width(options),
+                               options.height - fminf(cui_scroll_flow_horizontal_gutter(options),
+                                                       options.height * .5f)};
+    return (cui_scroll_geometry){
+        .viewport = viewport,
+        .maximum_x = options.horizontal ? fmaxf(0, options.content_width - viewport.width) : 0,
+        .maximum_y = options.vertical ? fmaxf(0, options.content_height - viewport.height) : 0,
+    };
+}
+
+static void cui_scroll_measure_flow_height(float height, const void *payload,
+                                           cui_core_vertical_slot *slots, size_t count) {
+    (void)count;
+    const float gutter = fminf(*(const float *)payload, height * .5f);
+    slots[0] = (cui_core_vertical_slot){.height = height - gutter};
+    slots[1] = (cui_core_vertical_slot){.height = gutter};
 }
 
 void cui_scroll_private_begin_flow_y(cui_context *ui, cui_id id, const cui_theme *theme,
                                      cui_scroll_state *state, cui_scroll_options options,
                                      cui_scroll_key_route keys, bool fill_parent) {
     options = cui_scroll_resolve(theme, options);
-    const cui_scroll_geometry estimate = cui_scroll_layout(options);
-    const bool reveal = !options.disabled && estimate.maximum_y > 0;
+    const cui_scroll_geometry estimate = cui_scroll_flow_geometry(options);
+    const bool reveal = !options.disabled && (estimate.maximum_x > 0 || estimate.maximum_y > 0);
     if (reveal)
         cui_core_apply_scroll_reveal(ui, id, &state->x, &state->y);
-    cui_base_scrollable_internal(ui, id, state, options, keys, false);
+    cui_base_scrollable_geometry(ui, id, state, options, estimate, keys, false);
     cui_scroll_private_begin_flow_shell_y(ui, id, theme, state, options, fill_parent);
 }
 
@@ -163,23 +188,26 @@ void cui_scroll_private_begin_flow_shell_y(cui_context *ui, cui_id id, const cui
                                            const cui_scroll_state *state,
                                            cui_scroll_options options, bool fill_parent) {
     const float width = cui_scroll_private_flow_viewport_width(options);
-    /* A percentage-height clip isolates the content minimum from the shell.
-     * The shell grows in a Column or fills the enclosing component. */
+    const bool reserve_bottom = cui_scroll_flow_horizontal_gutter(options) > 0;
+    /* The clip's height comes from the shell. The content minimum does not
+     * contribute to the shell's height. */
     cui_begin_box(ui, id,
                   (cui_box){.width = options.width,
                             .height = fill_parent ? 1 : -1,
                             .height_percent = fill_parent,
-                            .row = true,
+                            .row = !reserve_bottom,
                             .background = theme->surface,
                             .border = theme->focus});
     cui_begin_box(ui, cui_scroll_viewport_id(id),
                   (cui_box){.width = width,
-                            .height = 1,
-                            .height_percent = true,
+                            .height = reserve_bottom ? 0 : 1,
+                            .fixed_height = reserve_bottom,
+                            .height_percent = !reserve_bottom,
                             .clip = true,
+                            .offset_x = -state->x,
                             .offset_y = -state->y});
     if (!options.disabled)
-        cui_core_mark_scroll_reveal_viewport(ui, id, true);
+        cui_core_mark_scroll_reveal_viewport(ui, id, !options.horizontal);
     cui_begin_box(ui, cui_scroll_content_id(id),
                   (cui_box){.width = fmaxf(width, options.content_width),
                             .height = -1,
@@ -192,7 +220,9 @@ bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *
                                    cui_scroll_state *state, cui_scroll_options options,
                                    cui_scroll_y_projection geometry) {
     options = cui_scroll_resolve(theme, options);
-    cui_base_scrollable_finish(ui, id, state, options);
+    const cui_scroll_geometry estimate = cui_scroll_flow_geometry(options);
+    if (cui_base_scrollable_finish_geometry(ui, id, state, options, estimate))
+        (void)cui_set_box_scroll_offset(ui, cui_scroll_viewport_id(id), -state->x, -state->y);
     cui_end_box(ui);
     cui_end_box(ui);
     geometry.owner = id;
@@ -202,10 +232,29 @@ bool cui_scroll_private_end_flow_y(cui_context *ui, cui_id id, const cui_theme *
     geometry.in_flow = true;
     geometry.focus_visible =
         geometry.focus_target && cui_interaction_state(ui, geometry.focus_target).focus_visible;
-    geometry.content_height = options.content_height;
+    geometry.content_height = options.vertical ? options.content_height : 0;
+    geometry.horizontal_offset = state->x;
+    geometry.horizontal_maximum = estimate.maximum_x;
+    const float gutter = cui_scroll_flow_horizontal_gutter(options);
+    if (gutter > 0) {
+        cui_begin_box(ui, 0, (cui_box){.fixed_height = true});
+        cui_end_box(ui);
+        geometry.horizontal_bar = cui_scrollbar_id(id, false);
+        geometry.horizontal_thumb = geometry.horizontal_bar ^ UINT64_C(0xfa4a79484ce8ec8d);
+        const float opacity = cui_scrollbar_opacity(ui, id, geometry.horizontal_bar,
+                                                    options.scrollbar_style, state->x,
+                                                    state->dragging_x);
+        geometry.show_horizontal_bar = opacity > 0;
+        cui_scroll_options paint = options;
+        paint.disabled |= estimate.maximum_x <= 0;
+        (void)cui_scroll_private_projected_overlay(ui, id, geometry.horizontal_thumb, theme, paint,
+                                                    false, opacity);
+    }
     const bool ok = cui_scroll_private_project_y(ui, theme, state, options, geometry);
     cui_end_box(ui);
-    return ok;
+    return ok && (gutter <= 0 || cui_core_fit_vertical_children(
+                                    ui, id, cui_scroll_measure_flow_height, &gutter, sizeof gutter,
+                                    &(const cui_id){0}, 2));
 }
 
 void cui_scroll_private_begin_fitted_y(cui_context *ui, cui_id id, const cui_theme *theme,
@@ -267,7 +316,7 @@ bool cui_scroll_private_project_y(cui_context *ui, const cui_theme *theme,
     geometry.disabled = options.disabled;
     geometry.inactive_thumb =
         style && style->custom_thumb_color ? style->thumb_color : theme->border;
-    if (!options.hide_scrollbars) {
+    if (!options.hide_scrollbars && (!geometry.in_flow || options.vertical)) {
         geometry.bar = cui_scrollbar_id(geometry.owner, true);
         geometry.thumb = geometry.bar ^ UINT64_C(0xfa4a79484ce8ec8d);
         const float opacity = cui_scrollbar_opacity(ui, geometry.owner, geometry.bar, style,

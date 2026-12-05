@@ -25126,7 +25126,7 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                                        ? &node->virtual_state.scroll
                                        : &node->scroll_state;
         if (cui_bounds(app->ui, node->id).h <= 0) {
-            scroll->dragging_y = false;
+            scroll->dragging_x = scroll->dragging_y = false;
             bridge_retire_surface_descendants(app, node);
         }
         node->value = scroll->y;
@@ -27215,8 +27215,7 @@ static void bridge_reconcile_column_height(cui_bridge_app *app, const cui_bridge
 }
 
 static bool bridge_is_fitting_scrollable(const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_SCROLLABLE && node->visual_width == -1 &&
-           !(node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1);
+    return node->kind == CUI_BRIDGE_SCROLLABLE && node->visual_width == -1;
 }
 
 static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_node_record *node,

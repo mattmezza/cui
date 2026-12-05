@@ -248,7 +248,7 @@ available on the resize step.
 
 ### Resize a reading pane when an editor grows
 
-Place a single vertical Scrollable with both dimensions set to `-1` in a
+Place a single Scrollable with both dimensions set to `-1` in a
 definite retained Column. Put a content-sized Textarea below it. The editor
 can sit in an ordinary nested Row or Column of definite width.
 
@@ -271,9 +271,16 @@ require(cui_bridge_set_visual_size(app, footer, -1, 32));
 
 If the reading pane has a positive height at submission, added or removed
 editor rows recalculate its clip, scrollbar and scroll range in the same
-frame. Scroll input uses the submitted estimate and the last presented targets.
-The bridge preserves event order and publishes the final clamped offset on
-the pane's Change. An offset changed by layout alone also queues one Change.
+frame. The same sizing works with [horizontal or two-axis scrolling](#choose-scroll-axes-in-retained-c)
+when you supply the corresponding content extents. The bottom scrollbar moves
+with the viewport. A visible side scrollbar reserves a lane based on the pane's
+width. Changing the pane's height keeps the same wrapping width. The two
+lanes meet at an empty corner. A hidden scrollbar reserves no space.
+
+Scroll input uses the submitted estimate and the last presented targets. The
+bridge preserves event order and publishes the final clamped vertical offset
+on the pane's Change. A vertical offset changed by layout alone also queues
+one Change.
 A pane that collapses during layout withdraws its scrollbar and in-flow
 controls from the interaction tree and preserves its stored offset for restore.
 When the estimate is already zero, the pane waits for the next frame to

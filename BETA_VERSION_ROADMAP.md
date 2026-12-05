@@ -439,6 +439,10 @@ stacked viewports. Headless C checks a TextView and virtual inbox directly in
 the page and inside a filling Column, including selection, mounted rows,
 scrollbar bounds, the pinned footer and immediate collapse and reopening.
 [Stacked viewports](docs/RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
+Horizontal and two-axis Scrollable panes also fit the edit frame. Headless C
+checks simultaneous scroll and edit input, both track bounds, keyboard focus,
+ordered vertical Change notifications and a short viewport.
+[Scrollable above an editor](docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 Retained Dock uses the edit frame's height for tabs and nested splits in
 both directions. Headless C checks binary and n-ary pane placement, minimums,
 drag and accessibility resize, toolbar popup dismissal, hidden input and

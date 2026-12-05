@@ -9685,6 +9685,148 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
     cui_bridge_destroy(app);
 }
 
+static void trailing_editor_fits_scroll_axes(bool vertical) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 560,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node pane = add(app, root, CUI_BRIDGE_SCROLLABLE, "Timeline");
+    const cui_bridge_node action = add(app, pane, CUI_BRIDGE_BUTTON, "Open clip");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pane, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, pane, 1000, vertical ? 900 : 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_scrollable_set_keyboard_v1(app, pane, 1) == CUI_BRIDGE_OK);
+    uint32_t axes = CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1;
+    if (vertical)
+        axes |= CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
+    assert(cui_bridge_scrollable_set_axes_v1(app, pane, axes) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Draft\nOne\nTwo\nThree") == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    empty(app);
+    const cui_bridge_rect before = bounds(app, pane), child = bounds(app, action);
+    const float tall_editor = bounds(app, editor).height;
+    const cui_bridge_node_record *scroll = bridge_node(app, pane);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, strlen("Draft\nOne\nTwo\nThree")) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_scroll(app, before.x + 32, before.y + 32, -100, -100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width + 60);
+
+    const cui_bridge_rect after = bounds(app, pane), draft = bounds(app, editor);
+    const cui_bridge_rect bottom = bounds(app, footer), moved = bounds(app, action);
+    const cui_rect x_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, false));
+    const cui_rect y_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, true));
+    assert(after.height > before.height && draft.y == after.y + after.height + 8);
+    assert(bottom.y == draft.y + draft.height + 8 && bottom.y == options.height - 42);
+    assert(x_bar.x == after.x && x_bar.h > 0 && x_bar.y + x_bar.h == after.y + after.height);
+    assert(x_bar.w == after.width - y_bar.w);
+    if (vertical) {
+        assert(y_bar.x == after.x + x_bar.w && y_bar.y == after.y && y_bar.h == after.height - x_bar.h);
+        assert(scroll->scroll_state.y == 900 - y_bar.h);
+    } else {
+        assert(y_bar.h == 0 && scroll->scroll_state.y == 0);
+    }
+    assert(scroll->scroll_state.x == 1000 - x_bar.w);
+    assert(moved.x == child.x - scroll->scroll_state.x && moved.y == child.y - scroll->scroll_state.y);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    bool owner_found = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (nodes[i].id != scroll->id)
+            continue;
+        owner_found = true;
+        assert(nodes[i].details.focusable && nodes[i].details.scrollable);
+        assert(nodes[i].details.scroll_x == scroll->scroll_state.x &&
+               nodes[i].details.scroll_max_x == 1000 - x_bar.w);
+        assert(nodes[i].details.scroll_y == scroll->scroll_state.y &&
+               nodes[i].details.scroll_max_y == (vertical ? 900 - y_bar.h : 0));
+    }
+    assert(owner_found);
+
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    if (vertical) {
+        assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == pane.slot &&
+               event.value == scroll->scroll_state.y);
+    }
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Draft"));
+    empty(app);
+
+    app->height = 32 + 16 + 26 + tall_editor + 12;
+    assert(cui_bridge_queue_text(app, "\nOne\nTwo\nThree") == CUI_BRIDGE_OK);
+    step_width(app, options.width + 60);
+    const cui_bridge_rect short_pane = bounds(app, pane);
+    const cui_rect short_x_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, false));
+    const cui_rect short_y_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, true));
+    assert(short_pane.height == 12 && short_x_bar.h == 6 && short_x_bar.y == short_pane.y + 6);
+    assert(short_x_bar.w == x_bar.w && short_y_bar.w == y_bar.w);
+    assert(short_y_bar.h == (vertical ? 6 : 0));
+    assert(bounds(app, footer).y == app->height - 42);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Draft\nOne\nTwo\nThree"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void flow_scroll_applies_deferred_horizontal_input(void) {
+    cui_context *ui = cui_create((cui_config){.width = 200, .height = 160});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_scroll_options options = {.width = 160, .height = 110,
+                                        .content_width = 400, .horizontal = true};
+    cui_scroll_state scroll = {0};
+
+    for (int frame = 0; frame < 2; ++frame) {
+        if (frame)
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL, .x = 24, .y = 24,
+                                                  .dx = -20, .scroll_precise = true}));
+        assert(cui_begin_frame(ui, 200, 160, .016f));
+        cui_begin_box(ui, 10, (cui_box){.width = 160, .height = 110});
+        cui_scroll_private_begin_flow_y(ui, 20, &theme, &scroll, options,
+                                        (cui_scroll_key_route){0}, false);
+        cui_begin_box(ui, 30, (cui_box){.width = 100, .height = 80});
+        cui_interact(ui, 30, CUI_ROLE_GROUP, cui_string("Child scroll"), false, false, 0);
+        cui_set_semantic_details(ui, 30,
+                                 (cui_semantic_details){.scrollable = true, .scroll_max_x = 100});
+        cui_end_box(ui);
+        if (frame) {
+            assert(scroll.x == 0 && cui_event_target(ui, 0) == 30);
+            assert(cui_defer_scroll_event(ui, 0, 30));
+        }
+        assert(cui_scroll_private_end_flow_y(ui, 20, &theme, &scroll, options,
+                                             (cui_scroll_y_projection){0}));
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(scroll.x == (frame ? 20 : 0));
+        assert(cui_bounds(ui, 30).x == -scroll.x);
+    }
+    cui_destroy(ui);
+}
+
 static void stacked_panes_fit_around_a_trailing_editor(bool nested) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -11465,6 +11607,9 @@ int main(void) {
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
     trailing_textarea_repaints_document_links();
     trailing_textarea_updates_virtual_window();
+    trailing_editor_fits_scroll_axes(false);
+    trailing_editor_fits_scroll_axes(true);
+    flow_scroll_applies_deferred_horizontal_input();
     stacked_panes_fit_around_a_trailing_editor(false);
     stacked_panes_fit_around_a_trailing_editor(true);
     stacked_editor_reserves_workspace_height();

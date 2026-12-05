@@ -26,8 +26,9 @@ typedef struct {
     float height, minimum;
 } cui_core_vertical_slot;
 typedef void (*cui_core_vertical_measure)(float, const void *, cui_core_vertical_slot *, size_t);
-/* Resolve the fixed direct children of a gapless, unpadded Column once its
- * allocated height is known. Copies the measurement inputs and divider IDs.
+/* Resolve direct children with fixed or zero-percent heights in a gapless,
+ * unpadded Column once its height is allocated. A zero-percent child stays
+ * out of the Column's intrinsic demand. Copies inputs and divider IDs.
  * Measurement is pure and fills the final height. A divider after slot i
  * uses ID i, with count - 1 IDs. Each pane may grow up to the full height. */
 bool cui_core_fit_vertical_children(cui_context *, cui_id, cui_core_vertical_measure, const void *,

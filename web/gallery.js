@@ -2787,11 +2787,15 @@ $('catalog').addEventListener('click',event=>{
  // history directly keeps the current document and skips fragment scrolling.
  event.preventDefault();
  if(link.hash===location.hash)return;
+ const scrollTop=window.scrollY;
  const address=new URL(location.href);
  address.hash=link.hash;
  history.pushState(null,'',address.href);
  cancelPageTouches();
  route();
+ requestAnimationFrame(()=>{
+  if(location.hash===link.hash)window.scrollTo({top:scrollTop,behavior:'instant'});
+ });
 });
 function docsNavigation(active){
  const nav=$('docs-nav');nav.replaceChildren();

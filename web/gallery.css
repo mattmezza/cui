@@ -65,4 +65,3 @@ body.home-route aside{display:none}body.home-route.menu-open aside{display:flex;
 @media(max-width:360px){#palette-label{display:none}.header-actions{gap:7px}}
 @media(max-width:950px){.header-actions>.header-link{display:none}}
 #text-profile{color:var(--accent);text-decoration:underline;text-underline-offset:.18em}
-#gallery-page{overflow-anchor:none}

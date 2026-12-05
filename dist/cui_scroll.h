@@ -735,6 +735,11 @@ bool cui_core_submitted_descendant_fixed_height(const cui_context *, cui_id, flo
  * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
  * Ancestor mode includes enclosing clips even if this box has no clip. */
 void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
+/* Omit the submitted box range, including its detached paint roots, when
+ * the named owner shrinks below one logical pixel in the current layout.
+ * The first index is captured before beginning the owner and the end
+ * follows its last descendant. Submission and input reduction are unchanged. */
+bool cui_core_omit_collapsed_height(cui_context *, cui_id owner, size_t first_box);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
 /* Positive inner height of the current fixed-height Row, or zero. */

@@ -11435,6 +11435,19 @@
           ]
         },
         {
+          "name": "same-frame retained split height beside a growing editor",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_responsive_panes.c",
+            "docs/RESIZABLE.md",
+            "docs/design/TEXTAREA_SIBLING_REFLOW.md"
+          ],
+          "scope": "Headless retained C verifies the pane and divider height, direct and grouped TextView content, pinned status rows, one editor Change, selection and scroll preservation, drag retirement and popup dismissal when the split collapses.",
+          "limitations": [
+            "Requires one filling horizontal split before an auto-growing Textarea in a definite ordinary Column. The headless fixture exercises a single filling TextView in a pane. Multiple filling siblings and viewports requiring a fixed submission height can settle on a follow-up frame."
+          ]
+        },
+        {
           "name": "nested browser composition and independent capture",
           "status": "tested",
           "evidence": [

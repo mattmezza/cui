@@ -513,6 +513,11 @@ height. A fixed DataTable with a bound model contributes its body, headings and
 summary. Inside each Resizable Item, filling children share the height
 left after the pane title and known fixed siblings. Floating components
 use their own placement. [Resizable workspace](RESIZABLE.md#fill-a-retained-workspace)
+
+With one filling Resizable before an auto-growing Textarea, the split and
+divider use the edit frame's remaining height. Each pane can fit a document
+and pinned status row within its new height.
+[Split above an editor](RESIZABLE.md#resize-a-split-above-a-growing-editor)
 You can also use a retained Toolbar in place of the fixed toolbar Row.
 Its preset and, under a typography scope, the heights of supported hosted
 controls contribute on the current step.

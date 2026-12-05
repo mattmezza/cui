@@ -4136,6 +4136,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * zero allocation on either axis hides the split and ends an active drag
  * while preserving pane sizes. Inside a Resizable Item, height-filling
  * children share the space below the wrapped title and fixed siblings.
+ * A single filling Resizable before an auto-growing Textarea in an ordinary
+ * definite Column fits its panes and divider on the edit frame. A filling
+ * TextView can follow the pane height directly or inside a plain Column.
  * GroupBox width -1 fills a definite Column or allocated Row share.
  * Content uses the current width minus theme padding. An unresolved allocation
  * uses ordinary grow layout. A definite zero allocation omits the GroupBox and

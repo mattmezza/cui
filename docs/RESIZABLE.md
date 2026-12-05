@@ -116,6 +116,39 @@ The title and viewport reflow together at the current pane width. When only
 the title and fixed content fit, the viewport is omitted. A TextView keeps
 its selection and can retain its reading position when it returns.
 
+### Resize a split above a growing editor
+
+Put one height-filling Resizable before an auto-growing Textarea in an
+ordinary definite retained Column. The split, both panes and the divider
+take the new height on the frame that the editor changes. Fixed Rows can
+frame the workspace.
+
+```c
+cui_bridge_set_visual_size(app, split, -1, -1);
+const cui_bridge_textarea_layout_v1 notes_layout = {
+    .struct_size = sizeof notes_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 1,
+    .max_rows = 6,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+cui_bridge_textarea_configure_layout_v1(app, notes, &notes_layout);
+cui_bridge_set_visual_size(app, page_actions, -1, 32);
+```
+
+Each Item can keep one filling TextView above a fixed report status row.
+Put these two nodes directly in the Item or group them in a plain Column
+with width and height `-1`. The document, pinned row and clipped content
+use the resolved pane height. A document can keep its scroll offset and
+selection through resize. If the whole split loses its height, an active
+divider drag ends and open descendant popups close. The split retains its
+pane widths for the next visible frame.
+
+Pane layouts with multiple filling children or viewports that require
+their height during submission can settle on a follow-up frame.
+[Textarea layout](TEXTAREA.md#reflow-a-retained-textarea)
+
 ## Model and divider interaction
 
 `cui_resizable_sync` is the pure model entry point. It validates declarations before

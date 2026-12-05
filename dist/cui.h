@@ -2107,6 +2107,11 @@ bool cui_core_submitted_descendant_fixed_height(const cui_context *, cui_id, flo
  * Local mode requires a clip and stops here to preserve ancestor scroll reveal.
  * Ancestor mode includes enclosing clips even if this box has no clip. */
 void cui_core_clip_semantic_descendants(cui_context *, cui_id, bool ancestor_clips);
+/* Omit the submitted box range, including its detached paint roots, when
+ * the named owner shrinks below one logical pixel in the current layout.
+ * The first index is captured before beginning the owner and the end
+ * follows its last descendant. Submission and input reduction are unchanged. */
+bool cui_core_omit_collapsed_height(cui_context *, cui_id owner, size_t first_box);
 /* A live, enabled, clipped pointer region in the preceding input snapshot. */
 bool cui_core_previous_pointer_region(const cui_context *, cui_id);
 /* Positive inner height of the current fixed-height Row, or zero. */
@@ -9593,6 +9598,11 @@ typedef struct cui_core_fitted_scroll_y {
     bool resolved, visible;
 } cui_core_fitted_scroll_y;
 
+typedef struct cui_core_collapsed_height {
+    struct cui_core_collapsed_height *next;
+    size_t first_box, past_box;
+} cui_core_collapsed_height;
+
 typedef struct cui_core_width_height {
     struct cui_core_width_height *next;
     Clay_LayoutElement *box;
@@ -9719,6 +9729,7 @@ struct cui_context {
     size_t bounds_track_count;
     cui_core_width_height *width_heights;
     cui_core_fitted_scroll_y *fitted_scroll_y;
+    cui_core_collapsed_height *collapsed_heights;
     size_t *semantic_nodes, *previous_parents;
     size_t node_count, node_stack[CUI_CORE_STACK_MAX];
     bool ambiguous_box_ids;
@@ -12415,6 +12426,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     ui->bounds_track_count = 0;
     ui->width_heights = NULL;
     ui->fitted_scroll_y = NULL;
+    ui->collapsed_heights = NULL;
     ui->prepaint_count = ui->prepaint_reserved = 0;
     ui->prepaint_capacity = false;
     ui->overflow_depth = 0;
@@ -15169,6 +15181,18 @@ cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *ui, size_t 
         return NULL;
     return cui_core_frame_reserve(ui, count * sizeof(cui_scroll_y_window_row));
 }
+bool cui_core_omit_collapsed_height(cui_context *ui, cui_id owner, size_t first_box) {
+    if (!cui_frame_is_submitting(ui) || !owner || first_box >= ui->node_count ||
+        ui->nodes[first_box].id != owner)
+        return false;
+    const cui_core_collapsed_height value = {
+        .next = ui->collapsed_heights, .first_box = first_box, .past_box = ui->node_count};
+    cui_core_collapsed_height *plan = cui_core_frame_copy(ui, &value, sizeof value);
+    if (!plan)
+        return false;
+    ui->collapsed_heights = plan;
+    return true;
+}
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor anchor, float offset, float height) {
     if (anchor.bottom <= anchor.top)
         return offset;
@@ -17428,6 +17452,16 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         plan->visible = height > 0;
         plan->applied_offset = offset;
         plan->applied_maximum = maximum;
+    }
+    for (const cui_core_collapsed_height *plan = ui->collapsed_heights; plan; plan = plan->next) {
+        const Clay_LayoutElement *owner = cui_core_sl_element_node(ui, plan->first_box);
+        if (!owner) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "resolve collapsible box height");
+            ui->layout_failed = true;
+            return;
+        }
+        if (owner->dimensions.height < 1)
+            cui_core_scroll_omit_box_range(ui, plan->first_box, plan->past_box);
     }
 }
 static void cui_core_publish_fitted_scroll_y(cui_context *ui) {

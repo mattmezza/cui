@@ -1047,7 +1047,7 @@ Additional event includes: `cui/cui_surface_events.h`.
 
 **Interaction:** Mouse and touch drag the handle. The focused separator responds to arrow keys. Immediate C can observe copied applied changes and commits per input.
 
-**Usage:** Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit. For a retained horizontal split, pass width and height -1 to cui_bridge_set_visual_size to fill the workspace allocated by a definite Row or Column. Set a TextView inside a pane to height -1 to fill below the wrapped pane title and fixed siblings.
+**Usage:** Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit. For a retained horizontal split, pass width and height -1 to cui_bridge_set_visual_size to fill the workspace allocated by a definite Row or Column. Set a TextView inside a pane to height -1 to fill below the wrapped pane title and fixed siblings. A single filling split before an auto-growing Textarea in a definite retained Column resizes its panes and divider on the edit frame.
 
 API: `cui_resizable_state_init`, `cui_resizable`, `cui_resizable_observe`, `cui_base_resize_handle_observe`. [Public header](../include/cui/cui_resizable.h) · [Guide](RESIZABLE.md#observe-divider-changes-and-commits).
 

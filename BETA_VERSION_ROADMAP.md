@@ -411,6 +411,11 @@ document, pinned footer and divider reflow together while dragging. Headless
 C checks direct and grouped pane content, wheel input and preserved selection
 and scroll through temporary omission.
 [Same-frame split sizing](docs/RESIZABLE.md#fill-a-retained-workspace)
+A single filling Resizable before a growing editor updates the split,
+divider, direct or grouped document and status rows on the edit frame.
+Headless C covers collapse and reopen, divider drag cancellation and
+dismissal of an open child choice.
+[Split above an editor](docs/RESIZABLE.md#resize-a-split-above-a-growing-editor)
 Retained Scrollable and VirtualList can fill the workspace between fixed
 toolbars and status bars. Headless C checks both Row and Column allocation,
 same-frame nested text width, scrollbar geometry, a wheel Change during

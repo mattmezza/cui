@@ -204,6 +204,16 @@ popups and retains the values. If the committed editor height already
 leaves zero space, input from the previous Settings scope is discarded.
 [Settings setup](../SETTINGS.md#keep-preferences-aligned-with-a-growing-notes-field)
 
+The retained horizontal Resizable uses its allocated cross size for the
+split, the attached pane bodies and the divider. A single supported fill
+viewport can grow below an Item title and beside fixed siblings, directly
+or through a plain Column. The last allocation seeds input and visibility
+estimates. Layout resolves the current scroll bounds without another
+submission. A collapsed split omits descendant boxes and detached paint
+roots during layout, then retires divider capture and opened popup models.
+An unsupported child can use a follow-up frame once the allocation changes.
+[Resizable setup](../RESIZABLE.md#resize-a-split-above-a-growing-editor)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

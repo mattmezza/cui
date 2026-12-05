@@ -10325,8 +10325,184 @@ static void resizable_panel_fills_document(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void resizable_fits_around_a_trailing_editor(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 540};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node split = add(app, root, CUI_BRIDGE_RESIZABLE, "Project panes");
+    const cui_bridge_node nav = add(app, split, CUI_BRIDGE_ITEM, "Files");
+    const cui_bridge_node filter = add(app, nav, CUI_BRIDGE_SELECT, "Filter files");
+    const cui_bridge_node all = add(app, filter, CUI_BRIDGE_ITEM, "All files");
+    add(app, filter, CUI_BRIDGE_ITEM, "Modified");
+    assert(cui_bridge_set_selected(app, filter, all) == CUI_BRIDGE_OK);
+    const cui_bridge_node detail = add(app, split, CUI_BRIDGE_ITEM, "Release report");
+    const cui_bridge_node body = nested ? add(app, detail, CUI_BRIDGE_COLUMN, "Report") : detail;
+    const cui_bridge_node view = add(app, body, CUI_BRIDGE_TEXT_VIEW, "Document");
+    const cui_bridge_node report_status = add(app, body, CUI_BRIDGE_ROW, "Report status");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Release notes");
+    const cui_bridge_node actions = add(app, root, CUI_BRIDGE_ROW, "Page actions");
+
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, split, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, report_status, -1, 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, actions, -1, 32) == CUI_BRIDGE_OK);
+    const float gap = nested ? 6 : 0;
+    if (nested) {
+        assert(cui_bridge_set_visual_size(app, body, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, body, gap) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    char markdown[1800] = "Release report\n\n";
+    for (unsigned i = 0; i < 18; ++i)
+        strcat(markdown, "A workspace with shared reporting and open release issues.\n\n");
+    assert(cui_bridge_set_text(app, view, markdown) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, view, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    step_width(app, options.width);
+    const cui_bridge_rect previous_split = bounds(app, split), previous_view = bounds(app, view);
+    const float previous_editor = bounds(app, editor).height;
+    cui_bridge_node_record *document = &app->nodes[view.slot], *edit = &app->nodes[editor.slot];
+    cui_text_view_state *state = &document->text_view->state;
+    assert(cui_bridge_text_view_select(app, view, 0, 7) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(app, previous_view.x + 22, previous_view.y + 22, 0, -5) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float offset = state->scroll.y;
+    assert(offset > 0);
+    empty(app);
+
+    const char notes[] = "Notes\nDesign\nReview\nRelease";
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float delta = bounds(app, editor).height - previous_editor;
+    const cui_bridge_rect resized = bounds(app, split), resized_view = bounds(app, view);
+    cui_bridge_rect handle;
+    assert(delta > 0 && fabsf(resized.height - previous_split.height + delta) < .02f);
+    assert(bounds(app, nav).height == resized.height &&
+           bounds(app, detail).height == resized.height);
+    assert(cui_bridge_resizable_handle_bounds(app, split, nav, &handle) == CUI_BRIDGE_OK);
+    assert(handle.y == resized.y && handle.height == resized.height);
+    assert(fabsf(previous_view.height - resized_view.height - delta) < .02f);
+    const cui_bridge_rect status_row = bounds(app, report_status);
+    assert(resized_view.y + resized_view.height + gap == status_row.y);
+    assert(status_row.y + status_row.height == resized.y + resized.height);
+    assert(state->scroll.y == offset && state->anchor == 0 && state->cursor == 7);
+    assert(bounds(app, actions).y == app->height - 48 && cui_focused(app->ui) == edit->id);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+
+    const float x = handle.x + handle.width / 2, y = handle.y + 14;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_resizable_state *split_state = bridge_node(app, split)->resizable_state;
+    const cui_id divider =
+        cui_resizable_handle_id(bridge_node(app, split)->id, bridge_node(app, nav)->id);
+    assert(split_state->active_handle == divider && cui_focused(app->ui) == divider);
+    const float left_width = split_state->slots[0].size;
+    app->height = options.height - resized.height - 1;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x + 30, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect missing;
+    assert(cui_bridge_node_bounds(app, split, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, view, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_resizable_handle_bounds(app, split, nav, &missing) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(!split_state->active_handle && !split_state->dragging &&
+           cui_focused(app->ui) != divider);
+    assert(split_state->slots[0].size == left_width && state->scroll.y == offset);
+    empty(app);
+
+    app->height = options.height;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x + 30, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, view).height == resized_view.height && bounds(app, nav).width == left_width);
+    assert(state->scroll.y == offset && state->anchor == 0 && state->cursor == 7);
+    empty(app);
+
+    /* Withdraw the split while a pane owns an open popup. */
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    app->height = options.height - resized.height;
+    step_width(app, options.width);
+    assert(bounds(app, split).height > 0);
+    const cui_bridge_rect trigger = bounds(app, filter);
+    const float trigger_x = trigger.x + trigger.width / 2;
+    const float trigger_y = trigger.y + trigger.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, trigger_x, trigger_y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, trigger_x, trigger_y) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_overlay *overlay = bridge_popup_overlay(&app->nodes[filter.slot]);
+    assert(overlay->open && cui_bounds(app->ui, overlay->id).h > 0);
+    const cui_id popup = overlay->id;
+    const float small_height = app->height;
+    app->height = options.height - resized.height - 1;
+    assert(cui_bridge_set_text(app, editor, notes) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_node_bounds(app, split, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bounds(app->ui, popup).h == 0 && !overlay->open);
+    empty(app);
+
+    /* The committed layout can also disappear and return in the same frames
+     * that text input changes the sibling's height. */
+    assert(cui_bridge_set_text(app, editor, "Notes") == CUI_BRIDGE_OK);
+    app->height = small_height;
+    step_width(app, options.width);
+    assert(bounds(app, split).height > 0);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_text(app, notes + 5) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_node_bounds(app, split, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, notes));
+    empty(app);
+    assert(cui_edit_select(edit->edit, 5, strlen(notes)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DELETE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, split).height > 0 && bounds(app, actions).y == app->height - 48);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Notes"));
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, filter, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == all.slot && selected.generation == all.generation);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     resizable_panel_fills_document(false);
+    resizable_fits_around_a_trailing_editor(false);
+    resizable_fits_around_a_trailing_editor(true);
     resizable_panel_fills_document(true);
     resizable_fills_workspace_height(false);
     resizable_fills_workspace_height(true);

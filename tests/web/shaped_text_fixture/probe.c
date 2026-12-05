@@ -109,11 +109,17 @@ bool probe_reject_tracking(void) {
            !sentinel;
 }
 
-static void render_overlap(unsigned width, float spacing) {
+static void render_overlap(unsigned width, float spacing, unsigned variant) {
     static const cui_text_gradient_stop stops[] = {{0, {150, 12, 30, 255}},
                                                    {1, {20, 70, 200, 255}}};
+    static const cui_text_gradient_stop alternate[] = {{0, {100, 140, 12, 255}},
+                                                       {1, {20, 70, 200, 255}}};
+    static const cui_text_color_span inks[] = {{0, 2, {50, 110, 180, 170}},
+                                              {0, 2, {190, 80, 45, 210}}};
     static cui_draw_command_v2 commands[8];
-    const cui_draw_command clipped[] = {
+    static char trailing[6];
+    memcpy(trailing, variant == 2 ? "fi BA" : "fi AB", sizeof trailing);
+    cui_draw_command clipped[] = {
         {.type = CUI_DRAW_RECT, .bounds = {0, 0, width, height}, .color = {248, 243, 238, 255}},
         {.type = CUI_DRAW_CLIP_PUSH, .bounds = {13.25f, 16.75f, 210, 35}},
         {.type = CUI_DRAW_CLIP_PUSH, .bounds = {24.25f, 22.25f, 105.5f, 21.25f}},
@@ -131,9 +137,32 @@ static void render_overlap(unsigned width, float spacing) {
          .bounds = {12, 62, 180, 48},
          .font_size = size,
          .text_style = {.letter_spacing = spacing},
-         .text = cui_string("fi AB"),
+         .text = cui_string(trailing),
          .color = {50, 110, 180, 170}},
     };
+    switch (variant) {
+    case 1:
+        clipped[2].bounds.w -= 25;
+        break;
+    case 3:
+        clipped[7].color.a = 240;
+        break;
+    case 4:
+        clipped[3].text_paint.stops = alternate;
+        break;
+    case 5:
+    case 6:
+        clipped[7].text_source = (cui_text_line_source){cui_string(trailing), 0, 5};
+        clipped[7].text_colors = &inks[variant - 5];
+        clipped[7].text_color_count = 1;
+        break;
+    case 7: {
+        cui_draw_command rect = clipped[4];
+        clipped[4] = clipped[3];
+        clipped[3] = rect;
+        break;
+    }
+    }
     for (size_t i = 0; i < sizeof clipped / sizeof *clipped; ++i)
         commands[i] = (cui_draw_command_v2){.kind = clipped[i].type, .payload.legacy = clipped[i]};
     frame = (cui_draw_list_v2){.header_size = sizeof frame,
@@ -146,7 +175,7 @@ static void render_overlap(unsigned width, float spacing) {
                                .background_output = CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1};
 }
 
-bool probe_render(unsigned sample, unsigned width, unsigned scale, float spacing) {
+bool probe_render(unsigned sample, unsigned width, unsigned scale, float spacing, unsigned variant) {
     const unsigned overlap = sizeof samples / sizeof *samples;
     if (sample > overlap || width < 96 || width > 600 || scale < 1 || scale > 2)
         return false;
@@ -154,7 +183,7 @@ bool probe_render(unsigned sample, unsigned width, unsigned scale, float spacing
     cui_software_v2_info info = {.size = sizeof info};
     assert(cui_software_query_v2(software, &info) == CUI_OK);
     if (sample == overlap) {
-        render_overlap(width, spacing);
+        render_overlap(width, spacing, variant);
     } else {
         const cui_frame_v2_options settings = {.size = sizeof settings, .support = info.draw};
         assert(cui_begin_frame_v2(ui, width, height, 0, &settings));
@@ -201,6 +230,16 @@ int gallery_prepare_shaped_text(size_t index, unsigned width, unsigned height_pi
     const cui_draw_command *c = index < frame.count ? &frame.commands[index].payload.legacy : NULL;
     return cui_canvas_text_prepare(&tile, font, c, width, height_pixels, scale, left, top, right,
                                    bottom, limit);
+}
+
+static unsigned char fixture_key[CUI_CANVAS_TEXT_KEY_CAPACITY];
+size_t gallery_shaped_text_key(unsigned index) {
+    if (index >= frame.count)
+        return 0;
+    return cui_canvas_text_key(fixture_key, &frame.commands[index].payload.legacy);
+}
+const unsigned char *gallery_shaped_text_key_data(void) {
+    return fixture_key;
 }
 
 unsigned gallery_shaped_text_field(unsigned field) {

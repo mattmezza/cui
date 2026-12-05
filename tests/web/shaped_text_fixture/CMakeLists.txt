@@ -25,6 +25,6 @@ target_link_options(probe PRIVATE -mexec-model=reactor -mexception-handling
   -Wl,-z,stack-size=8388608 -Wl,--strip-debug -Wl,--export=malloc -Wl,--export=free)
 foreach(symbol probe_init probe_shaping probe_reject_tracking probe_render probe_rows probe_pixels probe_destroy
     probe_commands probe_command gallery_prepare_shaped_text gallery_shaped_text_field
-    gallery_shaped_text_pixels)
+    gallery_shaped_text_pixels gallery_shaped_text_key gallery_shaped_text_key_data)
   target_link_options(probe PRIVATE "-Wl,--export=${symbol}")
 endforeach()

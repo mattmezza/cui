@@ -22,8 +22,11 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 
 def check(page, scale):
-    def snapshot(sample, spacing):
-        return page.evaluate('([sample, spacing]) => probe.snapshot(sample, spacing)', [sample, spacing])
+    def snapshot(sample, spacing, variant=0):
+        return page.evaluate('args => probe.snapshot(...args)', [sample, spacing, variant])
+
+    def uploaded():
+        return page.evaluate('probe.lastUpload()')
 
     assert page.evaluate('probe.rejects()')
     for sample in range(7):
@@ -53,8 +56,24 @@ def check(page, scale):
     assert snapshot(6, 6) == wide
     overlap = snapshot(7, 6)
     assert overlap['rows'] == 2 and 0 < overlap['bytes'] < 560 * 240 * scale * scale * 4 // 6
+    assert uploaded() == overlap['bytes']
+    assert snapshot(7, 6) == overlap and uploaded() == 0
     assert page.evaluate('probe.rejectsSmallTile()')
-    assert snapshot(7, 6) == overlap
+    assert page.evaluate('probe.rejectsMalformedClips()')
+    assert snapshot(7, 6) == overlap and uploaded() == 0
+    # The same cached glyphs still compose at their current position in the painter order.
+    snapshot(7, 6, 7)
+    assert uploaded() == 0
+    assert snapshot(7, 6) == overlap and uploaded() == 0
+    for variant in [1, 2, 3, 4, 5, 6]:
+        changed = snapshot(7, 6, variant)
+        assert 0 < uploaded() <= changed['bytes'], variant
+        assert snapshot(7, 6, variant) == changed and uploaded() == 0, variant
+    page.evaluate('probe.clearTiles()')
+    assert snapshot(7, 6) == overlap and uploaded() == overlap['bytes']
+    if scale == 1:
+        assert page.evaluate('probe.cacheBudget(129, 1)') == [516, 4, 516]
+        assert page.evaluate('probe.cacheBudget(5, 512)') == [5 << 20, 1 << 20, 5 << 20]
     page.evaluate('probe.destroy()')
 
 
@@ -88,7 +107,7 @@ def main():
             finally:
                 server.shutdown()
                 thread.join()
-    print('PASS: WASM tracking, clusters, carets, selection, reflow and clipped text tiles at DPR 1 and 2')
+    print('PASS: WASM tracking, clusters, reflow, clipped tile reuse and invalidation at DPR 1 and 2')
 
 
 if __name__ == '__main__':

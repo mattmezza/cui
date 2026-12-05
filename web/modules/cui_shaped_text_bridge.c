@@ -5,6 +5,66 @@
 #define TILE_BYTES ((size_t)4 * 1024 * 1024)
 #define GLYPH_PAINT_PIXELS ((size_t)4 * 1024 * 1024)
 
+typedef struct {
+    unsigned char *bytes;
+    size_t size;
+} text_key;
+
+static bool text_key_copy(text_key *key, const void *data, size_t size) {
+    if (size > CUI_CANVAS_TEXT_KEY_CAPACITY - key->size || (size && !data))
+        return false;
+    if (size)
+        memcpy(key->bytes + key->size, data, size);
+    key->size += size;
+    return true;
+}
+
+static bool text_key_color(text_key *key, cui_color color) {
+    const uint8_t rgba[] = {color.r, color.g, color.b, color.a};
+    return text_key_copy(key, rgba, sizeof rgba);
+}
+
+size_t cui_canvas_text_key(unsigned char *bytes, const cui_draw_command *command) {
+    if (!bytes || !command || command->type != CUI_DRAW_TEXT)
+        return 0;
+    const cui_text_style style = command->text_style;
+    const cui_text_paint paint = command->text_paint;
+    const cui_text_line_source source = command->text_source;
+    if (command->text_color_count > 64 || paint.stop_count > 8 ||
+        (command->text_color_count && !command->text_colors) || (paint.stop_count && !paint.stops))
+        return 0;
+    /* Copy scalar fields and byte ranges explicitly. Draw commands and their
+     * shape inputs borrow storage that becomes invalid after the next frame. */
+    const float values[] = {command->bounds.x, command->bounds.y, command->bounds.w,
+                            command->bounds.h, command->font_size, style.letter_spacing,
+                            paint.x0, paint.y0, paint.x1, paint.y1};
+    const uint32_t flags[] = {style.family, (uint32_t)style.weight, style.italic, style.monospace,
+                             command->text.data != NULL, source.paragraph.data != NULL,
+                             (uint32_t)paint.kind, (uint32_t)paint.anchor};
+    const size_t ranges[] = {command->text.length, source.paragraph.length, source.byte_start,
+                             source.byte_end, command->text_color_count, paint.stop_count};
+    text_key key = {bytes, 0};
+    if (!text_key_copy(&key, values, sizeof values) || !text_key_copy(&key, flags, sizeof flags) ||
+        !text_key_copy(&key, ranges, sizeof ranges) || !text_key_color(&key, command->color) ||
+        !text_key_color(&key, paint.color) ||
+        !text_key_copy(&key, command->text.data, command->text.length) ||
+        !text_key_copy(&key, source.paragraph.data, source.paragraph.length))
+        return 0;
+    for (size_t i = 0; i < command->text_color_count; ++i) {
+        const cui_text_color_span *span = &command->text_colors[i];
+        const size_t offsets[] = {span->byte_start, span->byte_end};
+        if (!text_key_copy(&key, offsets, sizeof offsets) || !text_key_color(&key, span->color))
+            return 0;
+    }
+    for (size_t i = 0; i < paint.stop_count; ++i) {
+        const cui_text_gradient_stop *stop = &paint.stops[i];
+        if (!text_key_copy(&key, &stop->position, sizeof stop->position) ||
+            !text_key_color(&key, stop->color))
+            return 0;
+    }
+    return key.size;
+}
+
 static void *text_allocate(void *user, size_t bytes) {
     (void)user;
     return malloc(bytes);

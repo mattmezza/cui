@@ -83,6 +83,21 @@ def check_mixed_paragraph(page, width):
     check_glyph_pixels(page, mixed[0], width, 2)
 
 
+def check_table_hover_reuse(page):
+    page.evaluate('tiles.length = 0; location.hash = "DataTable"')
+    wait_for_frame(page, 'DataTable')
+    assert page.evaluate('tiles.length') > 0
+    rows = [c for c in page.evaluate(PAINTS) if c['text'] in ('File 0001', 'File 0002')]
+    assert len(rows) == 2, rows
+    uploads = page.evaluate('''rows => rows.map(({rect: [x,y,w,h]}) => {
+        tiles.length = 0;
+        cuiGallery.exports.gallery_event(0, x + w / 2, y + h / 2, 0, 0, 0, 0, 0);
+        cuiGallery.render();
+        return tiles.length;
+    })''', rows)
+    assert uploads == [0, 0], uploads
+
+
 def check_gallery(browser, base, width, dpr):
     page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=dpr)
     try:
@@ -111,6 +126,8 @@ def check_gallery(browser, base, width, dpr):
             return {count: tiles.length, tight: tiles.filter(([w,h]) => w < canvas.width && h < canvas.height).length};
         }''')
         assert transferred['tight'] > 0, transferred
+        if width == 1280:
+            check_table_hover_reuse(page)
         assert page.evaluate('browserTextPaints') == 0
         assert not errors, errors
     finally:
@@ -141,7 +158,7 @@ def main():
     finally:
         server.shutdown()
         server.server_close()
-    print('PASS gallery tracking widths and copied C, Arabic reflow and gradient glyph pixels, Draw V2 composition')
+    print('PASS gallery tracking and copied C, Arabic gradient pixels, Draw V2 composition and hover tile reuse')
 
 
 if __name__ == '__main__':

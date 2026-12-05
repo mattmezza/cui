@@ -88,7 +88,8 @@ def versioned_index(template, header):
 
 SHAPED_EXPORTS = ['gallery_install_fonts', 'gallery_typography_tracking',
                   'gallery_prepare_shaped_text', 'gallery_shaped_text_field',
-                  'gallery_shaped_text_pixels']
+                  'gallery_shaped_text_pixels', 'gallery_shaped_text_key',
+                  'gallery_shaped_text_key_data']
 
 GALLERY_DATA = ('catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.json')
 

@@ -34,9 +34,11 @@ def serve(directory):
             thread.join()
 
 
-SAMPLE_FRAMES = """async ({samples, warmup, hover}) => {
+SAMPLE_FRAMES = """async ({samples, warmup, hover, resize}) => {
     const gallery = window.cuiGallery;
     const wasm = gallery.exports;
+    const canvas = document.querySelector('#preview');
+    const startWidth = canvas.clientWidth;
     const frame = () => new Promise(requestAnimationFrame);
     const points = [];
     if (hover) {
@@ -53,6 +55,7 @@ SAMPLE_FRAMES = """async ({samples, warmup, hover}) => {
     }
     function submit(sample) {
         if (hover) wasm.gallery_event(0, ...points[sample % 2], 0, 0, 0, 0, 0);
+        if (resize) canvas.style.width = `${startWidth - 12 * (sample % 4)}px`;
         const previous = gallery.frame;
         const start = performance.now();
         gallery.render();
@@ -91,7 +94,7 @@ SAMPLE_FRAMES = """async ({samples, warmup, hover}) => {
 }"""
 
 
-def run_workload(browser, base, workload, samples, warmup, *, tracking=False):
+def run_workload(browser, base, workload, samples, warmup, *, tracking=False, resize=False):
     name, route, width, dpr, hover = workload
     page = browser.new_page(viewport={'width': width, 'height': 900},
                             device_scale_factor=dpr, color_scheme='light', reduced_motion='reduce')
@@ -105,7 +108,8 @@ def run_workload(browser, base, workload, samples, warmup, *, tracking=False):
             if tracking:
                 page.locator('#text-tracking').select_option('3')
             wait_for_frame(page, name, previous)
-        return page.evaluate(SAMPLE_FRAMES, {'samples': samples, 'warmup': warmup, 'hover': hover})
+        return page.evaluate(SAMPLE_FRAMES, {
+            'samples': samples, 'warmup': warmup, 'hover': hover, 'resize': resize})
     finally:
         page.close()
 
@@ -162,6 +166,10 @@ def main():
                 if name == 'Theme' and width == 390:
                     show(label, 'Shaped + 3px tracking',
                          run_workload(browser, shaped_url, workload, args.samples, args.warmup, tracking=True))
+                if name == 'Northstar workspace':
+                    for variant, base in [('Canvas', canvas_url), ('Shaped', shaped_url)]:
+                        show(label + ', changing preview width', variant,
+                             run_workload(browser, base, workload, args.samples, args.warmup, resize=True))
             browser.close()
 
 

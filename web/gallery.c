@@ -10717,6 +10717,13 @@ static const cui_draw_command *gallery_legacy_command(unsigned i) {
                : NULL;
 }
 #ifdef CUI_GALLERY_SHAPED_TEXT
+static unsigned char gallery_text_key[CUI_CANVAS_TEXT_KEY_CAPACITY];
+size_t gallery_shaped_text_key(unsigned index) {
+    return cui_canvas_text_key(gallery_text_key, gallery_legacy_command(index));
+}
+const unsigned char *gallery_shaped_text_key_data(void) {
+    return gallery_text_key;
+}
 int gallery_prepare_shaped_text(unsigned index, unsigned width, unsigned height, float scale,
                                 double left, double top, double right, double bottom,
                                 size_t limit) {

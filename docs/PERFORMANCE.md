@@ -84,43 +84,56 @@ and destination grids match. Resampled text keeps the bilinear path.
 Both paths preserve clipping and distinguish zero-coverage cells from
 pixels outside the glyph.
 
+The shaped renderer also reuses finished Canvas tiles from the previous
+frame. A tile matches by text command order, exact rendering inputs,
+viewport, device scale and effective clip. Up to 128 commands can carry
+over, bounded by 4 MiB of RGBA payload and 256 KiB of copied keys, plus
+Canvas and JavaScript overhead. The current frame can prepare up to 16 MiB
+of tile payload. Uncached commands still paint in order. Composition and
+layout run for every frame.
+
 Headless Chromium 149, Core Ultra 5 235U, Arch Linux x86-64, two
 logical CPUs. Each workload warms 30 frames and measures 60 calls to the
 gallery's frame renderer, one per animation frame. The DataTable
 alternates the pointer between two visible rows of the 1,000-row demo.
 Theme draws the mixed-direction gradient sample at 30 px. Northstar shows
-its Overview page. Reduced motion is active so scheduled animations do
-not alter the workload.
+its Overview page. The changing-width workload changes the preview width
+before each timed frame. Reduced motion is active so scheduled animations
+do not alter the workload.
 
-| Workload | Canvas p50 / p95 | Shaped before p50 / p95 | Shaped optimized p50 / p95 |
-| --- | ---: | ---: | ---: |
-| Theme, 1280 px, DPR 1 | 10.30 / 20.70 ms | 24.15 / 36.10 ms | 13.30 / 24.70 ms |
-| Theme, 390 px, DPR 2 | 16.80 / 30.60 ms | 33.65 / 53.10 ms | 18.90 / 30.20 ms |
-| Theme with 3 px tracking, 390 px, DPR 2 | — | 34.85 / 49.60 ms | 19.70 / 33.30 ms |
-| DataTable hover, 1280 px, DPR 2 | 4.00 / 9.50 ms | 18.60 / 24.50 ms | 10.70 / 19.80 ms |
-| Northstar, 1280 px, DPR 2 | 3.75 / 7.80 ms | 31.10 / 39.20 ms | 22.10 / 29.70 ms |
+All timings are p50 / p95 in milliseconds.
+
+| Workload | Canvas | Original shaped | Shaped with glyph cache | Shaped with glyph and tile caches |
+| --- | ---: | ---: | ---: | ---: |
+| Theme, 1280 px, DPR 1 | 9.90 / 20.40 | 24.15 / 36.10 | 13.30 / 24.70 | 3.50 / 8.90 |
+| Theme, 390 px, DPR 2 | 16.95 / 29.10 | 33.65 / 53.10 | 18.90 / 30.20 | 3.40 / 5.90 |
+| Theme with 3 px tracking, 390 px, DPR 2 | — | 34.85 / 49.60 | 19.70 / 33.30 | 4.60 / 6.00 |
+| DataTable hover, 1280 px, DPR 2 | 4.10 / 7.60 | 18.60 / 24.50 | 10.70 / 19.80 | 4.70 / 10.00 |
+| Northstar, 1280 px, DPR 2 | 3.60 / 8.40 | 31.10 / 39.20 | 22.10 / 29.70 | 5.15 / 10.90 |
+| Northstar, 1280 px, DPR 2, changing preview width | 13.70 / 15.20 | — | — | 31.30 / 34.30 |
 
 Times cover synchronous layout and draw submission, including
 accessibility DOM updates. Browser compositor work and display latency fall
-outside the timed interval. The before and optimized shaped builds use the
-same WASI SDK 34 MinSizeRel settings and font files. The Canvas build
-uses Zig 0.16.0 at `-O2` with browser-resolved fonts. This comparison
-measures complete profiles. The Northstar gap keeps the shaped profile
-opt-in.
+outside the timed interval. The shaped builds use the same WASI SDK 34
+MinSizeRel settings and font files. The Canvas build uses Zig 0.16.0 at
+`-O2` with browser-resolved fonts. The changing-width result is from
+Chromium and the shaped profile remains opt-in.
 
-On a separate measured frame at DPR 2, DataTable uploads 347,332 bytes of
-shaped tiles through Canvas `putImageData`. Northstar uploads 922,012
-bytes. The 390 px Theme sample uploads 1,240,504 bytes at natural spacing
-and 1,326,776 bytes with tracking. The Canvas Theme transfers 523,116 bytes
-through the same API and its DataTable and Northstar frames make no such
-call. These are explicit transfers and exclude browser-internal copies.
+Before tile reuse, DataTable at DPR 2 uploaded 347,332 bytes of shaped
+tiles through Canvas `putImageData`. Northstar uploaded 922,012 bytes.
+The 390 px Theme uploaded 1,240,504 bytes at natural spacing and 1,326,776
+bytes with tracking. With reuse, the sampled warm frames for those demos
+uploaded zero tile bytes. Northstar uploaded 922,012 bytes again when the
+width changed. The Canvas Theme still uploaded 523,116 bytes at DPR 2.
+These are explicit transfers and exclude browser-internal copies.
 The benchmark also reports the current WASM linear memory size, which can
 differ from resident memory and excludes Canvas storage.
 
 Build the [shaped profile](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
 and the ordinary gallery from the same revision with the same regex
 setting. Set the two directories below to those builds. The baseline
-shaped build is `ab7377420`.
+shaped build is `ab7377420`. The shaped build with glyph caching and
+direct sampling is `65d524ef7`.
 
 ```sh
 uv run tests/web/bench_gallery_typography.py \

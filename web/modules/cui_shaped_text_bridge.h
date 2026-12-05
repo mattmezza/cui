@@ -9,6 +9,11 @@ typedef struct {
     size_t capacity;
 } cui_canvas_text_tile;
 
+enum { CUI_CANVAS_TEXT_KEY_CAPACITY = 2048 };
+/* Exact command identity for reuse with the same font set, clip and viewport.
+ * Zero means the command should use the uncached preparation path. */
+size_t cui_canvas_text_key(unsigned char *, const cui_draw_command *);
+
 /* The tile owns one reusable straight RGBA8 image. The clip uses logical
  * edges in gallery coordinates. The tile uses physical viewport coordinates.
  * A successful empty command and any failure set width and height to zero. */

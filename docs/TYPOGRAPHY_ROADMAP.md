@@ -166,12 +166,18 @@ at DPR 1 and 2. It compares clipped, translucent and overlapping tiles with
 the software renderer and checks recovery from a rejected preparation.
 In the overlap case the two tiles transfer less than one sixth of the full
 frame's RGBA payload. Tile storage is capped at 4 MiB per command and 16 MiB
-transferred per frame. Capacity or font errors reject the frame before
-Canvas paint. The MinSizeRel gallery module measures about 4.57 MB raw and
-1.73 MB gzip, plus about 2.28 MB of raw fonts in the test setup. Reusing
-per-face glyph coverage and sampling the matching device grid directly
-improve submission times. The optimized Northstar demo still takes about
-22 ms median on the benchmark host. The shaped profile remains opt-in.
+for tiles prepared for a frame. Capacity or font errors reject the frame
+before Canvas paint. The MinSizeRel gallery module measures about 4.57 MB
+raw and 1.73 MB gzip, plus about 2.28 MB of raw fonts in the test setup.
+
+The renderer owns a bounded ready-to-draw tile cache for the previous
+frame. Reuse requires the same logical clip, viewport, device scale and
+an exact copy of the paint inputs, including contextual text, spans and
+gradient stops. The supplied font set is fixed for the renderer lifetime.
+Navigation clears the cache. Oversized keys bypass it. Pixel tests cover
+in-place text edits, clip changes and replay in updated painter order.
+The steady Northstar workload now takes 5.15 ms median and the
+changing-width workload takes 31.30 ms. The shaped profile remains opt-in.
 [Frame submission benchmark](PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
 
 ### Original tracking design

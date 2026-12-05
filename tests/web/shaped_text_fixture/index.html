@@ -6,7 +6,7 @@
 <body style="margin:0">
 <canvas aria-label="Shaped text sample"></canvas>
 <script type="module">
-import {prepareShapedText} from "./cui_shaped_text.js";
+import {createShapedTextRenderer} from "./cui_shaped_text.js";
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -69,7 +69,40 @@ try {
     new Uint8Array(exports.memory.buffer, latinPtr, latin.byteLength).set(new Uint8Array(latin));
     new Uint8Array(exports.memory.buffer, rtlPtr, rtl.byteLength).set(new Uint8Array(rtl));
     exports.probe_init(latinPtr, latin.byteLength, rtlPtr, rtl.byteLength);
+    const renderer = createShapedTextRenderer(exports);
+    let lastUpload;
     window.probe = {
+        lastUpload: () => lastUpload,
+        clearTiles: () => renderer.clear(),
+        cacheBudget(count, side) {
+            const bytes = side * side * 4;
+            const memory = new WebAssembly.Memory({initial: Math.ceil((bytes + 8) / 65536)});
+            const key = new DataView(memory.buffer);
+            const mock = {
+                memory,
+                gallery_shaped_text_key_data: () => 4,
+                gallery_shaped_text_key(index) {
+                    key.setUint32(4, index, true);
+                    return 4;
+                },
+                gallery_prepare_shaped_text: () => 0,
+                gallery_shaped_text_field: field => field < 2 ? 0 : side,
+                gallery_shaped_text_pixels: () => 8,
+            };
+            const limited = createShapedTextRenderer(mock);
+            const commands = Array.from({length: count}, () => ({type: 'shapedText'}));
+            const cold = limited.prepare(commands, side, side, 1);
+            const warm = limited.prepare(commands, side, side, 1);
+            return [cold.uploaded, warm.uploaded, warm.bytes];
+        },
+        rejectsMalformedClips() {
+            try {
+                renderer.prepare([{type: 'clipPop'}], canvas.width, canvas.height, devicePixelRatio);
+            } catch (error) {
+                return error.message === 'CUI shaped text clip underflow';
+            }
+            return false;
+        },
         rejectsSmallTile() {
             const index = Array.from({length: exports.probe_commands()}, (_, i) => i)
                 .find(i => exports.probe_command(i, 0) === 2);
@@ -80,11 +113,11 @@ try {
         },
         shaping: (sample, spacing) => exports.probe_shaping(sample, spacing),
         rejects: () => Boolean(exports.probe_reject_tracking()),
-        snapshot(sample, spacing) {
+        snapshot(sample, spacing, variant = 0) {
             const width = Math.min(560, innerWidth - 8);
             const height = 240;
             const scale = devicePixelRatio;
-            if (!exports.probe_render(sample, width, scale, spacing)) throw new Error('Paint failed');
+            if (!exports.probe_render(sample, width, scale, spacing, variant)) throw new Error('Paint failed');
             canvas.style.width = `${width}px`;
             canvas.style.height = `${height}px`;
             canvas.width = width * scale;
@@ -94,7 +127,8 @@ try {
                 const type = ['rect', 'border', 'shapedText', 'clipPush', 'clipPop'][field(0)];
                 return {type, bounds: [1, 2, 3, 4].map(field), rgba: [5, 6, 7, 8].map(field)};
             });
-            const prepared = prepareShapedText(exports, commands, canvas.width, canvas.height, scale);
+            const prepared = renderer.prepare(commands, canvas.width, canvas.height, scale);
+            lastUpload = prepared.uploaded;
             const clips = [];
             ctx.setTransform(scale, 0, 0, scale, 0, 0);
             function push(bounds) {

@@ -1676,9 +1676,10 @@ subsets keep their compatibility checks and documented limitations.
    The optional shaped WASM gallery loads explicit faces and composes tight
    glyph tiles with the existing draw commands. Headless Chromium checks
    tracked widths, copied C, mobile mixed-direction gradients and V2 paint.
-   The shaped build reuses bounded glyph coverage and samples matching pixel
-   grids directly. Median DataTable hover submission fell from 18.6 to
-   10.7 ms. Northstar still takes about 22 ms, so the Pages build uses Canvas.
+   The shaped build reuses bounded glyph coverage and completed text tiles.
+   Median DataTable hover submission fell from 18.6 to 4.70 ms. Northstar takes
+   5.15 ms at a steady width and 31.30 ms while the preview width changes.
+   The Pages build uses Canvas.
    [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) ·
    [Frame timings](docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
    Single-line Label ellipsis uses the current width and preserves the full

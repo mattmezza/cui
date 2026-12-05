@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {canvasParagraphDirection,paintGradientText} from "./modules/cui_text_paint.js";
-import {prepareShapedText} from "./modules/cui_shaped_text.js";
+import {createShapedTextRenderer} from "./modules/cui_shaped_text.js";
 import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,summaryDataTableUsage,liveDataTableUsage,pagedDataTableUsage,windowDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,disclosureScopedUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {badgeLabelUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
@@ -20,6 +20,7 @@ import {themeTypographySnippet,notoSansFamily,notoSansCondensedFamily} from "./m
 const galleryAsset = name => new URL(name, import.meta.url);
 let shadowRenderer;
 let shapedFonts=false;
+let shapedTextRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
 const $ = id => document.getElementById(id);
@@ -2246,7 +2247,7 @@ cui_end_box(ui);`:content;
  const prepared=shadowRenderer.prepare(commands,ctx,width,height);
  const meshes=meshRenderer.prepare(commands,ctx,width,height);
  const backgrounds=backgroundFrame?prepareBackgrounds(wasm,commands,physicalWidth,physicalHeight,scale):null;
- const shaped=shapedFonts?prepareShapedText(wasm,commands,physicalWidth,physicalHeight,scale):null;
+ const shaped=shapedTextRenderer?.prepare(commands,physicalWidth,physicalHeight,scale);
  if(backgroundFrame)backgroundCanvas??=new OffscreenCanvas(1,1);
  else backgroundCanvas=null;
  const destination=backgroundCanvas??canvas;
@@ -2792,6 +2793,7 @@ $('icon-catalog-embedded').addEventListener('change',renderIconCatalog);
 
 function route(){
  if(!window.cuiGallery)return;
+ shapedTextRenderer?.clear();
  if(!['Video','VideoPlayer'].includes(location.hash.slice(1)||document.body.dataset.route))videoHost.stop();
  const raw=location.hash.slice(1)||document.body.dataset.route||'home';
  if((raw==='home'||raw.startsWith('docs/'))&&secureInput.element){
@@ -3521,6 +3523,7 @@ async function installShapedFonts(){
   throw error;
  }
  shapedFonts=true;
+ shapedTextRenderer=createShapedTextRenderer(wasm);
  textFamilyControl.replaceChildren(new Option('Regular face','0'),new Option('Monospace face','3'));
 }
 try{

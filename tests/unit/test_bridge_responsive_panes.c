@@ -10629,6 +10629,172 @@ static void row_panes_fit_around_a_trailing_editor(bool shared) {
     cui_bridge_destroy(app);
 }
 
+static void responsive_group_fits_around_a_trailing_editor(bool start_stacked) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 680,
+                                        .height = 510};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node group = add(app, root, CUI_BRIDGE_ROW, "Review panes");
+    const cui_bridge_node left = add(app, group, CUI_BRIDGE_COLUMN, "Report");
+    const cui_bridge_node right = add(app, group, CUI_BRIDGE_COLUMN, "History");
+    const cui_bridge_node report = add(app, left, CUI_BRIDGE_TEXT_VIEW, "Report document");
+    const cui_bridge_node history = add(app, right, CUI_BRIDGE_TEXT_VIEW, "History document");
+    const cui_bridge_node footer = add(app, right, CUI_BRIDGE_ROW, "History actions");
+    const cui_bridge_node filter = add(app, footer, CUI_BRIDGE_SELECT, "Filter history");
+    const cui_bridge_node all = add(app, filter, CUI_BRIDGE_ITEM, "All changes");
+    add(app, filter, CUI_BRIDGE_ITEM, "Pending");
+    assert(cui_bridge_set_selected(app, filter, all) == CUI_BRIDGE_OK);
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Review notes");
+    const cui_bridge_node status_row = add(app, root, CUI_BRIDGE_ROW, "Status");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, group, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, right, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, group, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, left, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, right, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, report, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, history, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 40) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, status_row, -1, 26) == CUI_BRIDGE_OK);
+    const cui_bridge_responsive_pane_v1 panes[] = {
+        {.pane = left, .minimum = 240, .grow = 1},
+        {.pane = right, .minimum = 260, .grow = 2},
+    };
+    assert(cui_bridge_set_responsive_panes_v1(app, group, panes, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 padding = {.struct_size = sizeof padding,
+                                                    .schema_version = 1,
+                                                    .padding_left = 6,
+                                                    .padding_right = 10,
+                                                    .padding_top = 4,
+                                                    .padding_bottom = 8};
+    assert(cui_bridge_set_container_layout_v1(app, group, &padding) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Review") == CUI_BRIDGE_OK);
+    char document[1400] = "Planning\n\n";
+    for (unsigned i = 0; i < 18; ++i)
+        strcat(document, "Changes reviewed ahead of the scheduled milestone.\n\n");
+    assert(cui_bridge_set_text(app, report, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, history, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, report, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1) == CUI_BRIDGE_OK);
+    const float narrow = 445, wide = options.width;
+    const float width = start_stacked ? narrow : wide;
+    step_width(app, width);
+    const cui_bridge_rect initial = bounds(app, group);
+    const float initial_editor = bounds(app, editor).height;
+    const cui_bridge_rect initial_report = bounds(app, report);
+    cui_text_view_state *state = &bridge_node(app, report)->text_view->state;
+    assert(cui_bridge_text_view_select(app, report, 0, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(app, initial_report.x + 20, initial_report.y + 20, 0, -5) ==
+           CUI_BRIDGE_OK);
+    step_width(app, width);
+    const float scroll = state->scroll.y;
+    assert(scroll > 0);
+    empty(app);
+
+    cui_bridge_node_record *edit = bridge_node(app, editor);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 6, 6) == CUI_EDIT_OK);
+    const char additional_rows[] = "\nDesign\nReview\nRelease";
+    assert(cui_bridge_queue_text(app, additional_rows) == CUI_BRIDGE_OK);
+    step_width(app, width);
+    cui_bridge_rect resized = bounds(app, group);
+    const float delta = bounds(app, editor).height - initial_editor;
+    assert(delta > 0 && fabsf(resized.height - initial.height + delta) < .02f);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Review\nDesign\nReview\nRelease"));
+    empty(app);
+
+    for (unsigned i = 0; i < 3; ++i) {
+        const bool stacked = i == 1 ? !start_stacked : start_stacked;
+        const float previous_editor = bounds(app, editor).height;
+        if (i == 1)
+            assert(cui_bridge_queue_text(app, "\nPublish") == CUI_BRIDGE_OK);
+        if (i)
+            step_width(app, stacked ? narrow : wide);
+        const cui_bridge_rect outer = bounds(app, group);
+        if (i == 1) {
+            const float added_height = bounds(app, editor).height - previous_editor;
+            assert(added_height > 0 && fabsf(outer.height - resized.height + added_height) < .02f);
+            resized = outer;
+            assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+                   !strcmp(payload, "Review\nDesign\nReview\nRelease\nPublish"));
+        }
+        const cui_bridge_rect a = bounds(app, left), b = bounds(app, right);
+        const float pane_height = stacked ? (outer.height - 24) / 2 : outer.height - 12;
+        assert(outer.height == resized.height &&
+               outer.y + outer.height + 8 == bounds(app, editor).y);
+        assert(a.x == outer.x + 6 && a.y == outer.y + 4);
+        assert(a.height == pane_height && b.height == pane_height);
+        if (stacked)
+            assert(b.x == a.x && b.y == a.y + a.height + 12 && a.width == outer.width - 16 &&
+                   b.width == a.width);
+        else
+            assert(b.x == a.x + a.width + 12 && b.y == a.y &&
+                   a.width + b.width == outer.width - 28 && b.width > a.width);
+        const cui_bridge_rect body = bounds(app, history), tools = bounds(app, footer);
+        assert(bounds(app, report).height == a.height && state->viewport.h == a.height);
+        assert(body.height == b.height - 44 && body.y + body.height + 4 == tools.y &&
+               tools.y + 40 == b.y + b.height);
+        assert(bridge_node(app, history)->text_view->state.viewport.h == body.height);
+        assert(state->scroll.y == scroll && state->anchor == 0 && state->cursor == 8);
+        assert(cui_focused(app->ui) == edit->id);
+        empty(app);
+    }
+
+    const cui_bridge_rect trigger = bounds(app, filter);
+    const float x = trigger.x + trigger.width / 2, y = trigger.y + trigger.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step_width(app, width);
+    cui_overlay *popup = bridge_popup_overlay(bridge_node(app, filter));
+    assert(popup->open && cui_bounds(app->ui, popup->id).h > 0);
+    cui_bridge_rect missing;
+    if (start_stacked) {
+        /* The group can still have height when nothing fits between its
+         * padding and gap. The folded panes must retire their own targets. */
+        app->height = options.height - resized.height + 18;
+        step_width(app, width);
+        assert(bounds(app, group).height == 18);
+        assert(cui_bridge_node_bounds(app, right, &missing) == CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_node_bounds(app, filter, &missing) == CUI_BRIDGE_INVALID_STATE);
+        assert(!popup->open && cui_bounds(app->ui, popup->id).h == 0);
+        empty(app);
+    }
+    app->height = options.height - resized.height - 1;
+    step_width(app, width);
+    assert(cui_bridge_node_bounds(app, group, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, footer, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(!popup->open && cui_bounds(app->ui, popup->id).h == 0);
+    empty(app);
+    app->height = options.height;
+    step_width(app, width);
+    assert(bounds(app, group).height == resized.height && state->scroll.y == scroll);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, filter, &selected) == CUI_BRIDGE_OK);
+    assert(selected.slot == all.slot && selected.generation == all.generation);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void dock_fits_around_a_trailing_editor(unsigned splits, bool nary) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -10974,6 +11140,8 @@ static void dock_projects_stacked_splits(bool nary) {
 }
 
 int main(void) {
+    responsive_group_fits_around_a_trailing_editor(false);
+    responsive_group_fits_around_a_trailing_editor(true);
     dock_projects_stacked_splits(false);
     dock_projects_stacked_splits(true);
     dock_fits_around_a_trailing_editor(0, false);

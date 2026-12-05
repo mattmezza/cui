@@ -419,9 +419,12 @@ dismissal of an open child choice.
 A filling ordinary Row above a growing editor gives its supported child
 viewports the final height on the edit frame. Headless C checks fixed and
 shared widths, a nested document above pinned actions, state preservation
-and stale input during collapse. Stacked responsive groups still need
-their own layout verification in this position.
-[Side-by-side panes](docs/RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
+and stale input during collapse. Responsive pane groups with definite width
+also resize in the edit frame in both orientations. Headless C exercises a
+breakpoint crossing during an edit, pinned actions, preserved document and
+choice state, and popup retirement when the group or a pane loses its height.
+[Side-by-side panes](docs/RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor) ·
+[Stacking workspace](docs/RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor)
 Retained Dock uses the edit frame's height for tabs and nested splits in
 both directions. Headless C checks binary and n-ary pane placement, minimums,
 drag and accessibility resize, toolbar popup dismissal, hidden input and

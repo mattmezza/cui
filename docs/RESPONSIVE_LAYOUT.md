@@ -635,9 +635,38 @@ This layout needs a single filling Row in the parent Column. Its filling
 children need definite widths or a share the Row can resolve before
 submission. A nested ordinary Column can pass the height to a single
 filling viewport. A Dock with definite width can resize its tabs and
-nested splits on the edit frame. Unresolved widths and responsive pane
-groups in this position can settle on a follow-up frame.
+nested splits on the edit frame. An unresolved width can require a
+follow-up frame.
 [Dock and editor layout](DOCK.md#keep-a-dock-above-a-growing-editor) ·
+[Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
+
+### Stack a filling workspace above a growing editor
+
+In a definite Column, put a responsive Row before an auto-growing Textarea.
+Give the Row and both of its pane Columns height `-1`. A filling TextView
+inside each pane can sit above a fixed action row.
+
+```c
+const cui_bridge_responsive_pane_v1 panes[] = {
+    {.pane = report, .minimum = 240, .grow = 1},
+    {.pane = history, .minimum = 260, .grow = 2},
+};
+cui_bridge_set_gap(app, workspace, 12);
+cui_bridge_set_responsive_panes_v1(app, workspace, panes, 2);
+cui_bridge_set_visual_size(app, workspace, -1, -1);
+cui_bridge_set_visual_size(app, report, -1, -1);
+cui_bridge_set_visual_size(app, history, -1, -1);
+cui_bridge_set_visual_size(app, report_document, -1, -1);
+cui_bridge_set_visual_size(app, history_document, -1, -1);
+cui_bridge_set_visual_size(app, history_actions, -1, 40);
+```
+
+Wide panes each take the workspace's available height. When the panes
+stack, they divide the height left after padding, gaps and measurable
+fixed siblings equally. The grow weights apply to width. Crossing the
+breakpoint during an edit uses both the new width and the final editor
+height in that frame. A pane that loses its space drops its interaction
+targets and closes its popup while retaining document and control state.
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 
 ### Fit an action row above a growing workspace

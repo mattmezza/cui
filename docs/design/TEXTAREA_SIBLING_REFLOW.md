@@ -225,6 +225,13 @@ A collapsed Row removes its targets and discards queued input from its
 previous scope when the allocation is already zero during submission.
 [Side-by-side panes](../RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
 
+A filling responsive group with a definite width resolves its row or stack
+before submitting panes. In a row, each filling pane uses the inner height.
+In a stack, filling pane Columns expand equally after the sized siblings
+and gaps. Each fitted pane uses the final height for viewports and pinned
+content, and retires its own interaction targets and popups on collapse.
+[Stacking workspace](../RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor)
+
 A retained Dock with definite width uses the allocated height for tab
 groups and horizontal and vertical splits. Resize input still runs during
 submission. The Dock copies the accepted split ratios or slot sizes and

@@ -9402,7 +9402,7 @@
             "docs/TEXTAREA.md",
             "docs/RESPONSIVE_LAYOUT.md"
           ],
-          "scope": "A definite retained C Column reserves a preceding Textarea's edited and wrapped height on the same frame. A trailing Textarea reserves its committed rows at the current width on resize. When input changes the trailing height, a single filling TextView or vertical Scrollable in an ordinary definite Column can update on the same frame. A filling Row can pass the final height to supported side-by-side viewports with definite widths. Headless C covers nested editor groups, a pinned footer, the row cap, one Change per edit, and fixed and shared widths with scroll and selection preserved through collapse."
+          "scope": "A definite retained C Column reserves a preceding Textarea's edited and wrapped height on the same frame. A trailing Textarea reserves its committed rows at the current width on resize. When input changes the trailing height, a single filling TextView or vertical Scrollable in an ordinary definite Column can update on the same frame. A filling Row can pass the final height to supported side-by-side viewports with definite widths. A filling responsive group resizes both its row and stack in the edit frame, including on a breakpoint crossing. Headless C covers nested editor groups, a pinned footer, the row cap, one Change per edit, fixed and shared widths, popup retirement, and scroll and selection through collapse."
         },
         {
           "name": "retained editing frame shadow",

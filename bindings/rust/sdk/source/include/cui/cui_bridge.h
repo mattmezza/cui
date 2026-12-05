@@ -4775,7 +4775,10 @@ typedef struct {
  * Unlisted and newly mounted panes default to minimum 0 and grow 1. A
  * grow weight of zero keeps a pane fixed at its minimum in a row. Use the
  * existing gap. Panes stack at the container's inner width when their minima
- * and gaps do not fit. An unresolved parent uses intrinsic stacked layout. Reset with NULL
+ * and gaps do not fit. A filling group of definite width above a growing
+ * Textarea in a definite Column uses the edit frame's height. Filling panes
+ * share the remaining height equally in the stacked layout. An unresolved
+ * parent uses intrinsic stacked layout. Reset with NULL
  * and count 0. Use between steps on the owner thread. Errors preserve layout. */
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_set_responsive_panes_v1(cui_bridge_app *, cui_bridge_node container,

@@ -395,7 +395,10 @@ changes that height, a single filling vertical Scrollable, TextView,
 vertical VirtualList, DataTable, Tree, MessageScroller, Sidebar, Settings,
 Resizable or ordinary Row in a definite Column can resize in the same frame.
 A filling Row can pass the final height to several supported panes with
-definite widths. See the [side-by-side reading layout](RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor).
+definite widths. A filling responsive pane group also shares the available
+height when its panes stack. The breakpoint and the edit can both take
+effect in one frame.
+[Responsive workspace](RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor)
 Other layouts can take a follow-up frame. Use an explicit
 `layout.height` for a constant reservation.
 [Scrollable setup](SCROLL.md#resize-a-reading-pane-when-an-editor-grows) · [TextView setup](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Sidebar setup](SIDEBAR.md#fit-a-rail-above-a-growing-editor) · [Settings setup](SETTINGS.md#keep-preferences-aligned-with-a-growing-notes-field) · [Resizable setup](RESIZABLE.md#resize-a-split-above-a-growing-editor)

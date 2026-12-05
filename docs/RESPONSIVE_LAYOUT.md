@@ -698,12 +698,13 @@ ordinary control paths. For a one-line title, set
 `heading.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1` before configuring it.
 
 Use `.width = 0` to keep the title at its natural width when everything fits.
-With one fitting paragraph beside Buttons, Clipboard triggers, nonwrapping
-ButtonGroups, Inputs, InputGroups or NumberInputs with known widths, the title
-wraps in the remaining space when the Row narrows. For example, give an
+One fitting paragraph wraps in the remaining space beside Buttons, Clipboard
+triggers, nonwrapping ButtonGroups, Inputs, InputGroups, NumberInputs, Selects,
+Comboboxes, Menus and DropdownButtons with known widths. For example, give an
 InputGroup a positive width with `cui_bridge_set_visual_size(app, filter, 184, 0)`.
-A NumberInput can use its normal size-based width. The height calculation uses the same width as
-the rendered Label. Rows with competing fitting Labels, controls that exhaust
+A NumberInput can use its normal size-based width. The Row measures a popup
+control's trigger. Opening it leaves the space reserved for the title and the
+viewport unchanged. Rows with competing fitting Labels, controls that exhaust
 the available width or unresolved child geometry use ordinary layout. Set a
 fixed Row height when the application owns that allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
@@ -753,6 +754,12 @@ cui_bridge_set_design_size(app, format, CUI_BRIDGE_SIZE_SM);
 cui_bridge_set_design_size(app, export_button, CUI_BRIDGE_SIZE_SM);
 cui_bridge_set_visual_size(app, preview, -1, -1);
 ```
+
+Add a configured Label with width `0` as a direct child of `actions` to give
+the export preview a wrapping title. Place the title before the controls to
+show it on the left. As the Row narrows, the title takes the space left by the
+triggers. The title's wrapped height changes the preview's height in the same
+step. [Configure the title](#fit-an-action-row-above-a-growing-workspace)
 
 For a labeled control, place the Select in a Form field. The Form reserves
 the field, including its label, whether the labels are inline or stacked.

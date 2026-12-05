@@ -151,7 +151,7 @@ a fitting or growing Label a definite positive inner Column width.
 [Shared column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 A growing Label in a measured action Row also contributes its current
 wrapped height. A single configured fitting paragraph can use the width left
-by measurable actions, Inputs, InputGroups and NumberInputs as the Row narrows.
+by measurable actions, editor fields and popup triggers as the Row narrows.
 [Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default

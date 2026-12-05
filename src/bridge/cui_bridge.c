@@ -26378,6 +26378,10 @@ static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_
         case CUI_BRIDGE_INPUT:
         case CUI_BRIDGE_INPUT_GROUP:
         case CUI_BRIDGE_NUMBER_INPUT:
+        case CUI_BRIDGE_SELECT:
+        case CUI_BRIDGE_COMBOBOX:
+        case CUI_BRIDGE_MENU:
+        case CUI_BRIDGE_DROPDOWN_BUTTON:
         case CUI_BRIDGE_AVATAR:
         case CUI_BRIDGE_ICON:
         case CUI_BRIDGE_IMAGE:

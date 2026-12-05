@@ -1704,6 +1704,9 @@ subsets keep their compatibility checks and documented limitations.
    titles, grouped actions, scoped type, focus and events on the resize step.
    A fitting title also reserves the current width of an InputGroup or NumberInput.
    The test verifies focus and footer placement when the row narrows and reopens.
+   Select, Combobox, Menu and DropdownButton triggers also reserve their widths
+   before a fitting title wraps. The retained C check covers a caption and font
+   change during resize, the filling preview and footer, and Select focus return.
    [Action row guide](docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
    A responsive header also reserves its stacked height above a filling
    document. Headless C verifies the available width beside a fixed sidebar,

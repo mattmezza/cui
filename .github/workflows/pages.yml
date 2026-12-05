@@ -52,6 +52,8 @@ jobs:
       - name: Prepare verified shaping SDK and fonts
         run: python scripts/prepare_gallery_shaping.py --cache build/gallery-shaping-archives --output build/gallery-shaping
       - name: Build actual CUI WebAssembly gallery
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '4'
         run: >-
           python scripts/build_web.py
           --regex-library build/regex-wasi/target/wasm32-wasip1/release/libcui_regex.a

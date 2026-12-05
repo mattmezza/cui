@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import html
+import os
 import re
 from pathlib import Path
 import shutil
@@ -136,7 +137,9 @@ def build_shaped_gallery(out, sdk, font_directory, regex_library, module_name):
                     '-DCUI_GALLERY_SOURCES=' + ';'.join(SOURCES),
                     '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS),
                     f'-DCUI_GALLERY_REGEX_LIBRARY:FILEPATH={regex_library or ""}'], check=True)
-    subprocess.run(['cmake', '--build', str(build), '--target', 'gallery', '-j', '2'], check=True)
+    environment = os.environ.copy()
+    environment.setdefault('CMAKE_BUILD_PARALLEL_LEVEL', '2')
+    subprocess.run(['cmake', '--build', str(build), '--target', 'gallery'], env=environment, check=True)
     shutil.copyfile(build / 'gallery.wasm', out / module_name)
     for source, name in fonts:
         destination = out / name

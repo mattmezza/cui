@@ -1,4 +1,10 @@
-# Published prerelease v0.1.0-alpha.27
+# CUI release notes
+
+See [GitHub releases](https://github.com/mattmezza/cui/releases) for the latest
+published prerelease and downloads. The website header identifies the version
+of CUI that built the live component gallery.
+
+## Published prerelease v0.1.0-alpha.27
 
 CUI v0.1.0-alpha.27 was published on 2026-12-05 from
 `04db0f1a2e0d7d49ff5cfcb99c02e0a47592446d`. It includes the native starter, source archive, static Linux C
@@ -16,7 +22,7 @@ The Python wheel version is `0.1.0a27`. The Python and npm native artifacts
 target Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.26
+## Published prerelease v0.1.0-alpha.26
 
 CUI v0.1.0-alpha.26 was published on 2026-12-04 from
 `7c19b991578680736e2acee7fad491813941ef66`. It includes the native starter, source archive, static Linux C
@@ -36,7 +42,7 @@ The Python wheel version is `0.1.0a26`. The Python and npm native artifacts
 target Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.25
+## Published prerelease v0.1.0-alpha.25
 
 CUI v0.1.0-alpha.25 was published on 2026-12-04 from
 `0762391fa2fc779ed10004cf3f1215dd27045e08`. It includes the native starter, source archive, static Linux C
@@ -54,7 +60,7 @@ The Python wheel version is `0.1.0a25`. The Python and npm native artifacts
 target Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.24
+## Published prerelease v0.1.0-alpha.24
 
 CUI v0.1.0-alpha.24 was published on 2026-12-04 from
 `82298b18e6d0c4ed9f766355e211cc3f16f1e12c`. It includes the native starter, source archive, static Linux C
@@ -72,7 +78,7 @@ The Python wheel version is `0.1.0a24`. The Python and npm native artifacts
 target Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.23
+## Published prerelease v0.1.0-alpha.23
 
 CUI v0.1.0-alpha.23 was published on 2026-12-03 from
 `0f4dee60341203de38b8242fe446d05e7c05334b`. It includes the native starter,
@@ -92,7 +98,7 @@ The Python wheel version is `0.1.0a23`. The Python and npm native builds were
 tested on Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.22
+## Published prerelease v0.1.0-alpha.22
 
 CUI v0.1.0-alpha.22 was published on 2026-12-02 from
 `dcdb897e2e771e6afad18a524f4b9c71361ea16b`. It includes the native starter, source archive, static Linux C
@@ -111,7 +117,7 @@ The Python wheel version is `0.1.0a22`. The Python and npm native builds were
 tested on Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.21
+## Published prerelease v0.1.0-alpha.21
 
 CUI v0.1.0-alpha.21 was published on 2026-11-30 from
 `eaf01403737fbbb935660e17bece0bc805759867`. It includes the native starter,
@@ -130,7 +136,7 @@ The Python wheel version is `0.1.0a21`. The Python and npm native builds were
 tested on Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.20
+## Published prerelease v0.1.0-alpha.20
 
 CUI v0.1.0-alpha.20 was published on 2026-11-30 from
 `33ad1875d92382ea5d01335011dec2f509007641`. It includes the native starter, source archive, static Linux C
@@ -151,7 +157,7 @@ The Python wheel version is `0.1.0a20`. The Python and npm native builds were
 tested on Linux x86-64 with SDL3, FreeType and HarfBuzz. Physical hardware
 acceptance and PyPI, npm and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.19
+## Published prerelease v0.1.0-alpha.19
 
 CUI v0.1.0-alpha.19 was published on 2026-11-30 from
 `15647c32774385a678220349279e9df69c759645`. The release includes the native starter,
@@ -170,7 +176,7 @@ were tested on Linux x86-64 and require SDL3, FreeType and HarfBuzz.
 Physical hardware acceptance and PyPI, npm and crates.io publication
 remain open.
 
-# Published prerelease v0.1.0-alpha.18
+## Published prerelease v0.1.0-alpha.18
 
 CUI v0.1.0-alpha.18 was published on 2026-11-28 from
 `156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf`. The release includes the native starter,
@@ -188,7 +194,7 @@ version is `0.1.0a18`. The Linux x86-64 native Python and Node binaries require
 SDL3, FreeType and HarfBuzz. Physical platform acceptance and registry
 publication for PyPI, npm and crates.io remain open.
 
-# Published prerelease v0.1.0-alpha.17
+## Published prerelease v0.1.0-alpha.17
 
 CUI v0.1.0-alpha.17 was published on 2026-11-27 from
 `e528edce796e69e535f1067f5dfe5b50ff2e5d07`. It includes the native starter, source archive, static Linux C
@@ -207,7 +213,7 @@ version is `0.1.0a17`. The Linux x86_64 binaries require system dependencies.
 Physical platform acceptance and registry publication for PyPI, npm and crates.io
 remain open.
 
-# Published prerelease v0.1.0-alpha.16
+## Published prerelease v0.1.0-alpha.16
 
 CUI v0.1.0-alpha.16 was published on 2026-11-27 from
 `1b7b3f36aa4df0a3332f51bfa2fc9b489e4a01ab`. It includes the native starter, source archive, static Linux C
@@ -227,7 +233,7 @@ version is `0.1.0a16`. The Linux x86_64 binaries require system dependencies.
 Physical platform acceptance and registry publication for PyPI, npm and crates.io
 remain open.
 
-# Published prerelease v0.1.0-alpha.15
+## Published prerelease v0.1.0-alpha.15
 
 CUI v0.1.0-alpha.15 was published on 2026-11-27 from `cee76848eb8ceca6c95be1f79a7c1ca554bade7e`. It includes the
 native starter, source archive, static Linux C libraries, and Python, npm,
@@ -247,7 +253,7 @@ uses `0.1.0a15`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification, and registry publication
 for PyPI, npm and crates.io remain open.
 
-# Published prerelease v0.1.0-alpha.14
+## Published prerelease v0.1.0-alpha.14
 
 CUI v0.1.0-alpha.14 was published on 2026-11-27 from `b8eb5e4ce0f7c079530a0972d0a362132fa1022d`. It includes the
 native starter, source archive, static Linux C libraries, and Python, npm,
@@ -266,7 +272,7 @@ uses `0.1.0a14`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification, and registry publication
 for PyPI, npm and crates.io remain open.
 
-# Published prerelease v0.1.0-alpha.13
+## Published prerelease v0.1.0-alpha.13
 
 CUI v0.1.0-alpha.13 was published on 2026-11-27 from `91c4787ed0f619301a8e3585a1482b37888525b3`. It includes the
 native starter, source archive, static Linux C libraries, and Python, npm,
@@ -285,7 +291,7 @@ uses `0.1.0a13`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification, and registry publication
 for PyPI, npm and crates.io remain open.
 
-# Published prerelease v0.1.0-alpha.12
+## Published prerelease v0.1.0-alpha.12
 
 CUI v0.1.0-alpha.12 was published on 2026-11-26 from `b36abbd83aee3fe4f9f66d972f9483c4422508d3`. It includes
 the native starter, source archive, static Linux C bundle and Python, npm,
@@ -305,7 +311,7 @@ uses `0.1.0a12`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification and PyPI, npm and
 crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.11
+## Published prerelease v0.1.0-alpha.11
 
 CUI v0.1.0-alpha.11 was published on 2026-11-26 from `85df489c682013a089715456b828257b998e2118`. It includes
 the native starter, source archive, static Linux C bundle and Python, npm,
@@ -327,7 +333,7 @@ uses `0.1.0a11`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification and PyPI, npm and
 crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.10
+## Published prerelease v0.1.0-alpha.10
 
 CUI v0.1.0-alpha.10 was published on 2026-11-26 from `363f014c2be66d701692eb51d6171ef0f4067450`. It includes
 the native starter, source archive, static Linux C bundle and Python, npm,
@@ -350,7 +356,7 @@ uses `0.1.0a10`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification and PyPI, npm and
 crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.9
+## Published prerelease v0.1.0-alpha.9
 
 CUI v0.1.0-alpha.9 was published on 2026-11-26 from `3d1cd9704581df0b23e6354a40359f83e0b318ac`. It includes
 the native starter, source archive, static Linux C bundle and Python, npm,
@@ -370,7 +376,7 @@ uses `0.1.0a9`. The Linux x86_64 binary assets require system dependencies.
 Physical platform acceptance, full-family verification and PyPI, npm and
 crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.8
+## Published prerelease v0.1.0-alpha.8
 
 CUI v0.1.0-alpha.8 was published on 2026-11-26 from
 `363bdb7dc55ec94bd6210e9e4b659cb0ce69b350`. It includes the native starter, source
@@ -393,7 +399,7 @@ Rebuild C consumers with matching headers and libraries. The Python wheel uses
 Physical device checks, full-family verification and PyPI, npm and crates.io
 publication remain open.
 
-# Published prerelease v0.1.0-alpha.7
+## Published prerelease v0.1.0-alpha.7
 
 CUI v0.1.0-alpha.7 was published on 2026-11-26 from
 `4e5c1d7332aa9cd1dbc4c1146f253f2ba87c52a0`. It includes the native starter, source
@@ -414,7 +420,7 @@ Rebuild C consumers with matching headers and libraries. The Python wheel uses
 Physical device checks, full-family verification and PyPI, npm and crates.io
 publication remain open.
 
-# Published prerelease v0.1.0-alpha.6
+## Published prerelease v0.1.0-alpha.6
 
 CUI v0.1.0-alpha.6 was published on 2026-11-26 from
 `d3711979e2e7e434c6c622b92797dc21690095a4`. The release includes the native
@@ -433,7 +439,7 @@ Rebuild C consumers with matching headers and libraries. The Python wheel uses
 Physical device and GPU acceptance, full component verification, and PyPI, npm
 and crates.io publication remain open.
 
-# Published prerelease v0.1.0-alpha.5
+## Published prerelease v0.1.0-alpha.5
 
 [CUI v0.1.0-alpha.5](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.5) is published from `57aeb20bcb405fdb441666374abff0254c9abcd4` on 2026-11-25.
 The source, static Linux C bundle, native Python and npm packages, Go and Rust
@@ -452,7 +458,7 @@ Rebuild consumers with matching C headers and libraries. The wheel uses
 assistive-technology acceptance, full component parity and publication to
 PyPI, npm and crates.io remain open. Earlier releases remain immutable.
 
-# Published prerelease: v0.1.0-alpha.4
+## Published prerelease: v0.1.0-alpha.4
 
 [**v0.1.0-alpha.4 is published**](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.4)
 from frozen source `17533b899dd8fd179e6135dac753dd40204ddef4` on 2026-11-01. Matching Pages output,
@@ -491,7 +497,7 @@ Previous release records below are historical. For future releases, freeze a new
 reviewed revision and substitute its version throughout. Keep both published
 alpha.4 tags and their asset bytes immutable.
 
-# Published prerelease: v0.1.0-alpha.3
+## Published prerelease: v0.1.0-alpha.3
 
 [**v0.1.0-alpha.3 is published**](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.3)
 from frozen source `a7dee36090cbe9c1ca1db1c7bed0cd804c69985f` on 2026-10-31.
@@ -701,8 +707,11 @@ gh release edit "$tag" --repo mattmezza/cui --draft=false --prerelease
 
 The source archive served by GitHub and any custom source bundle must resolve to
 the same tag SHA. Deploy the website from the corresponding reviewed source and
-verify its revision; a successful Pages deployment does not publish any registry
-package. Do not move a published tag to accommodate later website corrections.
+verify its revision. After publishing the GitHub release, add its evidence and
+release notes below the stable page title. Push that documentation commit and
+verify the public release-notes page after Pages deploys it. The GitHub release
+and its tag keep the frozen source revision. Registry publication uses separate
+gates.
 
 ## Registry gates (separate publication decisions)
 

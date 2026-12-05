@@ -221,6 +221,11 @@ if (x < 2) puts("<script>");
             self.assertIn('getting-started', {p['slug'] for p in pages})
             self.assertTrue({'start-here', 'ai-agents', 'immediate-and-state'} <= {p['slug'] for p in pages})
             self.assertEqual(len(pages), len({p['slug'] for p in pages}))
+            releasing = next(p for p in pages if p['slug'] == 'releasing')
+            self.assertEqual(releasing['title'], 'CUI release notes')
+            self.assertIn('href="https://github.com/mattmezza/cui/releases"', releasing['html'])
+            self.assertRegex(releasing['html'],
+                             r'<h2 id="doc-published-prerelease-[^"]+">Published prerelease v[0-9].*?</h2>')
             readiness = next(p for p in pages if p['slug'] == 'v1_readiness')
             self.assertEqual(readiness['category'], 'Guides')
             self.assertTrue(all(p['title'] and p['html'] for p in pages))

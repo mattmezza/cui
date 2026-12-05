@@ -173,7 +173,9 @@ def check_gallery(browser, base, width, dpr, with_variants):
         previous = page.evaluate('cuiGallery.frame')
         page.locator('#button-gradient').check()
         wait_for_frame(page, 'Button', previous)
-        assert page.evaluate('cuiGallery.exports.gallery_draw_version()') == 2
+        # Resize/focus frames can arrive between reading the frame counter and
+        # dispatching the checkbox event. Wait for the frame that consumed it.
+        page.wait_for_function('cuiGallery.exports.gallery_draw_version() === 2')
         transferred = page.evaluate('''() => {
             const canvas = document.querySelector('#preview');
             return {count: tiles.length, tight: tiles.filter(([w,h]) => w < canvas.width && h < canvas.height).length};

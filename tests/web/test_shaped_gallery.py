@@ -48,9 +48,15 @@ def wait_for_frame(page, target, previous=0):
 
 
 def select(page, control, option):
-    previous = page.evaluate('cuiGallery.frame')
     page.locator(control).select_option(option)
-    wait_for_frame(page, 'Theme', previous)
+    render_controls(page)
+
+
+def render_controls(page):
+    # The snapshots below sample the current control values. A queued focus
+    # or resize frame can advance the counter before Playwright sets a value.
+    page.evaluate('cuiGallery.render()')
+    assert page.evaluate('cuiGallery.exports.gallery_error()') == 0
 
 
 def check_heading(page):
@@ -114,9 +120,8 @@ def check_variants(page):
     select(page, '#text-weight', '8')
     heavy_width, upright = sample(8, 0, 0)
     assert heavy_width > thin_width and thin != upright, (thin_width, heavy_width)
-    previous = page.evaluate('cuiGallery.frame')
     page.locator('#text-italic').check()
-    wait_for_frame(page, 'Theme', previous)
+    render_controls(page)
     _, italic = sample(8, 1, 0)
     assert italic != upright
     code = page.locator('#snippet').inner_text()
@@ -125,9 +130,8 @@ def check_variants(page):
     assert page.locator('#text-weight').is_hidden()
     assert page.locator('#text-weight').input_value() == '0'
     sample(0, 1, 3)
-    previous = page.evaluate('cuiGallery.frame')
     page.locator('#text-italic').uncheck()
-    wait_for_frame(page, 'Theme', previous)
+    render_controls(page)
     sample(0, 0, 3)
     select(page, '#text-family', '0')
 
@@ -196,13 +200,12 @@ def check_text_view(page, width):
     wait_for_frame(page, 'TextView')
 
     def set_control(selector, value=None):
-        frame = page.evaluate('cuiGallery.frame')
         control = page.locator(selector)
         if value is None:
             control.check()
         else:
             control.select_option(value)
-        wait_for_frame(page, 'TextView', frame)
+        render_controls(page)
 
     def sample():
         runs = [run for run in page.evaluate(PAINTS) if run['type'] == 2]
@@ -210,8 +213,8 @@ def check_text_view(page, width):
         numbers, = [run for run in runs if run['text'] == '12-34']
         code, = [run for run in runs if run['text'] == 'cui_text_view']
         context = [run for run in runs if run['paragraph'].startswith('مراجعة CUI')]
-        assert arabic['family'] == 0 and arabic['size'] == 18
-        assert code['family'] == 3
+        assert arabic['family'] == 0 and arabic['size'] == 18, arabic
+        assert code['family'] == 3, code
         assert page.evaluate('i => cuiGallery.exports.gallery_command(i, 22)', numbers['i']) == 3
         assert context and all(run['paragraph'].endswith('workspace settings.') for run in context)
         return arabic, code, {run['rect'][1] for run in context}

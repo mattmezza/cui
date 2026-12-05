@@ -571,7 +571,9 @@ VirtualList, DataTable, Tree, MessageScroller or Sidebar can resize in the same
 frame. Use a [filling Row](#fit-side-by-side-panes-above-a-growing-editor) to
 pass the height to multiple side-by-side panes, or an [ordinary
 Column](#fit-stacked-panes-above-a-growing-editor) to share it vertically.
-Other filling layouts can take a follow-up frame.
+A single TextView, Scrollable or VirtualList that was already collapsed
+can reopen on the frame the editor frees space. Other filling layouts can
+take a follow-up frame.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [Filling DataTable](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Filling Tree](TREE.md#fit-the-file-tree-to-its-pane) · [Filling conversation](MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Filling Sidebar](SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
@@ -634,8 +636,9 @@ are omitted, and document selection and scroll are preserved.
 
 This layout needs a single filling Row in the parent Column. Its filling
 children need definite widths or a share the Row can resolve before
-submission. A nested ordinary Column can pass the height to supported
-stacked viewports. A Dock with definite width can resize its tabs and
+submission. A Scrollable can use an explicit or default width beside a
+growing document. A nested ordinary Column can pass the height to
+supported stacked viewports. A Dock with definite width can resize its tabs and
 nested splits on the edit frame. An unresolved width can require a
 follow-up frame.
 [Dock and editor layout](DOCK.md#keep-a-dock-above-a-growing-editor) ·

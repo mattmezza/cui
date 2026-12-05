@@ -163,8 +163,8 @@ list reallocates its viewport, rows and scrollbar in the same frame as a
 reply edit. If the new space clamps the scroll offset, read the resolved
 value from the regular retained Change event or `cui_bridge_get_value`.
 The mounted row window keeps its usual one-item overscan and supports
-accessibility reveal there. An initially zero-height submission can
-reopen on the next frame.
+accessibility reveal there. A list that was already collapsed can reopen
+on the edit frame when deleting rows frees space.
 [Set up the composer](TEXTAREA.md#reflow-a-retained-textarea)
 
 For a clip timeline, give the same layout a horizontal VirtualList.

@@ -135,8 +135,10 @@ the edited rows, Core commits the clip, offsets, tracks and semantic range
 together. For horizontal or two-axis scrolling, the clip and bottom lane
 share that allocation. A side lane keeps its width through a height change.
 The bridge reduces input in declaration order and amends the queued vertical
-scroll Change with the resolved offset. A pane initially omitted at
-zero height can reappear on a following frame.
+scroll Change with the resolved offset. If that Scrollable, TextView or
+VirtualList was omitted in the previous frame, pending input can justify
+a provisional viewport even when the estimate is zero. The viewport has no
+old targets. It appears only if the final height gives it room.
 [Scrollable example](../SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 
 Retained TextView also uses the projected clip. It submits a bounded interval

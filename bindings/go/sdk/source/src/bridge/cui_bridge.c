@@ -25842,8 +25842,12 @@ static float bridge_row_requested_width(const cui_bridge_app *app,
     }
     if (child->kind == CUI_BRIDGE_COMBOBOX && child->visual_width == 0)
         return BRIDGE_EDIT_DEFAULT_WIDTH;
-    if (child->kind == CUI_BRIDGE_VIRTUAL_LIST && child->visual_width == 0)
-        return BRIDGE_VIRTUAL_DEFAULT_WIDTH;
+    if (child->visual_width == 0) {
+        if (child->kind == CUI_BRIDGE_VIRTUAL_LIST)
+            return BRIDGE_VIRTUAL_DEFAULT_WIDTH;
+        if (child->kind == CUI_BRIDGE_SCROLLABLE)
+            return BRIDGE_SCROLLABLE_DEFAULT_WIDTH;
+    }
     float width = child->visual_width;
     if (child->kind == CUI_BRIDGE_INPUT)
         width = child->input_presentation ? child->input_presentation->layout.width : 0;
@@ -27249,23 +27253,17 @@ static void bridge_reconcile_column_height(cui_bridge_app *app, const cui_bridge
     }
 }
 
-static bool bridge_is_fitting_scrollable(const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_SCROLLABLE && node->visual_width == -1;
-}
-
 static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_node_record *node,
                                   float assigned_width) {
     switch (node->kind) {
     case CUI_BRIDGE_TEXT_VIEW:
         return app->notification_slot_width <= 0;
-    case CUI_BRIDGE_VIRTUAL_LIST:
-        return true;
-    case CUI_BRIDGE_SCROLLABLE:
-        return bridge_is_fitting_scrollable(node);
     case CUI_BRIDGE_ROW:
     case CUI_BRIDGE_COLUMN:
         return !node->responsive_panes || assigned_width >= 0 || node->visual_width > 0 ||
                bridge_layout_parent_width(app, node) >= 0;
+    case CUI_BRIDGE_VIRTUAL_LIST:
+    case CUI_BRIDGE_SCROLLABLE:
     case CUI_BRIDGE_DATA_TABLE:
     case CUI_BRIDGE_TREE:
     case CUI_BRIDGE_MESSAGE_SCROLLER:
@@ -27549,9 +27547,17 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const float child_height = !fills_height    ? -1
                                    : column.growers ? fmaxf(0, column.remaining) / column.growers
                                                     : row_height;
-        const bool can_submit_zero = fitting || (item->kind != CUI_BRIDGE_TEXT_VIEW &&
-                                                 item->kind != CUI_BRIDGE_VIRTUAL_LIST &&
-                                                 item->kind != CUI_BRIDGE_SCROLLABLE);
+        bool can_submit_zero = fitting || (item->kind != CUI_BRIDGE_TEXT_VIEW &&
+                                            item->kind != CUI_BRIDGE_VIRTUAL_LIST &&
+                                            item->kind != CUI_BRIDGE_SCROLLABLE);
+        if (!can_submit_zero && column.growers == 1 && child_height == 0 &&
+            column.has_trailing_growing_textarea && cui_bounds(app->ui, item->id).h <= 0) {
+            /* An edit may free space later in this frame. A previously omitted
+             * viewport has no hit targets or captures to carry across this edit. */
+            size_t event_count;
+            (void)cui_frame_events(app->ui, &event_count);
+            can_submit_zero = event_count != 0;
+        }
         const float requested_width = box.row ? bridge_row_requested_width(app, item) : 0;
         const bool shares_width = shared && requested_width == -1;
         const float row_child_width = shares_width ? share_width : requested_width;
@@ -27560,7 +27566,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             project_stacked_panes ||
             (column.growers == 1 && (child_height > 0 || can_submit_zero) &&
              (fitting || column.has_trailing_intrinsics) &&
-             ((bridge_is_fitting_scrollable(item) && child_height > 0) || fitting ||
+             ((item->kind == CUI_BRIDGE_SCROLLABLE && child_height > 0) || fitting ||
               column.has_trailing_growing_textarea));
         const bool floating = bridge_layout_floating(item->kind);
         const float pane_width = allocated && !floating ? widths[pane] : -1;

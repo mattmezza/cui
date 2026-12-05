@@ -178,11 +178,11 @@ a content-sized group with definite width. Size the document with
 with `CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1` and a row limit.
 [Reply composer setup](SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
 
-When the pane has room at submission, adding or removing rows updates its
-clip, scrollbar and visible links in the same frame. Wheel input uses the
-submitted height and the previously displayed targets. The document clips its
-prepared rows and clamps the offset to the resolved viewport. An omitted pane
-can reappear on the following frame if the edit gives it room.
+Adding or removing editor rows updates the pane's clip, scrollbar and
+visible links in the same frame. Wheel input uses the submitted height and
+the previously displayed targets. The document clips its prepared rows and
+clamps the offset to the resolved viewport. A pane that was already
+collapsed can reopen on the edit frame when deleting rows frees space.
 
 ### Keep the current line visible as text reflows
 

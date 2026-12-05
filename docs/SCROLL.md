@@ -248,8 +248,9 @@ available on the resize step.
 
 ### Resize a reading pane when an editor grows
 
-Place a single Scrollable with both dimensions set to `-1` in a
-definite retained Column. Put a content-sized Textarea below it. The editor
+Place a single Scrollable with height `-1` in a definite retained
+Column. It can fill the width with `-1`, use the default width with `0`, or
+take a positive width. Put a content-sized Textarea below it. The editor
 can sit in an ordinary nested Row or Column of definite width.
 
 ```c
@@ -269,9 +270,9 @@ require(cui_bridge_textarea_configure_layout_v1(app, reply,
 require(cui_bridge_set_visual_size(app, footer, -1, 32));
 ```
 
-If the reading pane has a positive height at submission, added or removed
-editor rows recalculate its clip, scrollbar and scroll range in the same
-frame. The same sizing works with [horizontal or two-axis scrolling](#choose-scroll-axes-in-retained-c)
+Added or removed editor rows recalculate the clip, scrollbar and scroll
+range on the edit frame. The same sizing works with
+[horizontal or two-axis scrolling](#choose-scroll-axes-in-retained-c)
 when you supply the corresponding content extents. The bottom scrollbar moves
 with the viewport. A visible side scrollbar reserves a lane based on the pane's
 width. Changing the pane's height keeps the same wrapping width. The two
@@ -283,6 +284,6 @@ on the pane's Change. A vertical offset changed by layout alone also queues
 one Change.
 A pane that collapses during layout withdraws its scrollbar and in-flow
 controls from the interaction tree and preserves its stored offset for restore.
-When the estimate is already zero, the pane waits for the next frame to
-reappear after an edit. You can also use a single filling TextView for the
-reading pane. [TextView reply composer](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)
+If the pane was already collapsed, it can reopen on the same frame that
+deleting editor rows frees space. You can also use a single filling
+TextView for the reading pane. [TextView reply composer](TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply)

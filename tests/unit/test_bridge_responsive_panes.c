@@ -9521,7 +9521,8 @@ static void textarea_reserves_workspace_height(bool grouped, bool sidebar, bool 
     cui_bridge_destroy(app);
 }
 
-static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bool grouped) {
+static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bool grouped,
+                                                        float viewport_width) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -9543,7 +9544,7 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
                                                   .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
     const char *message = "Review the workspace settings and share a summary of the changes.";
     assert(cui_bridge_set_gap(app, root, 7) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, viewport_width, -1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
     if (grouped) {
         assert(cui_bridge_set_visual_size(app, composer, -1, 0) == CUI_BRIDGE_OK);
@@ -9575,6 +9576,8 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
         const cui_bridge_rect draft = bounds(app, editor);
         const cui_bridge_rect bottom = bounds(app, footer);
         assert(body.y == 16 && draft.y == body.y + body.height + 7);
+        if (viewport_width > 0)
+            assert(body.width == viewport_width);
         assert(bottom.y == draft.y + draft.height + 7 && fabsf(bottom.y - app->height + 48) < .02f);
         if (i == 0)
             first_height = draft.height;
@@ -9677,15 +9680,31 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
         assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
         assert(!strcmp(text + strlen(message), "\nAdd the next steps"));
         empty(app);
+        const float saved_offset = scroll->scroll_state.y;
+        assert(!cui_accessibility_action_supported(app->ui, note_id, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_edit_select(editing->edit, strlen(message),
+                               strlen(message) + strlen("\nAdd the next steps")) == CUI_EDIT_OK);
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+               CUI_BRIDGE_OK);
+        step_width(app, widths[0]);
+        const cui_bridge_rect reopened = bounds(app, viewport);
+        assert(reopened.height == 8 && bounds(app, editor).y == reopened.y + 15);
+        assert(cui_bounds(app->ui, cui_scrollbar_id(scroll->id, true)).h == reopened.height);
+        assert(scroll->scroll_state.y == saved_offset && cui_focused(app->ui) == editing->id);
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+               !strcmp(text, message));
+        empty(app);
+
         app->height = full_window_height;
         step_width(app, widths[0]);
-        assert(bounds(app, viewport).height > 0 && cui_focused(app->ui) == editing->id);
+        assert(bounds(app, viewport).height == after.height && cui_focused(app->ui) == editing->id);
         empty(app);
     }
     cui_bridge_destroy(app);
 }
 
-static void trailing_editor_fits_scroll_axes(bool vertical) {
+static void trailing_editor_fits_scroll_axes(bool vertical, bool beside_document) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
@@ -9695,12 +9714,24 @@ static void trailing_editor_fits_scroll_axes(bool vertical) {
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
-    const cui_bridge_node pane = add(app, root, CUI_BRIDGE_SCROLLABLE, "Timeline");
+    const cui_bridge_node row =
+        beside_document ? add(app, root, CUI_BRIDGE_ROW, "Review panels") : root;
+    const cui_bridge_node pane = add(app, row, CUI_BRIDGE_SCROLLABLE, "Timeline");
     const cui_bridge_node action = add(app, pane, CUI_BRIDGE_BUTTON, "Open clip");
     const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Notes");
     const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
     assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
-    assert(cui_bridge_set_visual_size(app, pane, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, pane, beside_document ? 0 : -1, -1) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node document = {0};
+    if (beside_document) {
+        document = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Review");
+        assert(cui_bridge_set_visual_size(app, row, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document, "Notes on the selected sequence.") ==
+               CUI_BRIDGE_OK);
+    }
     assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_scroll_extent(app, pane, 1000, vertical ? 900 : 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_scrollable_set_keyboard_v1(app, pane, 1) == CUI_BRIDGE_OK);
@@ -9735,6 +9766,13 @@ static void trailing_editor_fits_scroll_axes(bool vertical) {
     const cui_rect x_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, false));
     const cui_rect y_bar = cui_bounds(app->ui, cui_scrollbar_id(scroll->id, true));
     assert(after.height > before.height && draft.y == after.y + after.height + 8);
+    if (beside_document) {
+        const cui_bridge_rect shell = bounds(app, row), reading = bounds(app, document);
+        assert(after.width == BRIDGE_SCROLLABLE_DEFAULT_WIDTH);
+        assert(reading.x == after.x + after.width + 8 &&
+               reading.width + after.width + 8 == shell.width);
+        assert(reading.y == after.y && reading.height == after.height);
+    }
     assert(bottom.y == draft.y + draft.height + 8 && bottom.y == options.height - 42);
     assert(x_bar.x == after.x && x_bar.h > 0 && x_bar.y + x_bar.h == after.y + after.height);
     assert(x_bar.w == after.width - y_bar.w);
@@ -10249,6 +10287,20 @@ static void trailing_textarea_updates_virtual_window(void) {
     assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
     empty(app);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect reopened = bounds(app, list);
+    assert(reopened.height == 8 && inbox->virtual_state.last_viewport.height == reopened.height);
+    assert(cui_bounds(app->ui, cui_scrollbar_id(inbox->id, true)).h == reopened.height);
+    assert(inbox->virtual_state.scroll.y == offset && cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(text, "Reply"));
+    empty(app);
+
+    assert(cui_bridge_set_text(app, editor, reply) == CUI_BRIDGE_OK);
     app->height = options.height;
     step_width(app, options.width);
     assert(bounds(app, list).height == before.height && cui_focused(app->ui) == edit->id);
@@ -10402,6 +10454,20 @@ static void trailing_textarea_repaints_document_links(void) {
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
            !strcmp(text, reply));
     empty(app);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen(reply)) == CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect reopened = bounds(app, view);
+    assert(reopened.height == 8 && s->viewport.h == reopened.height);
+    assert(cui_bounds(app->ui, cui_scrollbar_id(scroll, true)).h == reopened.height);
+    assert(s->scroll.y == offset && s->anchor == 0 && s->cursor == strlen("Report00"));
+    assert(cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(text, "Reply"));
+    empty(app);
+
     app->height = options.height;
     step_width(app, options.width);
     assert(bounds(app, view).height > 0 && s->scroll.y == offset &&
@@ -11753,12 +11819,14 @@ int main(void) {
     textarea_reserves_workspace_height(true, false, false);
     textarea_reserves_workspace_height(true, true, false);
     textarea_reserves_workspace_height(true, true, true);
-    trailing_textarea_reserves_workspace_height(CUI_BRIDGE_TEXT_VIEW, false);
-    trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
+    trailing_textarea_reserves_workspace_height(CUI_BRIDGE_TEXT_VIEW, false, -1);
+    trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true, 184);
+    trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true, -1);
     trailing_textarea_repaints_document_links();
     trailing_textarea_updates_virtual_window();
-    trailing_editor_fits_scroll_axes(false);
-    trailing_editor_fits_scroll_axes(true);
+    trailing_editor_fits_scroll_axes(false, false);
+    trailing_editor_fits_scroll_axes(true, false);
+    trailing_editor_fits_scroll_axes(true, true);
     flow_scroll_applies_deferred_horizontal_input();
     horizontal_virtual_list_fits_above_editor(false);
     horizontal_virtual_list_fits_above_editor(true);

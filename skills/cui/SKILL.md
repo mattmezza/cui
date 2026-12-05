@@ -473,8 +473,10 @@ Retained Scrollable and VirtualList accept height `-1` in the same setter.
 They fill the inner height of a definite Row or share a definite Column's
 height after fixed siblings and gaps. A zero allocation omits the viewport
 and keeps its offset. A filling Scrollable also resizes on the edit frame
-above an auto-growing Textarea with horizontal or both axes enabled. Give it
-width and height `-1` and supply its scroll extents.
+above an auto-growing Textarea. Use height `-1` and a growing, default or
+fixed width. Supply scroll extents for the enabled axes. A single already
+collapsed Scrollable, TextView or VirtualList can reopen on the frame the
+editor frees space.
 See `docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows`.
 A filling VirtualList above a trailing auto-growing Textarea updates
 its mounted items and scrollbar on the edit frame. In horizontal mode the

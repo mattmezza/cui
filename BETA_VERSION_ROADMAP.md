@@ -487,6 +487,9 @@ width, same-frame wheel input and explicit reveal precedence.
 Retained Tree and MessageScroller also fill workspace height. A collapsed
 Tree keeps its pending reveal and selection. The conversation keeps its
 history and follows the latest message only when it was already following.
+Mounted conversation rows reflow in the same frame at fixed and filling
+heights after width or typography changes. Headless C checks the tail and
+reading anchor, scrollbar geometry, focus and child event order.
 [Tree guide](docs/TREE.md#fit-the-file-tree-to-its-pane) ·
 [Conversation guide](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 Retained Settings now sizes to the available workspace height in the same
@@ -1755,9 +1758,10 @@ subsets keep their compatibility checks and documented limitations.
    also cover grouped headers, a fixed action footer, both scroll axes, paging
    and sparse row requests at the resolved size. Tree checks cover mixed row
    heights, a centered reveal during the edit, and pending reveals through
-   collapse. MessageScroller checks tail following, reading position,
-   scrollbar and jump placement, and scroll notice order through collapse
-   and reopening. Sidebar checks expanded and compact pinned regions, input
+   collapse. MessageScroller checks current row heights after width and
+   typography changes, tail following, reading position, scrollbar and jump
+   placement, and scroll notice order through collapse and reopening.
+   Sidebar checks expanded and compact pinned regions, input
    cancellation on collapse, offset restoration, and numeric actions on a newly
    visible scrollbar. Other viewport families still need same-frame projection.
    [Textarea reflow](docs/TEXTAREA.md#reflow-a-retained-textarea) · [TextView example](docs/TEXT_VIEW.md#keep-a-document-aligned-with-a-growing-reply) · [VirtualList setup](docs/VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [DataTable setup](docs/TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Tree setup](docs/TREE.md#fit-the-file-tree-to-its-pane) · [Conversation setup](docs/MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Sidebar setup](docs/SIDEBAR.md#fit-a-rail-above-a-growing-editor)

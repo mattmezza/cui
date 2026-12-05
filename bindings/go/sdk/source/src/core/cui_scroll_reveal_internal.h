@@ -32,6 +32,16 @@ typedef struct {
 } cui_scroll_y_anchor;
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
 
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -43,8 +53,9 @@ typedef struct cui_scroll_y_projection {
     float content_height;
     double content_origin;
     cui_size *last_viewport;
-    const cui_scroll_y_window_row *rows;
+    cui_scroll_y_window_row *rows;
     size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
     cui_id semantic_owner, allocation;
     float reserved_height;
     /* When set, omit the whole submitted range only if this container

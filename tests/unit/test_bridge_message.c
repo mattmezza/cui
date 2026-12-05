@@ -1182,6 +1182,38 @@ static void test_scroll_notification_capacity_and_inert(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_scroll_notification_precedes_later_change_at_capacity(void) {
+    cui_bridge_app *app = create_with_event_limit(1);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node scroller = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node row = add(app, scroller, CUI_BRIDGE_MESSAGE, "first", "First message");
+    const cui_bridge_node reply = add(app, root, CUI_BRIDGE_TEXTAREA, "reply", NULL);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+    cui_focus(app->ui, app->nodes[reply.slot].id);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, row) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "Reply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(cui_edit_get_text(app->nodes[reply.slot].edit).length == 5);
+
+    uint32_t required, following;
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK && following == 0);
+    cui_bridge_collection_notification_v1 event;
+    char payload;
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    assert(poll_scroll(app, mask, &event, &payload, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.payload.message_scroll.following == 0);
+    step(app);
+    assert(poll_scroll(app, mask, &event, &payload, 1, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_visual_size(app, scroller, -1, .5f) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, scroller).height == .5f);
+    cui_bridge_destroy(app);
+}
+
 static void test_jump_style(void) {
     cui_bridge_app *app = create();
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
@@ -1342,4 +1374,5 @@ int main(void) {
     test_scroll_notifications();
     test_accessibility_reveal();
     test_scroll_notification_capacity_and_inert();
+    test_scroll_notification_precedes_later_change_at_capacity();
 }

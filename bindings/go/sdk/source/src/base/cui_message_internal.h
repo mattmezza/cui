@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_MESSAGE_INTERNAL_H
 #define CUI_MESSAGE_INTERNAL_H
+#include "../core/cui_scroll_reveal_internal.h"
 #include "cui/cui_message.h"
 #include "cui/cui_virtual.h"
+
+enum { CUI_MESSAGE_OVERDRAW = 400 };
 
 typedef struct {
     uint64_t key;
@@ -37,16 +40,21 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *, cui_id,
 cui_message_scroller_view cui_message_private_view(const cui_message_scroller_state *, double);
 void cui_message_private_event_snapshot(const cui_message_scroller_state *, double *, bool *);
 
-/* Retained bridge composition uses a maximum height to mount a bounded row
- * window, then finishes the scroll observation after layout. */
+/* Frame-owned results for retained projection. Read only after a successful
+ * frame while the mounted interval still describes the submitted model. */
+typedef struct {
+    const cui_scroll_y_window_row *rows;
+    size_t begin, count;
+} cui_message_flow_rows;
 cui_message_scroller_result
 cui_message_scroller_render_internal(cui_context *, cui_id, const cui_theme *,
                                      cui_message_scroller_state *, cui_message_row_render_fn,
                                      void *, cui_message_scroller_options,
-                                     const cui_message_scroller_jump_style *, float height_limit);
+                                     const cui_message_scroller_jump_style *, float height_limit,
+                                     cui_message_flow_rows *);
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *, float height,
                                      double previous_offset, bool previous_following,
-                                     cui_message_scroller_view *);
+                                     const cui_message_flow_rows *, cui_message_scroller_view *);
 
 /* Retire viewport-local interaction while keeping the history model. */
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *);

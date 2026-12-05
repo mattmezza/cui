@@ -2220,6 +2220,8 @@ A zero allocation preserves Tree selection and the conversation's following
 policy. A single filling Tree or MessageScroller above an auto-growing
 Textarea also updates as the editor changes height. See
 `docs/TREE.md#fit-the-file-tree-to-its-pane` and the conversation guide above.
+Mounted retained messages reflow and keep the tail or current reading row in
+the same frame. Unmounted rows keep their cached heights or estimates.
 MessageScroller accepts Message and legacy Item rows up to 64 combined.
 A vertical touch pan cancels a pending tap on a message action. At a conversation
 edge, a subsequent wheel or touch delta can scroll the enclosing pane in the

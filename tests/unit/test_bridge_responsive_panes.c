@@ -5513,6 +5513,141 @@ static double settle_conversation(cui_bridge_app *app, cui_bridge_node history) 
     return chat->value;
 }
 
+static void conversation_uses_current_row_heights(bool following_tail, bool filling) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 660,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Conversation");
+    const cui_bridge_node history = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "History");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 5,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_set_visual_size(app, history, -1, filling ? -1 : 290) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Reply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_scrollbar_style_v1 scrollbar = {.struct_size = sizeof scrollbar,
+                                                     .schema_version = 1,
+                                                     .visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, history, &scrollbar) == CUI_BRIDGE_OK);
+    const char *body = "Review the release proposal with the design team. Check the native build "
+                       "and send the final status to everyone before tomorrow morning.";
+    enum { count = 28, reading_index = 11 };
+    const size_t anchor_index = following_tail ? count - 1 : reading_index;
+    cui_bridge_node anchor = {0};
+    for (size_t i = 0; i < count; ++i) {
+        char key[32];
+        snprintf(key, sizeof key, "Update %zu", i);
+        const cui_bridge_node entry = add(app, history, CUI_BRIDGE_MESSAGE, key);
+        assert(cui_bridge_set_text(app, entry, body) == CUI_BRIDGE_OK);
+        if (i == anchor_index)
+            anchor = entry;
+    }
+    cui_bridge_node footer;
+    assert(cui_bridge_message_slot_create_v1(app, anchor, CUI_BRIDGE_MESSAGE_FOOTER_V1, "Actions",
+                                             &footer) == CUI_BRIDGE_OK);
+    const cui_bridge_node action = add(app, footer, CUI_BRIDGE_BUTTON, "Acknowledge");
+    assert(cui_bridge_set_text(app, action, "Acknowledge") == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    if (!following_tail) {
+        assert(cui_bridge_message_scroller_scroll_to_v1(app, history, anchor) == CUI_BRIDGE_OK);
+        step_width(app, options.width);
+    }
+    (void)settle_conversation(app, history);
+
+    const cui_bridge_node_record *chat = bridge_node(app, history);
+    const cui_id row = cui_message_scroller_row_id(chat->id, chat->message_scroller, anchor_index);
+    const cui_rect wide_row = cui_bounds(app->ui, row);
+    const cui_bridge_rect wide_pane = bounds(app, history);
+    assert(wide_row.h > 0);
+    if (following_tail)
+        assert(fabsf(wide_row.y + wide_row.h - wide_pane.y - wide_pane.height + 8) < .02f);
+    else
+        assert(fabsf(wide_row.y - wide_pane.y) < .02f);
+
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+    const cui_id action_id = bridge_node(app, action)->id;
+    assert(cui_queue_accessibility_action(app->ui, action_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_queue_text(app, "\nAlso check touch") == CUI_BRIDGE_OK);
+    step_width(app, 262);
+    const cui_bridge_rect narrow_pane = bounds(app, history);
+    const cui_rect narrow_row = cui_bounds(app->ui, row);
+    assert(narrow_row.h > wide_row.h && cui_focused(app->ui) == edit->id);
+    assert((narrow_pane.height < wide_pane.height) == filling);
+    if (following_tail)
+        assert(fabsf(narrow_row.y + narrow_row.h - narrow_pane.y - narrow_pane.height + 8) < .02f);
+    else
+        assert(fabsf(narrow_row.y - narrow_pane.y) < .02f);
+
+    size_t semantic_count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &semantic_count);
+    bool found = false;
+    for (size_t i = 0; i < semantic_count; ++i) {
+        if (nodes[i].id != chat->id)
+            continue;
+        found = true;
+        assert(fabs(nodes[i].details.scroll_y - chat->value) < .02);
+        if (following_tail)
+            assert(fabs(nodes[i].details.scroll_max_y - chat->value) < .02);
+    }
+    assert(found && cui_bounds(app->ui, cui_scrollbar_id(chat->id, true)).h == narrow_pane.height);
+
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == action.slot);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == history.slot &&
+           fabs(event.value - chat->value) < .02);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Reply\nAlso check touch"));
+    empty(app);
+
+    step_width(app, options.width);
+    const cui_bridge_rect restored_pane = bounds(app, history);
+    const cui_rect restored_row = cui_bounds(app->ui, row);
+    assert(restored_row.h == wide_row.h);
+    if (following_tail)
+        assert(fabsf(restored_row.y + restored_row.h - restored_pane.y - restored_pane.height + 8) <
+               .02f);
+    else
+        assert(fabsf(restored_row.y - restored_pane.y) < .02f);
+    uint32_t tail;
+    assert(cui_bridge_message_scroller_get_following_v1(app, history, &tail) == CUI_BRIDGE_OK);
+    assert(tail == following_tail);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .line_height = 32,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, root, &typography) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const cui_bridge_rect styled_pane = bounds(app, history);
+    const cui_rect styled_row = cui_bounds(app->ui, row);
+    assert(styled_row.h > restored_row.h && cui_focused(app->ui) == edit->id);
+    if (following_tail)
+        assert(fabsf(styled_row.y + styled_row.h - styled_pane.y - styled_pane.height + 8) < .02f);
+    else
+        assert(fabsf(styled_row.y - styled_pane.y) < .02f);
+    cui_bridge_destroy(app);
+}
+
 static void tree_and_conversation_fill_height(bool side_by_side) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -5582,6 +5717,13 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     assert(bounds(app, footer).y == options.height - 16 - 24);
     const double tail = settle_conversation(app, history);
     assert(tail > 120);
+    const float read_height = pane_height - (side_by_side ? 80 : 40);
+    const cui_message_scroller_state *state = chat->message_scroller;
+    const double padding_top = state->metrics.padding_top;
+    const double wheel_offset = tail + pane_height - read_height - 4 * 48 - padding_top;
+    const size_t reading_row = cui_virtual_lower_bound(state->list, wheel_offset);
+    const double within_row = wheel_offset - cui_virtual_offset(state->list, reading_row);
+    const cui_id reading_id = cui_message_scroller_row_id(chat->id, state, reading_row);
     assert(cui_bridge_tree_reveal_item_v1(app, tree, middle, CUI_BRIDGE_TREE_REVEAL_CENTER_V1, 0) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_queue_scroll(app, initial.x + 30, initial.y + 30, 0, 4) == CUI_BRIDGE_OK);
@@ -5589,7 +5731,7 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     step_width(app, 535);
     const cui_bridge_rect read = bounds(app, history);
     assert(read.width < initial.width);
-    assert(read.height == pane_height - (side_by_side ? 80 : 40));
+    assert(read.height == read_height);
     assert(bounds(app, tree).height == read.height);
     assert(cui_bounds(app->ui, tree_bar).h == read.height);
     assert(cui_bounds(app->ui, chat_bar).h == read.height);
@@ -5600,17 +5742,21 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     assert(fabsf(row.y + 14 - (navigation.y + navigation.height / 2)) <= 1);
     uint32_t following;
     assert(cui_bridge_message_scroller_get_following_v1(app, history, &following) == CUI_BRIDGE_OK);
-    const double expected = tail + pane_height - read.height - 4 * 48;
-    assert(!following && chat->value == expected);
+    const double expected = padding_top + cui_virtual_offset(state->list, reading_row) + within_row;
+    const cui_rect reading_bounds = cui_bounds(app->ui, reading_id);
+    assert(!following && fabs(chat->value - expected) < .02);
+    assert(reading_bounds.h > 0 && fabs(reading_bounds.y - read.y + within_row) < .02);
     cui_bridge_event_ex event;
     char payload[32];
     uint32_t needed;
     assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
            CUI_BRIDGE_OK);
     assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == history.slot &&
-           event.value == expected);
+           fabs(event.value - expected) < .02);
     empty(app);
     const double reading = settle_conversation(app, history);
+    const double reading_within =
+        reading - padding_top - cui_virtual_offset(state->list, reading_row);
 
     assert(cui_bridge_tree_reveal_item_v1(app, tree, later, CUI_BRIDGE_TREE_REVEAL_CENTER_V1, 0) ==
            CUI_BRIDGE_OK);
@@ -5630,7 +5776,12 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     const cui_rect reveal =
         cui_bounds(app->ui, cui_tree_row_id(files->id, bridge_node(app, later)->id));
     assert(reveal.h == 28 && fabsf(reveal.y + 14 - (restored.y + restored.height / 2)) <= 1);
-    assert(files->tree_reveal_item.slot == 0 && chat->value == reading);
+    const double reopened_offset =
+        padding_top + cui_virtual_offset(state->list, reading_row) + reading_within;
+    assert(files->tree_reveal_item.slot == 0 && fabs(chat->value - reopened_offset) < .02);
+    const cui_rect reopened_row = cui_bounds(app->ui, reading_id);
+    assert(reopened_row.h > 0 &&
+           fabs(reopened_row.y - bounds(app, history).y + reading_within) < .02);
     assert(cui_bridge_message_scroller_get_following_v1(app, history, &following) == CUI_BRIDGE_OK);
     assert(!following);
     cui_bridge_node selected;
@@ -5638,6 +5789,12 @@ static void tree_and_conversation_fill_height(bool side_by_side) {
     assert(cui_bridge_tree_get_selection_v1(app, tree, &mode, &selected, 1, &count) ==
            CUI_BRIDGE_OK);
     assert(count == 1 && selected.slot == middle.slot && selected.generation == middle.generation);
+    if (fabs(reopened_offset - reading) > .02) {
+        assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == history.slot &&
+               fabs(event.value - reopened_offset) < .02);
+    }
     empty(app);
 
     assert(cui_bridge_set_visual_size(app, tree, -1, 0) == CUI_BRIDGE_OK);
@@ -12022,6 +12179,8 @@ int main(void) {
     scroll_viewports_fill_height(true);
     tree_and_conversation_fill_height(false);
     tree_and_conversation_fill_height(true);
+    conversation_uses_current_row_heights(true, false);
+    conversation_uses_current_row_heights(false, true);
     settings_fills_the_workspace(false);
     settings_fills_the_workspace(true);
     settings_resizes_with_a_trailing_editor(false, false);

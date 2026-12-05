@@ -331,8 +331,8 @@ cui_message_scroller_view cui_message_private_view(const cui_message_scroller_st
     const double maximum = fmax(0, total - height);
     const double offset = s->following ? maximum : fmin(fmax(s->scroll, 0), maximum);
     const double scroll = fmax(0, offset - pad);
-    const size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - 400));
-    size_t end = cui_virtual_lower_bound(s->list, scroll + height + 400);
+    const size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - CUI_MESSAGE_OVERDRAW));
+    size_t end = cui_virtual_lower_bound(s->list, scroll + height + CUI_MESSAGE_OVERDRAW);
     if (end < s->count)
         ++end;
     return (cui_message_scroller_view){begin,
@@ -365,8 +365,9 @@ bool cui_message_scroller_layout(cui_message_scroller_state *s, cui_message_scro
 
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *s, float height,
                                      double previous_offset, bool previous_following,
+                                     const cui_message_flow_rows *flow,
                                      cui_message_scroller_view *view) {
-    if (height < 1) {
+    if (height <= 0) {
         s->scroll = previous_offset;
         s->following = previous_following;
         s->previous_begin = s->previous_end = 0;
@@ -375,6 +376,18 @@ bool cui_message_scroller_finish_fit(cui_message_scroller_state *s, float height
         return false;
     }
     s->metrics.viewport_height = height;
+    for (size_t i = 0; i < flow->count; ++i) {
+        const size_t index = flow->begin + i;
+        cui_message_private_row *row = &s->rows[index];
+        const cui_scroll_y_window_row *resolved = &flow->rows[i];
+        const double raw_height = fmax(0, resolved->end - resolved->begin - row->render_gap);
+        if (row->raw_height != raw_height) {
+            row->raw_height = raw_height;
+            cui_virtual_set_height(s->list, index, cui_message_private_height(s, index));
+        }
+        row->measured = true;
+    }
+    s->scroll = s->scrollbar.y;
     *view = cui_message_private_view(s, height);
     s->scroll = view->scroll;
     return true;

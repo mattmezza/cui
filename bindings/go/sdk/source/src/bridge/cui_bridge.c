@@ -16616,6 +16616,7 @@ struct bridge_flow_scroll {
     bool keep_document_line, reconcile_children;
     bool table_can_load, table_load_pending, table_disabled;
     size_t table_previous_rows;
+    cui_message_flow_rows message_flow;
     double message_previous_offset;
     uint32_t message_event_index;
     bool message_previous_following, message_scrolled_up;
@@ -16962,8 +16963,9 @@ _Static_assert(sizeof(cui_bridge_message_scroll_notice_v1) <= sizeof(union {
                    _Alignof(cui_bridge_message_scroll_notice_v1) <= _Alignof(double),
                "Message scroll must preserve the V1 payload union");
 
-static void bridge_observe_message_scroll(cui_bridge_node_record *node,
-                                          cui_message_scroller_view view, uint64_t frame) {
+static bool bridge_observe_message_scroll(cui_bridge_node_record *node,
+                                          cui_message_scroller_view view, uint64_t frame,
+                                          uint32_t position) {
     cui_bridge_message_scroll_notice_v1 notice = {.previous_offset = node->value,
                                                   .offset = view.scroll,
                                                   .previous_following =
@@ -16976,16 +16978,31 @@ static void bridge_observe_message_scroll(cui_bridge_node_record *node,
         notice.flags |= CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1;
     node->value = view.scroll;
     node->message_reading_history = !view.following_tail;
-    if (node->message_capture_scroll && notice.flags && frame) {
-        bridge_enqueue_event(
-            node->owner, node->own_slot, frame, CUI_BRIDGE_EVENT_CHANGE,
-            (cui_bridge_event_payload){.value = view.scroll,
-                                       .checked = node->checked,
-                                       .payload_kind = CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL,
-                                       .notification.message_scroll = notice});
-    } else if (offset_changed) {
-        bridge_change_at(node->owner, node->own_slot, frame, 0, NULL);
+    const bool capture = node->message_capture_scroll && notice.flags && frame;
+    if (!capture && !offset_changed)
+        return false;
+
+    cui_bridge_app *app = node->owner;
+    if (app->event_count == app->max_events) {
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+        if (position >= app->event_count)
+            return false;
+        /* The queue retains its declaration-order prefix. The final notice
+           belongs ahead of a later event that provisionally filled the queue. */
+        --app->event_count;
+        const uint32_t last = (app->event_head + app->event_count) % app->max_events;
+        bridge_free_event_payload(app, &app->event_payloads[last]);
     }
+    cui_bridge_event_payload payload = {.value = view.scroll,
+                                        .checked = node->checked,
+                                        .payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY};
+    if (capture) {
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL;
+        payload.notification.message_scroll = notice;
+    }
+    bridge_enqueue_event(app, node->own_slot, frame, CUI_BRIDGE_EVENT_CHANGE, payload);
+    bridge_move_tail_event(app, position);
+    return true;
 }
 
 static void bridge_schedule_presentation(cui_bridge_app *, double);
@@ -17059,22 +17076,24 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
     if (style.custom_cursor)
         style.cursor = (cui_cursor)(node->control_cursor - 1);
     bool styled = jump || node->button_paints || node->state_backgrounds || style.custom_cursor;
+    const uint64_t frame = cui_frame_sequence(app->ui);
+    const bool project = fitting || frame != 0;
     bridge_flow_scroll fit = {.node = node};
-    if (fitting)
+    if (project)
         cui_message_private_event_snapshot(node->message_scroller, &fit.message_previous_offset,
                                            &fit.message_previous_following);
     cui_message_scroller_result result = cui_message_scroller_render_internal(
         app->ui, node->id, &app->theme, node->message_scroller, bridge_message_row, &binding,
-        options, styled ? &style : NULL, height_limit);
+        options, styled ? &style : NULL, height_limit, project ? &fit.message_flow : NULL);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else {
-        if (fitting) {
+        if (project) {
             fit.message_event_index = app->event_count;
             fit.message_scrolled_up = result.view.scrolled_up;
             bridge_track_flow_scroll(app, fit);
         } else {
-            bridge_observe_message_scroll(node, result.view, cui_frame_sequence(app->ui));
+            bridge_observe_message_scroll(node, result.view, frame, app->event_count);
         }
         bridge_schedule_presentation(app, result.next_wake_seconds);
     }
@@ -25190,24 +25209,25 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
        Insert conversation notices after the pane's row actions and before a
        later sibling's change, even when it determined the final height. */
     uint32_t inserted = 0;
-    for (bridge_flow_scroll *record = ordered; record && app->frame_error == CUI_BRIDGE_OK;
-         record = record->next) {
+    for (bridge_flow_scroll *record = ordered; record; record = record->next) {
+        if (app->frame_error != CUI_BRIDGE_OK && app->frame_error != CUI_BRIDGE_CAPACITY)
+            break;
         cui_bridge_node_record *node = record->node;
         if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
             continue;
         cui_message_scroller_view view;
         if (!cui_message_scroller_finish_fit(
                 node->message_scroller, cui_bounds(app->ui, node->id).h,
-                record->message_previous_offset, record->message_previous_following, &view)) {
+                record->message_previous_offset, record->message_previous_following,
+                &record->message_flow, &view)) {
             bridge_retire_surface_descendants(app, node);
             continue;
         }
         if (view.scrolled_up != record->message_scrolled_up)
             cui_invalidate(app->ui);
-        const uint32_t before = app->event_count;
-        bridge_observe_message_scroll(node, view, app->last_core_frame);
-        if (app->event_count > before)
-            bridge_move_tail_event(app, record->message_event_index + inserted++);
+        if (bridge_observe_message_scroll(node, view, app->last_core_frame,
+                                          record->message_event_index + inserted))
+            ++inserted;
     }
 }
 

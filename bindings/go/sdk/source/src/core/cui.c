@@ -5612,6 +5612,13 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
          (!geometry.in_flow || !geometry.rows || geometry.row_count > ui->node_count ||
           geometry.row_count > SIZE_MAX / sizeof *geometry.rows)))
         return false;
+    const cui_scroll_y_intrinsic_window *window = geometry.intrinsic_window;
+    if (window &&
+        (!geometry.row_count || geometry.content_origin < 0 || !isfinite(window->trailing_extent) ||
+         window->trailing_extent < 0 || !isfinite(window->anchor_offset) ||
+         window->anchor_offset < 0 || !isfinite(window->overdraw) || window->overdraw < 0 ||
+         (window->anchor_row != SIZE_MAX && window->anchor_row >= geometry.row_count)))
+        return false;
     size_t past = 0;
     for (size_t i = 0; i < geometry.row_count; ++i) {
         const cui_scroll_y_window_row *row = &geometry.rows[i];
@@ -5621,6 +5628,11 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         past = row->past_box;
     }
     cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
+    if (window) {
+        value.geometry.intrinsic_window = cui_core_frame_copy(ui, window, sizeof *window);
+        if (!value.geometry.intrinsic_window)
+            return false;
+    }
     cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
     if (!plan)
         return false;
@@ -6507,6 +6519,37 @@ static void cui_core_scroll_omit_box_range(cui_context *ui, size_t first, size_t
     }
 }
 
+static bool cui_core_measure_intrinsic_scroll_window(cui_context *ui, Clay_LayoutElement *content,
+                                                     const cui_scroll_y_projection *g,
+                                                     float *extent, float *requested_offset) {
+    const cui_scroll_y_intrinsic_window *window = g->intrinsic_window;
+    const Clay_LayoutConfig *layout = &content->config.layout;
+    if (layout->layoutDirection != CLAY_TOP_TO_BOTTOM || layout->childGap || layout->padding.top ||
+        layout->padding.bottom || (size_t)content->children.length != g->row_count)
+        return false;
+    double y = g->content_origin;
+    for (size_t i = 0; i < g->row_count; ++i) {
+        cui_scroll_y_window_row *row = &g->rows[i];
+        const Clay_LayoutElement *box = cui_core_sl_element_node(ui, row->first_box);
+        if (!box || box != Clay_LayoutElementArray_Get(&ui->clay->layoutElements,
+                                                        content->children.elements[i]))
+            return false;
+        const float height = box->dimensions.height;
+        if (!isfinite(height) || height < 0)
+            return false;
+        if (i == window->anchor_row)
+            *requested_offset = (float)(y + fmin(window->anchor_offset, height));
+        row->begin = y;
+        row->end = y + height;
+        y = row->end;
+    }
+    const double total = y + window->trailing_extent;
+    if (!isfinite(total) || total > FLT_MAX)
+        return false;
+    *extent = (float)total;
+    return true;
+}
+
 static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
     cui_context *ui = user;
     if (!ui || ui->clay != clay || ui->error != CUI_OK || ui->ambiguous_box_ids)
@@ -6563,7 +6606,14 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         const float height = collapsed || (g->omit_past_box && viewport->dimensions.height < 1)
                                  ? 0
                                  : viewport->dimensions.height;
-        const float extent = g->in_flow ? g->content_height : content->dimensions.height;
+        float extent = g->in_flow ? g->content_height : content->dimensions.height;
+        float offset = g->requested_offset;
+        if (height > 0 && g->intrinsic_window &&
+            !cui_core_measure_intrinsic_scroll_window(ui, content, g, &extent, &offset)) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "measure visible scroll rows");
+            ui->layout_failed = true;
+            return;
+        }
         const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
         if (g->in_flow) {
             const cui_id focus_root = g->focus_target ? g->focus_target : g->owner;
@@ -6577,14 +6627,15 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             if (height <= 0 && !g->omit_past_box)
                 cui_core_scroll_omit_branch(ui, focus_root);
         }
-        float offset = g->requested_offset;
         if (height > 0) {
             offset = cui_core_scroll_y_anchor_offset(g->anchor, offset, height);
             offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
         }
+        const double overdraw = g->intrinsic_window ? g->intrinsic_window->overdraw : 0;
         for (size_t i = 0; i < g->row_count; ++i) {
             const cui_scroll_y_window_row *row = &g->rows[i];
-            if (height > 0 && row->end > offset && row->begin < (double)offset + height)
+            if (height > 0 && row->end + overdraw > offset &&
+                row->begin - overdraw < (double)offset + height)
                 continue;
             cui_core_scroll_omit_box_range(ui, row->first_box, row->past_box);
         }

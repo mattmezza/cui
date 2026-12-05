@@ -107,8 +107,10 @@ omitted scroller does not observe a new value.
 
 The record reports applied state and carries the frame when known. Its
 aggregate offset and policy can reflect layout as well as input, so it carries
-no origin or input index. On `CUI_BRIDGE_CAPACITY` from `step` the queued prefix
-and applied state remain. The current getters can resynchronize the app.
+no origin or input index. It follows the scroller's child events and precedes
+events from later siblings. On `CUI_BRIDGE_CAPACITY` from `step` the
+declaration-order prefix and applied state remain. The current getters can
+resynchronize the app.
 Queued records survive disabling capture. Copy a snapshot by value before reuse
 of the poll output. Language builders use the existing scalar projection.
 

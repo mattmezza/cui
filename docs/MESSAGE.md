@@ -37,9 +37,10 @@ remeasurement of the previous last row's missing trailing gap. Scrolling to an
 item disables following even when the content fits. Scrolling to the end resumes
 following. Global remeasurement restores proportional position; selective
 remeasurement keeps the item anchor and cached height until its replacement is
-measured. Styled width changes keep measured heights while visible rows reflow.
-The next frame uses their new heights and adjusts the scroll position around the
-same row. Explicitly invalidate selective ranges when application content changes.
+measured. In styled immediate C, width changes keep measured heights while
+visible rows reflow. The next frame uses their new heights and adjusts the
+scroll position around the same row. Explicitly invalidate selective ranges when
+application content changes.
 
 Scroller defaults are 480×320, horizontal insets 12, top/bottom padding 8, row gap
 32 except after the final row, and 400 pixels of overdraw on each side. Rendering
@@ -135,14 +136,19 @@ definite Column. A positive height fixes the viewport. Zero or unresolved
 height uses 200 logical pixels. Every Message inside a scroller uses the
 current inner row width.
 
-Built-in message text wraps at the current width before drawing. A narrow
-scroller reduces its side insets so it still has room for rows. A zero
+Built-in message text wraps at the current width before drawing. The scroller
+uses the newly laid-out heights of mounted rows to place messages and size its
+scrollbar in the same frame. This applies at fixed and filling heights and
+includes row height changes from scoped typography and custom slots. When
+following, the scroller keeps the latest message at the bottom. When reading
+history, it preserves the current row and the distance scrolled into it, clamped
+to the new row height and scroll range. Rows outside the mounted window keep
+their cached heights or initial estimates until mounted. Custom slot children
+choose their width policy inside the row and are submitted once per frame.
+
+A narrow scroller reduces its side insets to leave room for rows. A zero
 allocation on either axis omits the pane and ends an active scrollbar drag
-while preserving history and the following policy. On resize, the scroller
-follows the latest message if it was already following. When reading history,
-it keeps the current row within the new scroll limits as visible row
-measurements arrive on the following frame. Custom slot
-children choose their width policy inside the row.
+while preserving history and the following policy.
 
 For a conversation with a reply composer, mount the MessageScroller first
 with visual size `-1, -1` in an ordinary definite Column, followed by an
@@ -153,7 +159,8 @@ scroller keeps the latest message in view when following. When reading
 history, it keeps the reading position within the new scroll limits. A
 collapsed viewport preserves that policy when the editor shrinks again.
 If scroll capture is enabled, a changed offset reports the resolved value
-before the later Textarea change in the bridge queue.
+after events from the scroller's children and before the later Textarea change
+in the bridge queue.
 
 The runnable [C conversation](#compose-a-conversation-in-retained-c) fills
 its root Column below a fixed toolbar. The foreign-language builder guides

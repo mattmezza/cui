@@ -180,14 +180,15 @@ collapse preserves the offset and leaves queued reveals for the next visible
 layout.
 [Tree setup](../TREE.md#fit-the-file-tree-to-its-pane)
 
-Retained MessageScroller uses prior measured row heights for its mounted
-interval and reduces input against the last resolved viewport height. Core
-fits the clipped rows, their offset, the scrollbar and bottom overlay to the
-new height. Following tracks the tail and reading history keeps its offset
-within the scroll range. The bridge publishes a changed final offset and
-following state in declaration order. A collapsed pane keeps its previous
-scroll position and emits no scroll notice. Changes in row height from
-wrapping feed back into the measured model on the next frame.
+Retained MessageScroller uses cached heights or estimates to select a bounded
+window. For a filling viewport, input uses the last resolved height. Core
+places the clipped rows, scrollbar and bottom overlay using the final viewport
+and the mounted rows' current heights. Following tracks the tail. Reading
+history anchors to the same row and clamps its within-row offset when it
+shrinks. The measured heights enter the model after successful layout. The
+bridge publishes a changed final offset and following state after child
+events and before later sibling events. A collapsed pane keeps its previous
+scroll position and emits no scroll notice.
 [Conversation setup](../MESSAGE.md#fit-a-conversation-beside-a-reading-pane)
 
 The retained Sidebar grows inside the Column and allocates its body between

@@ -1732,8 +1732,9 @@ subsets keep their compatibility checks and documented limitations.
    [Resizable workspace](docs/RESIZABLE.md#fill-a-retained-workspace)
    A retained action Row reserves its current height above or below a
    filling viewport. It reserves the width of measurable controls before
-   wrapping fitting Labels. Wider Labels share the remaining width and short
-   captions keep their natural widths. Headless C checks filling viewport
+   wrapping fitting Labels. Plain Labels keep their longest word intact and
+   short captions keep their natural widths. Badge, Tag, Kbd, Marker, Shimmer
+   and Spinner contribute their measured widths. Headless C checks filling viewport
    geometry, fixed footers, scoped typography, focus and action delivery on
    the resize step.
    A fitting title also reserves the current width of an InputGroup or NumberInput.

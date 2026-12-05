@@ -733,21 +733,23 @@ viewport and footer in the same step. Child focus and events follow the
 ordinary control paths. For a one-line title, set
 `heading.flags = CUI_BRIDGE_LABEL_ELLIPSIS_V1` before configuring it.
 
-Use `.width = 0` to keep a Label at its natural width when everything fits.
-You can configure several wrapping Labels this way in the same Row.
-After reserving room for the controls and gaps, the Row gives the widest
-Labels a common maximum width. Shorter Labels keep their natural width.
-The Column uses the tallest wrapped result to size the viewport in the same
-frame. To use the policy for a title and a second status summary, configure
-both Labels with the same `heading` options and set `heading.width = 0`.
+Plain Labels, or wrapping Labels configured with `.width = 0`, keep their
+natural width when everything fits. After reserving room for controls and
+gaps, the Row gives longer captions a common width. A plain Label can take
+more space if it has a long word that needs to stay intact. This leaves less
+space for other captions that can wrap. Shorter Labels keep their natural
+width. The Column uses the tallest wrapped result to size the viewport on
+the same frame.
 
-Known control widths include Buttons, Clipboard triggers, nonwrapping
-ButtonGroups, Inputs, InputGroups, NumberInputs, Selects, Comboboxes, Menus
-and DropdownButtons. For example, give an InputGroup a positive width with
+Known widths include Buttons, Clipboard triggers, nonwrapping ButtonGroups,
+Inputs, InputGroups, NumberInputs, Selects, Comboboxes, Menus and DropdownButtons.
+Badges, Tags, Kbd hints, Markers, Shimmer and Spinners can reserve space too.
+For example, give an InputGroup a positive width with
 `cui_bridge_set_visual_size(app, filter, 184, 0)`. A NumberInput can use its
 normal size-based width. A popup control contributes its trigger's width,
-and opening it leaves the reserved space unchanged. The Row uses ordinary
-layout if the controls exhaust the width or a child's width is unresolved.
+and opening it leaves the reserved space unchanged. If the controls, minimum
+text widths and gaps exhaust the space, use a narrow layout that stacks the
+header. The Row uses ordinary layout when it cannot resolve the allocation.
 [Private-display regression](../tests/unit/test_bridge_responsive_panes.c)
 
 ### Fit a media header beside a filling viewport

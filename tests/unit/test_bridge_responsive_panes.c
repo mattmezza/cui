@@ -9135,18 +9135,19 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked, bool
     cui_bridge_destroy(app);
 }
 
-static void fitting_labels_share_space_beside_actions(void) {
+static void fitting_labels_share_space_beside_actions(cui_bridge_kind status_kind) {
+    const bool configured = status_kind == CUI_BRIDGE_LABEL;
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_NONE,
-                                        .width = 1050,
+                                        .width = 1440,
                                         .height = 420};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
     const cui_bridge_node header = add(app, root, CUI_BRIDGE_ROW, "Release summary");
-    const cui_bridge_node badge = add(app, header, CUI_BRIDGE_LABEL, "Status");
+    const cui_bridge_node badge = add(app, header, status_kind, "Status");
     const cui_bridge_node title = add(app, header, CUI_BRIDGE_LABEL, "Release");
     const cui_bridge_node note = add(app, header, CUI_BRIDGE_LABEL, "Milestone");
     const cui_bridge_node save = add(app, header, CUI_BRIDGE_BUTTON, "Save");
@@ -9175,9 +9176,11 @@ static void fitting_labels_share_space_beside_actions(void) {
     assert(cui_bridge_set_container_layout_v1(app, header, &padding) == CUI_BRIDGE_OK);
     const cui_bridge_label_layout_v1 label = {.struct_size = sizeof label,
                                               .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1};
-    assert(cui_bridge_label_configure_layout_v1(app, badge, &label) == CUI_BRIDGE_OK);
-    assert(cui_bridge_label_configure_layout_v1(app, title, &label) == CUI_BRIDGE_OK);
-    assert(cui_bridge_label_configure_layout_v1(app, note, &label) == CUI_BRIDGE_OK);
+    if (configured) {
+        assert(cui_bridge_label_configure_layout_v1(app, badge, &label) == CUI_BRIDGE_OK);
+        assert(cui_bridge_label_configure_layout_v1(app, title, &label) == CUI_BRIDGE_OK);
+        assert(cui_bridge_label_configure_layout_v1(app, note, &label) == CUI_BRIDGE_OK);
+    }
     const cui_bridge_text_defaults_v2 typography = {
         .struct_size = sizeof typography,
         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
@@ -9190,12 +9193,13 @@ static void fitting_labels_share_space_beside_actions(void) {
     step_width(app, options.width);
     const cui_bridge_rect wide_header = bounds(app, header);
     const cui_bridge_rect wide_badge = bounds(app, badge);
+    const float wide_action_width = bounds(app, save).width;
     const cui_bridge_rect wide_title = bounds(app, title), wide_note = bounds(app, note);
     assert(wide_title.height == typography.line_height &&
            wide_note.height == typography.line_height);
     const float shrink = 32;
     const float medium_width = 32 + 6 + 7 + 3 * 10 + wide_badge.width + wide_title.width +
-                               wide_note.width + bounds(app, save).width - shrink;
+                               wide_note.width + wide_action_width - shrink;
     assert(wide_note.width - wide_title.width > shrink);
     step_width(app, medium_width);
     assert(fabsf(bounds(app, title).width - wide_title.width) < .02f);
@@ -9207,7 +9211,12 @@ static void fitting_labels_share_space_beside_actions(void) {
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
            CUI_BRIDGE_OK);
 
-    step_width(app, 330);
+    const float word_minimum =
+        bridge_measure(NULL, cui_string("workspace"), typography.font_size).width;
+    const float narrow_width = configured ? 330
+                                          : 32 + 6 + 7 + 3 * 10 + wide_badge.width +
+                                                wide_action_width + 2 * word_minimum - 4;
+    step_width(app, narrow_width);
     const cui_bridge_rect narrow = bounds(app, header), contents = bounds(app, viewport);
     const cui_bridge_rect badge_box = bounds(app, badge), action_box = bounds(app, save);
     const cui_bridge_rect title_box = bounds(app, title), note_box = bounds(app, note);
@@ -9217,8 +9226,11 @@ static void fitting_labels_share_space_beside_actions(void) {
     assert(fabsf(contents.y - narrow.y - narrow.height - 8) < .02f);
     assert(fabsf(bottom.y - contents.y - contents.height - 8) < .02f);
     assert(fabsf(badge_box.width - wide_badge.width) < .02f);
-    const float cap = (narrow.width - 6 - 7 - 3 * 10 - badge_box.width - action_box.width) / 2;
-    assert(fabsf(title_box.width - cap) < .02f && fabsf(note_box.width - cap) < .02f);
+    assert(fabsf(action_box.width - wide_action_width) < .02f);
+    const float labels_width = narrow.width - 6 - 7 - 3 * 10 - badge_box.width - action_box.width;
+    const float note_width = configured ? labels_width / 2 : word_minimum;
+    assert(fabsf(note_box.width - note_width) < .02f);
+    assert(fabsf(title_box.width - (labels_width - note_width)) < .02f);
     assert(fabsf(action_box.x + action_box.width + 7 - narrow.x - narrow.width) < .02f);
     assert(title_box.height > wide_title.height && note_box.height > wide_note.height);
     assert(fabsf(narrow.height - fmaxf(title_box.height, note_box.height) - 9) < .02f);
@@ -9234,7 +9246,7 @@ static void fitting_labels_share_space_beside_actions(void) {
     cui_bridge_text_defaults_v2 taller_type = typography;
     taller_type.line_height = 34;
     assert(cui_bridge_set_text_defaults_v2(app, header, &taller_type) == CUI_BRIDGE_OK);
-    step_width(app, 330);
+    step_width(app, narrow_width);
     const cui_bridge_rect styled = bounds(app, header), fitted = bounds(app, viewport);
     assert(styled.height > narrow.height && fitted.height < contents.height);
     assert(fabsf(fitted.y - styled.y - styled.height - 8) < .02f);
@@ -12391,7 +12403,13 @@ int main(void) {
     action_row_reserves_workspace_height(false, false, true);
     action_row_reserves_workspace_height(true, false, true);
     action_row_reserves_workspace_height(true, true, true);
-    fitting_labels_share_space_beside_actions();
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_LABEL);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_BADGE);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_TAG);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_KBD);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_MARKER);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_SHIMMER);
+    fitting_labels_share_space_beside_actions(CUI_BRIDGE_SPINNER);
     fitting_title_column_reserves_workspace_height(false);
     fitting_title_column_reserves_workspace_height(true);
     fitting_title_reserves_popup_control_widths();

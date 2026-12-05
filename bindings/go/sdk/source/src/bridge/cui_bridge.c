@@ -26413,8 +26413,10 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
 }
 
 static bool bridge_row_fitting_label(const cui_bridge_node_record *node) {
-    return node->kind == CUI_BRIDGE_LABEL && node->label_layout && node->label_layout->width == 0 &&
-           bridge_label_wrap_mode(node->label_layout) != CUI_TEXT_WRAP_NONE;
+    const cui_bridge_label_layout_v1 *layout = node->label_layout;
+    return node->kind == CUI_BRIDGE_LABEL &&
+           (!layout ||
+            (layout->width == 0 && bridge_label_wrap_mode(layout) != CUI_TEXT_WRAP_NONE));
 }
 
 static bool bridge_row_fitting_text(const cui_bridge_app *app, const cui_bridge_node_record *node) {
@@ -26425,16 +26427,54 @@ static bool bridge_row_fitting_text(const cui_bridge_app *app, const cui_bridge_
         return false;
     for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
-        if (child->kind != CUI_BRIDGE_LABEL ||
-            (child->label_layout && !bridge_row_fitting_label(child)))
+        if (!bridge_row_fitting_label(child))
             return false;
     }
     return true;
 }
 
+static bool bridge_row_fitting_min_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                         cui_text_defaults_v2 type, float *width) {
+    *width = 0;
+    if (node->kind == CUI_BRIDGE_COLUMN) {
+        type = cui_core_merge_text_defaults(type, node->text_defaults);
+        for (uint32_t slot = node->first_child; slot; slot = app->nodes[slot].next_sibling) {
+            float child_width;
+            if (!bridge_row_fitting_min_width(app, &app->nodes[slot], type, &child_width))
+                return false;
+            *width = fmaxf(*width, child_width);
+        }
+        const cui_border_edges pad = bridge_layout_padding(node, false);
+        *width += pad.left + pad.right;
+    } else if (!node->label_layout && !node->label_gradient && type.style.letter_spacing == 0) {
+        /* Legacy plain text keeps its word minima even in a definite box. */
+        const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
+        return cui_core_fitting_text_widths(app->ui, cui_string(node->text), size, type.line_height,
+                                            type.style, NULL, width);
+    } else if (node->text[0]) {
+        *width = 1; /* Paragraph layout needs positive inner width for nonempty text. */
+    }
+    return true;
+}
+
+typedef struct {
+    float width;
+    int slope;
+} bridge_fitting_width_bound;
+
 static int bridge_compare_fitting_width(const void *left, const void *right) {
-    const float a = *(const float *)left, b = *(const float *)right;
+    const float a = ((const bridge_fitting_width_bound *)left)->width;
+    const float b = ((const bridge_fitting_width_bound *)right)->width;
     return (a > b) - (a < b);
+}
+
+static bool bridge_row_limit_text_width(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                        cui_text_defaults_v2 type, float cap, float *preferred) {
+    float minimum;
+    if (!bridge_row_fitting_min_width(app, node, type, &minimum))
+        return false;
+    *preferred = fminf(*preferred, fmaxf(minimum, cap));
+    return true;
 }
 
 static float bridge_row_fitting_text_cap(cui_bridge_app *app, const cui_bridge_node_record *row,
@@ -26445,12 +26485,11 @@ static float bridge_row_fitting_text_cap(cui_bridge_app *app, const cui_bridge_n
     if (!first)
         return 0;
 
-    /* Keep the controls at their measured widths. Only shrink a text block
-     * whose natural width is above the shared cap. */
+    /* Reserve control widths. Each text width follows the shared cap between
+     * its minimum and its preferred width. */
     const float gap = truncf(row->gap);
-    double remaining = (double)inner + gap, total = 0;
-    float preferred[BRIDGE_NODE_LIMIT];
-    float inset_minimum = 0;
+    double remaining = (double)inner + gap, total = 0, minimum = 0;
+    bridge_fitting_width_bound bounds[2 * BRIDGE_NODE_LIMIT];
     size_t count = 0;
     for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
@@ -26459,15 +26498,17 @@ static float bridge_row_fitting_text_cap(cui_bridge_app *app, const cui_bridge_n
         remaining -= gap;
         float taken;
         if (bridge_row_fitting_text(app, child)) {
+            float min_width;
             if (!bridge_measure_pane_width(app, child, type, &taken) || taken < 0 ||
-                !isfinite(taken))
+                !isfinite(taken) || !bridge_row_fitting_min_width(app, child, type, &min_width))
                 return 0;
-            if (child->kind == CUI_BRIDGE_COLUMN) {
-                const cui_border_edges pad = bridge_layout_padding(child, false);
-                inset_minimum = fmaxf(inset_minimum, pad.left + pad.right);
-            }
-            preferred[count++] = taken;
+            min_width = fminf(min_width, taken);
+            minimum += min_width;
             total += taken;
+            if (min_width < taken) {
+                bounds[count++] = (bridge_fitting_width_bound){min_width, 1};
+                bounds[count++] = (bridge_fitting_width_bound){taken, -1};
+            }
             continue;
         }
         switch (child->kind) {
@@ -26488,23 +26529,33 @@ static float bridge_row_fitting_text_cap(cui_bridge_app *app, const cui_bridge_n
         case CUI_BRIDGE_AVATAR:
         case CUI_BRIDGE_ICON:
         case CUI_BRIDGE_IMAGE:
+        case CUI_BRIDGE_SPINNER:
             break;
         default:
-            return 0;
+            if (!bridge_fitting_status_label(child->kind))
+                return 0;
+            break;
         }
         if (!bridge_measure_pane_width(app, child, type, &taken) || taken <= 0)
             return 0;
         remaining -= taken;
     }
-    if (remaining <= 0 || total <= remaining)
+    if (remaining <= minimum || total <= remaining)
         return 0;
 
-    qsort(preferred, count, sizeof preferred[0], bridge_compare_fitting_width);
+    /* Above each minimum, a text block consumes extra width until its preferred
+     * width. Sum these intervals to find the cap that spends the remaining space. */
+    qsort(bounds, count, sizeof bounds[0], bridge_compare_fitting_width);
+    double extra = remaining - minimum, previous = 0;
+    int active = 0;
     for (size_t i = 0; i < count; ++i) {
-        const double cap = remaining / (count - i);
-        if (preferred[i] >= cap)
-            return cap > inset_minimum ? (float)cap : 0;
-        remaining -= preferred[i];
+        const double current = bounds[i].width;
+        const double used = (current - previous) * active;
+        if (active > 0 && extra <= used)
+            return (float)(previous + extra / active);
+        extra -= used;
+        active += bounds[i].slope;
+        previous = current;
     }
     return 0;
 }
@@ -26925,9 +26976,10 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
             if (natural) {
                 if (!bridge_measure_pane_width(app, child, type, &available) || available <= 0)
                     return false;
-                if (text_cap > 0 && bridge_row_fitting_text(app, child))
-                    available = fminf(available, text_cap);
-                else
+                if (text_cap > 0 && bridge_row_fitting_text(app, child)) {
+                    if (!bridge_row_limit_text_width(app, child, type, text_cap, &available))
+                        return false;
+                } else
                     needs_intrinsic_width |= !shared;
             }
             if (!bridge_measure_flow_container_height(app, child, type, available,
@@ -26938,9 +26990,10 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
             if (requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &label_width))
                     return false;
-                if (text_cap > 0 && bridge_row_fitting_label(child))
-                    label_width = fminf(label_width, text_cap);
-                else
+                if (text_cap > 0 && bridge_row_fitting_label(child)) {
+                    if (!bridge_row_limit_text_width(app, child, type, text_cap, &label_width))
+                        return false;
+                } else
                     needs_intrinsic_width = !shared;
             }
             if (growing && label_width == 0)
@@ -26965,7 +27018,7 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                 requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &available))
                     return false;
-                needs_intrinsic_width = !shared;
+                needs_intrinsic_width = !shared && text_cap <= 0;
             }
             if (!bridge_measure_flow_control_height(app, child, type, available, intrinsics,
                                                     &taken))
@@ -27668,12 +27721,13 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (text_cap > 0 && bridge_row_fitting_text(app, item)) {
             float preferred;
             const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
-            const bool measured = bridge_measure_pane_width(app, item, type, &preferred);
+            const bool fitted = bridge_measure_pane_width(app, item, type, &preferred) &&
+                                bridge_row_limit_text_width(app, item, type, text_cap, &preferred);
             if (item->kind == CUI_BRIDGE_LABEL)
-                bridge_render_label(app, item, measured ? fminf(preferred, text_cap) : 0);
+                bridge_render_label(app, item, fitted ? preferred : 0);
             else
-                bridge_render_layout(app, child, measured && preferred > text_cap ? text_cap : -1,
-                                     child_height, 0, measure_child_editors);
+                bridge_render_layout(app, child, fitted ? preferred : -1, child_height, 0,
+                                     measure_child_editors);
         } else if (use_fitted_height) {
             bridge_render_fitting_height(app, child, fitted_width, child_height,
                                          fitting ? height_limit : height, measure_child_editors);

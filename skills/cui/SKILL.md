@@ -518,9 +518,10 @@ definite-height Column. See `docs/TOOLBAR.md#fit-a-toolbar-above-a-growing-viewp
 An ordinary action Row can also reserve its tallest child's height plus
 padding. The C path covers fitting or wrapped Labels at resolved widths,
 Buttons, nonwrapping ButtonGroups, Clipboard triggers, Input, InputGroup and
-NumberInput and measurable popup triggers. Configure wrapping Labels with
-width `0` to share the remaining space and keep short captions at natural
-width. The Row reserves the tallest wrapped height before sizing the viewport.
+NumberInput, measurable popup triggers and status items. Plain Labels and
+wrapping Labels with width `0` share the remaining space. Short captions keep
+their natural width. Plain Labels preserve their longest word's width. The
+Row reserves the tallest wrapped height before sizing the viewport.
 See `docs/RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace`.
 For an always-stacked summary above or below a filling document, use an
 ordinary Column with height `0`, a wrapping Label and an action Row. Leave

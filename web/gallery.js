@@ -3577,7 +3577,8 @@ async function initializeGallery(moduleResponse,requiresShaping=false,signal){
  const response=await moduleResponse;
  if(!response.ok)throw Error('Cannot fetch WebAssembly module');
  const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{setCanvasFont(ctx,size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{setCanvasFont(ctx,size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite,clipboard_start:startClipboardWrite}};
- const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),imports);
+ const module=await WebAssembly.compile(await response.arrayBuffer());
+ const instance=await WebAssembly.instantiate(module,imports);
  wasm=instance.exports;
  wasm._initialize();
  if(requiresShaping&&!wasm.gallery_install_fonts)throw Error('Shaped text module is missing its font provider');

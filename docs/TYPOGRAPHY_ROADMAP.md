@@ -12,8 +12,9 @@ The current APIs include [body, heading and code tokens](TYPOGRAPHY_TOKENS.md),
 [linear gradient text](TEXT_GRADIENT.md) in software, SDL_Renderer, SDL_GPU,
 Sokol GLCORE and the Canvas gallery. Follow the linked guides for provider
 limits and supported configurations. The sketches below record the original
-design. Browser cluster tracking and per-style numeric weight and stretch
-remain open.
+design. The opt-in shaped gallery supports cluster tracking. Matching that
+contract in the Canvas profile and exposing per-style numeric weight and
+stretch remain open.
 
 ## What applications can use today
 

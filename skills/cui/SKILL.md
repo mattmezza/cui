@@ -532,6 +532,10 @@ A fitting Column containing only plain or configured wrapping Labels of
 width `0` can also shrink beside measurable actions. The title and subtitle
 wrap together and reserve the new height on the same step.
 See `docs/RESPONSIVE_LAYOUT.md#fit-a-stacked-header-or-footer-to-its-content`.
+Retained Resizable pane titles, Carousel slide captions and VirtualList row
+captions inherit text defaults from the surrounding Row or Column. A wrapping
+Resizable title reserves height before sizing its filling viewport. Carousel
+and VirtualList keep their configured item sizes.
 Content-sized Rows and Columns reserve the complete wrapped paragraph height.
 Use a scroll viewport or a line-limited Label when the region has a height limit.
 See `docs/LABEL.md#align-a-retained-label-at-its-allocated-width`.

@@ -156,6 +156,26 @@ the remaining height of a definite Column. The list calculates the visible
 items and scrollbar on the resize step.
 [Fit a scrolling workspace](SCROLL.md#fill-the-height-of-a-retained-workspace)
 
+The built-in Item caption inherits the surrounding Row or Column's
+[text defaults](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c).
+For example, mount an inbox in its own Column and apply this scope.
+
+```c
+const cui_bridge_text_defaults_v2 inbox_type = {
+    .struct_size = sizeof inbox_type,
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 16,
+    .line_height = 22,
+};
+cui_bridge_set_text_defaults_v2(app, inbox_column, &inbox_type);
+```
+
+The Item extent still comes from the row model. Allocate enough height for
+wrapped captions in a vertical list. In a horizontal list the extent remains
+the Item's width. Changing the text defaults alone keeps the model and scroll
+anchor in place.
+
 For an inbox with a reply composer below it, make the vertical VirtualList
 the only height-filling child of an ordinary Column with a definite height.
 Set the list to `-1, -1` and put an auto-growing Textarea after it. The

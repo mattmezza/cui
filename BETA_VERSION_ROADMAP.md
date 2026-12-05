@@ -1725,6 +1725,11 @@ subsets keep their compatibility checks and documented limitations.
    accessible name in immediate and retained C. Wrapping previews also support
    a line limit at a definite width and put the marker on the last visible row.
    [Label guide](docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines)
+   Retained Carousel, VirtualList and Resizable Item captions share the
+   surrounding typography. Headless C checks scoped draw styles and keeps
+   slide and virtual row extents stable. A Resizable pane deducts its wrapped
+   title before allocating the remaining document height on the resize frame.
+   [Resizable workspace](docs/RESIZABLE.md#fill-a-retained-workspace)
    A retained action Row reserves its current height above or below a
    filling viewport. It reserves the width of measurable controls before
    wrapping fitting Labels. Wider Labels share the remaining width and short

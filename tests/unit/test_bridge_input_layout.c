@@ -467,6 +467,113 @@ static cui_draw_list_v2 bridge_draw_step(cui_bridge_app *app) {
     return list;
 }
 
+static const cui_bridge_text_defaults_v2 caption_type = {
+    .struct_size = sizeof(cui_bridge_text_defaults_v2),
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FAMILY | CUI_BRIDGE_TEXT_DEFAULT_WEIGHT |
+              CUI_BRIDGE_TEXT_DEFAULT_ITALIC | CUI_BRIDGE_TEXT_DEFAULT_MONOSPACE |
+              CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT |
+              CUI_BRIDGE_TEXT_DEFAULT_COLOR,
+    .family = 7,
+    .weight = CUI_BRIDGE_FONT_WEIGHT_BOLD,
+    .italic = 1,
+    .monospace = 1,
+    .font_size = 20,
+    .line_height = 28,
+    .color_rgba = UINT32_C(0x3167a5ff),
+};
+
+static void expect_caption_type(const cui_draw_command *caption) {
+    assert(caption && caption->font_size == 20 && caption->bounds.h == 28);
+    assert(caption->text_style.family == 7 && caption->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+    assert(caption->text_style.italic && caption->text_style.monospace);
+    assert(caption->color.r == 0x31 && caption->color.g == 0x67 && caption->color.b == 0xa5 &&
+           caption->color.a == 0xff);
+}
+
+static void test_scoped_item_captions(cui_bridge_kind kind) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node region = add(app, root, kind, "activity");
+    const cui_bridge_node item = add(app, region, CUI_BRIDGE_ITEM, "delivery");
+    const char *text = "Delivery";
+    assert(cui_bridge_set_text(app, item, text) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, region, 240, 100) == CUI_BRIDGE_OK);
+    const cui_draw_command *caption = drawn_text(app, text);
+    assert(caption && caption->font_size == app->theme.font_size);
+    const float normal_width = caption->bounds.w;
+    const cui_bridge_rect before = bounds(app, region);
+
+    assert(cui_bridge_set_text_defaults_v2(app, root, &caption_type) == CUI_BRIDGE_OK);
+    caption = drawn_text(app, text);
+    expect_caption_type(caption);
+    assert(caption->bounds.w > normal_width);
+    assert(bounds(app, region).width == before.width &&
+           bounds(app, region).height == before.height);
+    if (kind == CUI_BRIDGE_VIRTUAL_LIST) {
+        cui_bridge_rect row;
+        assert(cui_bridge_virtual_list_item_bounds(app, region, item, &row) == CUI_BRIDGE_OK);
+        assert(row.height == 32);
+    } else {
+        cui_bridge_node selected;
+        assert(cui_bridge_get_selected(app, region, &selected) == CUI_BRIDGE_OK);
+        assert(selected.slot == item.slot && selected.generation == item.generation);
+    }
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_text_defaults_v2(app, root, NULL) == CUI_BRIDGE_OK);
+    caption = drawn_text(app, text);
+    assert(caption && caption->text_style.family == 0 && caption->bounds.w == normal_width);
+    cui_bridge_destroy(app);
+}
+
+static void test_resizable_scoped_caption_reflow(void) {
+    cui_bridge_app *app = new_app();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    const cui_bridge_node split = add(app, root, CUI_BRIDGE_RESIZABLE, "split");
+    const cui_bridge_node left = add(app, split, CUI_BRIDGE_ITEM, "report");
+    (void)add(app, split, CUI_BRIDGE_ITEM, "activity");
+    const cui_bridge_node view = add(app, left, CUI_BRIDGE_TEXT_VIEW, "document");
+    assert(cui_bridge_set_text(app, left, "Quarterly delivery") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, view, "# Details") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, split, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, view, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text_defaults_v2(app, root, &caption_type) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 4; ++i) {
+        app->width = i == 1 ? 256 : 640;
+        if (i == 3) {
+            const cui_id handle =
+                cui_resizable_handle_id(app->nodes[split.slot].id, app->nodes[left.slot].id);
+            const cui_rect seam = cui_bounds(app->ui, handle);
+            cui_event pointer = {
+                .type = CUI_EVENT_POINTER_DOWN, .x = seam.x + 4, .y = seam.y + seam.h / 2};
+            assert(cui_queue_event(app->ui, pointer));
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+            pointer.type = CUI_EVENT_POINTER_MOVE;
+            pointer.x -= 192;
+            assert(cui_queue_event(app->ui, pointer));
+        }
+        const cui_draw_list_v2 list = bridge_draw_step(app);
+        const cui_bridge_rect pane = bounds(app, left), viewport = bounds(app, view);
+        unsigned rows = 0;
+        for (size_t j = 0; j < list.count; ++j) {
+            const cui_draw_command_v2 *command = &list.commands[j];
+            if (command->kind != CUI_DRAW_TEXT)
+                continue;
+            const cui_draw_command *text = &command->payload.legacy;
+            if (text->bounds.y >= viewport.y || text->bounds.x >= pane.x + pane.width)
+                continue;
+            expect_caption_type(text);
+            const float inset = (caption_type.line_height - caption_type.font_size) / 2;
+            assert(text->bounds.y == pane.y + rows * caption_type.line_height + inset);
+            rows++;
+        }
+        assert(rows == (i == 1 || i == 3 ? 2u : 1u));
+        assert(viewport.y == pane.y + rows * 28 && viewport.height == pane.height - rows * 28);
+    }
+    cui_bridge_destroy(app);
+}
+
 static size_t label_rows(cui_draw_list_v2 list, cui_bridge_rect label, float alignment,
                          bool clipped, const cui_bridge_text_gradient_v1 *gradient) {
     size_t rows = 0;
@@ -1259,6 +1366,9 @@ static void test_form_and_tree_share_width(void) {
 }
 
 int main(void) {
+    test_resizable_scoped_caption_reflow();
+    test_scoped_item_captions(CUI_BRIDGE_CAROUSEL);
+    test_scoped_item_captions(CUI_BRIDGE_VIRTUAL_LIST);
     test_label_layout();
     test_label_logical_layout();
     test_label_wrap_anywhere();

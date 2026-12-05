@@ -17105,10 +17105,9 @@ typedef struct {
 } bridge_carousel_binding;
 static void bridge_carousel_slide(cui_context *ui, const cui_theme *theme, size_t index,
                                   void *user) {
-    (void)theme;
     bridge_carousel_binding *binding = user;
     cui_bridge_node_record *item = &binding->app->nodes[binding->slots[index]];
-    cui_text(ui, cui_string(item->text), binding->app->theme.font_size, binding->app->theme.text);
+    cui_label(ui, theme, cui_string(item->text));
     for (uint32_t child = item->first_child; child; child = binding->app->nodes[child].next_sibling)
         if (!binding->app->nodes[child].carousel_slot_role)
             bridge_render_node(binding->app, child);
@@ -21925,7 +21924,7 @@ static void bridge_virtual_item(cui_context *ui, const cui_theme *theme, void *u
                              (cui_semantic_details){.parent = binding->list->id,
                                                     .pos_in_set = (unsigned)index + 1,
                                                     .set_size = (unsigned)binding->count});
-    cui_text(ui, label, theme->font_size, theme->text);
+    cui_label(ui, theme, label);
     for (uint32_t child = node->first_child; child; child = binding->app->nodes[child].next_sibling)
         bridge_render_node(binding->app, child);
 }
@@ -27421,7 +27420,6 @@ static void bridge_resizable_panel_content(cui_context *ui, void *user) {
     cui_bridge_app *app = binding->app;
     const cui_bridge_node_record *pane = &app->nodes[binding->slot];
     const cui_str title = cui_string(pane->text);
-    const float font_size = app->theme.font_size;
     bridge_column_height_plan column = {0};
     uint32_t grower = pane->first_child;
     while (grower && !bridge_fills_layout_height(app, &app->nodes[grower]))
@@ -27430,15 +27428,17 @@ static void bridge_resizable_panel_content(cui_context *ui, void *user) {
     if (grower && cui_core_query_column_inner_width(ui, &width) && width > 0) {
         column = bridge_column_plan_height(app, pane, binding->height, width, false);
         if (column.growers) {
+            const cui_text_defaults_v2 type = cui_get_text_defaults_v2(ui);
+            const float size = type.font_size > 0 ? type.font_size : app->theme.font_size;
             float title_height;
-            if (cui_core_measure_fitting_text_height(ui, title, font_size, 0, (cui_text_style){0},
+            if (cui_core_measure_wrapped_text_height(ui, title, size, type.line_height, type.style,
                                                      width, &title_height))
                 column.remaining -= title_height;
             else
                 column = (bridge_column_height_plan){0};
         }
     }
-    cui_text(ui, title, font_size, app->theme.text);
+    cui_label(ui, &app->theme, title);
     bool fixed_fill_submitted = false;
     for (uint32_t child = pane->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];

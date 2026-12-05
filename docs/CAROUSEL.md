@@ -139,6 +139,11 @@ The retained C bridge and Python, JavaScript, TypeScript, Go and Rust keep
 their existing queued selection change. The per-transition observer and its
 provenance fields are available through the immediate C and direct Base APIs.
 
+In retained C, the built-in Item caption inherits the surrounding Row or
+Column's [text defaults](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c).
+The slide keeps its assigned size, and its accessible name comes from the
+Item text even when a caption wraps inside the slide.
+
 ## Show several slides at once
 
 Pass one fraction per item to `cui_carousel_with_basis`. Three items with

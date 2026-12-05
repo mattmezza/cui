@@ -106,6 +106,11 @@ pane deducts its wrapped Item title and fixed siblings before assigning the
 remaining height. A height-filling Column inside the Item can group its own
 header, viewport and footer.
 
+Set [text defaults](TYPOGRAPHY.md#select-faces-and-formatting-in-retained-c)
+on a surrounding Row or Column to share a face, size, line height and
+foreground with the built-in Item title. When the title wraps during resize
+or a divider drag, the viewport gets its remaining height in that frame.
+
 ```c
 /* report is a TextView in the Resizable's detail Item. */
 cui_bridge_set_visual_size(app, report, -1, -1);

@@ -1278,6 +1278,9 @@ the account footer with the rail. Settings fits its page and navigation
 in the splitter or compact stack. Resizable fits its divider and a filling
 TextView directly in a pane or inside a plain Column. In a filling Row,
 use explicit widths or shared widths for supported side-by-side viewports.
+A definite Column can share height across multiple supported filling panes,
+such as a TextView and vertical VirtualList, on the edit frame.
+See `docs/RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor`.
 A filling responsive group with definite width also fits on the edit frame.
 Its filling panes share the height when stacked. See
 `docs/RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor`.

@@ -27245,6 +27245,16 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
     }
 }
 
+static bool bridge_can_fit_column_children(const cui_bridge_app *app,
+                                            const cui_bridge_node_record *column) {
+    for (uint32_t slot = column->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *pane = &app->nodes[slot];
+        if (bridge_fills_layout_height(app, pane) && !bridge_can_fit_height(app, pane, -1))
+            return false;
+    }
+    return true;
+}
+
 static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, float width,
                                          float height, float height_limit, bool measure_editors) {
     cui_bridge_node_record *node = &app->nodes[slot];
@@ -27489,6 +27499,11 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     bridge_apply_text_defaults(app->ui, node);
     uint32_t pane = 0;
     bool fixed_fill_submitted = false, needs_reconcile = false;
+    /* Grow siblings must all participate in the same height allocation. An
+     * estimated fixed height on one would take space from the others. */
+    const bool project_stacked_panes =
+        !allocated && column.growers > 1 && (fitting || column.has_trailing_growing_textarea) &&
+        bridge_can_fit_column_children(app, node);
     const bool omit = available == 0 || (!fitting && assigned_height == 0);
     for (uint32_t child = omit ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
@@ -27508,10 +27523,11 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const float row_child_width = shares_width ? share_width : requested_width;
         const bool project_row_child = fitting_row && row_child_width > 0;
         const bool project_column_child =
-            column.growers == 1 && (child_height > 0 || can_submit_zero) &&
-            (fitting || column.has_trailing_intrinsics) &&
-            ((bridge_is_fitting_scrollable(item) && child_height > 0) || fitting ||
-             column.has_trailing_growing_textarea);
+            project_stacked_panes ||
+            (column.growers == 1 && (child_height > 0 || can_submit_zero) &&
+             (fitting || column.has_trailing_intrinsics) &&
+             ((bridge_is_fitting_scrollable(item) && child_height > 0) || fitting ||
+              column.has_trailing_growing_textarea));
         const bool floating = bridge_layout_floating(item->kind);
         const float pane_width = allocated && !floating ? widths[pane] : -1;
         const float fitted_width = allocated ? pane_width : fitting_row ? row_child_width : -1;

@@ -9685,6 +9685,131 @@ static void trailing_textarea_reserves_workspace_height(cui_bridge_kind kind, bo
     cui_bridge_destroy(app);
 }
 
+static void stacked_panes_fit_around_a_trailing_editor(bool nested) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 490};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node stack = nested ? add(app, root, CUI_BRIDGE_COLUMN, "Reference") : root;
+    const cui_bridge_node guide = add(app, stack, CUI_BRIDGE_TEXT_VIEW, "Guide");
+    const cui_bridge_node inbox = add(app, stack, CUI_BRIDGE_VIRTUAL_LIST, "Inbox");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    if (nested) {
+        assert(cui_bridge_set_gap(app, stack, 12) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_visual_size(app, stack, -1, -1) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_set_visual_size(app, guide, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, inbox, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 26) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Draft") == CUI_BRIDGE_OK);
+
+    char document[1600] = "Workspace guide\n\n";
+    for (unsigned i = 0; i < 18; ++i)
+        strcat(document, "Check account permissions before publishing this release.\n\n");
+    assert(cui_bridge_set_text(app, guide, document) == CUI_BRIDGE_OK);
+    cui_bridge_virtual_list_row_v1 rows[24];
+    for (unsigned i = 0; i < sizeof rows / sizeof *rows; ++i) {
+        char name[16];
+        snprintf(name, sizeof name, "Message %02u", i);
+        rows[i] = (cui_bridge_virtual_list_row_v1){add(app, inbox, CUI_BRIDGE_ITEM, name), 30};
+        assert(cui_bridge_set_text(app, rows[i].item, name) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_virtual_list_set_rows_v1(app, inbox, sizeof *rows, rows,
+                                               sizeof rows / sizeof *rows) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    empty(app);
+    const float initial_view_height = bounds(app, inbox).height;
+    const float initial_edit_height = bounds(app, editor).height;
+    cui_text_view_state *view = &bridge_node(app, guide)->text_view->state;
+    const cui_bridge_node_record *list = bridge_node(app, inbox);
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    assert(cui_bridge_text_view_select(app, guide, 0, 9) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 5, 5) == CUI_EDIT_OK);
+
+    const char extra[] = "\nOne\nTwo\nThree\nFour";
+    const float gap = nested ? 12 : 8;
+    float expanded_edit_height = 0;
+    for (unsigned pass = 0; pass < 4; ++pass) {
+        const bool expand_editor = pass % 2 == 0;
+        if (pass == 2)
+            app->height = 32 + 16 + gap + 26 + expanded_edit_height;
+        if (expand_editor) {
+            assert(cui_bridge_queue_text(app, extra) == CUI_BRIDGE_OK);
+        } else {
+            assert(cui_edit_select(edit->edit, 5, 5 + strlen(extra)) == CUI_EDIT_OK);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, options.width - (expand_editor ? 112 : 0));
+        const cui_bridge_rect draft = bounds(app, editor), bottom = bounds(app, footer);
+        assert(fabsf(bottom.y - (draft.y + draft.height + 8)) < .02f && bottom.y == app->height - 42);
+        assert(view->anchor == 0 && view->cursor == 9 && cui_focused(app->ui) == edit->id);
+        const cui_rect track = cui_bounds(app->ui, cui_scrollbar_id(list->id, true));
+        if (pass == 2) {
+            cui_bridge_rect missing;
+            assert(cui_bridge_node_bounds(app, guide, &missing) == CUI_BRIDGE_INVALID_STATE);
+            assert(cui_bridge_node_bounds(app, inbox, &missing) == CUI_BRIDGE_INVALID_STATE);
+            assert(track.h == 0);
+            size_t count;
+            const cui_semantic *semantics = cui_semantics(app->ui, &count);
+            const cui_id guide_id = bridge_node(app, guide)->id;
+            for (size_t i = 0; i < count; ++i)
+                assert(semantics[i].id != guide_id && semantics[i].id != list->id);
+        } else {
+            const cui_bridge_rect reading = bounds(app, guide), messages = bounds(app, inbox);
+            const float expected = (app->height - 32 - 16 - gap - 26 - draft.height) / 2;
+            assert(fabsf(reading.height - expected) < .02f &&
+                   fabsf(messages.height - expected) < .02f);
+            assert(fabsf(messages.y - (reading.y + reading.height + gap)) < .02f);
+            assert(fabsf(draft.y - (messages.y + messages.height + 8)) < .02f);
+            assert(view->viewport.h == reading.height && view->viewport.w == reading.width);
+            assert(list->virtual_state.last_viewport.height == messages.height);
+            assert(fabsf(track.h - messages.height) < .02f);
+            const cui_virtual_view window =
+                cui_virtual_viewport(list->virtual_list, list->virtual_state.scroll.y,
+                                     messages.height, 1);
+            assert(window.begin == 0 && window.end > 0 && window.end < sizeof rows / sizeof *rows);
+            for (size_t i = 0; i < sizeof rows / sizeof *rows; ++i) {
+                cui_bridge_rect row;
+                assert(cui_bridge_virtual_list_item_bounds(app, inbox, rows[i].item, &row) ==
+                       (i < window.end ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE));
+            }
+            if (pass == 0) {
+                expanded_edit_height = draft.height;
+                assert(draft.height > initial_edit_height && messages.height < initial_view_height);
+            } else {
+                assert(draft.height == initial_edit_height);
+                assert(pass == 1 ? messages.height == initial_view_height : messages.height > 0);
+            }
+        }
+        cui_bridge_event_ex event;
+        char payload[64];
+        uint32_t needed;
+        assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+        assert(!strcmp(payload, expand_editor ? "Draft\nOne\nTwo\nThree\nFour" : "Draft"));
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void trailing_textarea_updates_virtual_window(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -11340,6 +11465,8 @@ int main(void) {
     trailing_textarea_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
     trailing_textarea_repaints_document_links();
     trailing_textarea_updates_virtual_window();
+    stacked_panes_fit_around_a_trailing_editor(false);
+    stacked_panes_fit_around_a_trailing_editor(true);
     stacked_editor_reserves_workspace_height();
     workspace_fills_the_changing_window_height();
     scroll_viewports_fill_height(false);

@@ -244,6 +244,15 @@ and their detached popup paint. The bridge closes their popup models and
 preserves panel state.
 [Dock and editor layout](../DOCK.md#keep-a-dock-above-a-growing-editor)
 
+An ordinary definite Column can give multiple supported filling panes their
+final shared height. The entire set participates in Core's in-flow allocation,
+so no fill pane reserves an estimated fixed height ahead of another. This also
+applies within a filling Column that receives its own final height from a
+parent. If a filling sibling cannot use the in-flow path, that Column falls
+back to the existing estimated-height composition. The retained regression
+checks a TextView and vertical VirtualList in direct and nested layouts.
+[Stacked panes](../RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

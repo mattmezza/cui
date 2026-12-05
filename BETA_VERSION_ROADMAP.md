@@ -434,6 +434,11 @@ breakpoint crossing during an edit, pinned actions, preserved document and
 choice state, and popup retirement when the group or a pane loses its height.
 [Side-by-side panes](docs/RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor) ·
 [Stacking workspace](docs/RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor)
+Ordinary retained Columns now share the edit frame's height across supported
+stacked viewports. Headless C checks a TextView and virtual inbox directly in
+the page and inside a filling Column, including selection, mounted rows,
+scrollbar bounds, the pinned footer and immediate collapse and reopening.
+[Stacked viewports](docs/RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
 Retained Dock uses the edit frame's height for tabs and nested splits in
 both directions. Headless C checks binary and n-ary pane placement, minimums,
 drag and accessibility resize, toolbar popup dismissal, hidden input and

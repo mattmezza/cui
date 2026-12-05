@@ -568,9 +568,10 @@ measures the Textarea's committed rows at the current width on resize. That
 also works inside a measurable group with a definite width. If typing changes
 the trailing Textarea's height, a single filling TextView, vertical Scrollable,
 vertical VirtualList, DataTable, Tree, MessageScroller or Sidebar can resize in the same
-frame. [A filling Row](#fit-side-by-side-panes-above-a-growing-editor) can
-pass that height through to multiple panes. Other filling layouts can take
-a follow-up frame.
+frame. Use a [filling Row](#fit-side-by-side-panes-above-a-growing-editor) to
+pass the height to multiple side-by-side panes, or an [ordinary
+Column](#fit-stacked-panes-above-a-growing-editor) to share it vertically.
+Other filling layouts can take a follow-up frame.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [Filling DataTable](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Filling Tree](TREE.md#fit-the-file-tree-to-its-pane) · [Filling conversation](MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Filling Sidebar](SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
@@ -633,11 +634,37 @@ are omitted, and document selection and scroll are preserved.
 
 This layout needs a single filling Row in the parent Column. Its filling
 children need definite widths or a share the Row can resolve before
-submission. A nested ordinary Column can pass the height to a single
-filling viewport. A Dock with definite width can resize its tabs and
+submission. A nested ordinary Column can pass the height to supported
+stacked viewports. A Dock with definite width can resize its tabs and
 nested splits on the edit frame. An unresolved width can require a
 follow-up frame.
 [Dock and editor layout](DOCK.md#keep-a-dock-above-a-growing-editor) ·
+[Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
+
+### Fit stacked panes above a growing editor
+
+In a definite Column, place the TextView and vertical VirtualList before the
+auto-growing Textarea. Use height `-1` for both viewports. You can also group
+the two viewports in a filling Column to use a different gap or padding.
+
+```c
+/* details (Column), reply (Textarea), and footer (Row) are children of page.
+ * guide (TextView) and inbox (vertical VirtualList) are children of details. */
+cui_bridge_set_gap(app, page, 8);
+cui_bridge_set_visual_size(app, details, -1, -1);
+cui_bridge_set_gap(app, details, 12);
+cui_bridge_set_visual_size(app, guide, -1, -1);
+cui_bridge_set_visual_size(app, inbox, -1, -1);
+cui_bridge_set_visual_size(app, footer, -1, 26);
+```
+
+The editor's new height and the fixed footer are reserved before the viewports
+share the remaining height. The list updates its scrollbar and visible window
+on the edit frame. When there is no height left, the panes leave the layout's
+visible and interactive regions. Deleting lines can bring them back on the
+same frame with the document selection intact. Each filling sibling in the
+Column must support final-height layout. A horizontal VirtualList or a
+two-axis Scrollable can still take a follow-up frame.
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 
 ### Stack a filling workspace above a growing editor

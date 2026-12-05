@@ -395,9 +395,11 @@ changes that height, a single filling vertical Scrollable, TextView,
 vertical VirtualList, DataTable, Tree, MessageScroller, Sidebar, Settings,
 Resizable or ordinary Row in a definite Column can resize in the same frame.
 A filling Row can pass the final height to several supported panes with
-definite widths. A filling responsive pane group also shares the available
-height when its panes stack. The breakpoint and the edit can both take
-effect in one frame.
+definite widths. A definite Column can also share the height across its
+supported filling panes, such as a TextView and vertical VirtualList.
+[Vertically stacked panes](RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
+A filling responsive pane group shares the available height when its panes
+stack. The breakpoint and the edit can both take effect in one frame.
 [Responsive workspace](RESPONSIVE_LAYOUT.md#stack-a-filling-workspace-above-a-growing-editor)
 Other layouts can take a follow-up frame. Use an explicit
 `layout.height` for a constant reservation.

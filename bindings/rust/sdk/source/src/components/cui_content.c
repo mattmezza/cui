@@ -1002,7 +1002,7 @@ bool cui_empty_measure_text(cui_context *ui, const cui_theme *t, cui_str title, 
         if (height && fit && style.style.letter_spacing == 0) {
             float word;
             if (!cui_core_fitting_text_widths(ui, texts[i], style.size, style.line_height,
-                                             style.style, &width, &word))
+                                              style.style, &width, &word))
                 return false;
             minimum = fmaxf(minimum, word);
         } else if (preferred &&

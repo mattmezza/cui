@@ -8493,8 +8493,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
          node->kind == CUI_BRIDGE_INPUT_GROUP || node->kind == CUI_BRIDGE_PROGRESS ||
          node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_SCROLLABLE ||
          node->kind == CUI_BRIDGE_MESSAGE || node->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
-         node->kind == CUI_BRIDGE_GROUP_BOX || node->kind == CUI_BRIDGE_EMPTY_VIEW || virtual_list ||
-         number || pagination || node->dock || layout);
+         node->kind == CUI_BRIDGE_GROUP_BOX || node->kind == CUI_BRIDGE_EMPTY_VIEW ||
+         virtual_list || number || pagination || node->dock || layout);
     bool fill_height = height == -1 &&
                        (node->kind == CUI_BRIDGE_SIDEBAR || node->dock || layout ||
                         node->kind == CUI_BRIDGE_DATA_TABLE || node->kind == CUI_BRIDGE_TEXT_VIEW ||
@@ -25477,8 +25477,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
                    (cui_bubble_options){.variant = variants[node->status_severity],
                                         .message = cui_string(node->text)});
     } else if (node->kind == CUI_BRIDGE_EMPTY_VIEW) {
-        const float width = node->visual_width < 0 ? bridge_layout_parent_width(app, node)
-                                                   : node->visual_width;
+        const float width =
+            node->visual_width < 0 ? bridge_layout_parent_width(app, node) : node->visual_width;
         if (width != 0 || node->visual_width == 0)
             cui_empty(app->ui, node->id, &app->theme, cui_string(node->text),
                       cui_string(node->detail), width);
@@ -27290,13 +27290,13 @@ static bool bridge_column_premeasures_height(const cui_bridge_node_record *pane,
     return pane->kind == CUI_BRIDGE_BUTTON || pane->kind == CUI_BRIDGE_CLIPBOARD ||
            pane->kind == CUI_BRIDGE_INPUT || pane->kind == CUI_BRIDGE_INPUT_GROUP ||
            pane->kind == CUI_BRIDGE_NUMBER_INPUT || pane->kind == CUI_BRIDGE_TOOLBAR ||
-           pane->kind == CUI_BRIDGE_TITLE_BAR ||
-           pane->kind == CUI_BRIDGE_BUTTON_GROUP || pane->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
-           pane->kind == CUI_BRIDGE_PROGRESS || pane->kind == CUI_BRIDGE_SPINNER ||
-           pane->kind == CUI_BRIDGE_RESIZABLE || pane->kind == CUI_BRIDGE_SLIDER ||
-           pane->kind == CUI_BRIDGE_SLIDER_MODEL || pane->kind == CUI_BRIDGE_RATING ||
-           pane->kind == CUI_BRIDGE_COLOR_PICKER || pane->kind == CUI_BRIDGE_CALENDAR ||
-           pane->kind == CUI_BRIDGE_TIME_FIELD || pane->kind == CUI_BRIDGE_OTP_INPUT ||
+           pane->kind == CUI_BRIDGE_TITLE_BAR || pane->kind == CUI_BRIDGE_BUTTON_GROUP ||
+           pane->kind == CUI_BRIDGE_DESCRIPTION_LIST || pane->kind == CUI_BRIDGE_PROGRESS ||
+           pane->kind == CUI_BRIDGE_SPINNER || pane->kind == CUI_BRIDGE_RESIZABLE ||
+           pane->kind == CUI_BRIDGE_SLIDER || pane->kind == CUI_BRIDGE_SLIDER_MODEL ||
+           pane->kind == CUI_BRIDGE_RATING || pane->kind == CUI_BRIDGE_COLOR_PICKER ||
+           pane->kind == CUI_BRIDGE_CALENDAR || pane->kind == CUI_BRIDGE_TIME_FIELD ||
+           pane->kind == CUI_BRIDGE_OTP_INPUT ||
            (pane->kind == CUI_BRIDGE_STEPPER && pane->stepper_layout >= BRIDGE_STEPPER_FILL) ||
            bridge_calendar_popup_kind(pane->kind) || bridge_stock_choice(pane->kind) ||
            bridge_fitting_status_label(pane->kind) || bridge_fixed_media_kind(pane->kind) ||

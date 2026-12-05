@@ -7652,15 +7652,16 @@ static void empty_state_reserves_workspace_height(float width, bool beside_actio
         if (step == 4) {
             assert(cui_bridge_set_text(app, card, "AsynchronousReleaseVerification") ==
                    CUI_BRIDGE_OK);
-            assert(cui_bridge_set_detail_text(app, card, "Results will appear once checks finish.") ==
-                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_detail_text(
+                       app, card, "Results will appear once checks finish.") == CUI_BRIDGE_OK);
         }
         step_width(app, step == 0 ? 480 : step == 4 ? 168 : 274);
         const cui_bridge_rect notice = bounds(app, card), content = bounds(app, document);
         const cui_bridge_rect bottom = bounds(app, footer);
         const cui_bridge_rect block = beside_action ? bounds(app, row) : notice;
         assert(bottom.y + bottom.height == app->height - 16);
-        const cui_bridge_rect first = trailing ? content : block, second = trailing ? block : content;
+        const cui_bridge_rect first = trailing ? content : block,
+                              second = trailing ? block : content;
         assert(second.y == first.y + first.height + 8);
         assert(bottom.y == second.y + second.height + 8 && content.height > 0);
         if (beside_action) {

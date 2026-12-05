@@ -26838,10 +26838,28 @@ static bool bridge_measure_date_picker_height(const cui_bridge_app *app,
     return isfinite(*height);
 }
 
+static bool bridge_fixed_viewport_kind(cui_bridge_kind kind) {
+    return bridge_scroll_viewport_kind(kind) || kind == CUI_BRIDGE_TEXT_VIEW ||
+           kind == CUI_BRIDGE_DATA_TABLE;
+}
+
+static bool bridge_measure_fixed_viewport_height(const cui_bridge_app *app,
+                                                 const cui_bridge_node_record *node,
+                                                 cui_text_defaults_v2 defaults, float *height) {
+    if (node->kind == CUI_BRIDGE_DATA_TABLE)
+        return bridge_measure_fixed_data_table_height(app, node, defaults, height);
+    *height = node->kind == CUI_BRIDGE_TEXT_VIEW ? bridge_text_view_height(node)
+                                                 : bridge_scroll_viewport_height(node, -1);
+    return true;
+}
+
 static bool bridge_measure_flow_control_height(const cui_bridge_app *app,
                                                const cui_bridge_node_record *child,
                                                cui_text_defaults_v2 defaults, float width,
                                                bridge_flow_intrinsics *intrinsics, float *height) {
+    if (bridge_fixed_viewport_kind(child->kind))
+        return !bridge_fills_layout_height(app, child) && (child->visual_width >= 0 || width > 0) &&
+               bridge_measure_fixed_viewport_height(app, child, defaults, height);
     if (child->kind == CUI_BRIDGE_BUTTON_GROUP)
         return bridge_measure_button_group_height(app, child, defaults, width, height);
     if (bridge_stock_choice(child->kind))
@@ -27026,7 +27044,7 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                 (child->kind == CUI_BRIDGE_INPUT || child->kind == CUI_BRIDGE_DESCRIPTION_LIST ||
                  child->kind == CUI_BRIDGE_PROGRESS || child->kind == CUI_BRIDGE_SLIDER ||
                  child->kind == CUI_BRIDGE_SLIDER_MODEL || child->kind == CUI_BRIDGE_STEPPER ||
-                 child->kind == CUI_BRIDGE_RESIZABLE))
+                 child->kind == CUI_BRIDGE_RESIZABLE || bridge_fixed_viewport_kind(child->kind)))
                 continue;
             if ((bridge_stock_choice(child->kind) || bridge_fitting_status_label(child->kind) ||
                  child->kind == CUI_BRIDGE_EMPTY_VIEW) &&
@@ -27330,15 +27348,11 @@ static bridge_column_height_plan bridge_column_plan_height(cui_bridge_app *app,
             remaining -= height;
         } else if (pane->kind == CUI_BRIDGE_SIDEBAR)
             remaining -= bridge_sidebar_extent(pane).height;
-        else if (bridge_scroll_viewport_kind(pane->kind))
-            remaining -= bridge_scroll_viewport_height(pane, -1);
-        else if (pane->kind == CUI_BRIDGE_TEXT_VIEW)
-            remaining -= bridge_text_view_height(pane);
         else if (pane->kind == CUI_BRIDGE_SETTINGS)
             remaining -= bridge_settings_height(app, pane);
-        else if (pane->kind == CUI_BRIDGE_DATA_TABLE) {
+        else if (bridge_fixed_viewport_kind(pane->kind)) {
             float height;
-            if (!bridge_measure_fixed_data_table_height(app, pane, defaults, &height))
+            if (!bridge_measure_fixed_viewport_height(app, pane, defaults, &height))
                 return (bridge_column_height_plan){0};
             remaining -= height;
         } else if (pane->visual_height > 0 && (pane->dock || bridge_responsive_container(pane)))

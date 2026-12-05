@@ -414,6 +414,11 @@ Headless C checks fixed, fitting and growing widths, footer alignment,
 scoped type, card omission and preserved document focus.
 [Empty layout](docs/EMPTY.md#fit-a-retained-empty-state-beside-workspace-content)
 
+A Row of fixed-height previews reserves its tallest visible viewport before
+sizing a filling document. Headless C covers preview Rows above and below the
+document, mixed viewport types and collapse during resize.
+[Preview row](docs/RESPONSIVE_LAYOUT.md#fit-a-preview-row-beside-a-filling-document)
+
 Resizable respects consumed pointer input. A consumed
 release ends the gesture at the last applied pane size. Every divider reports
 its position and reachable limits

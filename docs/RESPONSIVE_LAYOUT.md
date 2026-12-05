@@ -621,6 +621,31 @@ Scrollable, VirtualList, DataTable and TextView use their default viewport heigh
 for an unresolved allocation.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
 
+### Fit a preview row beside a filling document
+
+Put a Row of previews and a filling TextView in a definite Column. In this
+reports workspace, a draft TextView shares the preview Row with a VirtualList
+of revisions. The main report uses the height left by the previews and footer.
+
+```c
+/* previews, report, and footer are siblings. draft and history belong to previews. */
+cui_bridge_set_gap(app, page, 8);
+cui_bridge_set_visual_size(app, previews, -1, 0);
+cui_bridge_set_gap(app, previews, 10);
+cui_bridge_set_visual_size(app, draft, -1, 125);
+cui_bridge_set_visual_size(app, history, 160, 0);
+cui_bridge_set_visual_size(app, report, -1, -1);
+cui_bridge_set_visual_size(app, footer, -1, 32);
+```
+
+The Row reserves its tallest visible preview plus vertical padding. Height `0`
+on the VirtualList uses its default viewport height. Changing a preview's
+height or resizing the window updates the surrounding layout on that step.
+A growing preview with zero allocated width contributes zero height. The
+preview Row can sit before or after the report. Scrollable, Tree, MessageScroller
+and a bound DataTable also contribute their fixed or default heights. DataTable
+includes its headings and summary in the reservation.
+
 ### Fit side-by-side panes above a growing editor
 
 Create `review` as an ordinary Row followed by an auto-growing Textarea

@@ -1290,6 +1290,10 @@ Place an auto-growing editor in a definite Column. It can be grouped in
 definite-width Rows or Columns with height `0`. A Row reserves
 its tallest child's current height. A responsive pane group uses the
 tallest pane side by side and adds the pane heights and gaps when stacked.
+For a report with a Row of fixed-height previews, give the Row definite width
+and height `0`. Its tallest visible preview reserves height beside a filling
+document, including after a resize. Keep each preview's height fixed or use
+its default. See `docs/RESPONSIVE_LAYOUT.md#fit-a-preview-row-beside-a-filling-document`.
 For same-frame resize from typing in a trailing editor, use a single filling
 TextView, Scrollable, VirtualList, DataTable, Tree,
 MessageScroller, Sidebar, Settings, Resizable or ordinary Row with visual height `-1`

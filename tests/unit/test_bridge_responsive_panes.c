@@ -8924,6 +8924,102 @@ static void group_box_reserves_workspace_height(bool trailing, float width, bool
     cui_bridge_destroy(app);
 }
 
+static void preview_row_reserves_workspace_height(cui_bridge_kind kind, bool previews_first) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 660,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Reports");
+    cui_bridge_node previews, report;
+    if (previews_first) {
+        previews = add(app, page, CUI_BRIDGE_ROW, "Previews");
+        report = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Full report");
+    } else {
+        report = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Full report");
+        previews = add(app, page, CUI_BRIDGE_ROW, "Previews");
+    }
+    const cui_bridge_node draft = add(app, previews, CUI_BRIDGE_TEXT_VIEW, "Draft preview");
+    const cui_bridge_node history = add(app, previews, kind, "History");
+    if (kind == CUI_BRIDGE_DATA_TABLE) {
+        const char *headers[] = {"Revision"};
+        const char *cells[] = {"Initial revision"};
+        const uint32_t keys[] = {101};
+        assert(cui_bridge_data_table_set_keyed(app, history, headers, 1, cells, keys, 1) ==
+               CUI_BRIDGE_OK);
+        const cui_bridge_data_table_group_v1 group = {0, 1, "History"};
+        assert(cui_bridge_data_table_configure_groups_v1(app, history, &group, 1, sizeof group) ==
+               CUI_BRIDGE_OK);
+        cui_bridge_node summary;
+        assert(cui_bridge_data_table_footer_live_content_create_v1(app, history, 24, "Summary",
+                                                                   &summary) == CUI_BRIDGE_OK);
+    } else {
+        const cui_bridge_kind item = kind == CUI_BRIDGE_MESSAGE_SCROLLER ? CUI_BRIDGE_MESSAGE
+                                     : kind == CUI_BRIDGE_SCROLLABLE     ? CUI_BRIDGE_LABEL
+                                                                         : CUI_BRIDGE_ITEM;
+        const cui_bridge_node revision = add(app, history, item, "Initial revision");
+        assert(cui_bridge_set_text(app, revision, "Initial revision") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Actions");
+    const cui_bridge_node publish = add(app, footer, CUI_BRIDGE_BUTTON, "Publish");
+    const cui_bridge_container_layout_v1 padding = {.struct_size = sizeof padding,
+                                                    .schema_version =
+                                                        CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+                                                    .padding_left = 6,
+                                                    .padding_right = 7,
+                                                    .padding_top = 5,
+                                                    .padding_bottom = 6};
+    assert(cui_bridge_set_container_layout_v1(app, previews, &padding) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, previews, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, previews, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, draft, -1, 125) == CUI_BRIDGE_OK);
+    const float history_height = kind == CUI_BRIDGE_DATA_TABLE     ? 110
+                                 : kind == CUI_BRIDGE_VIRTUAL_LIST ? 0
+                                                                   : 160;
+    assert(cui_bridge_set_visual_size(app, history, 160, history_height) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, report, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, draft, "The draft shows the summary in a separate view.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, report, "The full report stays in the main reading pane.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, publish, "Publish") == CUI_BRIDGE_OK);
+    const float widths[] = {660, 380, 215, 660};
+    const float heights[] = {420, 460, 350, 480};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        if (i == 1)
+            assert(cui_bridge_set_visual_size(app, draft, -1, 180) == CUI_BRIDGE_OK);
+        app->height = heights[i];
+        step_width(app, widths[i]);
+        const cui_bridge_rect row = bounds(app, previews), view = bounds(app, report);
+        const cui_bridge_rect past = bounds(app, history), bottom = bounds(app, footer);
+        assert(row.width == widths[i] - 32 && past.width == 160);
+        assert(kind == CUI_BRIDGE_DATA_TABLE ? past.height > 160 : past.height == 160);
+        const float draft_height = i == 2 ? 0 : i > 0 ? 180 : 125;
+        assert(row.height == fmaxf(draft_height, past.height) + 11);
+        assert(bottom.y == heights[i] - 16 - 32);
+        assert(view.height == heights[i] - 32 - 16 - 32 - row.height);
+        if (previews_first)
+            assert(view.y == row.y + row.height + 8 && bottom.y == view.y + view.height + 8);
+        else
+            assert(row.y == view.y + view.height + 8 && bottom.y == row.y + row.height + 8);
+        if (i == 2) {
+            cui_rect hidden = cui_bounds(app->ui, bridge_node(app, draft)->id);
+            assert(hidden.w == 0 && hidden.h == 0);
+        } else {
+            const cui_bridge_rect preview = bounds(app, draft);
+            assert(preview.height == draft_height && preview.width == row.width - 183 &&
+                   past.x == preview.x + preview.width + 10);
+        }
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void status_bar_reserves_workspace_height(bool nested, bool wrapped, bool with_title) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -12783,5 +12879,11 @@ int main(void) {
     padded_workspace();
     responsive_inbox();
     responsive_preferences();
+    preview_row_reserves_workspace_height(CUI_BRIDGE_VIRTUAL_LIST, true);
+    preview_row_reserves_workspace_height(CUI_BRIDGE_VIRTUAL_LIST, false);
+    preview_row_reserves_workspace_height(CUI_BRIDGE_SCROLLABLE, true);
+    preview_row_reserves_workspace_height(CUI_BRIDGE_TREE, false);
+    preview_row_reserves_workspace_height(CUI_BRIDGE_MESSAGE_SCROLLER, true);
+    preview_row_reserves_workspace_height(CUI_BRIDGE_DATA_TABLE, false);
     return 0;
 }

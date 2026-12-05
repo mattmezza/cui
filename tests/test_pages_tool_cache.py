@@ -45,7 +45,8 @@ def overrides_managed_chromium(source):
 def validate(text):
     errors = []
     build, browser = job(text, 'build'), job(text, 'browser-checks')
-    for section in (build, browser):
+    default = job(text, 'build-default')
+    for section in (build, default, browser):
         setup = next(step for step in steps(section) if step.startswith('uses: actions/setup-python@'))
         if "python-version: '3.12'\n          cache: pip\n          cache-dependency-path: .github/workflows/pages.yml" not in setup:
             errors.append('pip cache must follow pinned Python/workflow inputs')
@@ -114,6 +115,29 @@ def validate(text):
         invocation = 'uv run tests/web/test_' + probe + '.py --directory build/web'
         if invocation not in browser:
             errors.append('gallery probe requires the shared built directory: '+probe)
+
+    default_command = 'run: python scripts/build_web.py --output build/web-default'
+    if '    needs:' in default or default_command not in default or 'build/web-default' in build:
+        errors.append('the default gallery must be built independently of the publishable gallery')
+    if '    needs: [build, build-default]' not in browser:
+        errors.append('browser checks must wait for both gallery builds')
+
+    upload = named(default, 'Share the default gallery with regex acceptance checks')
+    download = named(browser, 'Download the default gallery for regex acceptance')
+    for transfer in (upload, download):
+        fields = {line.strip() for line in transfer.splitlines()}
+        if not {'name: gallery-default-test-inputs', 'path: build/web-default'} <= fields:
+            errors.append('default gallery artifact must use its own name and directory')
+    if 'include-hidden-files: true' not in upload or 'if-no-files-found: error' not in upload:
+        errors.append('default gallery artifact must include dotfiles and fail when absent')
+    acceptance = named(browser, 'Optional and default gallery regex acceptance and IME')
+    if (
+        'if: ${{ matrix.shard == 1 }}' not in download
+        or 'if: ${{ matrix.shard == 1 }}' not in acceptance
+        or '--directory build/web --default-directory build/web-default\n' not in acceptance
+        or browser.index(download) >= browser.index(acceptance)
+    ):
+        errors.append('only the regex acceptance shard must fetch the default gallery before testing both builds')
     return errors
 
 
@@ -233,6 +257,20 @@ class CacheTests(unittest.TestCase):
     def test_rejects_browser_checks_assigned_to_missing_shards(self):
         source = WORKFLOW.read_text().replace('matrix.shard == 5', 'matrix.shard == 6', 1)
         self.assertTrue(any('defined shard' in error for error in validate(source)))
+
+    def test_default_gallery_runs_in_parallel_and_reaches_its_browser_check(self):
+        source = WORKFLOW.read_text()
+        for before, after in (
+            ('  build-default:\n', '  build-default:\n    needs: build\n'),
+            ('needs: [build, build-default]', 'needs: build'),
+            ('name: gallery-default-test-inputs', 'name: gallery-test-inputs'),
+            ('path: build/web-default', 'path: build/web'),
+            ('Download the default gallery for regex acceptance\n        if: ${{ matrix.shard == 1 }}',
+             'Download the default gallery for regex acceptance\n        if: ${{ matrix.shard == 2 }}'),
+            ('--default-directory build/web-default', '--default-directory build/web'),
+        ):
+            with self.subTest(after=after):
+                self.assertTrue(validate(source.replace(before, after, 1)))
 
     def test_gallery_probes_require_the_shared_artifact(self):
         source = WORKFLOW.read_text()

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.27
+
+- Retained Resizable, Dock and responsive groups fit their panes to the current
+  workspace during a resize or edit. Dividers and accessibility bounds follow
+  the visible layout while preserving the application's split ratios.
+- Retained Scrollable, VirtualList, TextView, DataTable, Tree, MessageScroller,
+  Sidebar and Settings update their viewports as neighboring content grows.
+  The responsive C guide shows how to combine a scrolling pane with controls
+  that change height.
+- Retained Command text wraps at its resolved width. Marker and Shimmer account
+  for their reserved space before adjacent documents wrap.
+- Native starter builds without the full documentation tree reuse the
+  source-manifest check.
+
 ## 0.1.0-alpha.26
 
 - Retained workspaces reserve current header, form, action and control heights

@@ -283,6 +283,11 @@ feature test does not establish complete component parity.
 
 ## Release wrap-up
 
+The alpha.27 candidate contains responsive pane fitting for retained workspaces,
+updated viewport sizing during edits, and a fix for native starter builds
+without the full documentation tree.
+[Changelog](CHANGELOG.md#010-alpha27)
+
 Alpha.26 ships retained workspace resize, font selection and input fixes.
 Private Xvfb verified the native starter, installed static C libraries and
 language packages. The gallery and GitHub serve the same starter archive.

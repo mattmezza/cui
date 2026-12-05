@@ -1679,6 +1679,10 @@ subsets keep their compatibility checks and documented limitations.
    The Theme preview exposes weights from the supplied variable fonts and
    italic from supplied faces. Chromium checks widths, glyph pixels and the
    available styles when changing families.
+   The same build can link the Unicode regex Input provider. Wasmtime and
+   Chromium verify typing, rejection and editing with both providers loaded.
+   Headless Chromium renders all 78 gallery routes with that build.
+   [Combined gallery build](docs/INPUT_REGEX.md#enable-regex-in-the-wasm-gallery)
    The shaped build reuses bounded glyph coverage and completed text tiles.
    Median DataTable hover submission fell from 18.6 to 4.70 ms. Northstar takes
    5.15 ms at a steady width and 31.30 ms while the preview width changes.

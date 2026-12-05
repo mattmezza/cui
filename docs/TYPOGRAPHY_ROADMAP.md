@@ -133,14 +133,20 @@ Add `italic.ttf` for proportional italic, `mono-italic.ttf` for monospace
 italic, or both. Each italic file supplies its own available weights. A
 static face provides its default weight. Include licenses for all supplied
 files. The runtime fetches them from the fingerprinted bundle and borrows
-the immutable bytes for its lifetime. This profile requires a build without
-the optional regex archive. CMake pins and verifies FreeType and HarfBuzz.
+the immutable bytes for its lifetime. CMake pins and verifies FreeType and
+HarfBuzz. The module uses standard WebAssembly exception instructions for
+FreeType's `setjmp` and `longjmp` paths.
 
 ```sh
 python scripts/build_web.py --wasi-sdk "$CUI_WASI_SDK" \
   --shaped-fonts "$CUI_GALLERY_FONTS" --output build/shaped-gallery
 python -m http.server --bind 127.0.0.1 --directory build/shaped-gallery
 ```
+
+Add `--regex-library "$CUI_WASM_REGEX"` to the build command to enable the
+Unicode regex Input demo in the same WASM module. The build receipt records
+`web-default-icons-shaped-regex` and both provider flags. Use the pinned
+`wasm32-wasip1` archive from the [WASM regex guide](INPUT_REGEX.md#enable-regex-in-the-wasm-gallery).
 
 Visit `http://127.0.0.1:8000/#Theme` and change Letter spacing. Run
 `uv run tests/web/test_shaped_gallery.py --directory build/shaped-gallery`

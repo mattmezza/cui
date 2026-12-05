@@ -131,6 +131,14 @@ These are explicit transfers and exclude browser-internal copies.
 The benchmark also reports the current WASM linear memory size, which can
 differ from resident memory and excludes Canvas storage.
 
+With the same pinned regex archive in both builds, the shaped build with
+Adwaita Sans and Mono took 7.30 / 15.10 ms for steady Northstar and
+28.00 / 32.70 ms during preview resize. The corresponding Canvas times
+were 3.70 / 8.70 ms and 13.70 / 15.00 ms. The shaped module was 6.27 MB
+raw and 2.24 MB with local gzip, plus 4.94 MB of raw font files. The Canvas
+module was 13.84 MB raw and 5.24 MB with local gzip. These are stored
+payload sizes. Actual transfers depend on browser caching and server encoding.
+
 Build the [shaped profile](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
 and the ordinary gallery from the same revision with the same regex
 setting. Set the two directories below to those builds. The baseline

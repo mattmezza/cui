@@ -22,6 +22,10 @@ target_include_directories(gallery PRIVATE "${CUI_ROOT}/include" "${CUI_ROOT}/th
 target_compile_definitions(gallery PRIVATE CUI_TEXT_BIDI CUI_HAS_TEXT=1 CUI_GALLERY_SHAPED_TEXT=1)
 target_compile_options(gallery PRIVATE ${WASM_SJLJ} -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(gallery PRIVATE sheenbidi harfbuzz freetype m setjmp)
+if(CUI_GALLERY_REGEX_LIBRARY)
+  set_property(SOURCE "${CUI_ROOT}/web/gallery.c" APPEND PROPERTY COMPILE_DEFINITIONS CUI_GALLERY_REGEX=1)
+  target_link_libraries(gallery PRIVATE "${CUI_GALLERY_REGEX_LIBRARY}")
+endif()
 target_link_options(gallery PRIVATE -mexec-model=reactor -mexception-handling
   -Wl,-z,stack-size=8388608 -Wl,--strip-debug)
 foreach(symbol IN LISTS CUI_GALLERY_EXPORTS)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the static browser gallery with pinned Zig 0.16.0. No Node build toolchain."""
+"""Build the browser gallery with pinned Zig or the WASI SDK."""
 from site_language import website_data
 from icon_assets import embedded_names
 from verify_developer_site import SHAPED_FONTS, SHAPED_ITALICS
@@ -114,7 +114,7 @@ def write_gallery_bundle(out, index, javascript, extra_assets=()):
     (out / 'index.html').write_text(index, encoding='utf-8', newline='\n')
     return prefix, hashes
 
-def build_shaped_gallery(out, sdk, font_directory):
+def build_shaped_gallery(out, sdk, font_directory, regex_library):
     fonts = []
     for name in sorted(SHAPED_FONTS | SHAPED_ITALICS):
         source = font_directory / Path(name).name.removeprefix('shaped-')
@@ -134,7 +134,8 @@ def build_shaped_gallery(out, sdk, font_directory):
     subprocess.run(['cmake', '-S', str(ROOT / 'web/shaped_gallery'), '-B', str(build), '-G', 'Ninja',
                     f'-DCMAKE_TOOLCHAIN_FILE={toolchain}', '-DCMAKE_BUILD_TYPE=MinSizeRel',
                     '-DCUI_GALLERY_SOURCES=' + ';'.join(SOURCES),
-                    '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS)], check=True)
+                    '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS),
+                    f'-DCUI_GALLERY_REGEX_LIBRARY:FILEPATH={regex_library or ""}'], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'gallery', '-j', '2'], check=True)
     shutil.copyfile(build / 'gallery.wasm', out / 'gallery.wasm')
     for source, name in fonts:
@@ -158,25 +159,23 @@ def main():
     p.add_argument('--shaped-fonts', type=Path, help='Opt in with regular.ttf, mono.ttf, arabic.ttf and LICENSE.txt. Add italic.ttf or mono-italic.ttf for italic faces.')
     p.add_argument('--wasi-sdk', type=Path, help='Unpacked WASI SDK 34 for the shaped-font profile')
     args = p.parse_args()
-    if bool(args.shaped_fonts) != bool(args.wasi_sdk) or (args.shaped_fonts and args.regex_library):
-        p.error('Shaped fonts require --wasi-sdk and a build without --regex-library')
+    if bool(args.shaped_fonts) != bool(args.wasi_sdk):
+        p.error('--shaped-fonts and --wasi-sdk must be provided together')
+    regex_library = args.regex_library.resolve() if args.regex_library else None
+    if regex_library and not regex_library.is_file():
+        p.error('--regex-library must point to a compiled wasm32-wasip1 archive')
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     shaping_notices = ''
     shaped_assets = []
     version = None
     if args.shaped_fonts:
-        shaping_notices, shaped_assets = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts)
+        shaping_notices, shaped_assets = build_shaped_gallery(out, args.wasi_sdk, args.shaped_fonts, regex_library)
     else:
         version = subprocess.check_output([args.zig, 'version'], text=True).strip()
         if version != '0.16.0':
             raise RuntimeError(f'Expected Zig 0.16.0, found {version}')
-        regex_link = []
-        if args.regex_library:
-            library = args.regex_library.resolve(strict=True)
-            if not library.is_file():
-                raise ValueError('regex library must be a compiled archive file')
-            regex_link = ['-DCUI_GALLERY_REGEX=1', str(library)]
+        regex_link = ['-DCUI_GALLERY_REGEX=1', str(regex_library)] if regex_library else []
         subprocess.run([args.zig, 'cc', '-target', 'wasm32-wasi', '-mexec-model=reactor',
             '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
             '-I', str(ROOT / 'include'), '-I', str(ROOT / 'third_party/clay'),
@@ -240,7 +239,11 @@ def main():
     settings_workspaces = model + '\n' + example.split('#include "workspace_pages.h"\n', 1)[1]
     javascript = javascript.replace("'__CUI_SETTINGS_WORKSPACE_EXAMPLE__'", json.dumps(settings_workspaces))
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
-    profile = 'web-default-icons' + ('-regex' if args.regex_library else '-shaped' if args.shaped_fonts else '')
+    profile = 'web-default-icons'
+    if args.shaped_fonts:
+        profile += '-shaped'
+    if regex_library:
+        profile += '-regex'
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out),
                     '--profile', profile], check=True)
     icon_archive = json.loads((ROOT / 'third_party/gpui_icons/icons.json').read_text())
@@ -285,6 +288,10 @@ def main():
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')
     notices += '\n\nGeist Sans and Geist Mono 1.9.2\n=============================\n' + (ROOT / 'web/assets/fonts/OFL.txt').read_text(encoding='utf-8')
     notices += '\n\nNoto Sans from Fontsource 5.3.0\n==============================\n' + (ROOT / 'web/assets/fonts/OFL-NotoSans.txt').read_text(encoding='utf-8')
+    if regex_library:
+        notices += '\n\nOptional regex provider and Rust runtime\n========================================\n'
+        for notice in sorted((ROOT / 'backends/regex/licenses').iterdir()):
+            notices += f'\n{notice.name}\n{"-" * len(notice.name)}\n' + notice.read_text(encoding='utf-8')
     (out / 'LICENSE.txt').write_text(notices + shaping_notices, encoding='utf-8')
     downloads = out / 'downloads'
     downloads.mkdir(exist_ok=True)
@@ -293,7 +300,7 @@ def main():
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     (downloads / 'cui-native.tar.gz.sha256').write_text(checksum + '  cui-native.tar.gz\n')
     info = json.loads((out / 'build-info.json').read_text())
-    info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(args.regex_library),
+    info['build_options'] = {'CUI_ICON_ALL_ASSETS': False, 'CUI_GALLERY_REGEX': bool(regex_library),
                              'target': 'wasm32-wasi', 'zig': version}
     if args.shaped_fonts:
         info['build_options'].update(CUI_GALLERY_SHAPED_TEXT=True, wasi_sdk='34.0')

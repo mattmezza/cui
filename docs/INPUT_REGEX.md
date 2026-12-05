@@ -91,3 +91,38 @@ download-only cost. No compiled dependency cache or skipped checks were added.
 Warm-cache savings have not been measured: checksum verification and installation
 still cost time, misses download normally, and cache transfer overhead can offset
 savings. Compilation and test costs remain.
+
+## Enable regex in the WASM gallery
+
+Build the pinned archive for `wasm32-wasip1` and pass it to the gallery builder.
+This example uses Zig 0.16.0 for the browser builds and serves the built site
+on loopback.
+
+```sh
+python scripts/prepare_regex_toolchain.py --cache build/regex-toolchain
+python scripts/build_regex.py --cache build/regex-wasi \
+  --toolchain build/regex-toolchain/rust-1.85.1 --target wasm32-wasip1
+CUI_WASM_REGEX="$PWD/build/regex-wasi/target/wasm32-wasip1/release/libcui_regex.a"
+python scripts/build_web.py --regex-library "$CUI_WASM_REGEX" --output build/gallery-regex
+python -m http.server --bind 127.0.0.1 --directory build/gallery-regex
+```
+
+Open `http://127.0.0.1:8000/#Input` and select **Unicode letters · regex**.
+Without `--regex-library`, the option is disabled. You can also pass the
+same archive to the [WASI SDK shaped gallery](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm).
+Both linked builds include the regex and Rust notices in `LICENSE.txt`.
+
+Build a second gallery without the archive to verify the linked and disabled
+paths. Use the linked shaped gallery as `--directory` to run the same
+checks with shaping enabled.
+
+```sh
+python scripts/build_web.py --output build/gallery-default
+uv run tests/web/test_input_regex_gallery.py --directory build/gallery-regex \
+  --default-directory build/gallery-default
+```
+
+The probe runs the initialized WASM module in Wasmtime and uses headless
+Chromium to check Unicode typing, rejection, IME, undo and redo at desktop
+and mobile widths. With the shaped build it also visits the Theme preview
+with the same module and checks that letter spacing and regex are available.

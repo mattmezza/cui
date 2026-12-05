@@ -42,6 +42,16 @@ class Head(HTMLParser):
 
 
 class SharingTests(unittest.TestCase):
+    def test_regex_build_includes_its_runtime_notices(self):
+        info = json.loads((OUTPUT / 'build-info.json').read_text(encoding='utf-8'))
+        enabled = info['build_options']['CUI_GALLERY_REGEX']
+        licenses = (OUTPUT / 'LICENSE.txt').read_text(encoding='utf-8')
+        self.assertEqual('Optional regex provider and Rust runtime' in licenses, enabled)
+        if enabled:
+            for notice in (ROOT / 'backends/regex/licenses').iterdir():
+                self.assertIn(notice.name, licenses)
+                self.assertIn(notice.read_text(encoding='utf-8'), licenses)
+
     def test_gallery_runtime_uses_one_versioned_path(self):
         info = json.loads((OUTPUT / 'build-info.json').read_text())
         home = (OUTPUT / 'index.html').read_text()

@@ -22,7 +22,9 @@ FetchContent_Declare(harfbuzz
 FetchContent_MakeAvailable(freetype harfbuzz)
 
 # FreeType handles some font-table validation failures with setjmp/longjmp.
-set(WASM_SJLJ -mllvm -wasm-enable-sjlj -mexception-handling)
+# Use the standardized WebAssembly exception instructions for these jumps.
+set(WASM_SJLJ "SHELL:-mllvm -wasm-enable-sjlj" "SHELL:-mllvm -wasm-use-legacy-eh=false"
+  -mexception-handling)
 target_compile_options(freetype PRIVATE ${WASM_SJLJ})
 target_compile_options(harfbuzz PRIVATE ${WASM_SJLJ})
 target_compile_definitions(harfbuzz PRIVATE HB_NO_MT HB_NO_MMAP)

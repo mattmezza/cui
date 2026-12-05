@@ -7,6 +7,7 @@
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
@@ -34,8 +35,15 @@ def unavailable(*_):
 
 def headless(directory, available):
     import wasmtime
+    info = json.loads((directory / 'build-info.json').read_text(encoding='utf-8'))
+    options = info['build_options']
+    assert options['CUI_GALLERY_REGEX'] == bool(available)
+    shaped = options.get('CUI_GALLERY_SHAPED_TEXT', False)
     config = wasmtime.Config()
     config.consume_fuel = True
+    if shaped:
+        config.wasm_exceptions = True
+        assert info['build_profile'] == 'web-default-icons-shaped' + ('-regex' if available else '')
     engine = wasmtime.Engine(config)
     with wasmtime.Store(engine) as store:
         store.set_fuel(80000000000)
@@ -46,8 +54,8 @@ def headless(directory, available):
         with wasmtime.Linker(engine) as linker:
             linker.define_wasi()
             with wasmtime.Module.from_file(engine, str(directory / 'gallery.wasm')) as module:
-                # Deterministic headless metrics match gallery's native fallback.
-                # Browser proof below independently uses actual Canvas metrics.
+                # Standard WASM uses a predictable host measurement in this probe.
+                # Shaped WASM measures through the supplied font provider.
                 callbacks = {
                     'measure': measure,
                     'measure_styled': measure,
@@ -66,6 +74,22 @@ def headless(directory, available):
                 def call(name, *args):
                     return e[name](store, *args)
                 call('_initialize')
+                if shaped:
+                    inputs = []
+                    bundle = info['gallery_assets_sha256']
+                    for name in ('regular', 'mono', 'arabic', 'italic', 'mono-italic'):
+                        suffix = f'/assets/fonts/shaped-{name}.ttf'
+                        asset = next((path for path in bundle if path.endswith(suffix)), None)
+                        if asset is None:
+                            assert name in ('italic', 'mono-italic')
+                            inputs.extend((0, 0))
+                            continue
+                        font = (directory / asset).read_bytes()
+                        ptr = call('malloc', len(font))
+                        assert ptr
+                        e['memory'].write(store, font, ptr)
+                        inputs.extend((ptr, len(font)))
+                    assert call('gallery_install_fonts', *inputs) == 1
                 assert call('gallery_init') == 1
                 assert call('gallery_regex_available') == available
                 call('gallery_input_mode', 9)
@@ -91,6 +115,7 @@ def headless(directory, available):
                 text('!7')
                 assert call('gallery_input_selection', 2) == (6 if available else 8)
                 assert call('gallery_error') == 0
+    return shaped
 
 
 def main():
@@ -99,7 +124,7 @@ def main():
     parser.add_argument('--default-directory', type=Path, required=True)
     parser.add_argument('--chromium')
     args = parser.parse_args()
-    headless(args.directory, 1)
+    shaped = headless(args.directory, 1)
     headless(args.default_directory, 0)
     linked, default = serve(args.directory), serve(args.default_directory)
     try:
@@ -150,13 +175,17 @@ def main():
                 audit.page.wait_for_function('(' + TEXTS + ')().includes("Ω")')
                 assert audit.page.evaluate('cuiGallery.exports.gallery_input_selection(2)') == 2
                 assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                if shaped:
+                    audit.route('Theme')
+                    assert audit.page.locator('#text-tracking').is_visible()
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_regex_available()') == 1
                 assert not audit.errors, audit.errors
                 audit.page.close()
             browser.close()
     finally:
         linked.shutdown()
         default.shutdown()
-    print('PASS headless WASI and actual optional gallery Unicode typing/rejection/IME/Undo/Redo desktop/mobile and no-archive disabled mode')
+    print('PASS headless WASI and browser Unicode typing, rejection, IME, undo, redo and disabled mode')
 
 
 if __name__ == '__main__':

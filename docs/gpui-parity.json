@@ -16213,7 +16213,16 @@
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "When both ends of a directional drag are on text lines in one TextView, prose selections use logical UTF-8 edges across blocks. A line gutter resolves to its nearest visible text edge. Real-font headless C verifies pointer press, move and release across Arabic and Latin paragraphs, reverse shared projection within the same view, copied bytes, intervening selection paint, and spatial selection across table cells. Directional selection between separate TextViews remains open."
+          "scope": "When both ends of a directional drag are on text lines in one TextView, prose selections use logical UTF-8 edges across blocks. A line gutter resolves to its nearest visible text edge. Real-font headless C verifies pointer press, move and release across Arabic and Latin paragraphs, reverse shared projection within the same view, copied bytes, intervening selection paint, and spatial selection across table cells."
+        },
+        {
+          "name": "directional drag selection between stacked TextViews",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_letter_spacing.c",
+            "docs/TEXT_VIEW.md"
+          ],
+          "scope": "Immediate C shared selection resolves both logical UTF-8 edges when a drag links two stacked prose panes and either endpoint has directional shaping. Real-font headless C verifies pointer press, move and release in both directions, exact paint and copied text in three panes, a disabled participant and gutter projection. Table endpoints and ambiguous or side-by-side panes retain the spatial band. The retained bridge and language builders omit the shared manager."
         },
         {
           "name": "paragraph direction on wrapped native text spans",

@@ -487,6 +487,107 @@ static void bidi_text_view_drag_across_blocks(cui_font *font) {
     cui_destroy(ui);
 }
 
+static cui_draw_list draw_stacked_text_views(cui_context *ui, cui_text_view_state *views,
+                                             const cui_theme *theme,
+                                             cui_text_view_selection *selection) {
+    assert(cui_begin_frame(ui, 310, 240, 0));
+    assert(cui_begin_focus_scope(ui, 900, true));
+    cui_text_view_options options = cui_text_view_default();
+    options.width = 270;
+    options.height = 52;
+    options.custom_style = true;
+    options.style = cui_text_view_style_from_theme(theme);
+    options.style.font_size = 32;
+    (void)cui_text_view_selection_update(ui, selection, options);
+    options.shared_selection = selection;
+    cui_begin_box(ui, 1, (cui_box){.width = 270, .gap = 20});
+    for (size_t i = 0; i < 3; ++i)
+        assert(cui_text_view(ui, 2 + i, theme, &views[i], options));
+    cui_end_box(ui);
+    cui_end_focus_scope(ui);
+    cui_draw_list draws = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draws;
+}
+
+static void bidi_text_view_drag_between_views(cui_font *font) {
+    const char arabic[] = "سلام";
+    const char *contents[] = {arabic, "Middle", "Finish"};
+    const cui_theme theme = cui_theme_light();
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers[3];
+    cui_text_view_state views[3];
+    cui_text_view_selection selection;
+    cui_text_view_selection_member members[3];
+    assert(cui_text_view_selection_init(&selection, members, 3));
+    for (size_t i = 0; i < 3; ++i) {
+        init_text_view(&views[i], &buffers[i], CUI_TEXT_VIEW_PLAIN);
+        assert(cui_text_view_set_text(&views[i], cui_string(contents[i])) == CUI_TEXT_VIEW_OK);
+    }
+    /* Copy order is explicit and independent of insertion order and drag direction. */
+    for (size_t i = 3; i-- > 0;)
+        assert(cui_text_view_selection_register(
+            &selection, (cui_text_view_selection_member){.id = 2 + i,
+                                                         .state = &views[i],
+                                                         .scope = 900,
+                                                         .document_order = i,
+                                                         .enabled = true}));
+    (void)draw_stacked_text_views(ui, views, &theme, &selection);
+    const cui_text_view_glyph *rtl = text_view_cell(&views[0], 0);
+    const cui_text_view_glyph *latin = text_view_cell(&views[2], 1);
+    assert(rtl->flags & CUI_TEXT_VIEW_GLYPH_RTL);
+    assert(views[0].viewport.y + views[0].viewport.h < views[2].viewport.y);
+    const size_t begin = rtl->text.end, end = latin->text.end;
+    const float ax = views[0].viewport.x + rtl->bounds.x + rtl->bounds.w * .25f;
+    const float ay = views[0].viewport.y + rtl->bounds.y + rtl->bounds.h * .5f;
+    const float bx = views[2].viewport.x + latin->bounds.x + latin->bounds.w * .75f;
+    const float by = views[2].viewport.y + latin->bounds.y + latin->bounds.h * .5f;
+    for (int reverse = 0; reverse < 2; ++reverse) {
+        cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN,
+                             .pointer_button = CUI_POINTER_PRIMARY,
+                             .x = reverse ? bx : ax,
+                             .y = reverse ? by : ay};
+        assert(cui_queue_event(ui, pointer));
+        (void)draw_stacked_text_views(ui, views, &theme, &selection);
+        assert(selection.dragging && selection.owner == (reverse ? 4u : 2u));
+        pointer.type = CUI_EVENT_POINTER_MOVE;
+        pointer.x = reverse ? ax : bx;
+        pointer.y = reverse ? ay : by;
+        assert(cui_queue_event(ui, pointer));
+        cui_draw_list draws = draw_stacked_text_views(ui, views, &theme, &selection);
+        assert(selection.dragging && selection.dragged);
+        assert_text_view_drag_paint(draws, &views[0], &theme, begin, strlen(arabic));
+        assert_text_view_drag_paint(draws, &views[1], &theme, 0, strlen(contents[1]));
+        assert_text_view_drag_paint(draws, &views[2], &theme, 0, end);
+        pointer.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(ui, pointer));
+        (void)draw_stacked_text_views(ui, views, &theme, &selection);
+        assert(!selection.dragging && selection.active);
+        assert((reverse ? views[0].cursor : views[0].anchor) == begin);
+        assert((reverse ? views[2].anchor : views[2].cursor) == end);
+        char actual[64], expected[64];
+        int written = snprintf(expected, sizeof expected, "%s\n\nMiddle\n\n%.*s\n", arabic + begin,
+                               (int)end, contents[2]);
+        assert(written > 0 && (size_t)written < sizeof expected);
+        assert(cui_text_view_selection_copy(&selection, CUI_TEXT_VIEW_COPY_PLAIN, actual,
+                                            sizeof actual, NULL) == CUI_TEXT_VIEW_OK);
+        assert(!strcmp(actual, expected));
+    }
+    /* A gutter hit and a disabled intervening pane also work with explicit projection. */
+    const float gutter = views[0].viewport.x + views[0].viewport.w - 1;
+    assert(gutter > rtl->bounds.x + rtl->bounds.w + views[0].viewport.x);
+    cui_text_view_selection_member middle = members[1];
+    middle.enabled = false;
+    assert(cui_text_view_selection_register(&selection, middle));
+    assert(cui_text_view_selection_project(&selection, 900, gutter, ay, bx, by));
+    const cui_draw_list draws = draw_stacked_text_views(ui, views, &theme, &selection);
+    assert_text_view_drag_paint(draws, &views[0], &theme, 0, strlen(arabic));
+    assert(views[1].anchor == views[1].cursor);
+    assert_text_view_drag_paint(draws, &views[2], &theme, 0, end);
+    cui_destroy(ui);
+}
+
 static void bidi_text_view_table_drag_stays_spatial(cui_font *font) {
     const char text[] = "| RTL | LTR |\n| --- | --- |\n| \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 | ABC |";
     cui_context *ui = cui_create(config(font));
@@ -1479,6 +1580,7 @@ int main(int argc, char **argv) {
         mixed_text_view(font);
         styled_directional_text_view_drag(font);
         bidi_text_view_drag_across_blocks(font);
+        bidi_text_view_drag_between_views(font);
         bidi_text_view_table_drag_stays_spatial(font);
         wrapped_bidi_text_view(font);
         bidi_text_view_across_styles(font);

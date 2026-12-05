@@ -5376,6 +5376,13 @@ static void cui_text_view_update_drag_edge(cui_text_view_drag_edge *edge,
         *edge = (cui_text_view_drag_edge){cell, cui_text_view_cell_hit(cell, x - r.x), distance};
 }
 
+static bool cui_text_view_drag_is_directional(const cui_text_view_glyph *a,
+                                              const cui_text_view_glyph *b) {
+    return ((a->flags | b->flags) &
+            (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION |
+             CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT | CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT)) != 0;
+}
+
 static bool cui_text_view_drag_uses_logical_edges(const cui_text_view_state *s,
                                                   const cui_text_view_glyph *anchor,
                                                   const cui_text_view_glyph *cursor) {
@@ -5385,19 +5392,50 @@ static bool cui_text_view_drag_uses_logical_edges(const cui_text_view_state *s,
         (s->workspace.blocks[anchor->block].kind == CUI_TEXT_VIEW_TABLE_CELL ||
          s->workspace.blocks[cursor->block].kind == CUI_TEXT_VIEW_TABLE_CELL))
         return false;
-    return ((anchor->flags | cursor->flags) &
-            (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION |
-             CUI_TEXT_VIEW_GLYPH_SPAN_CONTEXT | CUI_TEXT_VIEW_GLYPH_BLOCK_CONTEXT)) != 0;
+    return cui_text_view_drag_is_directional(anchor, cursor);
+}
+
+static bool cui_text_view_selection_cell(const cui_text_view_state *s,
+                                         cui_text_view_table_mode mode,
+                                         const cui_text_view_glyph *g, float top, float bottom,
+                                         cui_rect *bounds, bool *table) {
+    if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
+        return false;
+    const cui_text_view_block *block = &s->workspace.blocks[g->block];
+    *table = block->kind == CUI_TEXT_VIEW_TABLE_CELL;
+    cui_rect r = g->bounds;
+    r.x += s->viewport.x;
+    r.y += s->viewport.y - s->scroll.y;
+    if (mode != CUI_TEXT_VIEW_TABLE_WRAP && *table)
+        r.x -= block->table_scroll.x;
+    *bounds = r;
+    return r.y + r.h > top && r.y < bottom && r.x + r.w > s->viewport.x &&
+           r.x < s->viewport.x + s->viewport.w;
+}
+
+typedef struct {
+    cui_text_view_drag_edge edge;
+    bool is_anchor, forward;
+} cui_text_view_shared_edge;
+
+static bool cui_text_view_shared_edge_selects(const cui_text_view_shared_edge *shared,
+                                              const cui_text_view_glyph *cell) {
+    const cui_text_view_drag_edge edge = shared->edge;
+    const bool suffix = shared->is_anchor == shared->forward;
+    if (cell->block == edge.cell->block && cell->line_top == edge.cell->line_top)
+        return suffix ? cell->text.begin >= edge.byte : cell->text.end <= edge.byte;
+    return suffix ? cell->line_top > edge.cell->line_top : cell->line_top < edge.cell->line_top;
 }
 
 static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_table_mode mode,
                                          bool enabled, bool extend_to_anchor, float ax, float ay,
-                                         float bx, float by) {
+                                         float bx, float by,
+                                         const cui_text_view_shared_edge *shared) {
     const float left = s->viewport.x, right = left + s->viewport.w;
     const float viewport_bottom = s->viewport.y + s->viewport.h;
-    const bool anchor_inside = ax >= left && ax < right;
+    const bool anchor_inside = !shared && ax >= left && ax < right;
     const bool cursor_inside =
-        bx >= left && bx < right && by >= s->viewport.y && by < viewport_bottom;
+        !shared && bx >= left && bx < right && by >= s->viewport.y && by < viewport_bottom;
     float top = s->viewport.y, bottom = viewport_bottom;
     /* The scroll viewport still limits the moving end of a standalone drag. */
     if (extend_to_anchor) {
@@ -5411,21 +5449,16 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     if (enabled)
         for (size_t j = 0; j < s->glyph_count; ++j) {
             const cui_text_view_glyph *g = &s->workspace.glyphs[j];
-            if (g->flags & CUI_TEXT_VIEW_INLINE_IMAGE)
-                continue;
-            cui_rect r = g->bounds;
-            r.x += left;
-            r.y += s->viewport.y - s->scroll.y;
-            const bool table = s->workspace.blocks[g->block].kind == CUI_TEXT_VIEW_TABLE_CELL;
-            if (mode != CUI_TEXT_VIEW_TABLE_WRAP && table)
-                r.x -= s->workspace.blocks[g->block].table_scroll.x;
-            if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= left || r.x >= right)
+            cui_rect r;
+            bool table;
+            if (!cui_text_view_selection_cell(s, mode, g, top, bottom, &r, &table))
                 continue;
             if (anchor_inside)
                 cui_text_view_update_drag_edge(&anchor, g, r, ax, ay, !table);
             if (cursor_inside)
                 cui_text_view_update_drag_edge(&cursor, g, r, bx, by, !table);
-            if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
+            if (shared ? cui_text_view_shared_edge_selects(shared, g)
+                       : cui_text_view_selection_band(r, ax, ay, bx, by)) {
                 if (!first)
                     first = g;
                 last = g;
@@ -5436,8 +5469,10 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
             }
         }
     bool forward = ay < by || (ay == by && ax <= bx);
-    if (first && last && first->span == last->span && first->line_top == last->line_top &&
-        (first->flags & CUI_TEXT_VIEW_GLYPH_RTL) && (last->flags & CUI_TEXT_VIEW_GLYPH_RTL)) {
+    if (shared)
+        forward = shared->forward;
+    else if (first && last && first->span == last->span && first->line_top == last->line_top &&
+             (first->flags & CUI_TEXT_VIEW_GLYPH_RTL) && (last->flags & CUI_TEXT_VIEW_GLYPH_RTL)) {
         const float y = s->viewport.y - s->scroll.y + first->bounds.y;
         if (fminf(ay, by) >= y && fmaxf(ay, by) < y + first->bounds.h)
             forward = ax >= bx;
@@ -5445,7 +5480,12 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
     const bool logical_edges = cui_text_view_drag_uses_logical_edges(s, anchor.cell, cursor.cell);
-    if (logical_edges) {
+    if (shared) {
+        if (shared->is_anchor || !first)
+            a = shared->edge.byte;
+        if (!shared->is_anchor || !first)
+            b = shared->edge.byte;
+    } else if (logical_edges) {
         /* A visual band can cross bytes outside the actual text boundaries
          * when the ends of the drag have different reading directions. */
         a = anchor.byte;
@@ -5475,11 +5515,74 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
 void cui_text_view_project_document_drag(cui_text_view_state *s, cui_text_view_table_mode mode,
                                          bool scrollable, float ax, float ay, float bx, float by) {
     if (isfinite(ax) && isfinite(ay) && isfinite(bx) && isfinite(by))
-        (void)cui_text_view_project_member(s, mode, true, scrollable, ax, ay, bx, by);
+        (void)cui_text_view_project_member(s, mode, true, scrollable, ax, ay, bx, by, NULL);
 }
+static const cui_text_view_selection_member *
+cui_text_view_drag_member_at(const cui_text_view_selection *m, const cui_text_view_state *owner,
+                             float x, float y) {
+    const cui_text_view_selection_member *found = NULL;
+    for (size_t i = 0; i < m->count; ++i) {
+        const cui_text_view_selection_member *member = &m->members[i];
+        const cui_rect r = member->state->viewport;
+        if (member->scope != m->scope || !member->enabled || !member->state->glyph_count ||
+            r.w <= 0 || r.h <= 0 || x < r.x || x >= r.x + r.w ||
+            (owner ? member->state != owner : y < r.y || y >= r.y + r.h))
+            continue;
+        if (found)
+            return NULL; /* The spatial projection can represent overlapping panes. */
+        found = member;
+    }
+    return found;
+}
+
+static cui_text_view_drag_edge
+cui_text_view_shared_prose_edge(const cui_text_view_selection_member *member, float x, float y) {
+    const cui_text_view_state *s = member->state;
+    const float bottom = nextafterf(y, INFINITY);
+    cui_text_view_drag_edge edge = {.distance = INFINITY};
+    for (size_t i = 0; i < s->glyph_count; ++i) {
+        const cui_text_view_glyph *cell = &s->workspace.glyphs[i];
+        cui_rect bounds;
+        bool table;
+        if (cui_text_view_selection_cell(s, member->table_mode, cell, y, bottom, &bounds, &table))
+            cui_text_view_update_drag_edge(&edge, cell, bounds, x, y, !table);
+    }
+    if (edge.cell && s->workspace.blocks[edge.cell->block].kind == CUI_TEXT_VIEW_TABLE_CELL)
+        edge.cell = NULL;
+    return edge;
+}
+
+typedef struct {
+    const cui_text_view_selection_member *anchor, *cursor;
+    cui_text_view_drag_edge anchor_edge, cursor_edge;
+    bool forward;
+} cui_text_view_shared_drag;
+
+static cui_text_view_shared_drag cui_text_view_resolve_shared_drag(const cui_text_view_selection *m,
+                                                                   const cui_text_view_state *owner,
+                                                                   float ax, float ay, float bx,
+                                                                   float by) {
+    const cui_text_view_selection_member *anchor = cui_text_view_drag_member_at(m, owner, ax, ay);
+    const cui_text_view_selection_member *cursor = cui_text_view_drag_member_at(m, NULL, bx, by);
+    if (!anchor || !cursor || anchor == cursor)
+        return (cui_text_view_shared_drag){0};
+    const cui_rect a = anchor->state->viewport, b = cursor->state->viewport;
+    const bool forward = a.y + a.h <= b.y;
+    /* Stacked panes have an unambiguous row order, even if the anchor scrolled out. */
+    if ((!forward && b.y + b.h > a.y) || a.x + a.w <= b.x || b.x + b.w <= a.x)
+        return (cui_text_view_shared_drag){0};
+    const cui_text_view_drag_edge first = cui_text_view_shared_prose_edge(anchor, ax, ay);
+    const cui_text_view_drag_edge last = cui_text_view_shared_prose_edge(cursor, bx, by);
+    if (!first.cell || !last.cell || !cui_text_view_drag_is_directional(first.cell, last.cell))
+        return (cui_text_view_shared_drag){0};
+    return (cui_text_view_shared_drag){anchor, cursor, first, last, forward};
+}
+
 static bool cui_text_view_project_members(cui_text_view_selection *m,
                                           const cui_text_view_state *owner, float ax, float ay,
                                           float bx, float by) {
+    const cui_text_view_shared_drag drag =
+        cui_text_view_resolve_shared_drag(m, owner, ax, ay, bx, by);
     float peer_x = ax, peer_y = ay;
     if (owner) {
         /* An offscreen glyph still anchors selection in its own document.
@@ -5493,9 +5596,13 @@ static bool cui_text_view_project_members(cui_text_view_selection *m,
         const cui_text_view_selection_member *p = &m->members[i];
         if (p->scope == m->scope) {
             const bool owns_drag = p->state == owner;
-            changed |= cui_text_view_project_member(p->state, p->table_mode, p->enabled, owns_drag,
-                                                    owns_drag ? ax : peer_x,
-                                                    owns_drag ? ay : peer_y, bx, by);
+            const bool exact = p == drag.anchor || p == drag.cursor;
+            const bool is_anchor = p == drag.anchor;
+            const cui_text_view_shared_edge edge = {is_anchor ? drag.anchor_edge : drag.cursor_edge,
+                                                    is_anchor, drag.forward};
+            changed |= cui_text_view_project_member(
+                p->state, p->table_mode, p->enabled, owns_drag, owns_drag ? ax : peer_x,
+                owns_drag ? ay : peer_y, bx, by, exact ? &edge : NULL);
         }
     }
     return changed;

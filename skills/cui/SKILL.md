@@ -2004,8 +2004,10 @@ the image alt text in the accessible name.
 List markers follow the first text row if an inline image enlarges that row.
 For shared pointer selection, call `cui_text_view_selection_update` before
 submitting any member. The drag's starting glyph follows reflow in its source
-view. A finger tap changes selection on release. Touch panning preserves the
-selection in ordinary and shared TextViews. See
+view. Between stacked prose panes, both endpoints use logical byte edges if
+either endpoint has directional shaping. Table endpoints and side-by-side
+panes use the spatial row band. A finger tap changes selection on release.
+Touch panning preserves the selection in ordinary and shared TextViews. See
 `docs/TEXT_VIEW.md#document-format-and-interaction`.
 An overflowing TextView is a Tab stop even with hidden bars. Up, Down and
 Page Up/Down preserve selection. Control or Command with Home/End scrolls

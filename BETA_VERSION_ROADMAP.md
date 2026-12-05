@@ -1174,8 +1174,12 @@ cover mixed directions within a painted span. Directional drags between
 prose blocks use logical UTF-8 edges, including a pointer in a line gutter.
 Headless C checks forward and reverse Arabic and Latin drags, selection and
 copy of intervening blocks, and the existing spatial selection across table
-cells. A range can paint separate visual highlights. Tests also cover holding
-the pointer across inline styles and reflow during resize.
+cells. Real-font pointer drags between stacked TextViews also use logical
+endpoints, in either direction, and preserve copy order through intervening
+panes. Headless C covers the highlights, disabled participants and a gutter
+endpoint. Shared directional affinity in ambiguous or side-by-side panes
+still uses the spatial band. Tests also cover holding the pointer across
+inline styles and reflow during resize.
 Tests also cover monospace code, negative tracking and reflow that splits a
 ligature. Native syntax colors and streaming fades retain
 one shaped run per eligible visual span. Headless C verifies identical glyph
@@ -1193,9 +1197,8 @@ selection between two visually reordered number groups. Interleaved spans
 split into visual fragments and keep their original byte order for selection.
 Native tests cover paint and hits for these fragments, link activation on both
 sides of an intervening non-link span, and per-span fallback for a combining
-cluster crossing a style boundary. Cross-style shaping, bidirectional drag
-affinity between separate TextViews, browser tracking and Canvas color and
-fade shaping remain open.
+cluster crossing a style boundary. Cross-style shaping, browser tracking and
+Canvas color and fade shaping remain open.
 [TextView selection](docs/TEXT_VIEW.md#document-format-and-interaction)
 The WASM Theme preview exposes line height and all three paragraph wrap modes.
 Headless Chromium checks line-height and wrap changes on mobile, and gradient

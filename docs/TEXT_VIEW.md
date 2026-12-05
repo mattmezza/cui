@@ -351,8 +351,8 @@ draw commands.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
-the new layout. Directional drag affinity between separate TextViews remains
-open. Explicit range APIs use rendered UTF-8 byte offsets.
+the new layout. Shared selection also resolves directional endpoints between
+stacked TextViews. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard
@@ -694,11 +694,18 @@ Registration does not create UI or make a disabled member selectable.
 A cross-view pointer drag keeps its starting glyph in the source view as the
 pane moves, wraps or changes font. Each move or release uses the last painted
 geometry and projects the row band through member viewports and scroll offsets.
+When the drag starts and ends on text lines in distinct, vertically stacked
+panes with overlapping horizontal extents, both endpoint rows use logical byte
+edges if either endpoint carries directional shaping. A gutter within a pane
+resolves to the nearest edge on its text line. The other rows in the endpoint
+panes and any intervening panes still follow the visible row order. Drags with
+a table-cell endpoint or ambiguous pane geometry, including side-by-side panes,
+use the spatial band.
 If the starting glyph moves above or below its scroll viewport, selection can
 still reach it in its own document. Other members project from the visible
 edge of that viewport. Collapsing the source pane or replacing its document
-ends the active gesture. Glyph midpoints follow the frozen window selection band
-rule. Image slots are not independently selected by this projection; text on both sides can
+ends the active gesture. The spatial band uses glyph midpoints. Image slots
+are not independently selected by this projection; text on both sides can
 still select their Source syntax. Other scopes are not projected. Ctrl+C joins
 nonempty selected participants with a newline in document order; Source copy uses
 each document's existing reconstruction. Caller copy storage is recommended for

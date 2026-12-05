@@ -18,6 +18,9 @@ the WebAssembly runtime loads. Component previews require that runtime. With
 JavaScript disabled, the homepage offers a static index and the document routes
 serve readable HTML.
 
+Switching components from the catalog keeps the current preview page and sidebar
+scroll positions. The address bar shows the selected component's deep link.
+
 Each build puts the browser runtime under `gallery-assets/<content-hash>/`.
 The entrypoints, modules, fonts, WASM and five JSON files share that path.
 GitHub Pages can serve the same cached response across different query strings,

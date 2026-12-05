@@ -2760,16 +2760,39 @@ function fuzzyScore(value,query){
  return score-(name.length-needle.length)*.04;
 }
 function navigation(){
- const query=$('search').value, nav=$('catalog');nav.replaceChildren();let category='';
- const results=[...catalog.components,...(catalog.extensions||[])].map(item=>({item,score:fuzzyScore(item.name,query)})).filter(result=>result.score>=0);
- if(query.trim())results.sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name));
- for(const {item} of results){
-  if(!query.trim()&&item.category!==category){category=item.category;const h=document.createElement('h3');h.textContent=category.replaceAll('_',' ');nav.append(h);}
-  const a=document.createElement('a');a.href=`#${encodeURIComponent(item.name)}`;a.classList.toggle('active',selected?.name===item.name);if(selected?.name===item.name)a.setAttribute('aria-current','page');
-  const text=document.createElement('span');text.textContent=item.name;const dot=document.createElement('span');dot.className=`dot ${item.name in stories?'live':''}`;dot.title=item.name in stories?'Live browser story':'Browser story pending';a.append(text,dot);nav.append(a);
+ const query=$('search').value, nav=$('catalog');
+ if(nav.dataset.query!==query){
+  nav.dataset.query=query;nav.replaceChildren();let category='';
+  const results=[...catalog.components,...(catalog.extensions||[])].map(item=>({item,score:fuzzyScore(item.name,query)})).filter(result=>result.score>=0);
+  if(query.trim())results.sort((a,b)=>b.score-a.score||a.item.name.localeCompare(b.item.name));
+  for(const {item} of results){
+   if(!query.trim()&&item.category!==category){category=item.category;const h=document.createElement('h3');h.textContent=category.replaceAll('_',' ');nav.append(h);}
+   const a=document.createElement('a');a.href=`#${encodeURIComponent(item.name)}`;
+   const text=document.createElement('span');text.textContent=item.name;const dot=document.createElement('span');dot.className=`dot ${item.name in stories?'live':''}`;dot.title=item.name in stories?'Live browser story':'Browser story pending';a.append(text,dot);nav.append(a);
+  }
+  if(!results.length){const empty=document.createElement('p');empty.className='nav-empty';empty.textContent='No matching components';nav.append(empty);}
  }
- if(!results.length){const empty=document.createElement('p');empty.className='nav-empty';empty.textContent='No matching components';nav.append(empty);}
+ const activeHash='#'+encodeURIComponent(selected?.name??'');
+ for(const link of nav.querySelectorAll('a')){
+  const active=link.hash===activeHash;
+  link.classList.toggle('active',active);
+  if(active)link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
 }
+$('catalog').addEventListener('click',event=>{
+ const link=event.target instanceof Element?event.target.closest('a'):null;
+ if(!selected||!link||event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+ // Deep Pages routes set <base> to the site root for assets. Updating the
+ // history directly keeps the current document and skips fragment scrolling.
+ event.preventDefault();
+ if(link.hash===location.hash)return;
+ const address=new URL(location.href);
+ address.hash=link.hash;
+ history.pushState(null,'',address.href);
+ cancelPageTouches();
+ route();
+});
 function docsNavigation(active){
  const nav=$('docs-nav');nav.replaceChildren();
  const query=$('search').value.trim().toLowerCase();

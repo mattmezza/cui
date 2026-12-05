@@ -42,6 +42,42 @@ def verify_navigation_during_compile(browser, base):
         page.close()
 
 
+def verify_catalog_scroll(browser, base):
+    for width in (1280, 390):
+        page = browser.new_page(viewport={'width': width, 'height': 780})
+        try:
+            page.goto(base + 'components/button/')
+            page.wait_for_function('window.cuiGallery?.renderedComponent === "Button"')
+            if width == 390:
+                page.locator('#menu').click()
+            catalog = page.locator('#catalog')
+            link = catalog.locator('a[href="#TextView"]')
+            link.scroll_into_view_if_needed()
+            before = catalog.evaluate('nav => nav.scrollTop')
+            assert before > 100, before
+            if width == 1280:
+                page_scroll = page.evaluate('() => { window.scrollTo(0, 350); return window.scrollY; }')
+                assert page_scroll > 0
+            page.evaluate('window.catalogScrollProbe = true')
+            link.click()
+            page.wait_for_function('window.cuiGallery?.renderedComponent === "TextView"')
+            assert page.evaluate('window.catalogScrollProbe === true')
+            assert '/components/textview/' in page.url
+            if width == 390:
+                page.locator('#menu').click()
+            assert catalog.evaluate('nav => nav.scrollTop') == before
+            assert link.get_attribute('aria-current') == 'page'
+            if width == 1280:
+                assert link.evaluate('element => element === document.activeElement')
+                after = page.evaluate('window.scrollY')
+                assert after == page_scroll, (page_scroll, after)
+                page.go_back()
+                page.wait_for_function('window.cuiGallery?.renderedComponent === "Button"')
+                assert page.evaluate('window.catalogScrollProbe === true')
+        finally:
+            page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -59,6 +95,7 @@ def main():
             browser = playwright.chromium.launch(headless=True, **({'executable_path': args.chromium} if args.chromium else {}))
             base = f'http://127.0.0.1:{server.server_port}/'
             verify_navigation_during_compile(browser, base)
+            verify_catalog_scroll(browser, base)
             page = browser.new_page(viewport={'width': 1280, 'height': 960}, permissions=['clipboard-read', 'clipboard-write'])
             errors = []
             requested = set()

@@ -150,8 +150,9 @@ word wrapping. For a paragraph Label, use a positive fixed width or give
 a fitting or growing Label a definite positive inner Column width.
 [Shared column sizing](RESPONSIVE_LAYOUT.md#fill-the-height-between-a-toolbar-and-a-status-bar)
 A growing Label in a measured action Row also contributes its current
-wrapped height. A single configured fitting paragraph can use the width left
-by measurable actions, editor fields and popup triggers as the Row narrows.
+wrapped height. Several configured fitting Labels can share the width left
+by measurable actions, editor fields and popup triggers. The widest Labels
+wrap to a common limit and shorter ones keep their natural widths.
 [Action row guide](RESPONSIVE_LAYOUT.md#fit-an-action-row-above-a-growing-workspace)
 
 Call on the owner thread between steps. Pass `NULL` to restore the default

@@ -26413,30 +26413,49 @@ static bool bridge_row_share_width(cui_bridge_app *app, const cui_bridge_node_re
     return true;
 }
 
-static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_record *row,
-                                     cui_text_defaults_v2 type, float inner, float *width) {
-    uint32_t fitting = 0;
-    for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
-        const cui_bridge_node_record *child = &app->nodes[slot];
-        if (child->kind != CUI_BRIDGE_LABEL || bridge_row_requested_width(app, child) != 0)
-            continue;
-        if (fitting || !child->label_layout ||
-            bridge_label_wrap_mode(child->label_layout) == CUI_TEXT_WRAP_NONE)
-            return 0;
-        fitting = slot;
-    }
-    if (!fitting)
+static bool bridge_row_fitting_label(const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_LABEL && node->label_layout && node->label_layout->width == 0 &&
+           bridge_label_wrap_mode(node->label_layout) != CUI_TEXT_WRAP_NONE;
+}
+
+static int bridge_compare_label_width(const void *left, const void *right) {
+    const float a = *(const float *)left, b = *(const float *)right;
+    return (a > b) - (a < b);
+}
+
+static float bridge_row_fitting_label_cap(cui_bridge_app *app, const cui_bridge_node_record *row,
+                                          cui_text_defaults_v2 type, float inner) {
+    uint32_t first = row->first_child;
+    while (first && !bridge_row_fitting_label(&app->nodes[first]))
+        first = app->nodes[first].next_sibling;
+    if (!first)
         return 0;
 
-    /* Reserve the controls' widths before wrapping the one fitting paragraph.
-     * Keep ordinary layout for rows that must share width among several items. */
+    /* Keep the controls at their measured widths. Only shrink a Label whose
+     * natural width is above the shared cap. */
     const float gap = truncf(row->gap);
-    float remaining = inner;
+    double remaining = (double)inner + gap, total = 0;
+    float preferred[BRIDGE_NODE_LIMIT];
+    size_t count = 0;
     for (uint32_t slot = row->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *child = &app->nodes[slot];
-        if (slot == fitting || bridge_layout_floating(child->kind) || bridge_empty_stepper(child))
+        if (bridge_layout_floating(child->kind) || bridge_empty_stepper(child))
             continue;
+        remaining -= gap;
+        float taken;
+        if (bridge_row_fitting_label(child)) {
+            if (!bridge_measure_pane_width(app, child, type, &taken) || taken < 0 ||
+                !isfinite(taken))
+                return 0;
+            preferred[count++] = taken;
+            total += taken;
+            continue;
+        }
         switch (child->kind) {
+        case CUI_BRIDGE_LABEL:
+            if (bridge_row_requested_width(app, child) <= 0)
+                return 0;
+            break;
         case CUI_BRIDGE_BUTTON:
         case CUI_BRIDGE_CLIPBOARD:
         case CUI_BRIDGE_BUTTON_GROUP:
@@ -26454,17 +26473,21 @@ static uint32_t bridge_row_fit_label(cui_bridge_app *app, const cui_bridge_node_
         default:
             return 0;
         }
-        float taken;
         if (!bridge_measure_pane_width(app, child, type, &taken) || taken <= 0)
             return 0;
-        remaining -= taken + gap;
+        remaining -= taken;
     }
-    float preferred;
-    if (remaining <= 0 || !bridge_measure_pane_width(app, &app->nodes[fitting], type, &preferred) ||
-        preferred <= remaining)
+    if (remaining <= 0 || total <= remaining)
         return 0;
-    *width = remaining;
-    return fitting;
+
+    qsort(preferred, count, sizeof preferred[0], bridge_compare_label_width);
+    for (size_t i = 0; i < count; ++i) {
+        const double cap = remaining / (count - i);
+        if (preferred[i] >= cap)
+            return (float)cap;
+        remaining -= preferred[i];
+    }
+    return 0;
 }
 
 static bool bridge_fills_layout_height(const cui_bridge_app *app,
@@ -26860,9 +26883,8 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
     const cui_text_defaults_v2 type = cui_core_merge_text_defaults(defaults, row->text_defaults);
     float shared_width = 0;
     const bool shared = definite && bridge_row_share_width(app, row, type, inner, &shared_width);
-    float fitting_width = 0;
-    const uint32_t fitting =
-        definite && !shared ? bridge_row_fit_label(app, row, type, inner, &fitting_width) : 0;
+    const float label_cap =
+        definite && !shared ? bridge_row_fitting_label_cap(app, row, type, inner) : 0;
     float tallest = 0, fixed_width = 0;
     unsigned count = 0;
     bool needs_intrinsic_width = false;
@@ -26891,12 +26913,13 @@ static bool bridge_measure_flow_row_height(cui_bridge_app *app, const cui_bridge
                 return false;
         } else if (child->kind == CUI_BRIDGE_LABEL) {
             float label_width = available;
-            if (slot == fitting) {
-                label_width = fitting_width;
-            } else if (requested == 0) {
+            if (requested == 0) {
                 if (!bridge_measure_pane_width(app, child, type, &label_width))
                     return false;
-                needs_intrinsic_width = !shared;
+                if (label_cap > 0 && bridge_row_fitting_label(child))
+                    label_width = fminf(label_width, label_cap);
+                else
+                    needs_intrinsic_width = !shared;
             }
             if (growing && label_width == 0)
                 continue; /* Rendering omits a growing Label with zero allocation. */
@@ -27484,8 +27507,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     const bool allocated = node->responsive_panes && available >= 0;
     float share_width = 0;
     bool shared = false;
-    uint32_t fitting_label = 0;
-    float fitting_width = 0;
+    float label_cap = 0;
     const float row_width = root ? app->width : box.width;
     if (node->responsive_panes) {
         box.row = false;
@@ -27501,8 +27523,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             cui_core_merge_text_defaults(cui_get_text_defaults_v2(app->ui), node->text_defaults);
         shared = bridge_row_share_width(app, node, type, inner_width, &share_width);
         if (!shared)
-            fitting_label = bridge_row_fit_label(app, node, type, inner_width, &fitting_width);
-        if ((shared || fitting_label) && root) {
+            label_cap = bridge_row_fitting_label_cap(app, node, type, inner_width);
+        if ((shared || label_cap > 0) && root) {
             box.width = row_width;
             box.fixed_width = true;
         }
@@ -27620,8 +27642,11 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (column.growers && item->kind == CUI_BRIDGE_LABEL && item->label_layout &&
                    item->label_layout->width < 0) {
             bridge_render_label(app, item, column_width);
-        } else if (child == fitting_label) {
-            bridge_render_label(app, item, fitting_width);
+        } else if (label_cap > 0 && bridge_row_fitting_label(item)) {
+            float preferred;
+            const cui_text_defaults_v2 type = cui_get_text_defaults_v2(app->ui);
+            const bool measured = bridge_measure_pane_width(app, item, type, &preferred);
+            bridge_render_label(app, item, measured ? fminf(preferred, label_cap) : 0);
         } else if (use_fitted_height) {
             bridge_render_fitting_height(app, child, fitted_width, child_height,
                                          fitting ? height_limit : height, measure_child_editors);

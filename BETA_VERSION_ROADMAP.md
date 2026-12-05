@@ -1727,8 +1727,10 @@ subsets keep their compatibility checks and documented limitations.
    [Label guide](docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines)
    A retained action Row reserves its current height above or below a
    filling viewport. It reserves the width of measurable controls before
-   wrapping a single fitting title. Headless C checks both fitting and growing
-   titles, grouped actions, scoped type, focus and events on the resize step.
+   wrapping fitting Labels. Wider Labels share the remaining width and short
+   captions keep their natural widths. Headless C checks filling viewport
+   geometry, fixed footers, scoped typography, focus and action delivery on
+   the resize step.
    A fitting title also reserves the current width of an InputGroup or NumberInput.
    The test verifies focus and footer placement when the row narrows and reopens.
    Select, Combobox, Menu and DropdownButton triggers also reserve their widths

@@ -9130,6 +9130,115 @@ static void action_row_reserves_workspace_height(bool nested, bool stacked, bool
     cui_bridge_destroy(app);
 }
 
+static void fitting_labels_share_space_beside_actions(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 1050,
+                                        .height = 420};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node header = add(app, root, CUI_BRIDGE_ROW, "Release summary");
+    const cui_bridge_node badge = add(app, header, CUI_BRIDGE_LABEL, "Status");
+    const cui_bridge_node title = add(app, header, CUI_BRIDGE_LABEL, "Release");
+    const cui_bridge_node note = add(app, header, CUI_BRIDGE_LABEL, "Milestone");
+    const cui_bridge_node save = add(app, header, CUI_BRIDGE_BUTTON, "Save");
+    const cui_bridge_node viewport = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Details");
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_text(app, badge, "New") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, title, "Review the current release and settings") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, note, "The workspace will be ready for everyone next week") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, viewport, "# Release notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, header, -1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, viewport, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 24) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, header, 10) == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 padding = {
+        .struct_size = sizeof padding,
+        .schema_version = CUI_BRIDGE_CONTAINER_LAYOUT_V1,
+        .padding_left = 6, .padding_right = 7, .padding_top = 4, .padding_bottom = 5,
+    };
+    assert(cui_bridge_set_container_layout_v1(app, header, &padding) == CUI_BRIDGE_OK);
+    const cui_bridge_label_layout_v1 label = {.struct_size = sizeof label,
+                                              .schema_version = CUI_BRIDGE_LABEL_LAYOUT_V1};
+    assert(cui_bridge_label_configure_layout_v1(app, badge, &label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_label_configure_layout_v1(app, title, &label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_label_configure_layout_v1(app, note, &label) == CUI_BRIDGE_OK);
+    const cui_bridge_text_defaults_v2 typography = {
+        .struct_size = sizeof typography,
+        .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+        .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+        .font_size = 16, .line_height = 26,
+    };
+    assert(cui_bridge_set_text_defaults_v2(app, header, &typography) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const cui_bridge_rect wide_header = bounds(app, header);
+    const cui_bridge_rect wide_badge = bounds(app, badge);
+    const cui_bridge_rect wide_title = bounds(app, title), wide_note = bounds(app, note);
+    assert(wide_title.height == typography.line_height && wide_note.height == typography.line_height);
+    const float shrink = 32;
+    const float medium_width = 32 + 6 + 7 + 3 * 10 + wide_badge.width + wide_title.width +
+                               wide_note.width + bounds(app, save).width - shrink;
+    assert(wide_note.width - wide_title.width > shrink);
+    step_width(app, medium_width);
+    assert(fabsf(bounds(app, title).width - wide_title.width) < .02f);
+    assert(fabsf(bounds(app, note).width - wide_note.width + shrink) < .02f);
+    assert(bounds(app, footer).y == options.height - 16 - 24);
+
+    const cui_id action = bridge_node(app, save)->id;
+    cui_focus(app->ui, action);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+
+    step_width(app, 330);
+    const cui_bridge_rect narrow = bounds(app, header), contents = bounds(app, viewport);
+    const cui_bridge_rect badge_box = bounds(app, badge), action_box = bounds(app, save);
+    const cui_bridge_rect title_box = bounds(app, title), note_box = bounds(app, note);
+    const cui_bridge_rect bottom = bounds(app, footer);
+    assert(narrow.height > wide_header.height && narrow.width < wide_header.width);
+    assert(bottom.y == options.height - 16 - 24);
+    assert(fabsf(contents.y - narrow.y - narrow.height - 8) < .02f);
+    assert(fabsf(bottom.y - contents.y - contents.height - 8) < .02f);
+    assert(fabsf(badge_box.width - wide_badge.width) < .02f);
+    const float cap = (narrow.width - 6 - 7 - 3 * 10 - badge_box.width - action_box.width) / 2;
+    assert(fabsf(title_box.width - cap) < .02f && fabsf(note_box.width - cap) < .02f);
+    assert(fabsf(action_box.x + action_box.width + 7 - narrow.x - narrow.width) < .02f);
+    assert(title_box.height > wide_title.height && note_box.height > wide_note.height);
+    assert(fabsf(narrow.height - fmaxf(title_box.height, note_box.height) - 9) < .02f);
+    assert(cui_focused(app->ui) == action);
+    cui_bridge_event_ex event;
+    char payload[32];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == save.slot);
+    empty(app);
+
+    cui_bridge_text_defaults_v2 taller_type = typography;
+    taller_type.line_height = 34;
+    assert(cui_bridge_set_text_defaults_v2(app, header, &taller_type) == CUI_BRIDGE_OK);
+    step_width(app, 330);
+    const cui_bridge_rect styled = bounds(app, header), fitted = bounds(app, viewport);
+    assert(styled.height > narrow.height && fitted.height < contents.height);
+    assert(fabsf(fitted.y - styled.y - styled.height - 8) < .02f);
+    assert(bounds(app, footer).y == bottom.y);
+    assert(cui_focused(app->ui) == action);
+    empty(app);
+
+    assert(cui_bridge_set_text_defaults_v2(app, header, &typography) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(bounds(app, header).height == wide_header.height);
+    assert(bounds(app, title).width == wide_title.width && bounds(app, note).width == wide_note.width);
+    assert(cui_focused(app->ui) == action);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void fitting_title_reserves_popup_control_widths(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -12139,6 +12248,7 @@ int main(void) {
     action_row_reserves_workspace_height(false, false, true);
     action_row_reserves_workspace_height(true, false, true);
     action_row_reserves_workspace_height(true, true, true);
+    fitting_labels_share_space_beside_actions();
     fitting_title_reserves_popup_control_widths();
     fitting_title_reserves_grouped_editor_width(CUI_BRIDGE_INPUT_GROUP);
     fitting_title_reserves_grouped_editor_width(CUI_BRIDGE_NUMBER_INPUT);

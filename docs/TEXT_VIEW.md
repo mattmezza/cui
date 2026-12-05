@@ -315,17 +315,19 @@ separators between tasks.
 In a span with matching shaped geometry, a ligature uses one
 hit cell across its full advance. Selecting part of its byte range highlights
 the whole cell. Right-to-left cells place the first byte boundary on the right.
-A drag whose endpoints land in the same mixed-direction span on one line
-selects the bytes between those edges. Highlights and selection follow the
-selected cells, including separated visual regions. Copy returns the selected
-bytes in source order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
+A drag between text cells within one block uses their logical byte edges
+when either endpoint has shaped right-to-left or mixed-direction geometry.
+This works across inline styles and wrapped lines, including when the pane
+wraps while the pointer is held. Highlights follow the selected cells and
+can occupy separate visual regions. Copy returns the selected bytes in source
+order. `CUI_TEXT_VIEW_GLYPH_RTL` identifies a reversed cell.
 `CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION` identifies geometry projected from a
 mixed-direction shaped span.
 
 Left and Right step by grapheme in source order, including with Shift. When a
 resize splits a ligature during a drag, the anchor follows the nearer edge into
-the new layout. Shaping across separately styled spans and drag affinity across
-lines remain limited. Explicit range APIs use rendered UTF-8 byte offsets.
+the new layout. Paragraph-wide shaping across separately styled spans and
+bidirectional drag affinity across document blocks remain open. Explicit range APIs use rendered UTF-8 byte offsets.
 
 Selection supports separate-frame pointer dragging, Shift plus arrow/Home/End,
 select all, Escape clearing and copy through the optional portable clipboard

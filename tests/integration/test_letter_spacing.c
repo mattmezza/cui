@@ -318,6 +318,109 @@ static void mixed_text_view(cui_font *font) {
     cui_text_layout_destroy(shaped);
     cui_destroy(ui);
 }
+static const cui_text_view_glyph *text_view_cell(const cui_text_view_state *view, size_t byte) {
+    for (size_t i = 0; i < view->glyph_count; ++i) {
+        const cui_text_view_glyph *cell = &view->workspace.glyphs[i];
+        if (cell->text.begin == byte)
+            return cell;
+    }
+    assert(!"Expected text cell at a rendered byte boundary");
+    return NULL;
+}
+
+static void assert_text_view_drag_paint(cui_draw_list draws, const cui_text_view_state *view,
+                                        const cui_theme *theme, size_t begin, size_t end) {
+    const cui_str copy = cui_text_view_selected_text(view);
+    const cui_str text = cui_text_view_rendered_text(view);
+    assert(copy.length == end - begin && !memcmp(copy.data, text.data + begin, copy.length));
+    char buffer[64];
+    size_t length = 0;
+    assert(cui_text_view_copy_document_selection(view, CUI_TEXT_VIEW_COPY_PLAIN, buffer,
+                                                 sizeof buffer, &length) == CUI_TEXT_VIEW_OK);
+    assert(length == copy.length + 1 && !memcmp(buffer, copy.data, copy.length) &&
+           buffer[copy.length] == '\n');
+    for (size_t i = 0; i < view->glyph_count; ++i) {
+        const cui_text_view_glyph *g = &view->workspace.glyphs[i];
+        const float x = view->viewport.x + g->bounds.x + g->bounds.w * .5f;
+        const float y = view->viewport.y + g->bounds.y + g->bounds.h * .5f;
+        unsigned hits = 0;
+        for (size_t j = 0; j < draws.count; ++j) {
+            const cui_draw_command *draw = &draws.commands[j];
+            if (draw->type == CUI_DRAW_RECT &&
+                !memcmp(&draw->color, &theme->selection, sizeof theme->selection) &&
+                x >= draw->bounds.x && x < draw->bounds.x + draw->bounds.w && y >= draw->bounds.y &&
+                y < draw->bounds.y + draw->bounds.h)
+                ++hits;
+        }
+        assert(hits == (g->text.begin < end && g->text.end > begin ? 1u : 0u));
+    }
+}
+
+static void styled_directional_text_view_drag(cui_font *font) {
+    const char sample[] = "ab **\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85** tail";
+    const size_t rtl_start = sizeof "ab " - 1;
+    const size_t tail_second = sizeof "ab \xd8\xb3\xd9\x84\xd8\xa7\xd9\x85 t" - 1;
+    const cui_theme theme = cui_theme_light();
+    cui_context *ui = cui_create(config(font));
+    assert(ui);
+    text_view_buffers buffers;
+    cui_text_view_state view;
+    init_text_view(&view, &buffers, CUI_TEXT_VIEW_MARKDOWN);
+    assert(cui_text_view_set_text(&view, cui_string(sample)) == CUI_TEXT_VIEW_OK);
+    (void)draw_text_view(ui, &view, &theme, 300, 0);
+    const cui_text_view_glyph *prefix = text_view_cell(&view, 1);
+    const cui_text_view_glyph *rtl = text_view_cell(&view, rtl_start);
+    assert(rtl->flags & CUI_TEXT_VIEW_GLYPH_RTL);
+    assert(rtl->flags & CUI_TEXT_VIEW_BOLD);
+    assert(prefix->span != rtl->span && prefix->line_top == rtl->line_top);
+    const float prefix_x = view.viewport.x + prefix->bounds.x + prefix->bounds.w * .75f;
+    const float rtl_x = view.viewport.x + rtl->bounds.x + rtl->bounds.w * .75f;
+    const float y = view.viewport.y + rtl->bounds.y + 4;
+    const float resized_width = text_view_cell(&view, tail_second)->bounds.x;
+
+    /* Moving visually through the bold word ends on its logical leading edge. */
+    cui_text_view_selection selection;
+    cui_text_view_selection_member member[1];
+    assert(cui_text_view_selection_init(&selection, member, 1));
+    assert(cui_text_view_selection_register(
+        &selection,
+        (cui_text_view_selection_member){.id = 2, .state = &view, .scope = 1, .enabled = true}));
+    assert(cui_text_view_selection_project(&selection, 1, prefix_x, y, rtl_x, y));
+    assert(view.anchor == 2 && view.cursor == rtl_start);
+    cui_draw_list draws = draw_text_view(ui, &view, &theme, 300, 0);
+    assert_text_view_drag_paint(draws, &view, &theme, 2, rtl_start);
+    assert(cui_text_view_selection_project(&selection, 1, rtl_x, y, prefix_x, y));
+    assert(view.anchor == rtl_start && view.cursor == 2);
+    cui_text_view_selection_clear(&selection);
+
+    /* Press against the wide layout, keep holding across reflow, then release
+     * within a Latin cluster on a later line. */
+    const size_t rtl_end = rtl->text.end;
+    assert(
+        cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                        .pointer_button = CUI_POINTER_PRIMARY,
+                                        .x = view.viewport.x + rtl->bounds.x + rtl->bounds.w * .25f,
+                                        .y = y}));
+    (void)draw_text_view(ui, &view, &theme, resized_width, 0);
+    assert(view.selecting && view.anchor == rtl_end);
+    rtl = text_view_cell(&view, rtl_start);
+    const cui_text_view_glyph *tail = text_view_cell(&view, tail_second);
+    assert(rtl->line_top < tail->line_top);
+    const size_t tail_end = tail->text.end;
+    const float tail_x = view.viewport.x + tail->bounds.x + tail->bounds.w * .75f;
+    const float tail_y = view.viewport.y + tail->bounds.y + 4;
+    assert(
+        cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = tail_x, .y = tail_y}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                           .pointer_button = CUI_POINTER_PRIMARY,
+                                           .x = tail_x,
+                                           .y = tail_y}));
+    draws = draw_text_view(ui, &view, &theme, resized_width, 0);
+    assert(!view.selecting && view.anchor == rtl_end && view.cursor == tail_end);
+    assert_text_view_drag_paint(draws, &view, &theme, rtl_end, tail_end);
+    cui_destroy(ui);
+}
+
 static void unsupported(cui_font *font) {
     cui_config c = config(font);
     c.text_capabilities = 0;
@@ -818,6 +921,7 @@ int main(int argc, char **argv) {
         assert(cui_font_set_fallbacks(font, fallbacks, 1));
         clusters(font, "abc مرحبا 123");
         mixed_text_view(font);
+        styled_directional_text_view_drag(font);
         assert(cui_font_set_fallbacks(font, NULL, 0));
         cui_font_close(arabic);
     }

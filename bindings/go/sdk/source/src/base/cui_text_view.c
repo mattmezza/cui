@@ -3183,15 +3183,13 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
             if (r.y + r.h <= top || r.y >= bottom || r.x + r.w <= s->viewport.x ||
                 r.x >= s->viewport.x + s->viewport.w)
                 continue;
-            if (g->flags & CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION) {
-                if (ax >= r.x && ax < r.x + r.w && ay >= r.y && ay < r.y + r.h) {
-                    anchor_cell = g;
-                    anchor_byte = cui_text_view_cell_hit(g, ax - r.x);
-                }
-                if (bx >= r.x && bx < r.x + r.w && by >= r.y && by < r.y + r.h) {
-                    cursor_cell = g;
-                    cursor_byte = cui_text_view_cell_hit(g, bx - r.x);
-                }
+            if (ax >= r.x && ax < r.x + r.w && ay >= r.y && ay < r.y + r.h) {
+                anchor_cell = g;
+                anchor_byte = cui_text_view_cell_hit(g, ax - r.x);
+            }
+            if (bx >= r.x && bx < r.x + r.w && by >= r.y && by < r.y + r.h) {
+                cursor_cell = g;
+                cursor_byte = cui_text_view_cell_hit(g, bx - r.x);
             }
             if (cui_text_view_selection_band(r, ax, ay, bx, by)) {
                 if (!first)
@@ -3212,21 +3210,25 @@ static bool cui_text_view_project_member(cui_text_view_state *s, cui_text_view_t
     }
     size_t a = first ? (forward ? first->text.begin : last->text.end) : s->cursor;
     size_t b = first ? (forward ? last->text.end : first->text.begin) : s->cursor;
-    if (anchor_cell && cursor_cell && anchor_cell->span == cursor_cell->span &&
-        anchor_cell->line_top == cursor_cell->line_top) {
-        /* The visual band can cross text outside the two logical endpoints. */
+    const bool logical_edges = anchor_cell && cursor_cell &&
+                               anchor_cell->block == cursor_cell->block &&
+                               ((anchor_cell->flags | cursor_cell->flags) &
+                                (CUI_TEXT_VIEW_GLYPH_RTL | CUI_TEXT_VIEW_GLYPH_MIXED_DIRECTION));
+    if (logical_edges) {
+        /* A visual band can cross bytes outside the two logical edges, even
+         * when the drag crosses a format change or wraps within the block. */
         a = anchor_byte;
         b = cursor_byte;
-        for (size_t j = 0; j < s->block_count; ++j)
-            s->workspace.blocks[j].projected_next = (cui_text_view_range){0};
-        s->workspace.blocks[anchor_cell->block].projected_next =
-            (cui_text_view_range){a < b ? a : b, a < b ? b : a};
     }
     bool changed = s->anchor != a || s->cursor != b || !s->selection_projected;
     s->anchor = a;
     s->cursor = b;
     for (size_t j = 0; j < s->block_count; ++j) {
         cui_text_view_block *block = &s->workspace.blocks[j];
+        if (logical_edges)
+            block->projected_next = j == anchor_cell->block
+                                        ? (cui_text_view_range){a < b ? a : b, a < b ? b : a}
+                                        : (cui_text_view_range){0};
         changed |= block->projected_selection.begin != block->projected_next.begin ||
                    block->projected_selection.end != block->projected_next.end;
         block->projected_selection = block->projected_next;

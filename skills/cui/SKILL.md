@@ -2024,8 +2024,10 @@ Format changes reparse unchanged bytes and leave the old document on failure.
 See `docs/TEXT_VIEW.md` section `Switch format while the view is open`.
 Styled and retained C support letter spacing with a tracking-capable native
 provider. The styled view uses shaped geometry for pointer hits and selection
-highlights within a painted span. A same-line drag within one mixed-direction
-span selects between logical UTF-8 edges and paints each visual fragment.
+highlights within a painted span. A drag between text cells in one block uses
+logical UTF-8 edges when either endpoint has right-to-left or mixed-direction
+geometry. This includes crossing a style or wrapped line. Paragraph-wide
+shaping across styles remains open.
 `CUI_TEXT_VIEW_GLYPH_RTL` identifies cells whose first byte is on the right.
 Native hosts that advertise `CUI_TEXT_CAP_COLOR_SPANS` preserve shaping in
 TextView through syntax foreground changes and streaming fades. Each cell uses

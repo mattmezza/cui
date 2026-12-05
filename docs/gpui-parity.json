@@ -16198,13 +16198,13 @@
           "scope": "Styled C uses contextual color spans with capable native renderers. Syntax highlights and streaming opacity preserve shaping within each visual formatting span. Real-font software tests compare the glyph coverage before and after a color change and exercise copied color spans, opacity at a cluster edge and reduced motion. Canvas and runs beyond the bounded scratch use split paint."
         },
         {
-          "name": "mixed-direction hit and selection geometry within a painted span",
+          "name": "directional text hits and selection across styles and wrapped lines",
           "status": "tested",
           "evidence": [
             "tests/integration/test_letter_spacing.c",
             "docs/TEXT_VIEW.md"
           ],
-          "scope": "Native shaped TextView keeps painted Latin, Arabic and digits in native visual order. Headless C checks both edges of each real-font cell, two visual selection fragments, same-line pointer drag in both directions and copy in UTF-8 source order. Paragraph-wide direction across styles and drag affinity across lines remain open."
+          "scope": "Native shaped TextView keeps visual order within each painted span. Headless C checks both edges of real-font Latin and Arabic cells, visual selection fragments, forward and reverse selection across inline styles, and a pointer drag across wrapped lines after a live resize. Copy follows UTF-8 source order. Paragraph-wide shaping across styles and drag affinity across blocks remain open."
         },
         {
           "name": "pointer selection against the displayed layout during reflow",

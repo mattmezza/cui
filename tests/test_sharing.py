@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_sharing as SHARING
 from build_web import write_gallery_bundle
 from retain_gallery_assets import retain
-from verify_developer_site import gallery_bundle, verify_gallery_bundle
+from verify_developer_site import SHAPED_FONTS, gallery_bundle, verify_gallery_bundle
 
 
 class Head(HTMLParser):
@@ -62,11 +62,15 @@ class SharingTests(unittest.TestCase):
         demo_font = 'assets/fonts/noto-sans-variable.woff2'
         self.assertIn(demo_font, names)
         self.assertNotIn(f'"./{prefix}{demo_font}"', home)
+        shaped_fonts = sorted(SHAPED_FONTS & names.keys())
         for bad in ('gallery.wasm', 'api-index.json', 'secure_input.js', 'assets/fonts/geist.woff2',
-                    demo_font):
+                    demo_font, *shaped_fonts):
             with self.subTest(asset=bad), self.assertRaisesRegex(ValueError, 'asset differs'):
                 verify_gallery_bundle(lambda path: b'old' if path == prefix + bad else fetch(path),
                                       home, info)
+        with self.assertRaisesRegex(ValueError, 'Shaped fonts disagree'):
+            wrong_profile = dict(info, build_options={'CUI_GALLERY_SHAPED_TEXT': not bool(shaped_fonts)})
+            verify_gallery_bundle(fetch, home, wrong_profile)
         with self.assertRaisesRegex(ValueError, 'home points to a different gallery asset'):
             verify_gallery_bundle(fetch, home.replace(prefix, './'), info)
 
@@ -83,6 +87,11 @@ class SharingTests(unittest.TestCase):
             (out / 'themes.json').write_bytes((out / 'themes.json').read_bytes() + b'\n')
             new_prefix, hashes = write_gallery_bundle(out, template, (OUTPUT / 'gallery.js').read_text())
             self.assertNotEqual(old_prefix, new_prefix)
+            if SHAPED_FONTS <= names.keys():
+                broken_prefix, broken = write_gallery_bundle(
+                    out, template, (OUTPUT / 'gallery.js').read_text(), sorted(SHAPED_FONTS)[:2])
+                with self.assertRaisesRegex(ValueError, 'include all three shaped fonts'):
+                    gallery_bundle({broken_prefix + name: digest for name, digest in broken.items()})
             (out / 'build-info.json').write_text(json.dumps({
                 'gallery_assets_sha256': {new_prefix + name: digest for name, digest in hashes.items()}
             }))

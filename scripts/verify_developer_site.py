@@ -15,6 +15,8 @@ DATA = {'catalog.json', 'docs.json', 'themes.json', 'api-index.json', 'icons.jso
 FONTS = {'assets/fonts/geist.woff2', 'assets/fonts/geist-mono.woff2'}
 # Older published bundles predate the on-demand typography demo font.
 DEMO_FONTS = {'assets/fonts/noto-sans-variable.woff2'}
+SHAPED_FONTS = frozenset(f'assets/fonts/shaped-{name}.ttf'
+                         for name in ('regular', 'mono', 'arabic'))
 SHELL = {'gallery.css', 'gallery.js'}
 RUNTIME = SHELL | DATA | FONTS | {'gallery.wasm', 'secure_input.js'}
 
@@ -28,18 +30,23 @@ def gallery_bundle(digests):
         if not match or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError('Invalid gallery bundle path or checksum: ' + path)
         version, name = match.groups()
-        if name not in RUNTIME | DEMO_FONTS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
+        if name not in RUNTIME | DEMO_FONTS | SHAPED_FONTS and not re.fullmatch(r'modules/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.js', name):
             raise ValueError('Invalid file in gallery bundle: ' + path)
         versions.add(version)
         names[name] = digest
     fingerprint = hashlib.sha256(json.dumps(names, sort_keys=True).encode('utf-8')).hexdigest()[:16]
     if versions != {fingerprint} or not RUNTIME <= names.keys():
         raise ValueError('Gallery bundle is incomplete or its path does not match its inventory')
+    if SHAPED_FONTS & names.keys() and not SHAPED_FONTS <= names.keys():
+        raise ValueError('Gallery bundle must include all three shaped fonts')
     return f'gallery-assets/{fingerprint}/', names
 
 
 def verify_gallery_bundle(fetch, home, info):
     prefix, digests = gallery_bundle(info.get('gallery_assets_sha256'))
+    shaped = info.get('build_options', {}).get('CUI_GALLERY_SHAPED_TEXT', False)
+    if shaped is not bool(SHAPED_FONTS & digests.keys()):
+        raise ValueError('Shaped fonts disagree with the gallery build profile')
     if info.get('shell_assets_sha256') != {prefix + name: digests[name] for name in SHELL}:
         raise ValueError('Missing or inconsistent gallery shell checksums')
     if info.get('gallery_data_sha256') != {prefix + name: digests[name] for name in DATA}:

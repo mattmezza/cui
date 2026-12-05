@@ -2,6 +2,7 @@
 """Build the static browser gallery with pinned Zig 0.16.0. No Node build toolchain."""
 from site_language import website_data
 from icon_assets import embedded_names
+from verify_developer_site import SHAPED_FONTS
 import argparse
 import hashlib
 import json
@@ -85,8 +86,6 @@ def versioned_index(template, header):
         raise ValueError('Expected one web version placeholder')
     return template.replace('__CUI_VERSION__', html.escape(public_version(header), quote=True))
 
-SHAPED_FONTS = ['assets/fonts/shaped-regular.ttf', 'assets/fonts/shaped-mono.ttf',
-                'assets/fonts/shaped-arabic.ttf']
 SHAPED_EXPORTS = ['gallery_install_fonts', 'gallery_typography_tracking',
                   'gallery_prepare_shaped_text', 'gallery_shaped_text_field',
                   'gallery_shaped_text_pixels']
@@ -115,8 +114,9 @@ def write_gallery_bundle(out, index, javascript, extra_assets=()):
     return prefix, hashes
 
 def build_shaped_gallery(out, sdk, font_directory):
-    fonts = [font_directory / Path(name).name.removeprefix('shaped-') for name in SHAPED_FONTS]
-    for font in fonts:
+    fonts = [(font_directory / Path(name).name.removeprefix('shaped-'), name)
+             for name in sorted(SHAPED_FONTS)]
+    for font, _ in fonts:
         if not font.is_file() or not 0 < font.stat().st_size <= 4 * 1024 * 1024:
             raise ValueError(f'Expected an explicit font file of at most 4 MiB: {font}')
     font_notices = (font_directory / 'LICENSE.txt').read_text(encoding='utf-8').strip()
@@ -133,7 +133,7 @@ def build_shaped_gallery(out, sdk, font_directory):
                     '-DCUI_GALLERY_EXPORTS=' + ';'.join(EXPORTS + SHAPED_EXPORTS)], check=True)
     subprocess.run(['cmake', '--build', str(build), '--target', 'gallery', '-j', '2'], check=True)
     shutil.copyfile(build / 'gallery.wasm', out / 'gallery.wasm')
-    for source, name in zip(fonts, SHAPED_FONTS):
+    for source, name in fonts:
         destination = out / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)
@@ -271,7 +271,7 @@ def main():
              'docs': ['docs/VIDEO_PLAYER.md', 'docs/VIDEO_GUIDE.md']}}
     ]
     (out / 'catalog.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    prefix, gallery_assets = write_gallery_bundle(out, index, javascript, SHAPED_FONTS if args.shaped_fonts else ())
+    prefix, gallery_assets = write_gallery_bundle(out, index, javascript, sorted(SHAPED_FONTS) if args.shaped_fonts else ())
     notices = (ROOT / 'LICENSE').read_text(encoding='utf-8') + '\n\nClay layout engine\n==================\n' + (ROOT / 'third_party/clay/LICENSE').read_text(encoding='utf-8') + '\n\nNanoSVG\n=======\n' + (ROOT / 'third_party/nanosvg/LICENSE').read_text(encoding='utf-8') + '\n\nGPUI Kit icons\n==============\n' + (ROOT / 'third_party/gpui_icons/LICENSE').read_text(encoding='utf-8') + '\n\n' + (ROOT / 'web/TOOLCHAIN_NOTICES.txt').read_text(encoding='utf-8')
     notices += '\n\nGPUI Kit theme presets\n======================\n' + (ROOT / 'third_party/gpui_themes/LICENSE').read_text(encoding='utf-8')
     notices += '\n\nUnicode 17 data\n===============\n' + (ROOT / 'third_party/unicode/17.0.0/LICENSE.txt').read_text(encoding='utf-8')

@@ -330,7 +330,7 @@ static void partial_frame_failure(void) {
     assert(cui_begin_frame(app->ui, 500, 300, .016f));
     bridge_slider_begin(app);
     cui_begin_box(app->ui, 9000, (cui_box){.width = 500, .height = 300, .layout_only = true});
-    bridge_slider_render(app, first.slot, -1);
+    bridge_slider_render(app, first.slot, -1, false);
     cui_end_box(app->ui);
     (void)cui_end_frame(app->ui);
     assert(cui_last_error(app->ui) == CUI_OK);

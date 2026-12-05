@@ -453,6 +453,11 @@ including beside a growing document. An already collapsed Scrollable,
 TextView or VirtualList can reopen on the same edit frame. Headless C checks
 the restored clip and scrollbars, preserved offsets and editor focus.
 [Reading panes above an editor](docs/SCROLL.md#resize-a-reading-pane-when-an-editor-grows)
+A parent-sized vertical SliderModel now fits the edit frame alone or stacked
+with a TextView. Headless C checks the track and thumb geometry, pinned footer,
+omitted requests on collapse, cancellation on reopen and preservation of a
+neighboring fader's accessibility proposals.
+[Vertical fader](docs/BRIDGE_SLIDER_MODEL.md#fit-a-fader-above-a-growing-editor)
 Retained Dock uses the edit frame's height for tabs and nested splits in
 both directions. Headless C checks binary and n-ary pane placement, minimums,
 drag and accessibility resize, toolbar popup dismissal, hidden input and

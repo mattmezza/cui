@@ -2759,6 +2759,190 @@ static void reading_shares_height_with_vertical_slider(void) {
     cui_bridge_destroy(app);
 }
 
+static void vertical_slider_fits_above_growing_editor(bool stacked) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 544,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_slider_queue_options_v1 queue = {sizeof queue, 1, 64, 0};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_config_v1 spec = {
+        .struct_size = sizeof spec,
+        .schema_version = 1,
+        .orientation = CUI_BRIDGE_SLIDER_VERTICAL,
+        .flags = CUI_BRIDGE_SLIDER_REQUESTS | CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+        .source_generation = 1,
+        .domain = {0, 100, 5, CUI_BRIDGE_SLIDER_LINEAR, 0},
+        .layout = CUI_BRIDGE_SLIDER_PARENT,
+        .rem = 18,
+    };
+    const cui_bridge_slider_value_v1 value = {CUI_BRIDGE_SLIDER_RANGE, 0, 25, 75};
+    cui_bridge_node slider, document = {0};
+    assert(cui_bridge_slider_model_create_v1(app, root, "Levels", sizeof spec, &spec, sizeof value,
+                                             &value, &slider) == CUI_BRIDGE_OK);
+    if (stacked) {
+        document = add(app, root, CUI_BRIDGE_TEXT_VIEW, "Notes");
+        assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, document, "Current levels") == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Reply");
+    cui_bridge_node peer = {0};
+    cui_id peer_target = 0;
+    if (stacked) {
+        cui_bridge_slider_config_v1 fixed = spec;
+        fixed.orientation = CUI_BRIDGE_SLIDER_HORIZONTAL;
+        fixed.layout = CUI_BRIDGE_SLIDER_FIXED;
+        fixed.length = 120;
+        assert(cui_bridge_slider_model_create_v1(app, root, "Monitor", sizeof fixed, &fixed,
+                                                 sizeof value, &value, &peer) == CUI_BRIDGE_OK);
+        peer_target = cui_base_slider_model_part_id_v1(bridge_node(app, peer)->id,
+                                                       CUI_SLIDER_MODEL_END_THUMB);
+    }
+    const cui_bridge_node footer = add(app, root, CUI_BRIDGE_ROW, "Footer");
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 32) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Reply") == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float before = bounds(app, slider).height;
+    const float editor_before = bounds(app, editor).height;
+    const cui_bridge_node_record *edit = bridge_node(app, editor);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen("Reply")) == CUI_EDIT_OK);
+    cui_focus(app->ui, edit->id);
+    const char *addition = "\nOne\nTwo\nThree";
+    assert(cui_bridge_queue_text(app, addition) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+
+    const cui_bridge_rect draft = bounds(app, editor);
+    const cui_bridge_rect fader = bounds(app, slider);
+    const float growth = draft.height - editor_before;
+    assert(growth > 0 && cui_focused(app->ui) == edit->id);
+    assert(fabsf(fader.height - (before - growth / (stacked ? 2 : 1))) < .02f);
+    assert(fabsf(bounds(app, footer).y + 32 - (app->height - 16)) < .02f);
+    if (stacked) {
+        const cui_bridge_rect reading = bounds(app, document);
+        assert(fabsf(reading.height - fader.height) < .02f);
+        assert(fabsf(reading.y - (fader.y + fader.height + 8)) < .02f);
+        assert(fabsf(draft.y - (reading.y + reading.height + 8)) < .02f);
+    } else
+        assert(fabsf(draft.y - (fader.y + fader.height + 8)) < .02f);
+
+    cui_bridge_rect track, start, end;
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_TRACK, &track) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_START_THUMB,
+                                                  &start) == CUI_BRIDGE_OK);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB, &end) ==
+           CUI_BRIDGE_OK);
+    assert(fabsf(track.height - fader.height) < .02f);
+    assert(fabsf(start.y - end.y - track.height / 2) < .02f);
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(text, "Reply\nOne\nTwo\nThree"));
+    empty(app);
+
+    /* Leave enough room for a drag with a one-line draft, then grow the
+     * editor past that budget in the same frame as a pointer release. */
+    assert(cui_bridge_set_text(app, editor, "Reply") == CUI_BRIDGE_OK);
+    app->height = options.height - before * (stacked ? 2 : 1) + growth - 2;
+    step_width(app, options.width);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB, &end) ==
+           CUI_BRIDGE_OK);
+    const float x = end.x + end.width / 2, y = end.y + end.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen("Reply")) == CUI_EDIT_OK);
+    cui_focus(app->ui, edit->id);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y + 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, addition) == CUI_BRIDGE_OK);
+    if (stacked)
+        assert(cui_queue_accessibility_action(app->ui, peer_target, CUI_ACCESSIBILITY_INCREMENT));
+    step_width(app, options.width);
+
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_END_THUMB, &end) ==
+           CUI_BRIDGE_EMPTY);
+    cui_bridge_slider_presentation_v1 presentation;
+    assert(cui_bridge_slider_model_get_presentation_v1(app, slider, sizeof presentation,
+                                                        &presentation) == CUI_BRIDGE_EMPTY);
+    const cui_id slider_id = bridge_node(app, slider)->id;
+    const cui_id target = cui_base_slider_model_part_id_v1(slider_id, CUI_SLIDER_MODEL_END_THUMB);
+    size_t semantic_count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &semantic_count);
+    for (size_t i = 0; i < semantic_count; ++i)
+        assert(semantics[i].id != slider_id && semantics[i].id != target);
+    assert(!cui_accessibility_action_supported(app->ui, target, CUI_ACCESSIBILITY_INCREMENT));
+    assert(!cui_pressed(app->ui, target) && cui_focused(app->ui) == edit->id);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot);
+    empty(app);
+
+    /* Records from the earlier visible frame stay readable, but only
+     * a slider admitted in the latest paint can authorize acceptance. */
+    cui_bridge_slider_request_v1 request;
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_BEGIN && request.receipt.node.slot == slider.slot);
+    const cui_bridge_slider_receipt_v1 receipt = request.receipt;
+    while ((status = cui_bridge_poll_slider_request_v1(app, sizeof request, &request)) ==
+               CUI_BRIDGE_OK && request.receipt.node.slot == slider.slot) {
+        assert(request.phase == CUI_BRIDGE_SLIDER_UPDATE &&
+               request.receipt.submission_frame == receipt.submission_frame);
+    }
+    if (stacked) {
+        assert(status == CUI_BRIDGE_OK && request.receipt.node.slot == peer.slot);
+        assert(request.phase == CUI_BRIDGE_SLIDER_BEGIN);
+        assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+        assert(request.receipt.node.slot == peer.slot);
+        assert(request.phase == CUI_BRIDGE_SLIDER_UPDATE && request.requested.end == 80);
+        assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+        assert(request.phase == CUI_BRIDGE_SLIDER_COMMIT && request.receipt.node.slot == peer.slot);
+        assert(cui_bridge_accept_slider_request_v1(app, sizeof request.receipt, &request.receipt,
+                                                   sizeof request.requested, &request.requested) ==
+               CUI_BRIDGE_OK);
+        status = cui_bridge_poll_slider_request_v1(app, sizeof request, &request);
+    }
+    assert(status == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_accept_slider_request_v1(app, sizeof receipt, &receipt, sizeof value,
+                                               &value) == CUI_BRIDGE_INVALID_STATE);
+
+    assert(cui_edit_select(edit->edit, strlen("Reply"), strlen("Reply") + strlen(addition)) ==
+           CUI_EDIT_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_BACKSPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    assert(cui_bridge_slider_model_part_bounds_v1(app, slider, CUI_BRIDGE_SLIDER_TRACK, &track) ==
+           CUI_BRIDGE_OK);
+    assert(fabsf(track.height - (growth - 2) / (stacked ? 2 : 1)) < .02f);
+    assert(cui_focused(app->ui) == edit->id);
+    assert(cui_accessibility_action_supported(app->ui, target, CUI_ACCESSIBILITY_INCREMENT));
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_OK);
+    assert(request.phase == CUI_BRIDGE_SLIDER_CANCEL &&
+           request.reason == CUI_BRIDGE_SLIDER_REASON_OMITTED);
+    assert(cui_bridge_poll_slider_request_v1(app, sizeof request, &request) == CUI_BRIDGE_EMPTY);
+    cui_bridge_slider_value_v1 current;
+    assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof current, &current) ==
+           CUI_BRIDGE_OK);
+    assert(current.start == value.start && current.end == value.end);
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(text, "Reply"));
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void reading_shares_width_with_stepper(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -11952,6 +12136,8 @@ int main(void) {
     numeric_controls_reserve_height(false, false);
     numeric_controls_reserve_height(true, true);
     reading_shares_height_with_vertical_slider();
+    vertical_slider_fits_above_growing_editor(false);
+    vertical_slider_fits_above_growing_editor(true);
     reading_shares_width_with_stepper();
     verification_steps_reserve_height(false, false, true);
     verification_steps_reserve_height(true, false, false);

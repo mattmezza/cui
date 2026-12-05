@@ -2734,8 +2734,10 @@ support or vertical registered-scroll admission.
 
 Definite retained Columns reserve ordinary Slider and Rating height beside
 filling viewports. A vertical parent-fill SliderModel shares the remaining
-height with other growers and expires receipts when omitted. See
-`docs/BRIDGE_SLIDER_MODEL.md#share-height-in-a-retained-column`.
+height with other growers. Above an auto-growing Textarea, the track and
+thumbs fit the edit frame. Omission expires receipts and withholds new
+proposals for that slider. See
+`docs/BRIDGE_SLIDER_MODEL.md#fit-a-fader-above-a-growing-editor`.
 
 For C bridge controlled Slider kind81, read
 `docs/BRIDGE_SLIDER_MODEL.md` and matching `include/cui/cui_bridge.h`. Resolve the

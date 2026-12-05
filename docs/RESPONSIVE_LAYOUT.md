@@ -669,8 +669,11 @@ same frame with the document selection intact. Each filling sibling in the
 Column must support final-height layout. Scrollable supports horizontal and
 two-axis sizing. A horizontal VirtualList uses the current width to choose
 its mounted Items and the final height to size their cards and scrollbar.
+An adjustable vertical SliderModel in parent layout shares that height too.
+Its track, thumbs and input targets follow the same edit frame.
 [Fit a Scrollable](SCROLL.md#resize-a-reading-pane-when-an-editor-grows) ·
-[Fit a VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane)
+[Fit a VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) ·
+[Fit a vertical SliderModel](BRIDGE_SLIDER_MODEL.md#fit-a-fader-above-a-growing-editor)
 [Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 
 ### Stack a filling workspace above a growing editor

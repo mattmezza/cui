@@ -9482,6 +9482,22 @@ static void bridge_apply_control_cursor(cui_context *ui, const cui_bridge_node_r
     bridge_apply_part_cursor(ui, node, node->id);
 }
 
+static void bridge_render_slider_model(cui_bridge_app *app, uint32_t slot, float height,
+                                        bool fit_height) {
+    const cui_bridge_node_record *node = &app->nodes[slot];
+    bridge_slider_render(app, slot, height, fit_height);
+    if (!node->control_cursor)
+        return;
+    const cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
+    bridge_apply_control_cursor(app->ui, node);
+    (void)cui_set_cursor(app->ui,
+                         cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_START_THUMB),
+                         cursor);
+    (void)cui_set_cursor(app->ui,
+                         cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_END_THUMB),
+                         cursor);
+}
+
 static void bridge_apply_choice_cursors(cui_bridge_app *app, const cui_bridge_node_record *node) {
     if (node->kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
         bridge_apply_part_cursor(app->ui, node, bridge_dropdown_part_id(node->id, false));
@@ -25638,17 +25654,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot, float a
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_SLIDER_MODEL) {
-        bridge_slider_render(app, slot, assigned_height);
-        if (node->control_cursor) {
-            const cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
-            bridge_apply_control_cursor(app->ui, node);
-            (void)cui_set_cursor(
-                app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_START_THUMB),
-                cursor);
-            (void)cui_set_cursor(
-                app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_END_THUMB),
-                cursor);
-        }
+        bridge_render_slider_model(app, slot, assigned_height, false);
     } else if (node->kind == CUI_BRIDGE_SLIDER) {
         float value = (float)node->value;
         cui_scalar_slider_options options = bridge_scalar_slider_options(node);
@@ -27271,6 +27277,7 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
     case CUI_BRIDGE_SETTINGS:
     case CUI_BRIDGE_RESIZABLE:
     case CUI_BRIDGE_DOCK:
+    case CUI_BRIDGE_SLIDER_MODEL:
         return true;
     default:
         return false;
@@ -27331,6 +27338,9 @@ static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, flo
         break;
     case CUI_BRIDGE_SCROLLABLE:
         bridge_render_scrollable(app, node, height, true);
+        break;
+    case CUI_BRIDGE_SLIDER_MODEL:
+        bridge_render_slider_model(app, slot, height, true);
         break;
     default:
         bridge_render_node_at_height(app, slot, height, measure_editors);

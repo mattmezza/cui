@@ -31,6 +31,10 @@ _Static_assert(offsetof(cui_bridge_slider_receipt_v1, request_sequence) == 48,
 typedef struct {
     cui_slider_model_state_v1 model;
     cui_styled_slider_model_state_v1 presentation;
+} bridge_slider_flow_snapshot;
+typedef struct {
+    cui_slider_model_state_v1 model;
+    cui_styled_slider_model_state_v1 presentation;
     cui_bridge_slider_config_v1 config;
     cui_bridge_slider_value_v1 value;
     cui_bridge_slider_presentation_v1 observation;
@@ -38,6 +42,7 @@ typedef struct {
     uint64_t revision, valid_frame, first, last, accepted, seen_frame;
     uint32_t generation, slot, notification;
     bool window, observed, layout_seen, emitted_error, has_palette;
+    const bridge_slider_flow_snapshot *before_flow;
     cui_bridge_app *app;
 } bridge_slider_owned;
 struct bridge_slider_app {
@@ -644,6 +649,7 @@ static void bridge_slider_begin(cui_bridge_app *app) {
             owned->seen_frame = 0;
             owned->layout_seen = false;
             owned->emitted_error = false;
+            owned->before_flow = NULL;
         }
 }
 static void bridge_slider_apply_shadows(cui_bridge_app *app, const cui_bridge_node_record *node) {
@@ -707,7 +713,8 @@ static bool bridge_slider_measure(const cui_bridge_app *app, const cui_bridge_no
     return true;
 }
 
-static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assigned_height) {
+static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assigned_height,
+                                  bool fit_height) {
     bridge_slider_owned *owned = app->slider ? app->slider->nodes[slot] : NULL;
     if (!owned) {
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
@@ -715,8 +722,8 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assig
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     const bool vertical = owned->config.orientation == CUI_BRIDGE_SLIDER_VERTICAL;
-    const bool allocated =
-        vertical && owned->config.layout == CUI_BRIDGE_SLIDER_PARENT && assigned_height >= 0;
+    const bool allocated = !fit_height && vertical &&
+                           owned->config.layout == CUI_BRIDGE_SLIDER_PARENT && assigned_height >= 0;
     if (allocated && assigned_height == 0)
         return;
     const float rem = bridge_slider_rem(app, node, owned);
@@ -803,6 +810,17 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assig
         .end_name = cui_string(end)};
     cui_slider_model_handler_v1 handler = {requests ? bridge_slider_request : NULL, owned};
     cui_slider_model_value_v1 value = bridge_slider_value(owned->value);
+    const size_t first_box = fit_height ? cui_core_scroll_window_cursor(app->ui) : 0;
+    if (fit_height && frame) {
+        /* Preserve the omitted-gesture contract if final layout removes the
+         * slider. The bridge still owns every proposal from this submission. */
+        const bridge_slider_flow_snapshot before = {owned->model, owned->presentation};
+        owned->before_flow = cui_core_copy_layout_payload(app->ui, &before, sizeof before, NULL, 0);
+        if (!owned->before_flow) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            return;
+        }
+    }
     cui_styled_slider_model_result_v1 result;
     if (node->state_backgrounds && backgrounds_enabled) {
         cui_styled_slider_backgrounds backgrounds;
@@ -841,13 +859,32 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assig
         owned->observation = (cui_bridge_slider_presentation_v1){
             sizeof owned->observation, 1, render_status, 0, cui_frame_time(app->ui),
             result.next_wake_seconds};
-    if (result.render_status == CUI_STYLED_SLIDER_RENDER_OK)
+    if (result.render_status == CUI_STYLED_SLIDER_RENDER_OK) {
         bridge_slider_apply_shadows(app, node);
-    else
+        if (fit_height && !cui_core_omit_collapsed_height(app->ui, node->id, first_box))
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    } else
         app->frame_error = result.render_status == CUI_STYLED_SLIDER_UNSUPPORTED
                                ? CUI_BRIDGE_BACKEND_UNAVAILABLE
                                : CUI_BRIDGE_CORE_ERROR;
 }
+
+static void bridge_slider_drop_omitted_requests(bridge_slider_app *state) {
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < state->count; ++i) {
+        const uint32_t index = (state->head + i) % state->capacity;
+        const cui_bridge_slider_request_v1 *request = &state->queue[index];
+        const bridge_slider_owned *owned = state->nodes[request->receipt.node.slot];
+        if (request->receipt.submission_frame == state->frame && owned && owned->before_flow &&
+            !owned->seen_frame)
+            continue;
+        const uint32_t destination = (state->head + kept++) % state->capacity;
+        if (destination != index)
+            state->queue[destination] = *request;
+    }
+    state->count = kept;
+}
+
 static void bridge_slider_finish(cui_bridge_app *app, cui_bridge_status step_status) {
     if (!app->slider)
         return;
@@ -857,6 +894,7 @@ static void bridge_slider_finish(cui_bridge_app *app, cui_bridge_status step_sta
     if (!valid)
         app->slider->failed_frame = true;
     bool admitted = false, blocked = false;
+    bool dropped_requests = false;
     for (uint32_t n = 1; n <= app->max_nodes; n++)
         if (app->slider->nodes[n]) {
             bridge_slider_owned *owned = app->slider->nodes[n];
@@ -867,6 +905,14 @@ static void bridge_slider_finish(cui_bridge_app *app, cui_bridge_status step_sta
             if (owned->layout_seen) {
                 blocked = true;
                 continue;
+            }
+            cui_rect bounds;
+            if (owned->before_flow &&
+                !cui_core_completed_box_bounds(app->ui, app->nodes[n].id, &bounds)) {
+                owned->model = owned->before_flow->model;
+                owned->presentation = owned->before_flow->presentation;
+                owned->seen_frame = 0;
+                dropped_requests |= owned->first != 0;
             }
             if (owned->seen_frame != app->slider->frame || !owned->seen_frame) {
                 owned->window = false;
@@ -882,6 +928,8 @@ static void bridge_slider_finish(cui_bridge_app *app, cui_bridge_status step_sta
                             owned->observation.render_status == CUI_BRIDGE_SLIDER_RENDER_OK &&
                             state_frame && owned->first != 0;
         }
+    if (dropped_requests)
+        bridge_slider_drop_omitted_requests(app->slider);
     if (valid && admitted && !blocked)
         app->slider->failed_frame = false;
 }

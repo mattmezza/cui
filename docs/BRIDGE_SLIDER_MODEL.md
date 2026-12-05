@@ -105,6 +105,34 @@ fixed content, padding and gaps. A zero-height allocation omits the fader
 and expires its receipts. Restoring space reports `CUI_BRIDGE_SLIDER_CANCEL`
 with `CUI_BRIDGE_SLIDER_REASON_OMITTED` for an interrupted drag.
 
+### Fit a fader above a growing editor
+
+Place the parent-sized fader before an auto-growing Textarea in a definite
+Column. The fader can fill the remainder alone or share it with a filling
+TextView. Configure the editor and the fixed footer as siblings in that Column.
+
+```c
+const cui_bridge_textarea_layout_v1 reply_layout = {
+    .struct_size = sizeof reply_layout,
+    .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+    .width = -1,
+    .min_rows = 1,
+    .max_rows = 6,
+    .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1,
+};
+cui_bridge_set_gap(app, column, 8);
+cui_bridge_textarea_configure_layout_v1(app, reply, &reply_layout);
+cui_bridge_set_visual_size(app, footer, -1, 32);
+```
+
+The track, fill and thumbs use the height left after the edit in the current
+frame. Pointer input uses the preceding painted track. If the new allocation
+falls below one logical pixel, the fader and its input targets are omitted and
+that frame's fader proposals are withheld. Consumed input stays with its
+original reducer. Earlier queued proposals remain readable with expired
+receipts. Deleting lines can restore the fader in the
+same edit frame with the same owner value and editor focus.
+
 ## Poll, decide and accept
 
 After a successful step (or from the existing native `after_frame` callback),

@@ -261,7 +261,17 @@ back to the existing estimated-height composition. The retained regression
 checks a TextView and VirtualList in direct and nested layouts, with both list axes.
 [Stacked panes](../RESPONSIVE_LAYOUT.md#fit-stacked-panes-above-a-growing-editor)
 
-Other viewport families request another frame when the committed editor
+A parent-sized vertical SliderModel supplies a growing root and fractional
+track, fill and thumb boxes to the same pass. The bridge snapshots the
+slider's owned reducer and motion state in frame storage. Pointer input
+still uses the previous painted track. If Core omits the projected boxes,
+the bridge restores that slider's state and drops its unpublished requests
+for the current frame. Copied records from earlier frames and other sliders
+keep their order. The first visible frame after omission uses the existing
+gesture cancellation path. Fixed-length sliders use their ordinary path.
+[Vertical fader](../BRIDGE_SLIDER_MODEL.md#fit-a-fader-above-a-growing-editor)
+
+Unsupported compositions request another frame when the committed editor
 height differs from the reservation.
 
 The existing Core scroll-body constraint is a reference for this order.

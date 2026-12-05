@@ -33,9 +33,10 @@ typedef struct {
     cui_text_paint paint;
 } cui_text_ellipsis_options_v2;
 /* An aligned single-line preview of strict UTF-8. More lines or width overflow
- * add an ellipsis at the first line's reading end. The full text is copied as
- * the accessible name. Start and End follow the first line's first strong
- * direction outside isolates. The prefix and marker are shaped separately.
+ * add an ellipsis at the reading end of the preview. The full text is copied
+ * as the accessible name. Start, End and marker placement follow the first
+ * paragraph's first strong direction outside isolates. U+2028 starts a new
+ * visual line within that paragraph. The prefix and marker shape separately.
  * A linear gradient covers the complete displayed advance, including the marker.
  * If there is no room for a required marker, the line is left blank. */
 bool cui_text_ellipsis_v2(cui_context *, cui_id, cui_str, cui_text_ellipsis_options_v2);
@@ -67,8 +68,9 @@ bool cui_text_ellipsis_v2(cui_context *, cui_id, cui_str, cui_text_ellipsis_opti
 bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
-/* Validate all of the source and borrow only the bytes before its first break. */
-bool cui_core_first_visual_line(cui_str text, cui_str *line);
+/* Validate the whole string and borrow the first visual line and optional
+ * first bidi paragraph, without their closing separators. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line, cui_str *first_paragraph);
 bool cui_core_paragraph_rtl(cui_str paragraph);
 /* Find the next hard break and report whether this paragraph contains strong
  * RTL text or explicit bidi controls. The returned end excludes the break. */
@@ -437,7 +439,7 @@ bool cui_text_ellipsis_passive_painted(cui_context *ui, cui_id id, cui_str text,
 bool cui_text_ellipsis_height(cui_context *ui, cui_str text, cui_text_ellipsis_options_v2 options,
                               float *height) {
     cui_str line;
-    if (!cui_core_first_visual_line(text, &line))
+    if (!cui_core_first_visual_line(text, &line, NULL))
         return false;
     if (!line.length && text.length)
         line = cui_string("…");
@@ -449,13 +451,13 @@ bool cui_text_ellipsis_height(cui_context *ui, cui_str text, cui_text_ellipsis_o
 
 bool cui_text_ellipsis_v2(cui_context *ui, cui_id id, cui_str text,
                           cui_text_ellipsis_options_v2 options) {
-    cui_str line;
+    cui_str line, paragraph;
     if (!ui || options.alignment < CUI_TEXT_ALIGN_LEFT || options.alignment > CUI_TEXT_ALIGN_END ||
         !isfinite(options.line_height) || options.line_height < 0 ||
         !cui_text_weight_number(options.style.weight) || !isfinite(options.style.letter_spacing) ||
         (options.style.letter_spacing != 0 &&
          !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)) ||
-        !cui_core_first_visual_line(text, &line))
+        !cui_core_first_visual_line(text, &line, &paragraph))
         return false;
     const cui_ellipsis_payload label = {.options = {.width = options.width,
                                                     .font_size = options.font_size,
@@ -464,7 +466,7 @@ bool cui_text_ellipsis_v2(cui_context *ui, cui_id id, cui_str text,
                                         .line_height = options.line_height,
                                         .alignment = options.alignment,
                                         .force_tail = line.length < text.length,
-                                        .rtl = cui_core_paragraph_rtl(line)};
+                                        .rtl = cui_core_paragraph_rtl(paragraph)};
     return cui_text_ellipsis_submit_painted(ui, id, text, label, options.paint, true);
 }
 

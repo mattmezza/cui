@@ -169,6 +169,70 @@ static void aligned_ellipsis(cui_context *ui) {
         assert(draw.commands[i].type != CUI_DRAW_TEXT);
     assert(cui_last_error(ui) == CUI_OK);
 }
+
+static void ellipsis_follows_paragraph_direction(cui_context *ui) {
+    const struct {
+        const char *text;
+        bool rtl;
+    } cases[] = {
+        {"123\xe2\x80\xa8"
+         "שלום",
+         true},
+        {"123\nשלום", false},
+        {"123\xe2\x80\xa9"
+         "שלום",
+         false},
+        {"123\xe2\x80\xa8\xe2\x81\xa7"
+         "שלום"
+         "\xe2\x81\xa9 notes",
+         false},
+        {"123\xe2\x80\xa8\xe2\x81\xa6"
+         "Memo"
+         "\xe2\x81\xa9 שלום",
+         true},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        for (size_t end = 0; end < 2; ++end) {
+            const cui_str text = cui_string(cases[i].text);
+            const cui_text_align align = end ? CUI_TEXT_ALIGN_END : CUI_TEXT_ALIGN_START;
+            assert(cui_begin_frame(ui, 220, 80, .016f));
+            assert(cui_text_ellipsis_v2(
+                ui, 2, text,
+                (cui_text_ellipsis_options_v2){.width = 180,
+                                               .font_size = 16,
+                                               .line_height = 26,
+                                               .alignment = align,
+                                               .paint.color = {20, 30, 40, 255}}));
+            const cui_draw_list draw = cui_end_frame(ui);
+            assert(cui_last_error(ui) == CUI_OK);
+            const cui_draw_command *number = NULL, *marker = NULL;
+            for (size_t j = 0; j < draw.count; ++j) {
+                const cui_draw_command *command = &draw.commands[j];
+                if (command->type == CUI_DRAW_TEXT && command->text.length == 3) {
+                    if (!memcmp(command->text.data, "123", 3))
+                        number = command;
+                    if (!memcmp(command->text.data, "…", 3))
+                        marker = command;
+                }
+            }
+            assert(number && marker);
+            const bool rtl = cases[i].rtl;
+            const cui_rect first = rtl ? marker->bounds : number->bounds;
+            const cui_rect last = rtl ? number->bounds : marker->bounds;
+            assert(fabsf(first.x + first.w - last.x) < .01f);
+            const cui_rect box = cui_bounds(ui, 2);
+            if (rtl != (end != 0))
+                assert(fabsf(last.x + last.w - box.x - box.w) < .01f);
+            else
+                assert(fabsf(first.x - box.x) < .01f);
+            size_t count;
+            const cui_semantic *semantic = cui_semantics(ui, &count);
+            assert(count == 1 && semantic[0].name.length == text.length);
+            assert(!memcmp(semantic[0].name.data, text.data, text.length));
+        }
+    }
+}
+
 static void clamped_paragraph(cui_context *ui) {
     const char *const examples[] = {
         "Ship the updated workspace guide with the original screenshots and release notes.",
@@ -337,6 +401,7 @@ int main(void) {
     missing_icons(ui);
     zero_ids(ui);
     aligned_ellipsis(ui);
+    ellipsis_follows_paragraph_direction(ui);
     clamped_paragraph(ui);
     button_three_lines(ui);
     cui_str label =

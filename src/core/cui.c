@@ -656,10 +656,10 @@ bool cui_core_paragraph_rtl(cui_str paragraph) {
     }
     return false;
 }
-bool cui_core_first_visual_line(cui_str text, cui_str *line) {
+bool cui_core_first_visual_line(cui_str text, cui_str *line, cui_str *first_paragraph) {
     if ((!text.data && text.length) || text.length > INT32_MAX)
         return false;
-    size_t end = text.length, offset = 0;
+    size_t end = text.length, paragraph_end = text.length, offset = 0;
     while (offset < text.length) {
         const size_t start = offset;
         uint32_t cp;
@@ -667,8 +667,12 @@ bool cui_core_first_visual_line(cui_str text, cui_str *line) {
             return false;
         if (end == text.length && cui_text_line_separator(cp))
             end = start;
+        if (first_paragraph && paragraph_end == text.length && cui_text_paragraph_separator(cp))
+            paragraph_end = start;
     }
     *line = (cui_str){text.data, end};
+    if (first_paragraph)
+        *first_paragraph = (cui_str){text.data, paragraph_end};
     return true;
 }
 bool cui_text_line_source_valid(cui_text_line_source source) {

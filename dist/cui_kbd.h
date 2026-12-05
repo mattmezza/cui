@@ -1825,8 +1825,9 @@ static inline bool cui_kbd_line_valid(cui_str text) {
 bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
-/* Validate all of the source and borrow only the bytes before its first break. */
-bool cui_core_first_visual_line(cui_str text, cui_str *line);
+/* Validate the whole string and borrow the first visual line and optional
+ * first bidi paragraph, without their closing separators. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line, cui_str *first_paragraph);
 bool cui_core_paragraph_rtl(cui_str paragraph);
 /* Find the next hard break and report whether this paragraph contains strong
  * RTL text or explicit bidi controls. The returned end excludes the break. */

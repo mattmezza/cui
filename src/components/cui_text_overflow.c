@@ -185,7 +185,7 @@ bool cui_text_ellipsis_passive_painted(cui_context *ui, cui_id id, cui_str text,
 bool cui_text_ellipsis_height(cui_context *ui, cui_str text, cui_text_ellipsis_options_v2 options,
                               float *height) {
     cui_str line;
-    if (!cui_core_first_visual_line(text, &line))
+    if (!cui_core_first_visual_line(text, &line, NULL))
         return false;
     if (!line.length && text.length)
         line = cui_string("…");
@@ -197,13 +197,13 @@ bool cui_text_ellipsis_height(cui_context *ui, cui_str text, cui_text_ellipsis_o
 
 bool cui_text_ellipsis_v2(cui_context *ui, cui_id id, cui_str text,
                           cui_text_ellipsis_options_v2 options) {
-    cui_str line;
+    cui_str line, paragraph;
     if (!ui || options.alignment < CUI_TEXT_ALIGN_LEFT || options.alignment > CUI_TEXT_ALIGN_END ||
         !isfinite(options.line_height) || options.line_height < 0 ||
         !cui_text_weight_number(options.style.weight) || !isfinite(options.style.letter_spacing) ||
         (options.style.letter_spacing != 0 &&
          !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING)) ||
-        !cui_core_first_visual_line(text, &line))
+        !cui_core_first_visual_line(text, &line, &paragraph))
         return false;
     const cui_ellipsis_payload label = {.options = {.width = options.width,
                                                     .font_size = options.font_size,
@@ -212,6 +212,6 @@ bool cui_text_ellipsis_v2(cui_context *ui, cui_id id, cui_str text,
                                         .line_height = options.line_height,
                                         .alignment = options.alignment,
                                         .force_tail = line.length < text.length,
-                                        .rtl = cui_core_paragraph_rtl(line)};
+                                        .rtl = cui_core_paragraph_rtl(paragraph)};
     return cui_text_ellipsis_submit_painted(ui, id, text, label, options.paint, true);
 }

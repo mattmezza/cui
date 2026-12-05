@@ -99,8 +99,23 @@ def main():
                     .map(i=>read(e.gallery_command_text(i),e.gallery_command_length(i))).join('');
             }'''
             full_paragraph = f"source => ({visible_paragraph})(source) === source"
+            rtl_preview = '123\u2028مراجعة المستند'
+            rtl_alignment = '''([x,y,w,h])=>{
+                const e=cuiGallery.exports,d=new TextDecoder(),runs=[];
+                for(let i=0;i<e.gallery_count();i++){
+                    if(e.gallery_command(i,0)!==2)continue;
+                    const top=e.gallery_command(i,2);
+                    if(top<y||top>=y+h)continue;
+                    runs.push({value:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                        e.gallery_command_length(i))),x:e.gallery_command(i,1),w:e.gallery_command(i,3)});
+                }
+                const digits=runs.find(run=>run.value==='123'),marker=runs.find(run=>run.value==='…');
+                return digits&&marker&&Math.abs(digits.x+digits.w-x-w)<.1
+                    && Math.abs(marker.x+marker.w-digits.x)<.1;
+            }'''
             wait_text(filename)
             page.wait_for_function(full_paragraph, arg=summary)
+            assert page.evaluate(rtl_alignment, semantic(rtl_preview)['b'])
             assert semantic(summary)['b'][3] == 48
             assert semantic(filename)['b'][3] == 24
             snippet = page.locator('#snippet').text_content()
@@ -111,12 +126,13 @@ def main():
                 return Array.from({length:e.gallery_count()},(_,i)=>i)
                     .filter(i=>e.gallery_command(i,0)===2)
                     .filter(i=>d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
-                        e.gallery_command_length(i)))==='…').length===2;}''')
+                        e.gallery_command_length(i)))==='…').length===3;}''')
             visible = page.evaluate(visible_paragraph, summary)
             assert 0 < len(visible) < len(summary) and summary.startswith(visible), visible
             assert semantic(summary)['b'][3] == 48
             assert filename not in text()
             assert semantic(filename)['b'][3] == 24
+            assert page.evaluate(rtl_alignment, semantic(rtl_preview)['b'])
             page.set_viewport_size(wide)
             wait_text(filename)
             page.wait_for_function(full_paragraph, arg=summary)

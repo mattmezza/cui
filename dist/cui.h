@@ -2443,8 +2443,9 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
-/* Validate all of the source and borrow only the bytes before its first break. */
-bool cui_core_first_visual_line(cui_str text, cui_str *line);
+/* Validate the whole string and borrow the first visual line and optional
+ * first bidi paragraph, without their closing separators. */
+bool cui_core_first_visual_line(cui_str text, cui_str *line, cui_str *first_paragraph);
 bool cui_core_paragraph_rtl(cui_str paragraph);
 /* Find the next hard break and report whether this paragraph contains strong
  * RTL text or explicit bidi controls. The returned end excludes the break. */
@@ -10149,10 +10150,10 @@ bool cui_core_paragraph_rtl(cui_str paragraph) {
     }
     return false;
 }
-bool cui_core_first_visual_line(cui_str text, cui_str *line) {
+bool cui_core_first_visual_line(cui_str text, cui_str *line, cui_str *first_paragraph) {
     if ((!text.data && text.length) || text.length > INT32_MAX)
         return false;
-    size_t end = text.length, offset = 0;
+    size_t end = text.length, paragraph_end = text.length, offset = 0;
     while (offset < text.length) {
         const size_t start = offset;
         uint32_t cp;
@@ -10160,8 +10161,12 @@ bool cui_core_first_visual_line(cui_str text, cui_str *line) {
             return false;
         if (end == text.length && cui_text_line_separator(cp))
             end = start;
+        if (first_paragraph && paragraph_end == text.length && cui_text_paragraph_separator(cp))
+            paragraph_end = start;
     }
     *line = (cui_str){text.data, end};
+    if (first_paragraph)
+        *first_paragraph = (cui_str){text.data, paragraph_end};
     return true;
 }
 bool cui_text_line_source_valid(cui_text_line_source source) {

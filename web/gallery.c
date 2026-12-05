@@ -7791,6 +7791,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                          .line_height = 24,
                                          .paint.color = t.text,
                                          .max_lines = 2});
+            cui_text(ui, cui_string("Right-to-left preview"), 12, t.muted);
+            (void)cui_text_ellipsis_v2(
+                ui, cui_id_from(ui, "label-rtl-preview"),
+                cui_string("123\xe2\x80\xa8"
+                           "مراجعة المستند"),
+                (cui_text_ellipsis_options_v2){.width = preview_width,
+                                               .font_size = 16,
+                                               .line_height = 24,
+                                               .alignment = CUI_TEXT_ALIGN_START,
+                                               .paint.color = t.text});
         }
         break;
     }

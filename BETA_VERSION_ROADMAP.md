@@ -1725,7 +1725,11 @@ subsets keep their compatibility checks and documented limitations.
    [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) ·
    [Frame timings](docs/PERFORMANCE.md#shaped-text-in-the-wasm-gallery)
    Single-line Label ellipsis uses the current width and preserves the full
-   accessible name in immediate and retained C. Wrapping previews also support
+   accessible name in immediate and retained C. A preview with U+2028 follows
+   the first paragraph's direction for alignment and marker placement.
+   Headless C checks paragraph separators and directional isolates.
+   The WASM Label preview shows a right-to-left paragraph that starts with
+   digits. Wrapping previews also support
    a line limit at a definite width and put the marker on the last visible row.
    [Label guide](docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines)
    Retained Carousel, VirtualList and Resizable Item captions share the

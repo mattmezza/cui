@@ -1123,7 +1123,8 @@ Wrapped rows keep the validated paragraph and original byte offsets. See
 `docs/UNICODE_WRAP.md` for the Canvas scope.
 Use `cui_text_ellipsis_v2` in immediate C or `CUI_BRIDGE_LABEL_ELLIPSIS_V1`
 with a fixed or growing retained C Label for a one-line preview. The marker
-sits at the reading end and the full text stays in the accessible name. See
+sits at the first paragraph's reading end, even across U+2028. The full text
+stays in the accessible name. See
 `docs/LABEL.md#shorten-a-label-to-one-line`. Use `cui_text_clamp` or
 `cui_bridge_label_configure_layout_v2` to keep up to 64 wrapped lines at a
 definite width. See `docs/LABEL.md#limit-a-wrapping-label-to-a-few-lines`.

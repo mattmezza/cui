@@ -216,10 +216,14 @@ const cui_text_ellipsis_options_v2 preview = {
 Use a positive fixed width or `-1` to grow into the available space. A zero
 line height uses the font's measurement. The first hard line uses the
 current width. Additional hard lines or horizontal overflow add a marker at
-the first line's reading end. The prefix ends at a grapheme boundary. The
-prefix and marker are shaped as separate runs. If the marker alone exceeds
+the preview's reading end. Start, End and the marker placement follow the
+first paragraph's direction. U+2028 starts a new visual line in the same
+paragraph, so an opening line of digits can inherit the direction of text
+that follows. A paragraph break resets direction. The prefix ends at a
+grapheme boundary. The prefix and marker shape separately. If the marker alone exceeds
 the width, the line stays blank. The component copies the full UTF-8
 accessible name along with the painted line and any gradient stops.
+[Unicode paragraph direction](https://www.unicode.org/reports/tr9/tr9-51.html#P2)
 
 In retained C, configure a growing or fixed Label and choose the same
 alignment. Ellipsis reserves a single line in a definite Column. It clips

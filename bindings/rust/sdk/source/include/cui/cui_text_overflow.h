@@ -32,9 +32,10 @@ typedef struct {
     cui_text_paint paint;
 } cui_text_ellipsis_options_v2;
 /* An aligned single-line preview of strict UTF-8. More lines or width overflow
- * add an ellipsis at the first line's reading end. The full text is copied as
- * the accessible name. Start and End follow the first line's first strong
- * direction outside isolates. The prefix and marker are shaped separately.
+ * add an ellipsis at the reading end of the preview. The full text is copied
+ * as the accessible name. Start, End and marker placement follow the first
+ * paragraph's first strong direction outside isolates. U+2028 starts a new
+ * visual line within that paragraph. The prefix and marker shape separately.
  * A linear gradient covers the complete displayed advance, including the marker.
  * If there is no room for a required marker, the line is left blank. */
 bool cui_text_ellipsis_v2(cui_context *, cui_id, cui_str, cui_text_ellipsis_options_v2);

@@ -1402,6 +1402,13 @@ cui_end_box(ui);
                                   .line_height = 24, .alignment = CUI_TEXT_ALIGN_START,
                                   .paint.color = theme.text});
 
+/* U+2028 starts another line in the same right-to-left paragraph. */
+(void)cui_text_ellipsis_v2(ui, cui_id_from(ui, "rtl-preview"),
+    cui_string("123\\xe2\\x80\\xa8" "مراجعة المستند"),
+    (cui_text_ellipsis_options_v2){.width = 240, .font_size = 16,
+                                  .line_height = 24, .alignment = CUI_TEXT_ALIGN_START,
+                                  .paint.color = theme.text});
+
 (void)cui_text_clamp(ui, cui_id_from(ui, "summary"),
     cui_string("Review workspace settings, verify shared access, and ask the team "
                "to approve the release notes."),
@@ -2017,7 +2024,7 @@ function render(){
  if(selected.name==='Badge'&&badgeLayout.value==='2')
   height=Math.max(260,48+2*designHeights[designScale]);
  if(selected.name==='Label')
-  height=width>=320?360:width>=188?480:524;
+  height=width>=320?416:width>=188?536:580;
  if(selected.name==='Skeleton'&&skeletonLayout.value!=='0')
   height=Math.max(height,48+14*Number(skeletonRem.value));
  if(selected.name==='Tabs'&&$('tabs-mode').value==='2')

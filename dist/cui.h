@@ -2419,6 +2419,7 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 #include <math.h>
 
 /* Apply the explicit fields of a validated typography scope. */
+bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
 /* Validate all of the source and borrow only the bytes before its first break. */
@@ -13504,19 +13505,24 @@ cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 resolved,
         resolved.line_height = o.line_height;
     return resolved;
 }
-bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
+bool cui_core_text_defaults_valid(const cui_context *ui, cui_text_defaults_v2 o) {
     const uint32_t known = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_COLOR |
                            CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT |
                            CUI_TEXT_DEFAULT_ITALIC | CUI_TEXT_DEFAULT_MONOSPACE |
                            CUI_TEXT_DEFAULT_LETTER_SPACING | CUI_TEXT_DEFAULT_LINE_HEIGHT;
-    if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) || (o.fields & ~known) ||
-        ((o.fields & CUI_TEXT_DEFAULT_FONT_SIZE) && !(o.font_size >= 0 && o.font_size <= 4096)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) &&
-         !(o.line_height >= 0 && o.line_height <= 65535)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_WEIGHT) &&
-         (o.style.weight < CUI_TEXT_WEIGHT_NORMAL || o.style.weight >= CUI_TEXT_WEIGHT_COUNT)) ||
-        ((o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) &&
-         (!isfinite(o.style.letter_spacing) || !cui_core_tracking_supported(ui, o.style))))
+    return !(o.fields & ~known) &&
+           (!(o.fields & CUI_TEXT_DEFAULT_FONT_SIZE) ||
+            (o.font_size >= 0 && o.font_size <= 4096)) &&
+           (!(o.fields & CUI_TEXT_DEFAULT_LINE_HEIGHT) ||
+            (o.line_height >= 0 && o.line_height <= 65535)) &&
+           (!(o.fields & CUI_TEXT_DEFAULT_WEIGHT) ||
+            (o.style.weight >= CUI_TEXT_WEIGHT_NORMAL && o.style.weight < CUI_TEXT_WEIGHT_COUNT)) &&
+           (!(o.fields & CUI_TEXT_DEFAULT_LETTER_SPACING) ||
+            (isfinite(o.style.letter_spacing) && cui_core_tracking_supported(ui, o.style)));
+}
+bool cui_set_text_defaults_v2(cui_context *ui, cui_text_defaults_v2 o) {
+    if (!cui_core_mutation(ui) || !cui_core_text_defaults_available(ui) ||
+        !cui_core_text_defaults_valid(ui, o))
         return false;
     ui->text_defaults[ui->depth - 1] =
         cui_core_merge_text_defaults(cui_core_parent_text_defaults(ui), o);

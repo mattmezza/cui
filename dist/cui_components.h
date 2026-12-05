@@ -1184,6 +1184,7 @@ const cui_core_text_input_row *cui_core_text_input_rows(cui_context *, size_t *c
 #include <math.h>
 
 /* Apply the explicit fields of a validated typography scope. */
+bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
 /* Validate all of the source and borrow only the bytes before its first break. */

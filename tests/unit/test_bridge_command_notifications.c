@@ -466,6 +466,68 @@ static void inherited_text_defaults(void) {
     cui_bridge_destroy(p.app);
 }
 
+static void independent_text_roles(void) {
+    palette p = create(16);
+    focus_query(&p);
+    const cui_id search = cui_command_input_id(p.app->nodes[p.command.slot].id);
+    const uint32_t result_part = CUI_BRIDGE_COMMAND_TYPOGRAPHY_RESULT_V1;
+    const uint32_t search_part = CUI_BRIDGE_COMMAND_TYPOGRAPHY_SEARCH_V1;
+    const uint32_t empty_part = CUI_BRIDGE_COMMAND_TYPOGRAPHY_EMPTY_V1;
+    const uint32_t metrics =
+        CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT;
+    cui_bridge_text_defaults_v2 style = {.struct_size = sizeof style,
+                                         .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                                         .fields = metrics,
+                                         .font_size = 23,
+                                         .line_height = 37};
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, result_part, &style) ==
+           CUI_BRIDGE_OK);
+    style.font_size = 19;
+    style.line_height = 28;
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, search_part, &style) ==
+           CUI_BRIDGE_OK);
+    style.font_size = 21;
+    style.line_height = 36;
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, empty_part, &style) ==
+           CUI_BRIDGE_OK);
+    style.font_size = NAN;
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, result_part, &style) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_set_typography_v1(p.app, p.first, search_part, NULL) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, UINT32_MAX, NULL) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text("Open")->font_size == 23 && painted_text("Open")->bounds.h == 37);
+    assert(painted_text("Type a command or search...")->font_size == 19);
+    assert(cui_focused(p.app->ui) == search);
+    empty(&p);
+
+    assert(cui_bridge_queue_text(p.app, "missing") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    const cui_draw_command *message = painted_text("No results found.");
+    assert(message && message->font_size == 21 && message->bounds.h == 36);
+    assert(painted_text("missing")->font_size == 19);
+    const cui_bridge_notification_v1 change = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "missing");
+    assert(change.payload.command.reason == CUI_BRIDGE_COMMAND_QUERY_V1);
+    assert(cui_focused(p.app->ui) == search);
+    empty(&p);
+
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, empty_part, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, search_part, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_command_set_typography_v1(p.app, p.command, result_part, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(!p.app->nodes[p.command.slot].command_typography);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text("No results found.")->font_size == 14);
+    assert(painted_text("missing")->font_size == 14);
+    assert(cui_focused(p.app->ui) == search);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
 static bool paint_clipped_to(const cui_draw_command *text, cui_bridge_rect bounds) {
     size_t depth = 0, clip_depth = 0;
     for (size_t i = 0; i < submitted.count; i++) {
@@ -2318,6 +2380,7 @@ int main(void) {
     two_palettes_keep_independent_layout_and_events();
     grouped_user_events_and_layout();
     inherited_text_defaults();
+    independent_text_roles();
     flat_item_content_preserves_legacy_click();
     custom_item_content();
     grouped_capacity();

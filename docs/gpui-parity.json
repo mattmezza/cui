@@ -14397,6 +14397,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "independent built-in text roles",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_command.c",
+            "tests/unit/test_bridge_command_notifications.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/COMMAND.md#style-the-palettes-text-roles-separately"
+          ],
+          "scope": "Immediate and retained C style Search, Result, Group and Empty independently. Each role resolves the same metrics for layout and paint. Headless checks cover inheritance and reset, copied overrides, resize, typed input and activation. The WASM palette demonstrates separate styles with copyable C. Custom content and shortcut hints keep their existing typography."
+        },
+        {
           "name": "responsive retained palette slots",
           "status": "tested",
           "evidence": [

@@ -174,6 +174,7 @@ typedef struct {
     const cui_state_background_snapshot *frame_backgrounds, *search_backgrounds,
         *result_backgrounds;
     const cui_text_paint *result_text[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
+    const cui_command_typography_v1 *typography;
     cui_command_row_style_fn style_result;
     cui_command_row_paint_fn paint_result;
     cui_command_slot_render_fn render_slot;
@@ -1750,6 +1751,7 @@ typedef struct {
     const cui_state_background_snapshot *frame_backgrounds, *search_backgrounds,
         *result_backgrounds;
     const cui_text_paint *result_text[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
+    const cui_command_typography_v1 *typography;
     cui_command_row_style_fn style_result;
     cui_command_row_paint_fn paint_result;
     cui_command_slot_render_fn render_slot;
@@ -1851,6 +1853,7 @@ size_t *cui_core_text_input_line_buffer(cui_context *, cui_id owner, cui_str, si
 #include <math.h>
 
 /* Apply the explicit fields of a validated typography scope. */
+bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
 /* Validate all of the source and borrow only the bytes before its first break. */
@@ -2581,10 +2584,30 @@ static void cui_command_link_active_option(cui_context *ui, cui_id owner, cui_id
     }
 }
 typedef struct {
-    float font, line_height, heading_font, heading_line_height;
-    cui_text_style style;
-    bool scoped_geometry;
-} cui_command_typography;
+    cui_control_label_type text;
+    cui_color color;
+    bool scoped_geometry, custom_color;
+} cui_command_type;
+
+static cui_command_type cui_command_resolve_type(cui_context *ui, cui_text_defaults_v2 inherited,
+                                                 const cui_command_typography_v1 *typography,
+                                                 cui_command_text_part_v1 part, float density) {
+    const cui_text_defaults_v2 override =
+        typography ? typography->parts[part] : (cui_text_defaults_v2){0};
+    const cui_text_defaults_v2 defaults = cui_core_merge_text_defaults(inherited, override);
+    const bool secondary = part == CUI_COMMAND_TEXT_GROUP_V1 || part == CUI_COMMAND_TEXT_EMPTY_V1;
+    const bool heading = part == CUI_COMMAND_TEXT_GROUP_V1;
+    const uint32_t tint = secondary ? override.fields : defaults.fields;
+    return (cui_command_type){
+        .text = cui_control_label_typography(ui, defaults, (heading ? 12 : 14) * density,
+                                             (heading ? 16 : 20) * density, true),
+        .color = defaults.color,
+        .scoped_geometry =
+            defaults.font_size > 0 ||
+            (defaults.fields & ~(CUI_TEXT_DEFAULT_COLOR | CUI_TEXT_DEFAULT_FONT_SIZE)),
+        .custom_color = (tint & CUI_TEXT_DEFAULT_COLOR) != 0,
+    };
+}
 
 static void cui_command_fit_label(cui_context *ui, cui_id id, cui_str text, float font,
                                   float line_height, float content_height, cui_text_style style,
@@ -2608,8 +2631,8 @@ static void cui_command_fit_label(cui_context *ui, cui_id id, cui_str text, floa
 }
 
 static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float content,
-                                 cui_command_typography type, float density, float *out,
-                                 bool *custom_measure) {
+                                 cui_command_type result, cui_command_type group, float density,
+                                 float *out, bool *custom_measure) {
     *custom_measure = false;
     float total = 4 * density;
     for (size_t i = 0; i < s->row_count; ++i) {
@@ -2618,18 +2641,19 @@ static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float co
         if (r->kind == CUI_COMMAND_ROW_SEPARATOR) {
             h = 9 * density;
         } else if (r->kind == CUI_COMMAND_ROW_HEADING) {
-            float line = type.heading_line_height;
-            if (type.scoped_geometry)
+            float line = group.text.line_height;
+            if (group.scoped_geometry)
                 line = fmaxf(
                     line,
-                    cui_measure_text_ex(ui, r->heading, type.heading_font, type.style).height);
+                    cui_measure_text_ex(ui, r->heading, group.text.size, group.text.style).height);
             h = line + 12 * density;
         } else if (r->item->measure) {
             *custom_measure = true;
-            h = r->item->measure(content, type.font, r->item->content_user);
+            h = r->item->measure(content, result.text.size, r->item->content_user);
         } else {
-            float measured = cui_measure_text_ex(ui, r->item->label, type.font, type.style).height;
-            h = fmaxf(type.line_height, measured) + 12 * density;
+            float measured =
+                cui_measure_text_ex(ui, r->item->label, result.text.size, result.text.style).height;
+            h = fmaxf(result.text.line_height, measured) + 12 * density;
         }
         if (!isfinite(h) || h <= 0 || h > 1000000)
             return false;
@@ -2757,20 +2781,14 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     if (!isfinite(density) || density <= 0)
         return false;
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
-    const bool inherited_size = defaults.font_size > 0;
-    const bool inherited_color = (defaults.fields & CUI_TEXT_DEFAULT_COLOR) != 0;
-    cui_command_typography type = {
-        .font = inherited_size ? defaults.font_size : 14 * density,
-        .heading_font = inherited_size ? defaults.font_size : 12 * density,
-        .style = defaults.style,
-        .scoped_geometry = inherited_size || (defaults.fields & ~(CUI_TEXT_DEFAULT_COLOR |
-                                                                  CUI_TEXT_DEFAULT_FONT_SIZE))};
-    type.line_height =
-        cui_text_default_line_height(ui, defaults, type.font, type.style,
-                                     inherited_size ? type.font * (20.0f / 14) : 20 * density);
-    type.heading_line_height = cui_text_default_line_height(
-        ui, defaults, type.heading_font, type.style,
-        inherited_size ? type.heading_font * (16.0f / 12) : 16 * density);
+    const cui_command_type query_type = cui_command_resolve_type(
+        ui, defaults, policy.typography, CUI_COMMAND_TEXT_SEARCH_V1, density);
+    const cui_command_type result_type = cui_command_resolve_type(
+        ui, defaults, policy.typography, CUI_COMMAND_TEXT_RESULT_V1, density);
+    const cui_command_type group_type = cui_command_resolve_type(
+        ui, defaults, policy.typography, CUI_COMMAND_TEXT_GROUP_V1, density);
+    const cui_command_type empty_type = cui_command_resolve_type(
+        ui, defaults, policy.typography, CUI_COMMAND_TEXT_EMPTY_V1, density);
     const cui_input_options query_options = {
         .width = -1,
         .placeholder =
@@ -2781,19 +2799,18 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         .delegate_up_down = true,
         .custom_padding = true,
         .hide_focus_ring = true};
-    cui_input_presentation query = {.style = type.style,
-                                    .foreground = inherited_color ? defaults.color : t->text};
+    cui_input_presentation query = {.style = query_type.text.style,
+                                    .foreground =
+                                        query_type.custom_color ? query_type.color : t->text};
     if (o.searchable) {
         if (!cui_input_measure(query_options, t->font_size, &query.metrics))
             return false;
-        query.metrics.font_size = type.font;
-        query.metrics.line_height = type.line_height;
-        query.metrics.height = fmaxf(query.metrics.height, type.line_height + 12 * density);
+        query.metrics.font_size = query_type.text.size;
+        query.metrics.line_height = query_type.text.line_height;
+        query.metrics.height =
+            fmaxf(query.metrics.height, query_type.text.line_height + 12 * density);
     }
     float inset = truncf(4 * density);
-    float empty_height = fmaxf(76 * density, type.line_height + 2 * inset);
-    if (policy.empty_slot_height > 0)
-        empty_height = fmaxf(empty_height, policy.empty_slot_height + 2 * inset);
     cui_box frame = {.width = o.width,
                      .padding = o.bordered ? 1 : 0,
                      .inert = o.disabled,
@@ -2828,9 +2845,26 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                  .disabled = o.disabled};
     float content =
         fmaxf(0, cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width - 2 * inset);
+    const cui_str empty_message =
+        o.empty_message.length ? o.empty_message : cui_string("No results found.");
+    const float empty_line_height = empty_type.scoped_geometry ? empty_type.text.line_height : 0;
+    float empty_height = fmaxf(76 * density, empty_type.text.line_height + 2 * inset);
+    if (policy.empty_slot_height > 0)
+        empty_height = fmaxf(empty_height, policy.empty_slot_height + 2 * inset);
+    const bool fit_empty_text = policy.typography &&
+                                policy.typography->parts[CUI_COMMAND_TEXT_EMPTY_V1].fields &&
+                                !o.empty && !policy.empty_slot;
+    if (fit_empty_text && content > 0) {
+        float wrapped;
+        if (cui_core_measure_wrapped_text_height(ui, empty_message, empty_type.text.size,
+                                                 empty_line_height, empty_type.text.style, content,
+                                                 &wrapped))
+            empty_height = fmaxf(empty_height, wrapped + 2 * inset);
+    }
     float total;
     bool custom_measure;
-    if (!cui_command_geometry(ui, s, content, type, density, &total, &custom_measure))
+    if (!cui_command_geometry(ui, s, content, result_type, group_type, density, &total,
+                              &custom_measure))
         return false;
     float viewport = s->row_count ? fminf(total, o.max_height)
                      : s->loading ? 8 * density
@@ -2932,7 +2966,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             }
             s->query_hash = cui_command_hash(q);
             cui_invalidate(ui);
-            if (!cui_command_geometry(ui, s, content, type, density, &total, &custom_measure)) {
+            if (!cui_command_geometry(ui, s, content, result_type, group_type, density, &total,
+                                      &custom_measure)) {
                 cui_end_box(ui);
                 cui_end_focus_scope(ui);
                 return false;
@@ -2996,9 +3031,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             } else if (o.empty)
                 o.empty(ui, t, s, o.empty_user);
             else
-                cui_text_ex(
-                    ui, o.empty_message.length ? o.empty_message : cui_string("No results found."),
-                    type.font, t->muted, type.scoped_geometry ? type.line_height : 0, type.style);
+                cui_text_ex(ui, empty_message, empty_type.text.size,
+                            empty_type.custom_color ? empty_type.color : t->muted,
+                            empty_line_height, empty_type.text.style);
             cui_end_box(ui);
         }
         float gutter_remainder = 0, row_width = -1;
@@ -3098,14 +3133,15 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 ui, 0,
                 (cui_box){
                     .width = -1, .row = true, .gap = 8 * density, .align_y = CUI_ALIGN_CENTER});
-            cui_color color = selected                         ? t->accent_foreground
-                              : r->item && r->item->disabled   ? t->muted
-                              : !o.disabled && inherited_color ? defaults.color
-                                                               : t->popover_foreground;
+            cui_color color = selected                                  ? t->accent_foreground
+                              : r->item && r->item->disabled            ? t->muted
+                              : !o.disabled && result_type.custom_color ? result_type.color
+                                                                        : t->popover_foreground;
             if (r->kind == CUI_COMMAND_ROW_HEADING)
                 cui_command_fit_label(ui, cui_command_part_id(id, 16 + i), r->heading,
-                                      type.heading_font, type.heading_line_height,
-                                      r->height - 12 * density, type.style, t->muted, NULL);
+                                      group_type.text.size, group_type.text.line_height,
+                                      r->height - 12 * density, group_type.text.style,
+                                      group_type.custom_color ? group_type.color : t->muted, NULL);
             else if (r->item->content)
                 r->item->content(ui, t, s, r->item->content_user);
             else {
@@ -3116,8 +3152,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                     o.disabled || r->item->disabled ? CUI_COMMAND_RESULT_TEXT_DISABLED
                     : selected                      ? CUI_COMMAND_RESULT_TEXT_SELECTED
                                                     : CUI_COMMAND_RESULT_TEXT_NORMAL;
-                cui_command_fit_label(ui, cui_command_part_id(row, 8), r->item->label, type.font,
-                                      type.line_height, r->height - 12 * density, type.style, color,
+                cui_command_fit_label(ui, cui_command_part_id(row, 8), r->item->label,
+                                      result_type.text.size, result_type.text.line_height,
+                                      r->height - 12 * density, result_type.text.style, color,
                                       policy.result_text[phase]);
             }
             if (r->item) {
@@ -3176,7 +3213,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     const bool mounted_slots =
         policy.render_slot && (policy.header_slot || policy.footer_slot ||
                                (list_open && !s->row_count && !s->loading && policy.empty_slot));
-    if (unresolved_width && (custom_measure || mounted_slots)) {
+    const bool mounted_empty_text = fit_empty_text && list_open && !s->row_count && !s->loading;
+    if (unresolved_width && (custom_measure || mounted_slots || mounted_empty_text)) {
         const cui_command_width_watch watch = {.palette = id,
                                                .width = width,
                                                .fallback_width = fallback_width,
@@ -3351,13 +3389,27 @@ static cui_command_event_result cui_command_render_surfaces(
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v2 *host,
     const cui_command_surfaces_v1 *surfaces, const cui_text_paint *const *result_text,
-    cui_command_surface_status_v1 *status, unsigned *text_status) {
+    cui_command_surface_status_v1 *status, unsigned *text_status,
+    const cui_command_typography_v1 *typography, unsigned *typography_status) {
+    cui_command_typography_v1 type = {0};
+    unsigned rejected_type = 0;
+    if (typography) {
+        for (unsigned i = 0; i < CUI_COMMAND_TEXT_PART_COUNT_V1; ++i) {
+            const cui_text_defaults_v2 part = typography->parts[i];
+            if (cui_core_text_defaults_valid(ui, part))
+                type.parts[i] = part;
+            else
+                rejected_type |= 1u << i;
+        }
+    }
+    if (typography_status)
+        *typography_status = rejected_type;
     const cui_command_surfaces_v1 copy = surfaces ? *surfaces : (cui_command_surfaces_v1){0};
     cui_command_surface_status_v1 rejected = {0};
     cui_state_background_snapshot frame, search, result;
     cui_text_paint text_paints[CUI_COMMAND_RESULT_TEXT_DISABLED + 1];
     cui_text_gradient_stop text_stops[CUI_COMMAND_RESULT_TEXT_DISABLED + 1][8];
-    cui_command_render_policy policy = {0};
+    cui_command_render_policy policy = {.typography = typography ? &type : NULL};
     const cui_command_part_style_v1 *parts[] = {&copy.frame, &copy.search, &copy.result};
     const cui_command_part_style_v1 **targets[] = {&policy.frame_style, &policy.search_style,
                                                    &policy.result_style};
@@ -3410,7 +3462,24 @@ cui_command_event_result cui_command_with_surfaces_v1(
     cui_command_event_handler handler, const cui_command_action_host_v2 *host,
     const cui_command_surfaces_v1 *surfaces, cui_command_surface_status_v1 *status) {
     return cui_command_render_surfaces(ui, id, theme, state, entries, count, options, handler, host,
-                                       surfaces, NULL, status, NULL);
+                                       surfaces, NULL, status, NULL, NULL, NULL);
+}
+
+static cui_command_event_result cui_command_render_surface_paint(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host,
+    const cui_command_surfaces_v2 *surfaces, cui_command_surface_status_v2 *status,
+    const cui_command_typography_v1 *typography, unsigned *typography_status) {
+    const cui_text_paint *text[] = {
+        [CUI_COMMAND_RESULT_TEXT_NORMAL] = surfaces ? surfaces->result_text : NULL,
+        [CUI_COMMAND_RESULT_TEXT_SELECTED] = surfaces ? surfaces->result_selected_text : NULL,
+        [CUI_COMMAND_RESULT_TEXT_DISABLED] = surfaces ? surfaces->result_disabled_text : NULL,
+    };
+    return cui_command_render_surfaces(
+        ui, id, theme, state, entries, count, options, handler, host,
+        surfaces ? &surfaces->surfaces : NULL, text, status ? &status->surfaces : NULL,
+        status ? &status->rejected_text_phases : NULL, typography, typography_status);
 }
 
 cui_command_event_result cui_command_with_surfaces_v2(
@@ -3418,15 +3487,19 @@ cui_command_event_result cui_command_with_surfaces_v2(
     const cui_command_entry *entries, size_t count, cui_command_options options,
     cui_command_event_handler handler, const cui_command_action_host_v2 *host,
     const cui_command_surfaces_v2 *surfaces, cui_command_surface_status_v2 *status) {
-    const cui_text_paint *text[] = {
-        [CUI_COMMAND_RESULT_TEXT_NORMAL] = surfaces ? surfaces->result_text : NULL,
-        [CUI_COMMAND_RESULT_TEXT_SELECTED] = surfaces ? surfaces->result_selected_text : NULL,
-        [CUI_COMMAND_RESULT_TEXT_DISABLED] = surfaces ? surfaces->result_disabled_text : NULL,
-    };
-    return cui_command_render_surfaces(ui, id, theme, state, entries, count, options, handler, host,
-                                       surfaces ? &surfaces->surfaces : NULL, text,
-                                       status ? &status->surfaces : NULL,
-                                       status ? &status->rejected_text_phases : NULL);
+    return cui_command_render_surface_paint(ui, id, theme, state, entries, count, options, handler,
+                                            host, surfaces, status, NULL, NULL);
+}
+
+cui_command_event_result cui_command_with_surfaces_v3(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_command_state *state,
+    const cui_command_entry *entries, size_t count, cui_command_options options,
+    cui_command_event_handler handler, const cui_command_action_host_v2 *host,
+    const cui_command_surfaces_v3 *surfaces, cui_command_surface_status_v3 *status) {
+    return cui_command_render_surface_paint(
+        ui, id, theme, state, entries, count, options, handler, host,
+        surfaces ? &surfaces->surfaces : NULL, status ? &status->surfaces : NULL,
+        surfaces ? &surfaces->typography : NULL, status ? &status->rejected_text_parts : NULL);
 }
 
 #endif

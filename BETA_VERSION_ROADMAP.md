@@ -158,9 +158,12 @@ Chart axis fitting and Plot category axes. See the remaining C work below.
   [Sidebar account actions](docs/SIDEBAR.md#pair-a-primary-account-action-with-a-menu)
   Finish known workspace composition gaps. Command Header, Footer and Empty
   reflow on a follow-up redraw when an intrinsic sibling determines the width.
-  A definite width reflows on the same frame. General intrinsic layout and
-  granular Command typography remain in the layout milestone.
-  [Command slot reflow](docs/COMMAND.md#fit-a-document-inside-a-slot)
+  A definite width reflows on the same frame. General intrinsic layout remains
+  in the layout milestone. Immediate and retained C independently style the
+  built-in search, result, group heading and empty text. Headless tests check
+  reflow, focus and event delivery, and the WASM preview shows the four roles.
+  [Command slot reflow](docs/COMMAND.md#fit-a-document-inside-a-slot) ·
+  [Command typography](docs/COMMAND.md#style-the-palettes-text-roles-separately)
   Keyed DataTable cells now mount DatePicker,
   DateTimePicker and palette ColorPicker with ordinary value and lifecycle
   notices. [Calendar cell guide](docs/BRIDGE_COMPONENTS.md#schedule-a-date-in-a-keyed-datatable-cell)

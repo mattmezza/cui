@@ -530,12 +530,12 @@ def command_scoped_text(audit, touch):
     audit.configure('command-large-text', True)
     if not touch:
         snippet = page.locator('#snippet').inner_text()
-        assert 'cui_set_text_defaults_v2' in snippet
+        assert 'cui_command_with_surfaces_v3' in snippet
         compile_usage(snippet)
     row = audit.target('Open file', 14)
     field = audit.target('Command palette', 6)['f']
     assert row['f'][3] == before[3] and row['f'][4] > before[4] * 1.35, (before, row)
-    assert field[4] > input_before[4] * 1.35, (input_before, field)
+    assert field[4] > input_before[4], (input_before, field)
     typography = page.evaluate('''() => {
         const e=cuiGallery.exports,d=new TextDecoder(),out={};
         for(let i=0;i<e.gallery_count();i++){
@@ -548,8 +548,11 @@ def command_scoped_text(audit, touch):
         }
         return out;
     }''')
-    for part in ('Open file', 'Workspace', 'Type a command or search...'):
-        assert typography.get(part) == [24, 36, 2, 2], (part, typography)
+    assert typography == {
+        'Open file': [24, 36, 2, 2],
+        'Workspace': [15, 24, 0, 3],
+        'Type a command or search...': [18, 29, 0, 0],
+    }, typography
     assert page.evaluate(stats) == confirms
     point = audit.point(row, rx=.75, ry=.86)
     if touch:
@@ -594,6 +597,18 @@ def command_scoped_text(audit, touch):
     else:
         assert displayed == long_name, fitted
     assert page.evaluate(stats) == confirms + 1
+    page.keyboard.type(' nonexistent')
+    page.wait_for_function('''() => {
+        const e=cuiGallery.exports,d=new TextDecoder();
+        if(e.gallery_command_palette_stats(1)!==0)return false;
+        for(let i=0;i<e.gallery_count();i++){
+            if(e.gallery_command(i,0)!==2 || e.gallery_command(i,11)!==18 ||
+               e.gallery_command_family(i)!==2 || e.gallery_command(i,23)!==1)continue;
+            if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                       e.gallery_command_length(i))).includes('No results'))return true;
+        }
+        return false;
+    }''')
     page.keyboard.press('Escape')
     page.locator('#accessible').get_by_role('option', name='Open file', exact=True).wait_for(
         state='attached')

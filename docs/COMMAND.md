@@ -337,12 +337,81 @@ bool draw_large_palette(cui_context *ui, cui_id palette_id, const cui_theme *the
 ```
 <!-- command-text-defaults-example-end -->
 
-Pick **Large serif text** in the gallery to see these settings on a palette.
 Use a family ID registered by your host. Nonzero letter spacing requires
 a capable font provider. Use `cui_bridge_set_text_defaults_v2` on a retained C
 Row or Column for the same typography. The language builders expose size and
 foreground.
 [Text defaults guide](TYPOGRAPHY.md#share-defaults-in-a-retained-ui)
+
+### Style the palette's text roles separately
+
+Use **Custom typography** in the gallery to compare the search field, result
+titles, group headings and empty message. Each role inherits the enclosing
+box's typography and can override individual fields. The search caret and
+hit testing use the Search style. Results and group headings use the chosen
+metrics for their row heights and ellipsis. A styled built-in empty message
+can wrap within the current content width and grow the viewport up to
+`max_height`. Unresolved grow widths use the last measured allocation.
+
+<!-- command-typography-example-begin -->
+```c
+#include <cui/cui_command_events.h>
+
+bool draw_styled_palette(cui_context *ui, cui_id id, const cui_theme *theme,
+                         cui_command_state *state, const cui_command_entry *items,
+                         size_t count, uint32_t serif_family) {
+    const uint32_t metrics = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+    const cui_command_surfaces_v3 style = {.typography.parts = {
+        [CUI_COMMAND_TEXT_SEARCH_V1] = {
+            .fields = metrics, .font_size = 18, .line_height = 29},
+        [CUI_COMMAND_TEXT_RESULT_V1] = {
+            .fields = metrics | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
+            .font_size = 24, .line_height = 36,
+            .style = {.family = serif_family, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}},
+        [CUI_COMMAND_TEXT_GROUP_V1] = {
+            .fields = metrics | CUI_TEXT_DEFAULT_WEIGHT,
+            .font_size = 15, .line_height = 24,
+            .style = {.weight = CUI_TEXT_WEIGHT_BOLD}},
+        [CUI_COMMAND_TEXT_EMPTY_V1] = {
+            .fields = metrics | CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_ITALIC,
+            .font_size = 18, .line_height = 28,
+            .style = {.family = serif_family, .italic = true}},
+    }};
+    cui_command_options options = cui_command_default();
+    options.width = -1;
+    cui_command_surface_status_v3 status;
+    const cui_command_event_result result = cui_command_with_surfaces_v3(
+        ui, id, theme, state, items, count, options, (cui_command_event_handler){0},
+        NULL, &style, &status);
+    return result.control && !status.rejected_text_parts;
+}
+```
+<!-- command-typography-example-end -->
+
+Use `style.surfaces` to combine typography with borders, backgrounds and
+state-specific title paint. A Result tint applies to enabled, unselected
+titles. Selected, disabled and placeholder colors follow their existing
+policies. Invalid overrides affect only their own role and set its status
+bit. CUI copies the four overrides before it invokes application callbacks.
+A custom result's height callback receives the resolved Result font size.
+Custom slot content and shortcuts use their existing typography.
+
+In retained C, pass the same role's fields as a copied
+`cui_bridge_text_defaults_v2` record:
+
+```c
+const cui_bridge_text_defaults_v2 result_type = {
+    .struct_size = sizeof result_type,
+    .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+    .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+    .font_size = 24, .line_height = 36,
+};
+cui_bridge_status status = cui_bridge_command_set_typography_v1(
+    app, palette, CUI_BRIDGE_COMMAND_TYPOGRAPHY_RESULT_V1, &result_type);
+```
+
+Pass NULL to restore that role's inheritance on the next step. The language
+builders continue to offer shared box defaults.
 
 ### Fit long result labels and headings
 

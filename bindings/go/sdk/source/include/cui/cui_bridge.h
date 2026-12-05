@@ -4851,6 +4851,19 @@ typedef struct {
  * uses its resolved text style to fit and center the hint beside its trigger. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_defaults_v2(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_text_defaults_v2 *);
+enum {
+    CUI_BRIDGE_COMMAND_TYPOGRAPHY_SEARCH_V1,
+    CUI_BRIDGE_COMMAND_TYPOGRAPHY_RESULT_V1,
+    CUI_BRIDGE_COMMAND_TYPOGRAPHY_GROUP_V1,
+    CUI_BRIDGE_COMMAND_TYPOGRAPHY_EMPTY_V1
+};
+/* Copy an override for one built-in Command text role. NULL or zero fields
+ * restores that role's ordinary inheritance. Uses the validation and reset
+ * rules of text_defaults_v2. Call between steps. Rejected input keeps the
+ * previous role style. Set result state paint through the separate gradient
+ * setter. Custom content and shortcut hints retain their own styling. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_typography_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t part, const cui_bridge_text_defaults_v2 *);
 /* Optional Button focus treatment, including named Dialog and Notification
  * actions. Mode zero restores classic paint. Call between steps on the app's
  * owner thread. Rejected calls preserve the mode. Applies to focus-visible paint;

@@ -1898,6 +1898,142 @@ static void test_command_title_paint(void) {
     cui_destroy(ui);
 }
 
+static void replace_command_type(cui_context *ui, const cui_theme *theme,
+                                 const cui_command_state *state, void *user) {
+    (void)ui;
+    (void)theme;
+    (void)state;
+    cui_command_surfaces_v3 *style = user;
+    style->typography.parts[CUI_COMMAND_TEXT_RESULT_V1].font_size = 5;
+}
+
+static void test_command_text_parts(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 512});
+    char buffer[64] = "search";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_row rows[8];
+    cui_command_state state;
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+    const cui_theme theme = cui_theme_light();
+    const cui_command_item group[] = {{.label = CUI_STR("Grouped")}};
+    const cui_command_entry entries[] = {
+        {.item = {.label = CUI_STR("First")}},
+        {.item = {.label = CUI_STR("Second")}},
+        {.kind = CUI_COMMAND_GROUP,
+         .heading = CUI_STR("Workspace"),
+         .items = group,
+         .item_count = 1},
+    };
+    cui_command_options options = cui_command_default();
+    options.filterable = false;
+    options.max_height = 270;
+    options.width = 230;
+    const uint32_t metrics = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+    const cui_color tint = {37, 94, 123, 255};
+    const cui_text_defaults_v2 inherited = {.fields = CUI_TEXT_DEFAULT_FONT_SIZE |
+                                                      CUI_TEXT_DEFAULT_FAMILY,
+                                            .font_size = 13,
+                                            .style.family = 3};
+    cui_command_surfaces_v3 style = {
+        .typography.parts = {
+            [CUI_COMMAND_TEXT_SEARCH_V1] = {.fields = metrics, .font_size = 18, .line_height = 32},
+            [CUI_COMMAND_TEXT_RESULT_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_FAMILY |
+                                                      CUI_TEXT_DEFAULT_COLOR,
+                                            .font_size = 24,
+                                            .line_height = 44,
+                                            .color = tint},
+            [CUI_COMMAND_TEXT_GROUP_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_COLOR,
+                                           .font_size = 16,
+                                           .line_height = 29,
+                                           .color = tint},
+            [CUI_COMMAND_TEXT_EMPTY_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_COLOR,
+                                           .font_size = 17,
+                                           .line_height = 35,
+                                           .color = tint},
+        }};
+    const cui_text_paint selected_paint = {.color = {123, 48, 74, 255}};
+    style.surfaces.result_selected_text = &selected_paint;
+    options.header = replace_command_type;
+    options.header_user = &style;
+    cui_command_surface_status_v3 status;
+    cui_command_focus(ui, 42, options);
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    cui_begin_box(ui, 55, (cui_box){.width = 470});
+    assert(cui_set_text_defaults_v2(ui, inherited));
+    assert(cui_command_with_surfaces_v3(ui, 42, &theme, &state, entries, 3, options,
+                                        (cui_command_event_handler){0}, NULL, &style, &status)
+               .control);
+    cui_end_box(ui);
+    cui_draw_list list = cui_end_frame(ui);
+    assert(!status.rejected_text_parts && cui_last_error(ui) == CUI_OK);
+    const cui_draw_command *search = check_command_text(list, "search", 18, theme.text);
+    const cui_draw_command *title = check_command_text(list, "Second", 24, tint);
+    check_command_text(list, "First", 24, selected_paint.color);
+    const cui_draw_command *heading = check_command_text(list, "Workspace", 16, tint);
+    assert(search->text_style.family == 3 && title->text_style.family == 0 &&
+           heading->text_style.family == 3);
+    assert(search->bounds.h == 32 && title->bounds.h == 44 && heading->bounds.h == 29);
+    assert(style.typography.parts[CUI_COMMAND_TEXT_RESULT_V1].font_size == 5);
+    assert(cui_focused(ui) == cui_command_input_id(42));
+    const cui_id second = cui_command_row_id(42, (cui_command_index){0, 1});
+    assert(cui_bounds(ui, second).h == 56);
+
+    options.header = NULL;
+    options.width = 187;
+    style.typography.parts[CUI_COMMAND_TEXT_RESULT_V1].font_size = 0;
+    style.typography.parts[CUI_COMMAND_TEXT_GROUP_V1].line_height = -1;
+    unsigned activations = 0;
+    assert(cui_queue_accessibility_action(ui, second, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_begin_frame(ui, 500, 400, .016f));
+    cui_begin_box(ui, 55, (cui_box){.width = 470});
+    assert(cui_set_text_defaults_v2(ui, inherited));
+    const cui_command_event_result result = cui_command_with_surfaces_v3(
+        ui, 42, &theme, &state, entries, 3, options,
+        (cui_command_event_handler){.on_activate = count_painted_activation, .user = &activations},
+        NULL, &style, &status);
+    assert(result.control && result.activation_count == 1 && activations == 1);
+    cui_end_box(ui);
+    list = cui_end_frame(ui);
+    assert(status.rejected_text_parts == (1u << CUI_COMMAND_TEXT_GROUP_V1));
+    check_command_text(list, "Second", 14, tint);
+    check_command_text(list, "Workspace", 13, theme.muted);
+    cui_command_index selected;
+    assert(cui_command_selected(&state, &selected) && selected.section == 0 && selected.row == 1);
+    assert(cui_focused(ui) == cui_command_input_id(42));
+    assert(cui_bounds(ui, second).h == 56);
+
+    options.empty_message = cui_string("Find another workspace or enter a different command");
+    const cui_id results = cui_command_list_id(42);
+    float heights[2];
+    for (size_t i = 0; i < 2; ++i) {
+        options.width = i ? 142 : 390;
+        assert(cui_begin_frame(ui, 500, 400, .016f));
+        assert(cui_command_with_surfaces_v3(ui, 42, &theme, &state, NULL, 0, options,
+                                            (cui_command_event_handler){0}, NULL, &style, &status)
+                   .control);
+        list = cui_end_frame(ui);
+        const cui_rect viewport = cui_bounds(ui, results);
+        heights[i] = viewport.h;
+        bool found = false;
+        for (size_t j = 0; j < list.count; ++j) {
+            const cui_draw_command *draw = &list.commands[j];
+            if (draw->type == CUI_DRAW_TEXT && draw->font_size == 17) {
+                assert(draw->bounds.h == 35 && draw->color.b == tint.b);
+                const float natural =
+                    cui_measure_text_ex(ui, draw->text, draw->font_size, draw->text_style).height;
+                assert(draw->bounds.y >= viewport.y &&
+                       draw->bounds.y + natural <= viewport.y + viewport.h + .01f);
+                found = true;
+            }
+        }
+        assert(found && cui_last_error(ui) == CUI_OK);
+    }
+    assert(heights[1] > heights[0]);
+    assert(cui_focused(ui) == cui_command_input_id(42));
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_command_backgrounds(void) {
     const cui_command_entry entries[] = {
         {.item = {.label = cui_string("One")}},
@@ -2044,6 +2180,7 @@ int main(void) {
     test_slots_and_loading();
     test_command_backgrounds();
     test_command_title_paint();
+    test_command_text_parts();
 #endif
     return 0;
 }

@@ -2376,7 +2376,7 @@ cui_end_box(ui);`:content;
   $('snippet').textContent=settingsWorkspaces?settingsWorkspaceExample:settingsAlertDescriptionExample;
  }
  if(selected.name==='Input Group'&&$('group-mode').value==='5')$('snippet').textContent='__CUI_INPUT_GROUP_TYPOGRAPHY__';
- if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_DEFAULTS__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
+ if(selected.name==='Command')$('snippet').textContent=$('command-surface-style').checked?'__CUI_COMMAND_SURFACE__':$('command-large-text').checked?'__CUI_COMMAND_TEXT_ROLES__':$('command-details').checked?'__CUI_COMMAND_PANES__':$('command-modal').checked?'__CUI_COMMAND_OWNER__':snippets.Command;
  if(selected.name==='Message')$('snippet').textContent=$('message-large-type').checked?'__CUI_MESSAGE_TYPOGRAPHY__':snippets.Message;
  if(selected.name==='Toolbar')$('snippet').textContent=$('toolbar-serif').checked?'__CUI_TOOLBAR_TYPOGRAPHY__':snippets.Toolbar;
  if(['Dock','StatusBar','TitleBar'].includes(selected.name)){

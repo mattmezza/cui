@@ -660,6 +660,12 @@ the result viewport cap. See `docs/COMMAND.md#stack-palette-controls-at-narrow-w
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.
 Use an enclosing box's text defaults for Command query and row sizing or
 ordinary foreground. Retained C uses the same Row or Column setter.
+For independent Search, Result, Group and Empty typography, use
+`cui_command_with_surfaces_v3` in immediate C or
+`cui_bridge_command_set_typography_v1` in retained C. A NULL retained override
+restores that role's inheritance. Use the V3 surfaces member to combine
+geometry with state-specific result paint. Language builders expose shared
+defaults. See `docs/COMMAND.md#style-the-palettes-text-roles-separately`.
 For per-state result title paint, use `cui_command_with_surfaces_v2` or
 `cui_bridge_command_set_result_text_gradient_v1` in retained C. The prefix
 and ellipsis stay centered in the scoped line height and share the gradient.

@@ -209,6 +209,37 @@ cui_command_with_surfaces_v2(cui_context *, cui_id, const cui_theme *, cui_comma
                              const cui_command_entry *, size_t, cui_command_options,
                              cui_command_event_handler, const cui_command_action_host_v2 *,
                              const cui_command_surfaces_v2 *, cui_command_surface_status_v2 *);
+typedef enum {
+    CUI_COMMAND_TEXT_SEARCH_V1,
+    CUI_COMMAND_TEXT_RESULT_V1,
+    CUI_COMMAND_TEXT_GROUP_V1,
+    CUI_COMMAND_TEXT_EMPTY_V1,
+    CUI_COMMAND_TEXT_PART_COUNT_V1
+} cui_command_text_part_v1;
+typedef struct {
+    cui_text_defaults_v2 parts[CUI_COMMAND_TEXT_PART_COUNT_V1];
+} cui_command_typography_v1;
+typedef struct {
+    cui_command_surfaces_v2 surfaces;
+    cui_command_typography_v1 typography;
+} cui_command_surfaces_v3;
+typedef struct {
+    cui_command_surface_status_v2 surfaces;
+    unsigned rejected_text_parts; /* 1u << cui_command_text_part_v1 */
+} cui_command_surface_status_v3;
+/* Independently override fields of the four built-in text roles. Absent fields
+ * keep their usual inheritance, explicit resets match box defaults. Result
+ * foreground applies to enabled, unselected titles. State paint still takes
+ * precedence. Group and Empty tints affect only their built-in text. The Search
+ * tint applies to editable text; placeholder and disabled colors use the theme.
+ * Custom slots and shortcuts retain their own typography. Measure and paint
+ * share resolved metrics. Invalid roles fall back independently; all typography
+ * is copied before callbacks. NULL keeps the ordinary presentation. */
+cui_command_event_result
+cui_command_with_surfaces_v3(cui_context *, cui_id, const cui_theme *, cui_command_state *,
+                             const cui_command_entry *, size_t, cui_command_options,
+                             cui_command_event_handler, const cui_command_action_host_v2 *,
+                             const cui_command_surfaces_v3 *, cui_command_surface_status_v3 *);
 #ifdef __cplusplus
 }
 #endif

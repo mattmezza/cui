@@ -1237,19 +1237,35 @@ typedef struct {
 static void gallery_command_results(cui_context *ctx, float width, void *user) {
     (void)width;
     const gallery_command_workspace *work = user;
+    const cui_theme *theme = work->theme;
+    cui_command_surfaces_v3 style = {0};
     if (command_large_text) {
-        cui_begin_box(ctx, 0, (cui_box){.width = -1});
-        (void)cui_set_text_defaults_v2(
-            ctx, (cui_text_defaults_v2){
-                     .fields = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT |
-                               CUI_TEXT_DEFAULT_FAMILY | CUI_TEXT_DEFAULT_WEIGHT,
-                     .font_size = work->theme->font_size * 1.5f,
-                     .line_height = work->theme->font_size * 2.25f,
-                     .style = {.family = 2, .weight = CUI_TEXT_WEIGHT_SEMIBOLD}});
+        const float scale = theme->font_size / 16;
+        const uint32_t metrics = CUI_TEXT_DEFAULT_FONT_SIZE | CUI_TEXT_DEFAULT_LINE_HEIGHT;
+        style.typography = (cui_command_typography_v1){
+            .parts = {
+                [CUI_COMMAND_TEXT_SEARCH_V1] = {.fields = metrics,
+                                                .font_size = 18 * scale,
+                                                .line_height = 29 * scale},
+                [CUI_COMMAND_TEXT_RESULT_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_FAMILY |
+                                                          CUI_TEXT_DEFAULT_WEIGHT,
+                                                .font_size = 24 * scale,
+                                                .line_height = 36 * scale,
+                                                .style = {.family = 2,
+                                                          .weight = CUI_TEXT_WEIGHT_SEMIBOLD}},
+                [CUI_COMMAND_TEXT_GROUP_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_WEIGHT,
+                                               .font_size = 15 * scale,
+                                               .line_height = 24 * scale,
+                                               .style = {.weight = CUI_TEXT_WEIGHT_BOLD}},
+                [CUI_COMMAND_TEXT_EMPTY_V1] = {.fields = metrics | CUI_TEXT_DEFAULT_FAMILY |
+                                                         CUI_TEXT_DEFAULT_ITALIC,
+                                               .font_size = 18 * scale,
+                                               .line_height = 28 * scale,
+                                               .style = {.family = 2, .italic = true}},
+            }};
     }
     if (command_surface_style) {
         const cui_color tint = {67, 144, 230, 255};
-        const cui_theme *theme = work->theme;
         const cui_color edge = cui_color_mix_oklab(theme->border, tint, .55f);
         const cui_corner_radii corners = {14, 14, 10, 10};
         cui_background shell, search, selection;
@@ -1293,20 +1309,22 @@ static void gallery_command_results(cui_context *ctx, float width, void *user) {
             {1, cui_color_mix_oklab(theme->popover_foreground, title_tint, .85f)}};
         const cui_text_paint title = {
             .kind = CUI_TEXT_PAINT_LINEAR, .x1 = 1, .stops = stops, .stop_count = 2};
-        const cui_command_surfaces_v2 style = {.surfaces = surfaces, .result_text = &title};
-        if (cui_command_with_surfaces_v2(ctx, work->id, theme, &command_state, work->entries,
+        style.surfaces = (cui_command_surfaces_v2){.surfaces = surfaces, .result_text = &title};
+        if (cui_command_with_surfaces_v3(ctx, work->id, theme, &command_state, work->entries,
                                          work->count, work->options, (cui_command_event_handler){0},
                                          work->host, &style, NULL)
                 .control) {
             (void)cui_element_set_shadow_preset(ctx, work->id, CUI_SHADOW_MD, corners);
         }
+    } else if (command_large_text) {
+        (void)cui_command_with_surfaces_v3(
+            ctx, work->id, theme, &command_state, work->entries, work->count, work->options,
+            (cui_command_event_handler){0}, work->host, &style, NULL);
     } else {
         (void)cui_command_with_actions_v2(ctx, work->id, work->theme, &command_state, work->entries,
                                           work->count, work->options,
                                           (cui_command_event_handler){0}, work->host);
     }
-    if (command_large_text)
-        cui_end_box(ctx);
 }
 
 static void gallery_command_details(cui_context *ctx, float width, void *user) {

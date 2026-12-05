@@ -2442,6 +2442,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->command_part_styles = NULL;
     free(node->command_text_gradients);
     node->command_text_gradients = NULL;
+    free(node->command_typography);
+    node->command_typography = NULL;
     free(node->disclosure_config);
     free(node->disclosure_style);
     free(node->disclosure_headings);
@@ -12975,15 +12977,10 @@ cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app *app, cui_bridg
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridge_node handle,
-                                                  const cui_bridge_text_defaults_v2 *options) {
+static cui_bridge_status bridge_parse_text_defaults(cui_context *ui,
+                                                    const cui_bridge_text_defaults_v2 *options,
+                                                    cui_text_defaults_v2 *out) {
     const uint32_t supported = (CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT << 1) - 1;
-    cui_bridge_node_record *node;
-    cui_bridge_status status = bridge_valid_node(app, handle, &node);
-    if (status != CUI_BRIDGE_OK)
-        return status;
-    if (!bridge_text_scope_kind(node))
-        return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_text_defaults_v2 next = {0};
     if (options) {
         if (options->struct_size != sizeof *options ||
@@ -13001,7 +12998,7 @@ cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridg
             ((f & CUI_TEXT_DEFAULT_LETTER_SPACING) && !isfinite(options->letter_spacing)))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         if ((f & CUI_TEXT_DEFAULT_LETTER_SPACING) && options->letter_spacing != 0 &&
-            !(cui_text_capabilities(app->ui) & CUI_TEXT_CAP_LETTER_SPACING))
+            !(cui_text_capabilities(ui) & CUI_TEXT_CAP_LETTER_SPACING))
             return CUI_BRIDGE_BACKEND_UNAVAILABLE;
         next = (cui_text_defaults_v2){
             .fields = f,
@@ -13016,7 +13013,65 @@ cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridg
                       .letter_spacing =
                           f & CUI_TEXT_DEFAULT_LETTER_SPACING ? options->letter_spacing : 0}};
     }
-    bridge_assign_text_defaults(node, next);
+    *out = next;
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_set_text_defaults_v2(cui_bridge_app *app, cui_bridge_node handle,
+                                                  const cui_bridge_text_defaults_v2 *options) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_text_scope_kind(node))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_text_defaults_v2 next;
+    status = bridge_parse_text_defaults(app->ui, options, &next);
+    if (status == CUI_BRIDGE_OK)
+        bridge_assign_text_defaults(node, next);
+    return status;
+}
+
+_Static_assert((int)CUI_BRIDGE_COMMAND_TYPOGRAPHY_SEARCH_V1 == (int)CUI_COMMAND_TEXT_SEARCH_V1 &&
+                   (int)CUI_BRIDGE_COMMAND_TYPOGRAPHY_RESULT_V1 ==
+                       (int)CUI_COMMAND_TEXT_RESULT_V1 &&
+                   (int)CUI_BRIDGE_COMMAND_TYPOGRAPHY_GROUP_V1 == (int)CUI_COMMAND_TEXT_GROUP_V1 &&
+                   (int)CUI_BRIDGE_COMMAND_TYPOGRAPHY_EMPTY_V1 == (int)CUI_COMMAND_TEXT_EMPTY_V1,
+               "bridge Command typography mapping");
+
+cui_bridge_status cui_bridge_command_set_typography_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       uint32_t part,
+                                                       const cui_bridge_text_defaults_v2 *options) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (part >= CUI_COMMAND_TEXT_PART_COUNT_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_text_defaults_v2 next;
+    status = bridge_parse_text_defaults(app->ui, options, &next);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    cui_command_typography_v1 *type = node->command_typography;
+    if (!type && !next.fields)
+        return CUI_BRIDGE_OK;
+    if (!type) {
+        type = calloc(1, sizeof *type);
+        if (!type)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        node->command_typography = type;
+    }
+    type->parts[part] = next;
+    uint32_t used = 0;
+    for (unsigned i = 0; i < CUI_COMMAND_TEXT_PART_COUNT_V1; ++i)
+        used |= type->parts[i].fields;
+    if (!used) {
+        free(type);
+        node->command_typography = NULL;
+    }
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 
@@ -21751,6 +21806,7 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         .result_style = styles ? &styles[CUI_COMMAND_PART_RESULT_V1] : NULL,
         .frame_backgrounds = brushes,
         .search_backgrounds = brushes ? &brushes[1] : NULL,
+        .typography = node->command_typography,
         .style_result = bridge_style_command_row,
         .paint_result = bridge_paint_command_row,
         .render_slot = bridge_render_command_content,

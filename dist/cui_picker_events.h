@@ -626,6 +626,7 @@ static inline void cui_picker_popup_deliver(cui_date_picker_popup_result *result
 #include <math.h>
 
 /* Apply the explicit fields of a validated typography scope. */
+bool cui_core_text_defaults_valid(const cui_context *, cui_text_defaults_v2);
 cui_text_defaults_v2 cui_core_merge_text_defaults(cui_text_defaults_v2 parent,
                                                   cui_text_defaults_v2 local);
 /* Validate all of the source and borrow only the bytes before its first break. */

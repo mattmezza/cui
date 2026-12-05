@@ -119,8 +119,8 @@ The optional shaped gallery runs CUI's HarfBuzz, FreeType and Bidi provider
 in the browser. Core measures, wraps and positions text. Canvas composites
 CUI's bounded RGBA glyph tiles in draw order with other gallery commands.
 The Theme demo exposes letter spacing with the supplied regular and monospace
-faces. Arabic uses the supplied fallback. The site shell still uses Geist and
-the standard Pages configuration still uses Canvas fonts in its demos.
+faces. Arabic uses the supplied fallback. The site shell uses Geist. Pages
+defaults to Canvas in its demos and offers shaped text as an opt-in.
 
 With CMake, Ninja, uv and an unpacked
 [WASI SDK 34](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34),
@@ -151,7 +151,20 @@ If the optional module or a font fails to load, the gallery explains the
 fallback and uses Canvas. The module and all shaped fonts share the
 fingerprinted asset path with the standard runtime, but only load for the
 shaped preview. Its build receipt sets `CUI_GALLERY_SHAPED_TEXT_OPTIONAL`.
-This is a build option. The public Pages workflow still uses Canvas only.
+The Pages workflow prepares Linux x86-64 WASI SDK 34.0, Adwaita Sans and Mono
+51.0, and Noto Sans Arabic 2.013 with
+`scripts/prepare_gallery_shaping.py`. It verifies the SHA-256 of each
+archive on every build, including cache hits, and ships the font notices.
+Headless Chromium exercises the exact artifact before deployment.
+
+To use the same pinned inputs on Linux x86-64 with Python 3.12 or later:
+
+```sh
+python scripts/prepare_gallery_shaping.py --cache build/gallery-shaping-archives \
+  --output build/gallery-shaping
+python scripts/build_web.py --wasi-sdk build/gallery-shaping/sdk \
+  --shaped-fonts build/gallery-shaping/fonts --optional-shaped-text
+```
 
 Add `--regex-library "$CUI_WASM_REGEX"` to the build command to enable the
 Unicode regex Input demo in each compiled module. A shaped-only build

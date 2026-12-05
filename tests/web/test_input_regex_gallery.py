@@ -33,17 +33,20 @@ def unavailable(*_):
     return 0
 
 
-def headless(directory, available):
+def headless(directory, available, *, optional=False):
     import wasmtime
     info = json.loads((directory / 'build-info.json').read_text(encoding='utf-8'))
     options = info['build_options']
     assert options['CUI_GALLERY_REGEX'] == bool(available)
-    shaped = options.get('CUI_GALLERY_SHAPED_TEXT', False)
+    shaped = optional or options.get('CUI_GALLERY_SHAPED_TEXT', False)
+    if optional:
+        assert options['CUI_GALLERY_SHAPED_TEXT_OPTIONAL']
     config = wasmtime.Config()
     config.consume_fuel = True
     if shaped:
         config.wasm_exceptions = True
-        assert info['build_profile'] == 'web-default-icons-shaped' + ('-regex' if available else '')
+        profile = 'web-default-icons-optional-shaped' if optional else 'web-default-icons-shaped'
+        assert info['build_profile'] == profile + ('-regex' if available else '')
     engine = wasmtime.Engine(config)
     with wasmtime.Store(engine) as store:
         store.set_fuel(80000000000)
@@ -53,7 +56,8 @@ def headless(directory, available):
         store.set_wasi(wasi)
         with wasmtime.Linker(engine) as linker:
             linker.define_wasi()
-            with wasmtime.Module.from_file(engine, str(directory / 'gallery.wasm')) as module:
+            module_name = 'gallery-shaped.wasm' if optional else 'gallery.wasm'
+            with wasmtime.Module.from_file(engine, str(directory / module_name)) as module:
                 # Standard WASM uses a predictable host measurement in this probe.
                 # Shaped WASM measures through the supplied font provider.
                 callbacks = {
@@ -125,6 +129,10 @@ def main():
     parser.add_argument('--chromium')
     args = parser.parse_args()
     shaped = headless(args.directory, 1)
+    linked_options = json.loads((args.directory / 'build-info.json').read_text(encoding='utf-8'))['build_options']
+    optional = linked_options.get('CUI_GALLERY_SHAPED_TEXT_OPTIONAL', False)
+    if optional:
+        headless(args.directory, 1, optional=True)
     headless(args.default_directory, 0)
     linked, default = serve(args.directory), serve(args.default_directory)
     try:
@@ -139,11 +147,18 @@ def main():
             assert plain.target('Display name', 6)
             assert not plain.errors, plain.errors
             plain.page.close()
-            for width in (1280, 390):
+            variants = [(1280, False), (390, False)]
+            if optional:
+                variants.append((390, True))
+            for width, opt_in in variants:
                 audit = Audit(browser, f'http://127.0.0.1:{linked.server_port}')
                 audit.page.set_viewport_size({'width': width, 'height': 900})
+                if opt_in:
+                    audit.page.goto(f'http://127.0.0.1:{linked.server_port}/components/input/?text=shaped')
+                    audit.page.wait_for_function('window.cuiGallery?.renderedComponent === "Input"')
                 audit.route('Input')
                 assert audit.page.evaluate('cuiGallery.exports.gallery_regex_available()') == 1
+                assert audit.page.evaluate('Boolean(cuiGallery.exports.gallery_install_fonts)') == (shaped or opt_in)
                 assert not audit.page.locator('#input-mode option[value="9"]').is_disabled()
                 audit.configure('input-mode', 9)
                 field = audit.target('Unicode name', 6)
@@ -175,7 +190,7 @@ def main():
                 audit.page.wait_for_function('(' + TEXTS + ')().includes("Ω")')
                 assert audit.page.evaluate('cuiGallery.exports.gallery_input_selection(2)') == 2
                 assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                if shaped:
+                if shaped or opt_in:
                     audit.route('Theme')
                     assert audit.page.locator('#text-tracking').is_visible()
                     assert audit.page.evaluate('cuiGallery.exports.gallery_regex_available()') == 1

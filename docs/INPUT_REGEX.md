@@ -113,8 +113,9 @@ same archive to the [WASI SDK shaped gallery](TYPOGRAPHY_ROADMAP.md#shared-shape
 Both linked builds include the regex and Rust notices in `LICENSE.txt`.
 
 Build a second gallery without the archive to verify the linked and disabled
-paths. Use the linked shaped gallery as `--directory` to run the same
-checks with shaping enabled.
+paths. Use a linked shaped-only or dual-renderer gallery as `--directory`
+to also check the shaping provider. The dual-renderer Pages build links
+the same regex archive into both Wasm modules.
 
 ```sh
 python scripts/build_web.py --output build/gallery-default

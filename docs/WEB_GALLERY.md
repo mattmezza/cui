@@ -33,8 +33,7 @@ to check which source version the public URL is serving.
 A [dual-renderer build](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm) adds a
 **Try shaped text** link in Theme and TextView for letter spacing and CUI
 font shaping. Canvas remains the default. The shaped module and its fonts
-load only after selection. The public Pages workflow currently builds the
-Canvas profile.
+load only after selection. The Pages workflow builds and tests both renderers.
 
 All 78 reference catalog entries appear in searchable navigation, with per-feature evidence statuses and links to the pinned comparison reference. All 78 entries have live CUI browser stories: Button, Checkbox, Switch, Toggle, Radio, Slider, Input, Label, Badge, Progress, Theme, Alert, Avatar, Bubble, Empty, GroupBox, Kbd, Skeleton, Spinner, Accordion, Collapsible, Tabs, List, Select, Menu, Combobox, NumberInput, Pagination, Rating, Stepper, Clipboard, Calendar, DatePicker, TimeField, ColorPicker, Tree, Scrollable, Table, DataTable, Tooltip, HoverCard, Dialog, AlertDialog, Sheet, Popover, DropdownButton, Form, Input Group, OtpInput, Tag, Marker, Notification, Shimmer, Message, MessageScroller, Image, Attachment, DescriptionList, StatusBar, Resizable, Icon, Toolbar, TitleBar, Sidebar, Textarea, Settings, Carousel, Command, Root View, TextView, Chart, Speech and Questionnaire, plus explicitly labeled partial base-model stories for Editor, VirtualList, Dock, Plot and Focus Trap. The navigation and feature table retain actual implementation status, including partial APIs. A browser story does not establish full reference parity. Skeleton and Spinner animate using browser frame time and respect prefers-reduced-motion. Tooltip and HoverCard demonstrate real delayed floating portals and Escape dismissal.
 

@@ -41,8 +41,22 @@ jobs:
         run: |
           python scripts/build_regex.py --cache build/regex-wasi --toolchain build/regex-toolchain/rust-1.85.1 --target wasm32-wasip1
           python tests/web/build_regex_fixture.py --library build/regex-wasi/target/wasm32-wasip1/release/libcui_regex.a --output build/regex-fixture
+      - name: Cache pinned shaping archives
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            build/gallery-shaping-archives/wasi-sdk.tar.gz
+            build/gallery-shaping-archives/adwaita-fonts.tar.xz
+            build/gallery-shaping-archives/noto-arabic.zip
+          key: pages-shaping-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/prepare_gallery_shaping.py') }}
+      - name: Prepare verified shaping SDK and fonts
+        run: python scripts/prepare_gallery_shaping.py --cache build/gallery-shaping-archives --output build/gallery-shaping
       - name: Build actual CUI WebAssembly gallery
-        run: python scripts/build_web.py --zig "$(python -c 'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent / "zig")')" --regex-library build/regex-wasi/target/wasm32-wasip1/release/libcui_regex.a
+        run: >-
+          python scripts/build_web.py
+          --regex-library build/regex-wasi/target/wasm32-wasip1/release/libcui_regex.a
+          --wasi-sdk build/gallery-shaping/sdk --shaped-fonts build/gallery-shaping/fonts
+          --optional-shaped-text
       - name: Share the exact built gallery with browser checks
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -432,6 +446,9 @@ jobs:
           uv run tests/web/test_gradient_gallery.py
           uv run tests/web/test_spinner_gallery.py
           uv run tests/web/test_spinner_contract_gallery.py --directory build/web
+      - name: Verify opt-in shaped text downloads and Canvas fallback
+        if: ${{ matrix.shard == 2 }}
+        run: uv run tests/web/test_shaped_gallery.py --directory build/web --with-variants
       - name: Verify independent Plot and Chart motion policies
         if: ${{ matrix.shard == 2 }}
         run: uv run tests/web/test_plot_chart_owner_motion.py

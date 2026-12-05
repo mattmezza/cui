@@ -2064,12 +2064,12 @@ TextView through syntax foreground changes and streaming fades. Each cell uses
 its first rendered byte. Canvas still splits paint. Immediate C exposes the
 highlighter and streaming controls. Retained builders expose document text
 and format.
-The standard Pages gallery uses Canvas fonts. The opt-in shaped WASM profile
+The Pages gallery defaults to Canvas fonts. The opt-in shaped WASM profile
 supports tracked text, weights available from the supplied variable fonts and
 optional italic faces. In TextView, **Bilingual Markdown** demonstrates
 Arabic word selection and letter spacing with distinct body and code faces.
-For a local gallery with both renderers, build with `--optional-shaped-text`
-and use **Try shaped text** in Theme or TextView. Canvas remains the default.
+Use **Try shaped text** in Theme or TextView. To build the same selector
+locally, use `--optional-shaped-text` alongside the WASI SDK and font options.
 The shaped profile accepts the same pinned WASI regex archive as the
 standard gallery. It reuses bounded text tiles across resize when the scale,
 text paint and clip over the glyphs stay the same. See

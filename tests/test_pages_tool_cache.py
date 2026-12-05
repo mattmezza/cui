@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 """Offline Pages cache contracts; no tools installed and no browsers launched."""
 import ast
+import hashlib
+import io
 from pathlib import Path
 import re
 import subprocess
+import sys
+import tarfile
 import tempfile
 from textwrap import dedent
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import prepare_gallery_shaping as shaping
+
 WORKFLOW = ROOT / '.github/workflows/pages.yml'
 CACHE = 'actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830'
 
@@ -63,15 +72,16 @@ def validate(text):
     if 'cache-hit' in text or 'continue-on-error' in text:
         errors.append('cache must not bypass installation or checks')
     caches = [step for section in (build, browser) for step in steps(section) if 'uses: actions/cache@' in step]
-    if len(caches) != 3 or any('uses: '+CACHE not in step for step in caches):
-        errors.append('all three cache actions must use the reviewed immutable revision')
     expected = {
         'Cache pinned regex toolchain archives': [
             'build/regex-toolchain/channel.toml', 'build/regex-toolchain/host.tar.xz',
             'build/regex-toolchain/wasi.tar.xz'],
+        'Cache pinned shaping archives': ['build/gallery-shaping-archives/'+name for name in shaping.ARCHIVES],
         'Cache pinned browser Python dependencies': ['~/.cache/uv'],
         'Cache pinned Chromium headless shell downloads': ['~/.cache/ms-playwright'],
     }
+    if len(caches) != len(expected) or any('uses: '+CACHE not in step for step in caches):
+        errors.append('cache actions must use the reviewed immutable revision')
     for step in caches:
         name = step.splitlines()[0].removeprefix('name: ')
         paths = []
@@ -87,6 +97,9 @@ def validate(text):
         if name == 'Cache pinned regex toolchain archives':
             if "hashFiles('backends/regex/pin.json')" not in step or 'restore-keys:' in step:
                 errors.append('Rust archive key must match checksum pins exactly')
+        if name == 'Cache pinned shaping archives':
+            if "hashFiles('scripts/prepare_gallery_shaping.py')" not in step or 'restore-keys:' in step:
+                errors.append('shaping archive key must match checksum pins exactly')
         if name == 'Cache pinned Chromium headless shell downloads':
             if 'pages-chromium-shell-' not in step or 'playwright1.58.0' not in step or 'restore-keys:' in step:
                 errors.append('Chromium cache must match the headless shell and Playwright version exactly')
@@ -97,8 +110,20 @@ def validate(text):
     prepare = named(build, 'Prepare checksum-verified private optional regex toolchain')
     if 'if:' in prepare or 'run: python scripts/prepare_regex_toolchain.py --cache build/regex-toolchain' not in prepare:
         errors.append('cached Rust inputs must always be checksum-verified and installed')
+    prepare_shaping = named(build, 'Prepare verified shaping SDK and fonts')
+    shared_build = named(build, 'Build actual CUI WebAssembly gallery')
+    shaped_check = named(browser, 'Verify opt-in shaped text downloads and Canvas fallback')
+    if ('if:' in prepare_shaping
+            or 'python scripts/prepare_gallery_shaping.py --cache build/gallery-shaping-archives --output build/gallery-shaping'
+            not in prepare_shaping
+            or build.index(prepare_shaping) >= build.index(shared_build)
+            or '--wasi-sdk build/gallery-shaping/sdk --shaped-fonts build/gallery-shaping/fonts' not in shared_build
+            or '--optional-shaped-text' not in shared_build
+            or 'tests/web/test_shaped_gallery.py --directory build/web --with-variants' not in shaped_check):
+        errors.append('the publishable gallery must gate both renderers with verified inputs')
     for section, cache_name, consumer_name in (
         (build, 'Cache pinned regex toolchain archives', 'Prepare checksum-verified private optional regex toolchain'),
+        (build, 'Cache pinned shaping archives', 'Prepare verified shaping SDK and fonts'),
         (browser, 'Cache pinned browser Python dependencies', 'Install pinned build and browser tools'),
         (browser, 'Cache pinned Chromium headless shell downloads', 'Install pinned build and browser tools'),
     ):
@@ -210,6 +235,48 @@ class BrowserInstallTests(unittest.TestCase):
                          (1, ['install', 'probe', 'install-deps']))
         self.assertEqual(self.run_install(error, retry_failure='1'),
                          (1, ['install', 'probe', 'install-deps', 'probe']))
+
+
+class ShapingInputTests(unittest.TestCase):
+    def test_verify_then_extract_exact_sdk_and_fonts_offline(self):
+        def write_tar(path, entries):
+            with tarfile.open(path, 'w') as archive:
+                for name, content in entries.items():
+                    member = tarfile.TarInfo(name)
+                    member.size = len(content)
+                    archive.addfile(member, io.BytesIO(content))
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / 'cache'
+            cache.mkdir()
+            write_tar(cache / 'wasi-sdk.tar.gz', {shaping.SDK + '/VERSION': b'34.0\n'})
+            write_tar(cache / 'adwaita-fonts.tar.xz', {
+                'adwaita-fonts-51.0/sans/AdwaitaSans-Regular.ttf': b'sans',
+                'adwaita-fonts-51.0/sans/AdwaitaSans-Italic.ttf': b'sans italic',
+                'adwaita-fonts-51.0/mono/AdwaitaMono-Regular.ttf': b'mono',
+                'adwaita-fonts-51.0/mono/AdwaitaMono-Italic.ttf': b'mono italic',
+                'adwaita-fonts-51.0/LICENSE': b'Adwaita notice',
+            })
+            with ZipFile(cache / 'noto-arabic.zip', 'w') as archive:
+                archive.writestr('NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf', b'arabic')
+                archive.writestr('OFL.txt', b'Noto notice')
+            pins = {name: (url, hashlib.sha256((cache / name).read_bytes()).hexdigest())
+                    for name, (url, _) in shaping.ARCHIVES.items()}
+            output = Path(directory) / 'output'
+            with patch.object(shaping, 'ARCHIVES', pins), patch.object(shaping, 'urlopen') as network:
+                shaping.prepare(cache, output)
+                self.assertEqual((output / 'sdk' / 'VERSION').read_text(), '34.0\n')
+                self.assertEqual({font.stem: font.read_bytes() for font in (output / 'fonts').glob('*.ttf')},
+                                 {'regular': b'sans', 'italic': b'sans italic', 'mono': b'mono',
+                                  'mono-italic': b'mono italic', 'arabic': b'arabic'})
+                for notice in ('Adwaita notice', 'Noto notice'):
+                    self.assertIn(notice, (output / 'fonts' / 'LICENSE.txt').read_text())
+                (cache / 'noto-arabic.zip').write_bytes(b'corrupt distribution')
+                rejected = Path(directory) / 'rejected'
+                with self.assertRaisesRegex(ValueError, 'archive checksum mismatch'):
+                    shaping.prepare(cache, rejected)
+                self.assertFalse(rejected.exists())
+                network.assert_not_called()
 
 
 class CacheTests(unittest.TestCase):

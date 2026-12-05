@@ -4035,6 +4035,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
  * Zero retains component defaults. TextView defaults to 360 by 200.
  * TextView height -1 fills the inner height of a definite Row or shares
  * the remaining height of a definite Column with measurable siblings.
+ * An ordinary filling Row above a growing Textarea passes its final height
+ * to supported filling viewports at fixed or resolvable shared widths.
  * Unresolved height uses 200. A definite zero height omits the document
  * and ends active gestures while preserving its selection and scroll offsets.
  * Table and DataTable width -1 use the definite column's inner width or their

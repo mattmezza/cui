@@ -24983,7 +24983,7 @@ static void bridge_finish_flow_scroll(cui_bridge_app *app) {
                 bridge_retire_surface_descendants(app, node);
             continue;
         }
-        if (node->kind == CUI_BRIDGE_RESIZABLE || node->kind == CUI_BRIDGE_COLUMN) {
+        if (node->kind == CUI_BRIDGE_RESIZABLE || bridge_layout_kind(node->kind)) {
             const float height = cui_bounds(app->ui, node->id).h;
             if (height < 1) {
                 bridge_cancel_resizable_drag(node);
@@ -27113,6 +27113,7 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
         return !node->virtual_horizontal;
     case CUI_BRIDGE_SCROLLABLE:
         return bridge_is_fitting_scrollable(node);
+    case CUI_BRIDGE_ROW:
     case CUI_BRIDGE_COLUMN:
         return !node->responsive_panes;
     case CUI_BRIDGE_DATA_TABLE:
@@ -27127,9 +27128,16 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
     }
 }
 
-static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, float height,
-                                         float height_limit, bool measure_editors) {
+static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, float width,
+                                         float height, float height_limit, bool measure_editors) {
     cui_bridge_node_record *node = &app->nodes[slot];
+    /* A Row gives width to each presenter through a definite Column. The
+     * slot uses the Row's exact inner height. */
+    const bool wrap = width >= 0;
+    if (wrap)
+        cui_begin_box(
+            app->ui, 0,
+            (cui_box){.width = width, .fixed_width = true, .height = 1, .height_percent = true});
     switch (node->kind) {
     case CUI_BRIDGE_TEXT_VIEW:
         bridge_render_text_view(app, slot, height, height_limit);
@@ -27155,8 +27163,9 @@ static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, flo
     case CUI_BRIDGE_RESIZABLE:
         bridge_render_resizable(app, node, height, height_limit);
         break;
+    case CUI_BRIDGE_ROW:
     case CUI_BRIDGE_COLUMN:
-        bridge_render_layout(app, slot, -1, height, height_limit, measure_editors);
+        bridge_render_layout(app, slot, width, height, height_limit, measure_editors);
         break;
     case CUI_BRIDGE_SCROLLABLE:
         bridge_render_scrollable(app, node, height, true);
@@ -27165,6 +27174,8 @@ static void bridge_render_fitting_height(cui_bridge_app *app, uint32_t slot, flo
         bridge_render_node_at_height(app, slot, height, measure_editors);
         break;
     }
+    if (wrap)
+        cui_end_box(app->ui);
 }
 
 static void bridge_resizable_panel_content(cui_context *ui, void *user) {
@@ -27203,7 +27214,7 @@ static void bridge_resizable_panel_content(cui_context *ui, void *user) {
             item->label_layout->width < 0)
             bridge_render_label(app, item, width);
         else if (fitting)
-            bridge_render_fitting_height(app, child, height, binding->height_limit, reconcile);
+            bridge_render_fitting_height(app, child, -1, height, binding->height_limit, reconcile);
         else
             bridge_render_node_at_height(app, child, height, reconcile);
         if (reconcile)
@@ -27273,10 +27284,7 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
             box.width = available;
             box.fixed_width = true;
         }
-        if (fitting) {
-            box.height = -1;
-            box.clip = true;
-        } else if (assigned_height >= 0) {
+        if (!fitting && assigned_height >= 0) {
             box.height = assigned_height;
             box.fixed_height = true;
         }
@@ -27326,11 +27334,38 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     }
     if (!fitting && assigned_height == 0 && cui_bounds(app->ui, node->id).h > 0)
         bridge_retire_surface_descendants(app, node);
+    const bool fitting_row = fitting && box.row;
+    if (fitting_row) {
+        if (!cui_begin_focus_scope_v1(app->ui, node->id,
+                                      (cui_focus_scope_options_v1){.pass_escape = true})) {
+            app->frame_error = CUI_BRIDGE_CAPACITY;
+            goto restore_layout_state;
+        }
+        if (row_height < 1) {
+            (void)cui_discard_previous_scope_input(app->ui, node->id);
+            bridge_retire_surface_descendants(app, node);
+        }
+    }
     const size_t first_box = fitting ? cui_core_scroll_window_cursor(app->ui) : 0;
     const float previous_height = fitting ? cui_bounds(app->ui, node->id).h : 0;
-    cui_begin_box(app->ui, node->id, box);
-    if (dock_toolbar || fitting)
+    if (fitting) {
+        /* Keep clipping at the allocation boundary. The inner layout still
+         * shrinks its growing children, even if submitted content is taller. */
+        cui_begin_box(
+            app->ui, node->id,
+            (cui_box){
+                .width = box.width, .fixed_width = box.fixed_width, .height = -1, .clip = true});
         cui_core_clip_semantic_descendants(app->ui, node->id, true);
+        box.width = box.height = 1;
+        box.fixed_width = box.fixed_height = false;
+        box.width_percent = box.height_percent = true;
+        box.clip = false;
+        cui_begin_box(app->ui, 0, box);
+    } else {
+        cui_begin_box(app->ui, node->id, box);
+        if (dock_toolbar)
+            cui_core_clip_semantic_descendants(app->ui, node->id, true);
+    }
     bridge_apply_text_defaults(app->ui, node);
     uint32_t pane = 0;
     bool fixed_fill_submitted = false, needs_reconcile = false;
@@ -27348,12 +27383,18 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         const bool can_submit_zero = fitting || (item->kind != CUI_BRIDGE_TEXT_VIEW &&
                                                  item->kind != CUI_BRIDGE_VIRTUAL_LIST &&
                                                  item->kind != CUI_BRIDGE_SCROLLABLE);
-        const bool use_fitted_height = !allocated && fills_height && column.growers == 1 &&
-                                       (child_height > 0 || can_submit_zero) &&
-                                       (fitting || column.has_trailing_intrinsics) &&
-                                       ((bridge_is_fitting_scrollable(item) && child_height > 0) ||
-                                        ((fitting || column.has_trailing_growing_textarea) &&
-                                         bridge_can_fit_height(app, item)));
+        const float requested_width = box.row ? bridge_row_requested_width(app, item) : 0;
+        const bool shares_width = shared && requested_width == -1;
+        const float row_child_width = shares_width ? share_width : requested_width;
+        const bool project_row_child = fitting_row && row_child_width > 0;
+        const bool project_column_child =
+            column.growers == 1 && (child_height > 0 || can_submit_zero) &&
+            (fitting || column.has_trailing_intrinsics) &&
+            ((bridge_is_fitting_scrollable(item) && child_height > 0) || fitting ||
+             column.has_trailing_growing_textarea);
+        const bool use_fitted_height = !allocated && fills_height &&
+                                       (project_row_child || project_column_child) &&
+                                       bridge_can_fit_height(app, item);
         needs_reconcile |= !use_fitted_height && fills_height;
         if (bridge_layout_floating(item->kind)) {
             bridge_render_node(app, child);
@@ -27368,9 +27409,10 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         } else if (child == fitting_label) {
             bridge_render_label(app, item, fitting_width);
         } else if (use_fitted_height) {
-            bridge_render_fitting_height(app, child, child_height, fitting ? height_limit : height,
+            bridge_render_fitting_height(app, child, fitting_row ? row_child_width : -1,
+                                         child_height, fitting ? height_limit : height,
                                          measure_child_editors);
-        } else if (!shared || bridge_row_requested_width(app, item) != -1) {
+        } else if (!shares_width) {
             bridge_render_node_at_height(app, child, child_height, measure_child_editors);
         } else if (share_width > 0 || bridge_uses_definite_column_width(item->kind) ||
                    (item->kind == CUI_BRIDGE_TEXT_VIEW && app->notification_slot_width <= 0)) {
@@ -27404,16 +27446,22 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
         fixed_fill_submitted |= fills_height && !use_fitted_height;
     }
     cui_end_box(app->ui);
+    if (fitting)
+        cui_end_box(app->ui);
+    if (fitting_row)
+        cui_end_focus_scope(app->ui);
     if (fitting && app->frame_error == CUI_BRIDGE_OK) {
         if (!cui_core_omit_collapsed_height(app->ui, node->id, first_box))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-        else if (needs_reconcile)
-            bridge_track_flow_scroll(app, (bridge_flow_scroll){.node = node,
-                                                               .estimated_height = height,
-                                                               .previous_height = previous_height,
-                                                               .reconcile_children = true});
+        else if (fitting_row || needs_reconcile)
+            bridge_track_flow_scroll(app,
+                                     (bridge_flow_scroll){.node = node,
+                                                          .estimated_height = height,
+                                                          .previous_height = previous_height,
+                                                          .reconcile_children = needs_reconcile});
     }
     bridge_apply_shadows(app, node);
+restore_layout_state:
     node->disabled = previous_disabled;
     app->render_disabled = previous_render_disabled;
 }

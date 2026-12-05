@@ -416,6 +416,12 @@ divider, direct or grouped document and status rows on the edit frame.
 Headless C covers collapse and reopen, divider drag cancellation and
 dismissal of an open child choice.
 [Split above an editor](docs/RESIZABLE.md#resize-a-split-above-a-growing-editor)
+A filling ordinary Row above a growing editor gives its supported child
+viewports the final height on the edit frame. Headless C checks fixed and
+shared widths, a nested document above pinned actions, state preservation
+and stale input during collapse. Dock and stacked responsive groups still
+need their own layout verification in this position.
+[Side-by-side panes](docs/RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
 Retained Scrollable and VirtualList can fill the workspace between fixed
 toolbars and status bars. Headless C checks both Row and Column allocation,
 same-frame nested text width, scrollbar geometry, a wheel Change during

@@ -10499,7 +10499,139 @@ static void resizable_fits_around_a_trailing_editor(bool nested) {
     cui_bridge_destroy(app);
 }
 
+static void row_panes_fit_around_a_trailing_editor(bool shared) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 620,
+                                        .height = 440};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    const cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "Review panels");
+    const cui_bridge_node report = add(app, row, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node side = add(app, row, CUI_BRIDGE_COLUMN, "Reference");
+    const cui_bridge_node history = add(app, side, CUI_BRIDGE_TEXT_VIEW, "History");
+    const cui_bridge_node footer = add(app, side, CUI_BRIDGE_ROW, "Reference actions");
+    const cui_bridge_node action = add(app, footer, CUI_BRIDGE_BUTTON, "Refresh");
+    const cui_bridge_node editor = add(app, root, CUI_BRIDGE_TEXTAREA, "Review notes");
+
+    assert(cui_bridge_set_gap(app, root, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, side, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, row, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, report, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, side, shared ? -1 : 180, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, history, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 36) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Refresh") == CUI_BRIDGE_OK);
+    const cui_bridge_container_layout_v1 padding = {.struct_size = sizeof padding,
+                                                    .schema_version = 1,
+                                                    .padding_left = 6,
+                                                    .padding_right = 10,
+                                                    .padding_top = 4,
+                                                    .padding_bottom = 8};
+    assert(cui_bridge_set_container_layout_v1(app, row, &padding) == CUI_BRIDGE_OK);
+    const cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                                  .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                                  .width = -1,
+                                                  .min_rows = 1,
+                                                  .max_rows = 6,
+                                                  .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, editor, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, editor, "Review") == CUI_BRIDGE_OK);
+    char document[1400] = "Planning\n\n";
+    for (unsigned i = 0; i < 18; ++i)
+        strcat(document, "Changes reviewed ahead of the scheduled milestone.\n\n");
+    assert(cui_bridge_set_text(app, report, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, history, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_text_view_set_reflow_policy_v1(
+               app, report, CUI_BRIDGE_TEXT_VIEW_REFLOW_KEEP_OFFSET_V1) == CUI_BRIDGE_OK);
+
+    step_width(app, options.width);
+    const cui_bridge_rect before = bounds(app, row);
+    const float initial_editor = bounds(app, editor).height;
+    const cui_bridge_rect initial_report = bounds(app, report);
+    const cui_bridge_rect initial_history = bounds(app, history);
+    assert(initial_report.height == before.height - 12);
+    assert(initial_history.height == before.height - 12 - 40);
+    const float side_width = shared ? (before.width - 28) / 2 : 180;
+    assert(initial_report.width == before.width - side_width - 28);
+    assert(initial_history.width == side_width);
+    cui_text_view_state *view = &bridge_node(app, report)->text_view->state;
+    assert(cui_bridge_text_view_select(app, report, 0, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(app, initial_report.x + 16, initial_report.y + 16, 0, -5) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float scroll = view->scroll.y;
+    assert(scroll > 0);
+    empty(app);
+
+    cui_bridge_node_record *edit = bridge_node(app, editor);
+    cui_focus(app->ui, edit->id);
+    assert(cui_edit_select(edit->edit, 6, 6) == CUI_EDIT_OK);
+    const char additional_rows[] = "\nDesign\nReview\nRelease";
+    assert(cui_bridge_queue_text(app, additional_rows) == CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    const float delta = bounds(app, editor).height - initial_editor;
+    const cui_bridge_rect resized = bounds(app, row), body = bounds(app, history);
+    assert(delta > 0 && fabsf(resized.height - before.height + delta) < .02f);
+    assert(fabsf(bounds(app, report).height - initial_report.height + delta) < .02f);
+    assert(fabsf(body.height - initial_history.height + delta) < .02f);
+    assert(body.y + body.height + 4 == bounds(app, footer).y);
+    assert(bounds(app, footer).y + 36 == resized.y + resized.height - 8);
+    assert(view->viewport.h == bounds(app, report).height);
+    assert(view->scroll.y == scroll && view->anchor == 0 && view->cursor == 8);
+    assert(bridge_node(app, history)->text_view->state.viewport.h == body.height);
+    cui_bridge_event_ex event;
+    char payload[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == editor.slot &&
+           !strcmp(payload, "Review\nDesign\nReview\nRelease"));
+    empty(app);
+
+    const cui_id action_id = bridge_node(app, action)->id;
+    const cui_bridge_rect button = bounds(app, action);
+    const float x = button.x + button.width / 2, y = button.y + button.height / 2;
+    cui_focus(app->ui, action_id);
+    app->height = options.height - resized.height;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step_width(app, options.width);
+    cui_bridge_rect missing;
+    assert(cui_bridge_node_bounds(app, action, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, report, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, history, &missing) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_focused(app->ui) != action_id && view->scroll.y == scroll);
+    empty(app);
+
+    app->height = options.height;
+    step_width(app, options.width - 80);
+    const float new_side_width = shared ? side_width - 40 : side_width;
+    assert(bounds(app, history).width == new_side_width);
+    assert(view->viewport.w == initial_report.width - (shared ? 40 : 80));
+    assert(bounds(app, history).height == body.height);
+    assert(view->scroll.y == scroll && view->anchor == 0 && view->cursor == 8);
+    const cui_bridge_rect restored = bounds(app, action);
+    const float restored_x = restored.x + restored.width / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, restored_x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, restored_x, y) == CUI_BRIDGE_OK);
+    step_width(app, options.width - 80);
+    assert(cui_bridge_poll_event_ex(app, &event, payload, sizeof payload, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == action.slot);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    row_panes_fit_around_a_trailing_editor(false);
+    row_panes_fit_around_a_trailing_editor(true);
     resizable_panel_fills_document(false);
     resizable_fits_around_a_trailing_editor(false);
     resizable_fits_around_a_trailing_editor(true);

@@ -568,7 +568,9 @@ measures the Textarea's committed rows at the current width on resize. That
 also works inside a measurable group with a definite width. If typing changes
 the trailing Textarea's height, a single filling TextView, vertical Scrollable,
 vertical VirtualList, DataTable, Tree, MessageScroller or Sidebar can resize in the same
-frame. Other filling panes update on the next frame.
+frame. [A filling Row](#fit-side-by-side-panes-above-a-growing-editor) can
+pass that height through to multiple panes. Other filling layouts can take
+a follow-up frame.
 [Retained Textarea](TEXTAREA.md#reflow-a-retained-textarea) · [Filling VirtualList](VIRTUAL_LIST.md#fit-the-viewport-to-a-retained-pane) · [Filling DataTable](TABLE.md#fit-a-retained-datatable-to-a-responsive-pane) · [Filling Tree](TREE.md#fit-the-file-tree-to-its-pane) · [Filling conversation](MESSAGE.md#fit-a-conversation-beside-a-reading-pane) · [Filling Sidebar](SIDEBAR.md#fit-a-rail-above-a-growing-editor)
 An InputGroup or NumberInput can also share a definite Column with a
 growing viewport. For example, mount these nodes in order as direct
@@ -607,6 +609,34 @@ and the Dock or Sidebar may need a follow-up frame to settle that axis.
 Scrollable, VirtualList, DataTable and TextView use their default viewport heights
 for an unresolved allocation.
 [Dock sizing](DOCK.md#fill-the-available-space-in-a-retained-workspace)
+
+### Fit side-by-side panes above a growing editor
+
+Create `review` as an ordinary Row followed by an auto-growing Textarea
+in a definite Column. Place a TextView and a `reference` Column in the
+Row. Place `history` and `actions` inside `reference` in that order.
+
+```c
+cui_bridge_set_visual_size(app, review, -1, -1);     /* Row */
+cui_bridge_set_gap(app, review, 12);
+cui_bridge_set_visual_size(app, report, -1, -1);     /* TextView */
+cui_bridge_set_visual_size(app, reference, 240, -1); /* Column */
+cui_bridge_set_visual_size(app, history, -1, -1);    /* TextView */
+cui_bridge_set_visual_size(app, actions, -1, 36);    /* Row */
+```
+
+Changing the editor height resizes both documents and moves the actions
+on the edit frame. Change the reference width from `240` to `-1` to
+share the available width equally. Row padding and gaps count toward each
+allocation. When the Row has no height, its children and their targets
+are omitted, and document selection and scroll are preserved.
+
+This layout needs a single filling Row in the parent Column. Its filling
+children need definite widths or a share the Row can resolve before
+submission. A nested ordinary Column can pass the height to a single
+filling viewport. Dock, unresolved widths and responsive pane groups in
+this position can settle on a follow-up frame.
+[Configure the editor](TEXTAREA.md#reflow-a-retained-textarea)
 
 ### Fit an action row above a growing workspace
 

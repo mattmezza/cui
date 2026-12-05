@@ -214,6 +214,17 @@ roots during layout, then retires divider capture and opened popup models.
 An unsupported child can use a follow-up frame once the allocation changes.
 [Resizable setup](../RESIZABLE.md#resize-a-split-above-a-growing-editor)
 
+A filling retained Row projects its final inner height to side-by-side
+viewport slots. Each slot uses the component's explicit width or a share
+known before submission. Inside a nested ordinary Column, a single filling
+viewport can resize above or below measurable fixed siblings. The growing
+container clips at its outer allocation and lets the inner layout shrink
+the viewport around fixed children. This keeps bounds, scroll geometry and
+pinned actions on the same frame when the trailing editor changes height.
+A collapsed Row removes its targets and discards queued input from its
+previous scope when the allocation is already zero during submission.
+[Side-by-side panes](../RESPONSIVE_LAYOUT.md#fit-side-by-side-panes-above-a-growing-editor)
+
 Other viewport families request another frame when the committed editor
 height differs from the reservation.
 

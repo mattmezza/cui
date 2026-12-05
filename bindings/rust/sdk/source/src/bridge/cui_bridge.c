@@ -9483,19 +9483,17 @@ static void bridge_apply_control_cursor(cui_context *ui, const cui_bridge_node_r
 }
 
 static void bridge_render_slider_model(cui_bridge_app *app, uint32_t slot, float height,
-                                        bool fit_height) {
+                                       bool fit_height) {
     const cui_bridge_node_record *node = &app->nodes[slot];
     bridge_slider_render(app, slot, height, fit_height);
     if (!node->control_cursor)
         return;
     const cui_cursor cursor = (cui_cursor)(node->control_cursor - 1);
     bridge_apply_control_cursor(app->ui, node);
-    (void)cui_set_cursor(app->ui,
-                         cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_START_THUMB),
-                         cursor);
-    (void)cui_set_cursor(app->ui,
-                         cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_END_THUMB),
-                         cursor);
+    (void)cui_set_cursor(
+        app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_START_THUMB), cursor);
+    (void)cui_set_cursor(
+        app->ui, cui_base_slider_model_part_id_v1(node->id, CUI_SLIDER_MODEL_END_THUMB), cursor);
 }
 
 static void bridge_apply_choice_cursors(cui_bridge_app *app, const cui_bridge_node_record *node) {
@@ -16993,9 +16991,8 @@ static bool bridge_observe_message_scroll(cui_bridge_node_record *node,
         const uint32_t last = (app->event_head + app->event_count) % app->max_events;
         bridge_free_event_payload(app, &app->event_payloads[last]);
     }
-    cui_bridge_event_payload payload = {.value = view.scroll,
-                                        .checked = node->checked,
-                                        .payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY};
+    cui_bridge_event_payload payload = {
+        .value = view.scroll, .checked = node->checked, .payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY};
     if (capture) {
         payload.payload_kind = CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL;
         payload.notification.message_scroll = notice;
@@ -22111,9 +22108,11 @@ static bool bridge_scroll_viewport_omitted(cui_context *ui, cui_id id, cui_scrol
     return true;
 }
 
-static bool bridge_render_virtual_horizontal_flow(
-    cui_context *ui, const cui_theme *theme, bridge_virtual_binding *binding,
-    cui_virtual_widget_state *state, cui_scroll_options scroll, cui_virtual_view view) {
+static bool bridge_render_virtual_horizontal_flow(cui_context *ui, const cui_theme *theme,
+                                                  bridge_virtual_binding *binding,
+                                                  cui_virtual_widget_state *state,
+                                                  cui_scroll_options scroll,
+                                                  cui_virtual_view view) {
     const cui_id id = binding->list->id;
     const cui_virtual_list *model = binding->list->virtual_list;
     /* The width and item window are known. Each mounted item fills the clip's
@@ -25296,7 +25295,8 @@ static void bridge_render_scrollable(cui_bridge_app *app, cui_bridge_node_record
         }
         if (flowing)
             bridge_track_flow_scroll(
-                app, (bridge_flow_scroll){.node = node, .change = change, .initial_offset = before_y});
+                app,
+                (bridge_flow_scroll){.node = node, .change = change, .initial_offset = before_y});
     }
 }
 
@@ -27328,7 +27328,7 @@ static bool bridge_can_fit_height(const cui_bridge_app *app, const cui_bridge_no
 }
 
 static bool bridge_can_fit_column_children(const cui_bridge_app *app,
-                                            const cui_bridge_node_record *column) {
+                                           const cui_bridge_node_record *column) {
     for (uint32_t slot = column->first_child; slot; slot = app->nodes[slot].next_sibling) {
         const cui_bridge_node_record *pane = &app->nodes[slot];
         if (bridge_fills_layout_height(app, pane) && !bridge_can_fit_height(app, pane, -1))
@@ -27585,9 +27585,9 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
     bool fixed_fill_submitted = false, needs_reconcile = false;
     /* Grow siblings must all participate in the same height allocation. An
      * estimated fixed height on one would take space from the others. */
-    const bool project_stacked_panes =
-        !allocated && column.growers > 1 && (fitting || column.has_trailing_growing_textarea) &&
-        bridge_can_fit_column_children(app, node);
+    const bool project_stacked_panes = !allocated && column.growers > 1 &&
+                                       (fitting || column.has_trailing_growing_textarea) &&
+                                       bridge_can_fit_column_children(app, node);
     const bool omit = available == 0 || (!fitting && assigned_height == 0);
     for (uint32_t child = omit ? 0 : node->first_child; child;
          child = app->nodes[child].next_sibling) {
@@ -27600,8 +27600,8 @@ static void bridge_render_layout(cui_bridge_app *app, uint32_t slot, float assig
                                    : column.growers ? fmaxf(0, column.remaining) / column.growers
                                                     : row_height;
         bool can_submit_zero = fitting || (item->kind != CUI_BRIDGE_TEXT_VIEW &&
-                                            item->kind != CUI_BRIDGE_VIRTUAL_LIST &&
-                                            item->kind != CUI_BRIDGE_SCROLLABLE);
+                                           item->kind != CUI_BRIDGE_VIRTUAL_LIST &&
+                                           item->kind != CUI_BRIDGE_SCROLLABLE);
         if (!can_submit_zero && column.growers == 1 && child_height == 0 &&
             column.has_trailing_growing_textarea && cui_bounds(app->ui, item->id).h <= 0) {
             /* An edit may free space later in this frame. A previously omitted

@@ -353,8 +353,7 @@ cui_message_scroller_result cui_message_scroller_render_internal(
         cui_end_box(ui);
         if (projected)
             window[i - mounted.begin] = (cui_scroll_y_window_row){
-                .first_box = first_box,
-                .past_box = cui_core_scroll_window_cursor(ui)};
+                .first_box = first_box, .past_box = cui_core_scroll_window_cursor(ui)};
     }
     s->previous_begin = projected ? 0 : mounted.begin;
     s->previous_end = projected ? 0 : mounted.end;
@@ -456,7 +455,8 @@ cui_message_scroller_result cui_message_scroller_render_internal(
         scroll.hide_scrollbars = !o.scrollbar;
         *flow = (cui_message_flow_rows){
             .rows = window, .begin = mounted.begin, .count = mounted.end - mounted.begin};
-        const bool anchored = reading_offset >= 0 && anchor >= mounted.begin && anchor < mounted.end;
+        const bool anchored =
+            reading_offset >= 0 && anchor >= mounted.begin && anchor < mounted.end;
         const double unmounted_tail =
             cui_virtual_total(s->list) - cui_virtual_offset(s->list, mounted.end);
         const cui_scroll_y_intrinsic_window metrics = {
@@ -493,7 +493,8 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
     cui_context *ui, cui_id id, const cui_theme *t, cui_message_scroller_state *s,
     cui_message_row_render_fn render, void *user, cui_message_scroller_options options,
     const cui_message_scroller_jump_style *style) {
-    return cui_message_scroller_render_internal(ui, id, t, s, render, user, options, style, 0, NULL);
+    return cui_message_scroller_render_internal(ui, id, t, s, render, user, options, style, 0,
+                                                NULL);
 }
 
 cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, const cui_theme *t,

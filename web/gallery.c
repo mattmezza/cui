@@ -4335,10 +4335,8 @@ static bool gallery_set_font_style(cui_font *regular, cui_font *face, cui_text_w
     cui_text_style style = {.weight = weight, .italic = italic};
     if (!mono)
         return face == regular || cui_font_set_style(regular, style, face);
-    if (!cui_font_set_style(regular, (cui_text_style){.weight = weight,
-                                                     .italic = italic,
-                                                     .monospace = true},
-                            face))
+    if (!cui_font_set_style(
+            regular, (cui_text_style){.weight = weight, .italic = italic, .monospace = true}, face))
         return false;
     /* The gallery uses IDs 3 and 5 for generic and bundled monospace. */
     style.family = 3;
@@ -4383,7 +4381,7 @@ int gallery_install_fonts(const void *regular_bytes, size_t regular_size, const 
                     const cui_font_axis axis = {CUI_FONT_AXIS_TAG('w', 'g', 'h', 't'),
                                                 (float)cui_text_weight_number(weight)};
                     styles[weight] = cui_font_open_memory_with_axes(data[mono][italic],
-                                                                   sizes[mono][italic], &axis, 1);
+                                                                    sizes[mono][italic], &axis, 1);
                 }
                 if (!styles[weight])
                     continue;

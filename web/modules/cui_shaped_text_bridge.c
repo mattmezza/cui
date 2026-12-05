@@ -37,13 +37,15 @@ size_t cui_canvas_text_key(unsigned char *bytes, const cui_draw_command *command
      * shape inputs borrow storage that becomes invalid after the next frame. */
     /* Preparation positions an already laid-out line at (x, y). Its layout
      * dimensions are unused, and the resolved paint carries its own anchors. */
-    const float values[] = {command->bounds.x, command->bounds.y, command->font_size,
-                            style.letter_spacing, paint.x0, paint.y0, paint.x1, paint.y1};
-    const uint32_t flags[] = {style.family, (uint32_t)style.weight, style.italic, style.monospace,
-                             command->text.data != NULL, source.paragraph.data != NULL,
-                             (uint32_t)paint.kind, (uint32_t)paint.anchor};
-    const size_t ranges[] = {command->text.length, source.paragraph.length, source.byte_start,
-                             source.byte_end, command->text_color_count, paint.stop_count};
+    const float values[] = {
+        command->bounds.x, command->bounds.y, command->font_size, style.letter_spacing,
+        paint.x0,          paint.y0,          paint.x1,           paint.y1};
+    const uint32_t flags[] = {
+        style.family,         (uint32_t)style.weight,     style.italic,
+        style.monospace,      command->text.data != NULL, source.paragraph.data != NULL,
+        (uint32_t)paint.kind, (uint32_t)paint.anchor};
+    const size_t ranges[] = {command->text.length, source.paragraph.length,   source.byte_start,
+                             source.byte_end,      command->text_color_count, paint.stop_count};
     text_key key = {bytes, 0};
     if (!text_key_copy(&key, values, sizeof values) || !text_key_copy(&key, flags, sizeof flags) ||
         !text_key_copy(&key, ranges, sizeof ranges) || !text_key_color(&key, command->color) ||

@@ -16,6 +16,18 @@ ORIGINAL_HASHES = {
     'cui_software_v2_shadow_internal.h': '15740c42e5af62516b7b01e821ca36ce6bc2cd43790743b2223a62f0ae5f716b',
 }
 
+# Reviewed follow-up in 65d524ef7. The exact-grid case has integer glyph
+# origins and one destination sample per source cell. The independently
+# compiled frozen renderer still supplies the runtime pixel oracle.
+ALIGNED_GLYPH_SAMPLE = """
+static inline unsigned cui_cpu_v2_glyph_aligned_sample(const cui_text_recorded_glyph_internal *g,
+                                                       double sx, double sy, bool *occupied) {
+    const double x = sx - g->x - .5, y = sy - g->y - .5;
+    *occupied = x >= 0 && x < g->width && y >= 0 && y < g->height;
+    return *occupied ? g->coverage[(size_t)y * g->width + (size_t)x] : 0;
+}
+"""
+
 # Keep literals and C multi-character operators intact: removing all whitespace
 # naively would incorrectly equate `x + +y` with `x++ + y` or altered strings.
 LEXER = re.compile(r'/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|'
@@ -63,8 +75,16 @@ def verify():
         new = ROOT / 'backends/common' / name.replace('cui_software_v2_', 'cui_cpu_v2_')
         # Owned-frame extraction intentionally changes validator/paint control;
         # its separately compiled original TU remains the exact runtime oracle.
-        # Text sampling and shadow profiles still permit namespace changes only.
-        if name in ('cui_software_v2_text_internal.h', 'cui_software_v2_shadow_internal.h') and tokens(renamed(frozen.read_text())) != tokens(new.read_text()):
+        if name not in ('cui_software_v2_text_internal.h', 'cui_software_v2_shadow_internal.h'):
+            continue
+        expected_source = renamed(frozen.read_text())
+        if name == 'cui_software_v2_text_internal.h':
+            paint = 'static inline void cui_cpu_v2_text_paint('
+            expected_source = expected_source.replace(paint, ALIGNED_GLYPH_SAMPLE + paint, 1)
+            expected_source = expected_source.replace(
+                'aligned ? cui_cpu_v2_glyph_source_sample(',
+                'aligned ? cui_cpu_v2_glyph_aligned_sample(', 1)
+        if tokens(expected_source) != tokens(new.read_text()):
             raise ValueError('nonmechanical implementation change: ' + name)
     for name, expected in RECEIPT['v1_unchanged'].items():
         if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != expected:

@@ -216,6 +216,16 @@ typedef struct {
 } cui_scroll_y_anchor;
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
 
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -227,8 +237,9 @@ typedef struct cui_scroll_y_projection {
     float content_height;
     double content_origin;
     cui_size *last_viewport;
-    const cui_scroll_y_window_row *rows;
+    cui_scroll_y_window_row *rows;
     size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
     cui_id semantic_owner, allocation;
     float reserved_height;
     /* When set, omit the whole submitted range only if this container
@@ -237,6 +248,12 @@ typedef struct cui_scroll_y_projection {
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -253,7 +270,91 @@ bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_MESSAGE_INTERNAL_H
 #define CUI_MESSAGE_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
 
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    cui_scroll_y_window_row *rows;
+    size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
+
+
+enum { CUI_MESSAGE_OVERDRAW = 400 };
 
 typedef struct {
     uint64_t key;
@@ -288,16 +389,19 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *, cui_id,
 cui_message_scroller_view cui_message_private_view(const cui_message_scroller_state *, double);
 void cui_message_private_event_snapshot(const cui_message_scroller_state *, double *, bool *);
 
-/* Retained bridge composition uses a maximum height to mount a bounded row
- * window, then finishes the scroll observation after layout. */
-cui_message_scroller_result
-cui_message_scroller_render_internal(cui_context *, cui_id, const cui_theme *,
-                                     cui_message_scroller_state *, cui_message_row_render_fn,
-                                     void *, cui_message_scroller_options,
-                                     const cui_message_scroller_jump_style *, float height_limit);
+/* Frame-owned results for retained projection. Read only after a successful
+ * frame while the mounted interval still describes the submitted model. */
+typedef struct {
+    const cui_scroll_y_window_row *rows;
+    size_t begin, count;
+} cui_message_flow_rows;
+cui_message_scroller_result cui_message_scroller_render_internal(
+    cui_context *, cui_id, const cui_theme *, cui_message_scroller_state *,
+    cui_message_row_render_fn, void *, cui_message_scroller_options,
+    const cui_message_scroller_jump_style *, float height_limit, cui_message_flow_rows *);
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *, float height,
                                      double previous_offset, bool previous_following,
-                                     cui_message_scroller_view *);
+                                     const cui_message_flow_rows *, cui_message_scroller_view *);
 
 /* Retire viewport-local interaction while keeping the history model. */
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *);
@@ -322,6 +426,11 @@ typedef struct {
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
                                   cui_scroll_key_route, bool reserve_tracks);
+/* A flow viewport supplies geometry with a stable side gutter. */
+bool cui_base_scrollable_geometry(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_geometry, cui_scroll_key_route, bool reserve_tracks);
+bool cui_base_scrollable_finish_geometry(cui_context *, cui_id, cui_scroll_state *,
+                                         cui_scroll_options, cui_scroll_geometry);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);
@@ -671,8 +780,8 @@ cui_message_scroller_view cui_message_private_view(const cui_message_scroller_st
     const double maximum = fmax(0, total - height);
     const double offset = s->following ? maximum : fmin(fmax(s->scroll, 0), maximum);
     const double scroll = fmax(0, offset - pad);
-    const size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - 400));
-    size_t end = cui_virtual_lower_bound(s->list, scroll + height + 400);
+    const size_t begin = cui_virtual_lower_bound(s->list, fmax(0, scroll - CUI_MESSAGE_OVERDRAW));
+    size_t end = cui_virtual_lower_bound(s->list, scroll + height + CUI_MESSAGE_OVERDRAW);
     if (end < s->count)
         ++end;
     return (cui_message_scroller_view){begin,
@@ -705,8 +814,9 @@ bool cui_message_scroller_layout(cui_message_scroller_state *s, cui_message_scro
 
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *s, float height,
                                      double previous_offset, bool previous_following,
+                                     const cui_message_flow_rows *flow,
                                      cui_message_scroller_view *view) {
-    if (height < 1) {
+    if (height <= 0) {
         s->scroll = previous_offset;
         s->following = previous_following;
         s->previous_begin = s->previous_end = 0;
@@ -715,6 +825,18 @@ bool cui_message_scroller_finish_fit(cui_message_scroller_state *s, float height
         return false;
     }
     s->metrics.viewport_height = height;
+    for (size_t i = 0; i < flow->count; ++i) {
+        const size_t index = flow->begin + i;
+        cui_message_private_row *row = &s->rows[index];
+        const cui_scroll_y_window_row *resolved = &flow->rows[i];
+        const double raw_height = fmax(0, resolved->end - resolved->begin - row->render_gap);
+        if (row->raw_height != raw_height) {
+            row->raw_height = raw_height;
+            cui_virtual_set_height(s->list, index, cui_message_private_height(s, index));
+        }
+        row->measured = true;
+    }
+    s->scroll = s->scrollbar.y;
     *view = cui_message_private_view(s, height);
     s->scroll = view->scroll;
     return true;
@@ -989,7 +1111,91 @@ cui_base_message_scroller_events(cui_context *ui, cui_id id, cui_message_scrolle
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_MESSAGE_INTERNAL_H
 #define CUI_MESSAGE_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_REVEAL_INTERNAL_H
+#define CUI_SCROLL_REVEAL_INTERNAL_H
 
+/* Call before rendering the pane, then mark its open clipping viewport. */
+void cui_core_apply_scroll_reveal(cui_context *, cui_id owner, float *x, float *y);
+/* Retire requests and staged moves from the previous open surface. */
+void cui_core_discard_scope_scroll_reveals(cui_context *, cui_id scope);
+/* A vertically scrolling clip can share X offsets for wheel routing while
+ * a separate inner clip owns horizontal reveal. */
+void cui_core_mark_scroll_reveal_viewport(cui_context *, cui_id owner, bool vertical_only);
+/* Current-frame, explicit target for a standalone vertical clamp. */
+bool cui_core_layout_scroll_clamp_reveal(cui_context *, const cui_scroll_clamp_v1 *, float *,
+                                         cui_id target, cui_id semantic_owner);
+
+/* Valid main-axis span for a submitted row, including its overscan neighbors. */
+typedef struct {
+    double begin, end;
+    size_t first_box, past_box;
+} cui_scroll_y_window_row;
+
+/* Consecutive submissions, including detached paint roots, belong to the row. */
+size_t cui_core_scroll_window_cursor(const cui_context *);
+/* Reserve frame-owned descriptors before submitting a block of virtual rows. */
+cui_scroll_y_window_row *cui_core_scroll_window_reserve(cui_context *, size_t count);
+
+/* A reveal aligns a content span by fraction or moves it the minimum distance. */
+typedef struct {
+    float top, bottom, fraction;
+    bool nearest;
+} cui_scroll_y_anchor;
+float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
+
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
+typedef struct cui_scroll_y_projection {
+    cui_id panel, header, owner, viewport, content, bar, thumb;
+    float *offset, *maximum;
+    cui_color active_thumb, inactive_thumb;
+    float thickness, min_thumb, requested_offset;
+    bool disabled, show_bar, align_end;
+    cui_id focus_target;
+    bool in_flow, selectable, focus_visible;
+    float content_height;
+    double content_origin;
+    cui_size *last_viewport;
+    cui_scroll_y_window_row *rows;
+    size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
+    cui_id semantic_owner, allocation;
+    float reserved_height;
+    /* When set, omit the whole submitted range only if this container
+     * collapses. A zero-height body can coexist with visible pinned chrome. */
+    cui_id omit_container;
+    size_t omit_first_box, omit_past_box;
+    bool bar_requires_range, overlay_bar;
+    cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
+} cui_scroll_y_projection;
+
+/* Resolve scroll geometry from the current layout before paint. A Panel
+ * and Header constrain a viewport below them. In-flow viewports and their
+ * children have already been allocated by the enclosing layout. The other
+ * path projects attached content. Destinations stay writable through
+ * end_frame. The optional range and the offset publish on successful layout. */
+bool cui_core_project_scroll_y(cui_context *, cui_scroll_y_projection);
+
+#endif
+
+
+
+enum { CUI_MESSAGE_OVERDRAW = 400 };
 
 typedef struct {
     uint64_t key;
@@ -1024,16 +1230,19 @@ cui_message_scroller_result cui_message_private_scroller(cui_context *, cui_id,
 cui_message_scroller_view cui_message_private_view(const cui_message_scroller_state *, double);
 void cui_message_private_event_snapshot(const cui_message_scroller_state *, double *, bool *);
 
-/* Retained bridge composition uses a maximum height to mount a bounded row
- * window, then finishes the scroll observation after layout. */
-cui_message_scroller_result
-cui_message_scroller_render_internal(cui_context *, cui_id, const cui_theme *,
-                                     cui_message_scroller_state *, cui_message_row_render_fn,
-                                     void *, cui_message_scroller_options,
-                                     const cui_message_scroller_jump_style *, float height_limit);
+/* Frame-owned results for retained projection. Read only after a successful
+ * frame while the mounted interval still describes the submitted model. */
+typedef struct {
+    const cui_scroll_y_window_row *rows;
+    size_t begin, count;
+} cui_message_flow_rows;
+cui_message_scroller_result cui_message_scroller_render_internal(
+    cui_context *, cui_id, const cui_theme *, cui_message_scroller_state *,
+    cui_message_row_render_fn, void *, cui_message_scroller_options,
+    const cui_message_scroller_jump_style *, float height_limit, cui_message_flow_rows *);
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *, float height,
                                      double previous_offset, bool previous_following,
-                                     cui_message_scroller_view *);
+                                     const cui_message_flow_rows *, cui_message_scroller_view *);
 
 /* Retire viewport-local interaction while keeping the history model. */
 void cui_message_scroller_omit_viewport(cui_message_scroller_state *);
@@ -1067,8 +1276,9 @@ typedef struct {
     float height, minimum;
 } cui_core_vertical_slot;
 typedef void (*cui_core_vertical_measure)(float, const void *, cui_core_vertical_slot *, size_t);
-/* Resolve the fixed direct children of a gapless, unpadded Column once its
- * allocated height is known. Copies the measurement inputs and divider IDs.
+/* Resolve direct children with fixed or zero-percent heights in a gapless,
+ * unpadded Column once its height is allocated. A zero-percent child stays
+ * out of the Column's intrinsic demand. Copies inputs and divider IDs.
  * Measurement is pure and fills the final height. A divider after slot i
  * uses ID i, with count - 1 IDs. Each pane may grow up to the full height. */
 bool cui_core_fit_vertical_children(cui_context *, cui_id, cui_core_vertical_measure, const void *,
@@ -1112,6 +1322,16 @@ typedef struct {
 } cui_scroll_y_anchor;
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
 
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -1123,8 +1343,9 @@ typedef struct cui_scroll_y_projection {
     float content_height;
     double content_origin;
     cui_size *last_viewport;
-    const cui_scroll_y_window_row *rows;
+    cui_scroll_y_window_row *rows;
     size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
     cui_id semantic_owner, allocation;
     float reserved_height;
     /* When set, omit the whole submitted range only if this container
@@ -1133,6 +1354,12 @@ typedef struct cui_scroll_y_projection {
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -1168,6 +1395,11 @@ typedef struct {
 
 bool cui_base_scrollable_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
                                   cui_scroll_key_route, bool reserve_tracks);
+/* A flow viewport supplies geometry with a stable side gutter. */
+bool cui_base_scrollable_geometry(cui_context *, cui_id, cui_scroll_state *, cui_scroll_options,
+                                  cui_scroll_geometry, cui_scroll_key_route, bool reserve_tracks);
+bool cui_base_scrollable_finish_geometry(cui_context *, cui_id, cui_scroll_state *,
+                                         cui_scroll_options, cui_scroll_geometry);
 /* Reserve a track's semantic even if the submitted geometry has no range. */
 bool cui_base_scrollbar_internal(cui_context *, cui_id, cui_scroll_state *, cui_scroll_geometry,
                                  cui_scroll_options, bool vertical, bool reserve);
@@ -1223,6 +1455,16 @@ typedef struct {
 } cui_scroll_y_anchor;
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
 
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -1234,8 +1476,9 @@ typedef struct cui_scroll_y_projection {
     float content_height;
     double content_origin;
     cui_size *last_viewport;
-    const cui_scroll_y_window_row *rows;
+    cui_scroll_y_window_row *rows;
     size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
     cui_id semantic_owner, allocation;
     float reserved_height;
     /* When set, omit the whole submitted range only if this container
@@ -1244,6 +1487,12 @@ typedef struct cui_scroll_y_projection {
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -1267,8 +1516,8 @@ bool cui_scroll_private_begin_vertical_grow(cui_context *, cui_id, const cui_the
 /* Keep the supplied scroll extent while fitting layout to the submitted children. */
 bool cui_scroll_private_begin_virtual(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                       cui_scroll_options);
-/* Vertical flow variant for a definite layout. Input uses the height estimate.
- * The clip and scroll geometry follow the allocated height in this frame. */
+/* Flow variant for a definite layout. Input uses the height estimate.
+ * The clip and enabled scrollbars follow the allocated height in this frame. */
 float cui_scroll_private_flow_viewport_width(cui_scroll_options resolved);
 void cui_scroll_private_begin_flow_y(cui_context *, cui_id, const cui_theme *, cui_scroll_state *,
                                      cui_scroll_options, cui_scroll_key_route, bool fill_parent);
@@ -1543,10 +1792,29 @@ static void cui_message_begin_bottom_overlay(cui_context *ui, cui_id id, cui_box
     cui_core_attach_open_box_bottom(ui);
 }
 
+static cui_message_scroller_view cui_message_component_window(const cui_message_scroller_state *s,
+                                                              float height, size_t anchor) {
+    cui_message_scroller_view view = cui_message_private_view(s, height);
+    /* Even if every measured row shrinks, the gaps bound how many rows can
+     * enter the clip. Include possible clamp destinations around the anchor. */
+    const float gap = truncf((float)s->metrics.row_gap);
+    const size_t reach = gap > 0 ? (size_t)fmin(s->count, ceil(height / gap) + 1) : s->count;
+    const size_t start = anchor > reach ? anchor - reach : 0;
+    const size_t end = anchor + reach < s->count ? anchor + reach : s->count;
+    if (start < view.begin) {
+        view.begin = start;
+        view.before = s->metrics.padding_top + cui_virtual_offset(s->list, start);
+    }
+    if (end > view.end)
+        view.end = end;
+    return view;
+}
+
 cui_message_scroller_result cui_message_scroller_render_internal(
     cui_context *ui, cui_id id, const cui_theme *t, cui_message_scroller_state *s,
     cui_message_row_render_fn render, void *user, cui_message_scroller_options o,
-    const cui_message_scroller_jump_style *jump_style, float height_limit) {
+    const cui_message_scroller_jump_style *jump_style, float height_limit,
+    cui_message_flow_rows *flow) {
     cui_message_scroller_result r = {0};
     if (!ui || !t || !s || !render || !cui_message_scroller_validate_options(o) ||
         !cui_message_component_jump_style_valid(jump_style) ||
@@ -1562,21 +1830,24 @@ cui_message_scroller_result cui_message_scroller_render_internal(
     else if (o.scrollbar_style->visibility == CUI_SCROLLBAR_VISIBLE ||
              o.scrollbar_style->visibility == CUI_SCROLLBAR_AUTO_HIDE)
         o.scrollbar = true;
-    /* Use the last measured heights to position this frame. Rows reflow at
-     * the current width below, then their new measurements preserve the anchor
-     * on the next frame. Resetting every height during resize jumps the view. */
     const bool fitting = height_limit > 0;
+    const bool projected = flow != NULL;
     r = cui_message_private_scroller(ui, id, s, o, true, fitting);
     if (r.view.end > s->count || !isfinite(o.width) || o.width <= 0 || !isfinite(o.height) ||
         o.height <= 0)
         return r;
     float bar = o.scrollbar ? fminf(o.bar_thickness, o.width * .5f) : 0, width = o.width - bar;
+    const float window_height = fitting ? height_limit : o.height;
+    const double reading_offset = r.view.scroll - s->metrics.padding_top;
+    size_t anchor = s->count;
+    if (projected && !r.view.following_tail)
+        anchor = cui_virtual_lower_bound(s->list, fmax(0, reading_offset));
     const cui_message_scroller_view mounted =
-        fitting ? cui_message_private_view(s, height_limit) : r.view;
+        projected ? cui_message_component_window(s, window_height, anchor) : r.view;
     cui_scroll_y_window_row *window = NULL;
-    if (fitting) {
+    if (projected && mounted.end > mounted.begin) {
         window = cui_core_scroll_window_reserve(ui, mounted.end - mounted.begin);
-        if (mounted.end > mounted.begin && !window)
+        if (!window)
             return (cui_message_scroller_result){0};
     }
     const size_t pane_start = fitting ? cui_core_scroll_window_cursor(ui) : 0;
@@ -1591,19 +1862,20 @@ cui_message_scroller_result cui_message_scroller_render_internal(
                             .clip = true});
     cui_begin_box(ui, viewport,
                   (cui_box){.width = width,
-                            .height = fitting ? 1 : o.height,
-                            .height_percent = fitting,
+                            .height = projected ? 1 : o.height,
+                            .height_percent = projected,
                             .clip = true,
-                            .offset_y = fitting ? 0 : (float)(r.view.before - r.view.scroll)});
-    if (r.valid && r.view.total > (fitting ? 0 : o.height))
+                            .offset_y = projected ? 0 : (float)(r.view.before - r.view.scroll)});
+    if (r.valid && r.view.total > (projected ? 0 : o.height))
         cui_core_mark_scroll_reveal_viewport(ui, id, true);
-    if (fitting)
+    if (projected)
         cui_begin_box(ui, content, (cui_box){.width = width});
     for (size_t i = mounted.begin; i < mounted.end; i++) {
         cui_id row = cui_message_private_paint_id(id, (size_t)s->rows[i].key + 200);
-        const size_t first_box = fitting ? cui_core_scroll_window_cursor(ui) : 0;
+        const size_t first_box = projected ? cui_core_scroll_window_cursor(ui) : 0;
         cui_begin_box(ui, row, (cui_box){.width = width});
-        cui_track_bounds(ui, row, &s->rows[i].bounds);
+        if (!projected)
+            cui_track_bounds(ui, row, &s->rows[i].bounds);
         cui_begin_box(ui, cui_message_private_paint_id(row, 0),
                       (cui_box){.row = true, .width = width});
         cui_message_component_space(ui, cui_message_private_paint_id(row, 1), o.inset_left, 0);
@@ -1618,16 +1890,13 @@ cui_message_scroller_result cui_message_scroller_render_internal(
             cui_message_component_space(ui, cui_message_private_paint_id(row, 5), 0,
                                         s->rows[i].render_gap);
         cui_end_box(ui);
-        if (fitting)
+        if (projected)
             window[i - mounted.begin] = (cui_scroll_y_window_row){
-                .begin = s->metrics.padding_top + cui_virtual_offset(s->list, i) - 400,
-                .end = s->metrics.padding_top + cui_virtual_offset(s->list, i + 1) + 400,
-                .first_box = first_box,
-                .past_box = cui_core_scroll_window_cursor(ui)};
+                .first_box = first_box, .past_box = cui_core_scroll_window_cursor(ui)};
     }
-    s->previous_begin = mounted.begin;
-    s->previous_end = mounted.end;
-    if (fitting)
+    s->previous_begin = projected ? 0 : mounted.begin;
+    s->previous_end = projected ? 0 : mounted.end;
+    if (projected)
         cui_end_box(ui);
     cui_end_box(ui);
     cui_scroll_options scroll = {.width = o.width,
@@ -1640,11 +1909,11 @@ cui_message_scroller_result cui_message_scroller_render_internal(
     cui_scroll_geometry geometry = {.viewport = {width, o.height},
                                     .maximum_y = (float)fmax(0, r.view.total - o.height)};
     s->scrollbar.y = (float)s->scroll;
-    if (o.scrollbar && !fitting)
+    if (o.scrollbar && !projected)
         cui_scrollbar(ui, id, t, &s->scrollbar, geometry, scroll, true);
     cui_track_bounds(ui, id, &s->viewport);
-    if (fitting || (s->viewport.w > 0 && s->viewport.h > 0)) {
-        const float overlay_height = fitting ? height_limit : o.height;
+    if (projected || (s->viewport.w > 0 && s->viewport.h > 0)) {
+        const float overlay_height = window_height;
         if (o.bottom_fade && s->fade_opacity > 0) {
             float height = fminf(48, overlay_height);
             for (size_t strip = 0; strip < 32; strip++) {
@@ -1654,7 +1923,7 @@ cui_message_scroller_result cui_message_scroller_render_internal(
                 const cui_id strip_id = cui_message_private_paint_id(id, strip + 500);
                 const cui_box box = {
                     .width = width, .height = next - y, .background = color, .inert = true};
-                if (fitting)
+                if (projected)
                     cui_message_begin_bottom_overlay(ui, strip_id, box,
                                                      (cui_rect){0, next - height, width, next - y});
                 else
@@ -1676,7 +1945,7 @@ cui_message_scroller_result cui_message_scroller_render_internal(
                                  .height = jump_height,
                                  .custom_opacity = jump_style != NULL,
                                  .opacity = r.jump_opacity};
-            if (fitting)
+            if (projected)
                 cui_message_begin_bottom_overlay(ui, jump_container, box,
                                                  (cui_rect){x, -bottom, jump_width, jump_height});
             else
@@ -1721,8 +1990,21 @@ cui_message_scroller_result cui_message_scroller_render_internal(
             cui_end_box(ui);
         }
     }
-    if (fitting) {
+    if (projected) {
         scroll.hide_scrollbars = !o.scrollbar;
+        *flow = (cui_message_flow_rows){
+            .rows = window, .begin = mounted.begin, .count = mounted.end - mounted.begin};
+        const bool anchored =
+            reading_offset >= 0 && anchor >= mounted.begin && anchor < mounted.end;
+        const double unmounted_tail =
+            cui_virtual_total(s->list) - cui_virtual_offset(s->list, mounted.end);
+        const cui_scroll_y_intrinsic_window metrics = {
+            .trailing_extent = fmax(0, unmounted_tail) + o.padding_bottom,
+            .anchor_offset =
+                anchored ? fmax(0, reading_offset - cui_virtual_offset(s->list, anchor)) : 0,
+            .anchor_row = anchored ? anchor - mounted.begin : SIZE_MAX,
+            .overdraw = CUI_MESSAGE_OVERDRAW,
+        };
         if (!cui_scroll_private_project_y(
                 ui, t, &s->scrollbar, scroll,
                 (cui_scroll_y_projection){.owner = id,
@@ -1735,9 +2017,11 @@ cui_message_scroller_result cui_message_scroller_render_internal(
                                           .content_height = scroll.content_height,
                                           .content_origin = mounted.before,
                                           .rows = window,
-                                          .row_count = mounted.end - mounted.begin,
+                                          .row_count = flow->count,
+                                          .intrinsic_window = flow->count ? &metrics : NULL,
                                           .omit_first_box = pane_start,
-                                          .omit_past_box = cui_core_scroll_window_cursor(ui)}))
+                                          .omit_past_box =
+                                              fitting ? cui_core_scroll_window_cursor(ui) : 0}))
             r.valid = false;
     }
     cui_end_box(ui);
@@ -1748,7 +2032,8 @@ cui_message_scroller_result cui_message_scroller_with_jump_style(
     cui_context *ui, cui_id id, const cui_theme *t, cui_message_scroller_state *s,
     cui_message_row_render_fn render, void *user, cui_message_scroller_options options,
     const cui_message_scroller_jump_style *style) {
-    return cui_message_scroller_render_internal(ui, id, t, s, render, user, options, style, 0);
+    return cui_message_scroller_render_internal(ui, id, t, s, render, user, options, style, 0,
+                                                NULL);
 }
 
 cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, const cui_theme *t,

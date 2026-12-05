@@ -714,7 +714,7 @@ static bool bridge_slider_measure(const cui_bridge_app *app, const cui_bridge_no
 }
 
 static void bridge_slider_render(cui_bridge_app *app, uint32_t slot, float assigned_height,
-                                  bool fit_height) {
+                                 bool fit_height) {
     bridge_slider_owned *owned = app->slider ? app->slider->nodes[slot] : NULL;
     if (!owned) {
         app->frame_error = CUI_BRIDGE_INVALID_STATE;

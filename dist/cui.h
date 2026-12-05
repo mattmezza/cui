@@ -2116,8 +2116,9 @@ typedef struct {
     float height, minimum;
 } cui_core_vertical_slot;
 typedef void (*cui_core_vertical_measure)(float, const void *, cui_core_vertical_slot *, size_t);
-/* Resolve the fixed direct children of a gapless, unpadded Column once its
- * allocated height is known. Copies the measurement inputs and divider IDs.
+/* Resolve direct children with fixed or zero-percent heights in a gapless,
+ * unpadded Column once its height is allocated. A zero-percent child stays
+ * out of the Column's intrinsic demand. Copies inputs and divider IDs.
  * Measurement is pure and fills the final height. A divider after slot i
  * uses ID i, with count - 1 IDs. Each pane may grow up to the full height. */
 bool cui_core_fit_vertical_children(cui_context *, cui_id, cui_core_vertical_measure, const void *,
@@ -2287,6 +2288,16 @@ typedef struct {
 } cui_scroll_y_anchor;
 float cui_core_scroll_y_anchor_offset(cui_scroll_y_anchor, float offset, float height);
 
+/* Use the laid-out heights of a gapless Column's submitted rows. Nonmounted
+ * rows keep their estimated extent. Anchor index is local to the window, or
+ * SIZE_MAX to keep the requested offset. Resolved row spans are written into
+ * frame-owned rows, before the content and scrollbar are positioned. */
+typedef struct {
+    double trailing_extent, anchor_offset;
+    size_t anchor_row;
+    float overdraw;
+} cui_scroll_y_intrinsic_window;
+
 typedef struct cui_scroll_y_projection {
     cui_id panel, header, owner, viewport, content, bar, thumb;
     float *offset, *maximum;
@@ -2298,8 +2309,9 @@ typedef struct cui_scroll_y_projection {
     float content_height;
     double content_origin;
     cui_size *last_viewport;
-    const cui_scroll_y_window_row *rows;
+    cui_scroll_y_window_row *rows;
     size_t row_count;
+    const cui_scroll_y_intrinsic_window *intrinsic_window;
     cui_id semantic_owner, allocation;
     float reserved_height;
     /* When set, omit the whole submitted range only if this container
@@ -2308,6 +2320,12 @@ typedef struct cui_scroll_y_projection {
     size_t omit_first_box, omit_past_box;
     bool bar_requires_range, overlay_bar;
     cui_scroll_y_anchor anchor;
+    /* In-flow scrollables can place a horizontal track below the final clip.
+     * Its range has already been reduced against the allocated width. */
+    cui_id horizontal_bar, horizontal_thumb;
+    float horizontal_offset, horizontal_maximum;
+    double horizontal_origin; /* Local coordinate origin of mounted items. */
+    bool show_horizontal_bar;
 } cui_scroll_y_projection;
 
 /* Resolve scroll geometry from the current layout before paint. A Panel
@@ -13005,7 +13023,11 @@ static void cui_core_custom_vertical_children(Clay_Context *clay, Clay_LayoutEle
         Clay_LayoutElement *child =
             Clay_LayoutElementArray_Get(&clay->layoutElements, parent->children.elements[i]);
         child->dimensions.height = child->minDimensions.height = slot.height;
-        child->config.layout.sizing.height = CLAY_SIZING_FIXED(slot.height);
+        Clay_SizingAxis *sizing = &child->config.layout.sizing.height;
+        if (sizing->type == CLAY__SIZING_TYPE_PERCENT)
+            sizing->size.percent = height > 0 ? slot.height / height : 0;
+        else
+            *sizing = CLAY_SIZING_FIXED(slot.height);
         position += slot.height;
         leading_minimum += slot.minimum;
         if (i + 1 < count && plan->dividers[i] < ui->semantic_count) {
@@ -15318,6 +15340,12 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         !isfinite(geometry.requested_offset) || !isfinite(geometry.thickness) ||
         geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
         (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
+        (!!geometry.horizontal_bar != !!geometry.horizontal_thumb) ||
+        (geometry.horizontal_bar && !geometry.in_flow) || !isfinite(geometry.horizontal_offset) ||
+        !isfinite(geometry.horizontal_maximum) || !isfinite(geometry.horizontal_origin) ||
+        geometry.horizontal_origin < 0 || geometry.horizontal_origin > FLT_MAX ||
+        geometry.horizontal_offset < 0 ||
+        geometry.horizontal_offset > geometry.horizontal_maximum ||
         !isfinite(geometry.anchor.top) || !isfinite(geometry.anchor.bottom) ||
         !isfinite(geometry.anchor.fraction) || geometry.anchor.top < 0 ||
         geometry.anchor.bottom < geometry.anchor.top || geometry.anchor.fraction < 0 ||
@@ -15333,6 +15361,13 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
          (!geometry.in_flow || !geometry.rows || geometry.row_count > ui->node_count ||
           geometry.row_count > SIZE_MAX / sizeof *geometry.rows)))
         return false;
+    const cui_scroll_y_intrinsic_window *window = geometry.intrinsic_window;
+    if (window &&
+        (!geometry.row_count || geometry.content_origin < 0 || !isfinite(window->trailing_extent) ||
+         window->trailing_extent < 0 || !isfinite(window->anchor_offset) ||
+         window->anchor_offset < 0 || !isfinite(window->overdraw) || window->overdraw < 0 ||
+         (window->anchor_row != SIZE_MAX && window->anchor_row >= geometry.row_count)))
+        return false;
     size_t past = 0;
     for (size_t i = 0; i < geometry.row_count; ++i) {
         const cui_scroll_y_window_row *row = &geometry.rows[i];
@@ -15342,6 +15377,11 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         past = row->past_box;
     }
     cui_core_fitted_scroll_y value = {.next = ui->fitted_scroll_y, .geometry = geometry};
+    if (window) {
+        value.geometry.intrinsic_window = cui_core_frame_copy(ui, window, sizeof *window);
+        if (!value.geometry.intrinsic_window)
+            return false;
+    }
     cui_core_fitted_scroll_y *plan = cui_core_frame_copy(ui, &value, sizeof value);
     if (!plan)
         return false;
@@ -15410,8 +15450,10 @@ bool cui_core_fit_vertical_children(cui_context *ui, cui_id id, cui_core_vertica
     for (size_t i = 0; i < count; i++) {
         const Clay_LayoutElement *child =
             Clay_LayoutElementArray_Get(&ui->clay->layoutElements, parent->children.elements[i]);
+        const Clay_SizingAxis sizing = child->config.layout.sizing.height;
         if (child->isTextElement ||
-            child->config.layout.sizing.height.type != CLAY__SIZING_TYPE_FIXED)
+            (sizing.type != CLAY__SIZING_TYPE_FIXED &&
+             (sizing.type != CLAY__SIZING_TYPE_PERCENT || sizing.size.percent != 0)))
             return false;
     }
     size_t used = ui->string_used;
@@ -17498,6 +17540,37 @@ static void cui_core_scroll_omit_box_range(cui_context *ui, size_t first, size_t
     }
 }
 
+static bool cui_core_measure_intrinsic_scroll_window(cui_context *ui, Clay_LayoutElement *content,
+                                                     const cui_scroll_y_projection *g,
+                                                     float *extent, float *requested_offset) {
+    const cui_scroll_y_intrinsic_window *window = g->intrinsic_window;
+    const Clay_LayoutConfig *layout = &content->config.layout;
+    if (layout->layoutDirection != CLAY_TOP_TO_BOTTOM || layout->childGap || layout->padding.top ||
+        layout->padding.bottom || (size_t)content->children.length != g->row_count)
+        return false;
+    double y = g->content_origin;
+    for (size_t i = 0; i < g->row_count; ++i) {
+        cui_scroll_y_window_row *row = &g->rows[i];
+        const Clay_LayoutElement *box = cui_core_sl_element_node(ui, row->first_box);
+        if (!box || box != Clay_LayoutElementArray_Get(&ui->clay->layoutElements,
+                                                       content->children.elements[i]))
+            return false;
+        const float height = box->dimensions.height;
+        if (!isfinite(height) || height < 0)
+            return false;
+        if (i == window->anchor_row)
+            *requested_offset = (float)(y + fmin(window->anchor_offset, height));
+        row->begin = y;
+        row->end = y + height;
+        y = row->end;
+    }
+    const double total = y + window->trailing_extent;
+    if (!isfinite(total) || total > FLT_MAX)
+        return false;
+    *extent = (float)total;
+    return true;
+}
+
 static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
     cui_context *ui = user;
     if (!ui || ui->clay != clay || ui->error != CUI_OK || ui->ambiguous_box_ids)
@@ -17554,31 +17627,43 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
         const float height = collapsed || (g->omit_past_box && viewport->dimensions.height < 1)
                                  ? 0
                                  : viewport->dimensions.height;
-        const float extent = g->in_flow ? g->content_height : content->dimensions.height;
+        float extent = g->in_flow ? g->content_height : content->dimensions.height;
+        float offset = g->requested_offset;
+        if (height > 0 && g->intrinsic_window &&
+            !cui_core_measure_intrinsic_scroll_window(ui, content, g, &extent, &offset)) {
+            cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "measure visible scroll rows");
+            ui->layout_failed = true;
+            return;
+        }
         const float maximum = height > 0 ? fmaxf(0, extent - height) : 0;
         if (g->in_flow) {
             const cui_id focus_root = g->focus_target ? g->focus_target : g->owner;
             if (g->focus_visible) {
                 Clay_LayoutElement *focus = cui_core_sl_element(ui, focus_root);
-                const uint16_t ring = !g->disabled && maximum > 0 ? 2 : 0;
+                const uint16_t ring =
+                    !g->disabled && (maximum > 0 || g->horizontal_maximum > 0) ? 2 : 0;
                 if (focus)
                     focus->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
             }
             if (height <= 0 && !g->omit_past_box)
                 cui_core_scroll_omit_branch(ui, focus_root);
         }
-        float offset = g->requested_offset;
         if (height > 0) {
             offset = cui_core_scroll_y_anchor_offset(g->anchor, offset, height);
             offset = g->align_end ? maximum : fminf(fmaxf(0, offset), maximum);
         }
+        const double overdraw = g->intrinsic_window ? g->intrinsic_window->overdraw : 0;
         for (size_t i = 0; i < g->row_count; ++i) {
             const cui_scroll_y_window_row *row = &g->rows[i];
-            if (height > 0 && row->end > offset && row->begin < (double)offset + height)
+            if (height > 0 && row->end + overdraw > offset &&
+                row->begin - overdraw < (double)offset + height)
                 continue;
             cui_core_scroll_omit_box_range(ui, row->first_box, row->past_box);
         }
         const float draw_offset = height > 0 ? (float)(g->content_origin - offset) : 0;
+        if (g->in_flow)
+            viewport->config.clip.childOffset.x =
+                height > 0 ? (float)(g->horizontal_origin - g->horizontal_offset) : 0;
         if (g->panel || g->in_flow)
             viewport->config.clip.childOffset.y = draw_offset;
         else
@@ -17612,6 +17697,27 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const cui_color color =
                 g->disabled || maximum <= 0 ? g->inactive_thumb : g->active_thumb;
             handle->config.backgroundColor = (Clay_Color){color.r, color.g, color.b, color.a};
+        }
+        if (g->horizontal_bar) {
+            const float width = viewport->dimensions.width;
+            const float thickness = owner->dimensions.height - height;
+            const bool show = g->show_horizontal_bar && height > 0 && width > 0 && thickness > 0;
+            const cui_rect track = show ? (cui_rect){0, height, width, thickness} : (cui_rect){0};
+            const cui_rect thumb =
+                show ? cui_scrollbar_thumb_geometry(
+                           (cui_rect){0, 0, width, thickness}, g->horizontal_offset, width,
+                           width + g->horizontal_maximum, false, g->min_thumb)
+                     : (cui_rect){0};
+            ++ui->measuring_depth;
+            const bool ok = cui_core_project_scrollbar(
+                ui, g->horizontal_bar, g->horizontal_thumb, track, thumb, g->horizontal_offset,
+                g->horizontal_maximum, g->disabled || g->horizontal_maximum <= 0, false);
+            --ui->measuring_depth;
+            if (!ok) {
+                cui_core_fail_at(ui, CUI_ERROR_LAYOUT, "project horizontal scroll bar");
+                ui->layout_failed = true;
+                return;
+            }
         }
         const bool omitted = container ? collapsed : height <= 0;
         if (omitted && g->omit_past_box)
@@ -17663,7 +17769,9 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
             cui_semantic *focus = target && target != p->geometry.owner
                                       ? cui_core_sl_track_semantic(ui, target)
                                       : owner;
-            const bool tab = target && p->applied_maximum > 0 && !p->geometry.disabled;
+            const bool tab = target &&
+                             (p->applied_maximum > 0 || p->geometry.horizontal_maximum > 0) &&
+                             !p->geometry.disabled;
             if (focus) {
                 focus->details.focusable = tab || p->geometry.selectable;
                 focus->tab_stop_disabled = !tab;

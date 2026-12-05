@@ -1200,7 +1200,8 @@ static void test_scroll_notification_precedes_later_change_at_capacity(void) {
 
     uint32_t required, following;
     assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
-               CUI_BRIDGE_OK && following == 0);
+               CUI_BRIDGE_OK &&
+           following == 0);
     cui_bridge_collection_notification_v1 event;
     char payload;
     const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;

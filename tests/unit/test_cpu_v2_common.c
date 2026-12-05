@@ -208,6 +208,23 @@ static size_t compare(const cui_draw_list_v2 *l, cui_render_v2_options o, cui_fo
     a.busy = b.busy = false;
     return a.count;
 }
+#ifdef CUI_HAS_TEXT
+static void compare_aligned_glyph_samples(void) {
+    unsigned char coverage[] = {0, 12, 127, 255, 64, 0};
+    const cui_text_recorded_glyph_internal glyph = {
+        .x = -17, .y = 9, .width = 3, .height = 2, .coverage = coverage};
+    for (int y = -2; y < (int)glyph.height + 2; ++y)
+        for (int x = -2; x < (int)glyph.width + 2; ++x) {
+            const double sx = glyph.x + x + .5, sy = glyph.y + y + .5;
+            bool original_hit, aligned_hit;
+            const unsigned original = cui_cpu_v2_glyph_source_sample(&glyph, sx, sy, &original_hit);
+            const unsigned aligned = cui_cpu_v2_glyph_aligned_sample(&glyph, sx, sy, &aligned_hit);
+            assert(aligned == original && aligned_hit == original_hit);
+            assert(aligned_hit == (x >= 0 && x < 3 && y >= 0 && y < 2));
+        }
+}
+#endif
+
 int main(int argc, char **argv) {
     layouts();
     cui_font *font = NULL;
@@ -215,6 +232,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     font = cui_font_open(argv[1]);
     assert(font);
+    compare_aligned_glyph_samples();
 #else
     (void)argc;
     (void)argv;
@@ -222,6 +240,7 @@ int main(int argc, char **argv) {
     cui_draw_command_v2 commands[10];
     cui_draw_list_v2 l = list(commands, mixed(commands));
     const float axes[][4] = {{1, 1, 0, 0},
+                             {2, 2, -3, 1},
                              {1.5f, .75f, .25f, -.5f},
                              {1.f / 65536, 64, 10, 0},
                              {64, 1.f / 65536, 0, 10},

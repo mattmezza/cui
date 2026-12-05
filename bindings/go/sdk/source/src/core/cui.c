@@ -5592,11 +5592,11 @@ bool cui_core_project_scroll_y(cui_context *ui, cui_scroll_y_projection geometry
         geometry.thickness <= 0 || !isfinite(geometry.min_thumb) || geometry.min_thumb <= 0 ||
         (!!geometry.bar != !!geometry.thumb) || (!!geometry.panel != !!geometry.header) ||
         (!!geometry.horizontal_bar != !!geometry.horizontal_thumb) ||
-        (geometry.horizontal_bar && !geometry.in_flow) ||
-        !isfinite(geometry.horizontal_offset) || !isfinite(geometry.horizontal_maximum) ||
-        !isfinite(geometry.horizontal_origin) || geometry.horizontal_origin < 0 ||
-        geometry.horizontal_origin > FLT_MAX ||
-        geometry.horizontal_offset < 0 || geometry.horizontal_offset > geometry.horizontal_maximum ||
+        (geometry.horizontal_bar && !geometry.in_flow) || !isfinite(geometry.horizontal_offset) ||
+        !isfinite(geometry.horizontal_maximum) || !isfinite(geometry.horizontal_origin) ||
+        geometry.horizontal_origin < 0 || geometry.horizontal_origin > FLT_MAX ||
+        geometry.horizontal_offset < 0 ||
+        geometry.horizontal_offset > geometry.horizontal_maximum ||
         !isfinite(geometry.anchor.top) || !isfinite(geometry.anchor.bottom) ||
         !isfinite(geometry.anchor.fraction) || geometry.anchor.top < 0 ||
         geometry.anchor.bottom < geometry.anchor.top || geometry.anchor.fraction < 0 ||
@@ -5702,9 +5702,9 @@ bool cui_core_fit_vertical_children(cui_context *ui, cui_id id, cui_core_vertica
         const Clay_LayoutElement *child =
             Clay_LayoutElementArray_Get(&ui->clay->layoutElements, parent->children.elements[i]);
         const Clay_SizingAxis sizing = child->config.layout.sizing.height;
-        if (child->isTextElement || (sizing.type != CLAY__SIZING_TYPE_FIXED &&
-                                     (sizing.type != CLAY__SIZING_TYPE_PERCENT ||
-                                      sizing.size.percent != 0)))
+        if (child->isTextElement ||
+            (sizing.type != CLAY__SIZING_TYPE_FIXED &&
+             (sizing.type != CLAY__SIZING_TYPE_PERCENT || sizing.size.percent != 0)))
             return false;
     }
     size_t used = ui->string_used;
@@ -6532,7 +6532,7 @@ static bool cui_core_measure_intrinsic_scroll_window(cui_context *ui, Clay_Layou
         cui_scroll_y_window_row *row = &g->rows[i];
         const Clay_LayoutElement *box = cui_core_sl_element_node(ui, row->first_box);
         if (!box || box != Clay_LayoutElementArray_Get(&ui->clay->layoutElements,
-                                                        content->children.elements[i]))
+                                                       content->children.elements[i]))
             return false;
         const float height = box->dimensions.height;
         if (!isfinite(height) || height < 0)
@@ -6619,8 +6619,8 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const cui_id focus_root = g->focus_target ? g->focus_target : g->owner;
             if (g->focus_visible) {
                 Clay_LayoutElement *focus = cui_core_sl_element(ui, focus_root);
-                const uint16_t ring = !g->disabled && (maximum > 0 || g->horizontal_maximum > 0)
-                                          ? 2 : 0;
+                const uint16_t ring =
+                    !g->disabled && (maximum > 0 || g->horizontal_maximum > 0) ? 2 : 0;
                 if (focus)
                     focus->config.border.width = (Clay_BorderWidth){ring, ring, ring, ring, 0};
             }
@@ -6682,11 +6682,11 @@ static void cui_core_custom_layout_y(Clay_Context *clay, void *user) {
             const float thickness = owner->dimensions.height - height;
             const bool show = g->show_horizontal_bar && height > 0 && width > 0 && thickness > 0;
             const cui_rect track = show ? (cui_rect){0, height, width, thickness} : (cui_rect){0};
-            const cui_rect thumb = show ? cui_scrollbar_thumb_geometry(
-                                              (cui_rect){0, 0, width, thickness},
-                                              g->horizontal_offset, width,
-                                              width + g->horizontal_maximum, false, g->min_thumb)
-                                        : (cui_rect){0};
+            const cui_rect thumb =
+                show ? cui_scrollbar_thumb_geometry(
+                           (cui_rect){0, 0, width, thickness}, g->horizontal_offset, width,
+                           width + g->horizontal_maximum, false, g->min_thumb)
+                     : (cui_rect){0};
             ++ui->measuring_depth;
             const bool ok = cui_core_project_scrollbar(
                 ui, g->horizontal_bar, g->horizontal_thumb, track, thumb, g->horizontal_offset,
@@ -6748,8 +6748,8 @@ static void cui_core_publish_fitted_scroll_y(cui_context *ui) {
             cui_semantic *focus = target && target != p->geometry.owner
                                       ? cui_core_sl_track_semantic(ui, target)
                                       : owner;
-            const bool tab = target && (p->applied_maximum > 0 ||
-                                        p->geometry.horizontal_maximum > 0) &&
+            const bool tab = target &&
+                             (p->applied_maximum > 0 || p->geometry.horizontal_maximum > 0) &&
                              !p->geometry.disabled;
             if (focus) {
                 focus->details.focusable = tab || p->geometry.selectable;

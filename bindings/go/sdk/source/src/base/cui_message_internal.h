@@ -46,12 +46,10 @@ typedef struct {
     const cui_scroll_y_window_row *rows;
     size_t begin, count;
 } cui_message_flow_rows;
-cui_message_scroller_result
-cui_message_scroller_render_internal(cui_context *, cui_id, const cui_theme *,
-                                     cui_message_scroller_state *, cui_message_row_render_fn,
-                                     void *, cui_message_scroller_options,
-                                     const cui_message_scroller_jump_style *, float height_limit,
-                                     cui_message_flow_rows *);
+cui_message_scroller_result cui_message_scroller_render_internal(
+    cui_context *, cui_id, const cui_theme *, cui_message_scroller_state *,
+    cui_message_row_render_fn, void *, cui_message_scroller_options,
+    const cui_message_scroller_jump_style *, float height_limit, cui_message_flow_rows *);
 bool cui_message_scroller_finish_fit(cui_message_scroller_state *, float height,
                                      double previous_offset, bool previous_following,
                                      const cui_message_flow_rows *, cui_message_scroller_view *);

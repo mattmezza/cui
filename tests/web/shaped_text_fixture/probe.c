@@ -114,7 +114,7 @@ static void render_overlap(unsigned width, unsigned height, float spacing, unsig
     static const cui_text_gradient_stop alternate[] = {{0, {100, 140, 12, 255}},
                                                        {1, {20, 70, 200, 255}}};
     static const cui_text_color_span inks[] = {{0, 2, {50, 110, 180, 170}},
-                                              {0, 2, {190, 80, 45, 210}}};
+                                               {0, 2, {190, 80, 45, 210}}};
     static cui_draw_command_v2 commands[8];
     static char trailing[6];
     memcpy(trailing, variant == 2 ? "fi BA" : "fi AB", sizeof trailing);

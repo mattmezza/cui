@@ -1674,9 +1674,12 @@ subsets keep their compatibility checks and documented limitations.
    [Font collection guide](docs/TYPOGRAPHY.md#select-a-face-from-a-font-collection)
    [Linux system fonts](docs/TYPOGRAPHY.md#use-an-installed-system-font-on-linux)
    Headless Chromium showed that Canvas tracking adds a final gap and can
-   change shaped advances. The browser needs a provider that matches CUI's
-   shape, measurement and paint contract before it exposes tracking.
-   [Canvas tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#canvas-tracking-evidence)
+   change shaped advances. An optional WASM fixture now verifies CUI's shared
+   HarfBuzz, FreeType and Bidi provider, with caret and selection geometry,
+   narrow-width wrapping, and actual Canvas paint at DPR 1 and 2. The
+   gallery still needs explicit font loading and positioned glyph coverage
+   composed into its draw order.
+   [Browser tracking evidence](docs/TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
    Single-line Label ellipsis uses the current width and preserves the full
    accessible name in immediate and retained C. Wrapping previews also support
    a line limit at a definite width and put the marker on the last visible row.

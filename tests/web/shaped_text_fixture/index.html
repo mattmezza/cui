@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CUI shaped text WASM fixture</title>
+<body style="margin:0">
+<canvas aria-label="Shaped text sample"></canvas>
+<script type="module">
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d', {willReadFrequently: true});
+let exports;
+
+async function read(name) {
+    const response = await fetch(name);
+    if (!response.ok) throw new Error(`Failed to load ${name}: ${response.status}`);
+    return response.arrayBuffer();
+}
+
+function print(fd, vectors, count, out) {
+    const buffer = exports.memory.buffer;
+    const view = new DataView(buffer);
+    let written = 0;
+    for (let i = 0; i < count; ++i) {
+        const offset = view.getUint32(vectors + i * 8, true);
+        const length = view.getUint32(vectors + i * 8 + 4, true);
+        const message = new TextDecoder().decode(new Uint8Array(buffer, offset, length));
+        if (fd === 2) console.error(message);
+        written += length;
+    }
+    view.setUint32(out, written, true);
+    return 0;
+}
+
+try {
+    const [wasm, latin, rtl] = await Promise.all(['probe.wasm', 'latin.ttf', 'rtl.ttf'].map(read));
+    const instance = await WebAssembly.instantiate(wasm, {
+        wasi_snapshot_preview1: {
+            clock_time_get: (clock, _precision, out) => {
+                const milliseconds = clock === 0 ? Date.now() : performance.now();
+                new DataView(exports.memory.buffer).setBigUint64(out, BigInt(Math.floor(milliseconds * 1e6)), true);
+                return 0;
+            },
+            fd_write: print,
+            fd_close: () => 8,
+            fd_fdstat_get: () => 8,
+            fd_fdstat_set_flags: () => 8,
+            fd_read: () => 8,
+            fd_seek: () => 8,
+            fd_prestat_get: () => 8,
+            fd_prestat_dir_name: () => 8,
+            path_open: () => 8,
+            environ_get: () => 0,
+            environ_sizes_get: (count, size) => {
+                const view = new DataView(exports.memory.buffer);
+                view.setUint32(count, 0, true);
+                view.setUint32(size, 0, true);
+                return 0;
+            },
+            proc_exit: status => { throw new Error(`WASI exit ${status}`); },
+        },
+    });
+    exports = instance.instance.exports;
+    exports._initialize();
+    const latinPtr = exports.malloc(latin.byteLength);
+    const rtlPtr = exports.malloc(rtl.byteLength);
+    if (!latinPtr || !rtlPtr) throw new Error('Could not allocate font buffers');
+    new Uint8Array(exports.memory.buffer, latinPtr, latin.byteLength).set(new Uint8Array(latin));
+    new Uint8Array(exports.memory.buffer, rtlPtr, rtl.byteLength).set(new Uint8Array(rtl));
+    exports.probe_init(latinPtr, latin.byteLength, rtlPtr, rtl.byteLength);
+    window.probe = {
+        shaping: (sample, spacing) => exports.probe_shaping(sample, spacing),
+        rejects: () => Boolean(exports.probe_reject_tracking()),
+        snapshot(sample, spacing) {
+            const width = Math.min(560, innerWidth - 8);
+            const height = 240;
+            const scale = devicePixelRatio;
+            if (!exports.probe_render(sample, width, scale, spacing)) throw new Error('Paint failed');
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            canvas.width = width * scale;
+            canvas.height = height * scale;
+            const data = new Uint8ClampedArray(exports.memory.buffer, exports.probe_pixels(),
+                                              canvas.width * canvas.height * 4);
+            ctx.putImageData(new ImageData(data, canvas.width, canvas.height), 0, 0);
+            const painted = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let left = canvas.width, right = 0, red = 0, blue = 0, hash = 2166136261;
+            for (let offset = 0; offset < painted.length; offset += 4) {
+                if (painted[offset + 3] < 32) continue;
+                const x = offset / 4 % canvas.width;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                red += painted[offset] > painted[offset + 2];
+                blue += painted[offset] < painted[offset + 2];
+                hash = Math.imul(hash ^ offset ^ (painted[offset + 3] << 24), 16777619);
+            }
+            return {left: left / scale, right: right / scale, red, blue, hash,
+                    rows: exports.probe_rows(), width, scale};
+        },
+        destroy() {
+            exports.probe_destroy();
+            exports.free(latinPtr);
+            exports.free(rtlPtr);
+        },
+    };
+} catch (error) {
+    window.probeError = String(error);
+    throw error;
+}
+</script>
+</html>

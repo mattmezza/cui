@@ -113,6 +113,44 @@ gap would still leave different shaping or spacing in these examples.
 A provider for Canvas needs matching measurement, cluster geometry and
 paint before it advertises the portable capability.
 
+#### Shared shaper in WASM
+
+The optional `shaped_text_fixture` builds CUI's existing HarfBuzz, FreeType
+and Bidi provider for WASI. CUI computes layout and rasterizes the frame.
+Canvas presents the resulting RGBA pixels. It receives no strings to shape.
+The fixture borrows caller-supplied OpenType fonts until CUI closes them. It
+requires no font requests outside the local test server. The fixture's
+FreeType build excludes WOFF2 decoding and accepts uncompressed TrueType and
+OpenType fonts. The published gallery still uses its existing Canvas provider.
+
+Use an unpacked [WASI SDK 34](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34),
+Ninja, a Latin font with an `fi` ligature, and an Arabic font with joining.
+CMake pins and verifies both dependency archives. The browser step can run
+from the built module and local font files with a cached headless Chromium.
+Set the three shell variables below to the SDK directory and the two font files.
+
+```sh
+cmake -S tests/web/shaped_text_fixture -B build/shaped-text-wasm -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$CUI_WASI_SDK/share/cmake/wasi-sdk-p1.cmake" \
+  -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build build/shaped-text-wasm --target probe -j 2
+uv run tests/web/test_shaped_text_wasm.py \
+  --wasm build/shaped-text-wasm/probe.wasm \
+  --font "$CUI_TEST_LATIN_FONT" --rtl-font "$CUI_TEST_ARABIC_FONT"
+```
+
+The check exercises the shaped advances, caret stops and selection ranges
+for Latin, ligatures, combining marks, Arabic and mixed direction. It checks
+positive and negative spacing, no trailing gap, rejection of reversed cluster
+progression, reflow at narrow and wide widths, and the actual Canvas pixels
+at DPR 1 and 2. The Linux run uses Noto Sans and Noto Sans Arabic.
+The MinSizeRel fixture module measures 2.07 MB raw and 674 kB gzip, without
+font files. A 560 × 240 logical viewport at DPR 2 passes 2.15 MB of RGBA
+pixels to Canvas for each frame. These are byte counts, with no frame-time
+measurement. Gallery integration still requires explicit font loading,
+positioned coverage in the existing draw order, and performance measurements
+before enabling the capability on the website.
+
 ### Original tracking design
 
 The original audit found callbacks could not carry tracking or stretch. Native

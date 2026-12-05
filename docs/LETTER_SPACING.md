@@ -69,6 +69,10 @@ interface exposes whole-run measurements. CUI needs cluster positions as
 well as the same trailing-edge rule in both layout and paint.
 [HTML canvas text metrics](https://html.spec.whatwg.org/multipage/canvas.html#textmetrics)
 
+The optional [WASM shaping fixture](TYPOGRAPHY_ROADMAP.md#shared-shaper-in-wasm)
+exercises the shared native provider in Chromium using CUI software pixels.
+It is a development test separate from the gallery provider.
+
 ## Shaping and negative values
 
 HarfBuzz shapes complete directional/script runs first, preserving required and

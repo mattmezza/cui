@@ -766,9 +766,11 @@ static inline bool cui_otp_preferred_width(const cui_theme *theme, size_t length
                                            cui_design_size size, float *width) {
     return width && cui_otp_measure(theme, length, groups, size, width, NULL);
 }
-/* Fit plain Empty copy in the same font and padding used during submission. */
-bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
-                               cui_text_defaults_v2, float *);
+/* Measure plain Empty copy in its current typography. Height requires a positive
+ * available width. A fitting box preserves its widest unbreakable word. */
+bool cui_empty_measure_text(cui_context *, const cui_theme *, cui_str title, cui_str description,
+                            cui_text_defaults_v2, float available, bool fit, float *preferred,
+                            float *height);
 /* Stock text-only Alert. Supply a positive inner Column width for height, or
  * request the natural width alone. The options supply severity, title and message. */
 bool cui_alert_measure_text(cui_context *, const cui_theme *, cui_alert_options,
@@ -1858,35 +1860,71 @@ bool cui_empty_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_empty_opti
     return true;
 }
 
-bool cui_empty_preferred_width(cui_context *ui, const cui_theme *t, cui_str title,
-                               cui_str description, cui_text_defaults_v2 defaults, float *width) {
-    const cui_control_label_type heading =
-        cui_control_label_typography(ui, defaults, t->font_size * 1.2f, 0, true);
-    const cui_control_label_type body =
-        cui_control_label_typography(ui, defaults, t->font_size, 0, true);
-    float title_width = 0, description_width = 0;
-    if ((title.length &&
-         !cui_core_preferred_wrapped_text_width(ui, title, heading.size, heading.line_height,
-                                                heading.style, &title_width)) ||
-        (description.length &&
-         !cui_core_preferred_wrapped_text_width(ui, description, body.size, body.line_height,
-                                                body.style, &description_width)))
+static cui_box cui_empty_plain_box(const cui_theme *t, float width) {
+    return (cui_box){.width = width > 0 ? width : 0,
+                     .padding = t->padding * 2,
+                     .gap = t->gap,
+                     .border = t->border,
+                     .border_width = 1,
+                     .radius = t->radius};
+}
+
+bool cui_empty_measure_text(cui_context *ui, const cui_theme *t, cui_str title, cui_str description,
+                            cui_text_defaults_v2 defaults, float available, bool fit,
+                            float *preferred, float *height) {
+    if (height && (!isfinite(available) || available <= 0))
         return false;
-    *width = fmaxf(title_width, description_width) + 2 * truncf(t->padding * 2);
-    return isfinite(*width);
+    const cui_box box = cui_empty_plain_box(t, available);
+    const float padding = 2 * truncf(box.padding);
+    const cui_str texts[] = {title, description};
+    const cui_control_label_type styles[] = {
+        cui_control_label_typography(ui, defaults, t->font_size * 1.2f, 0, true),
+        cui_control_label_typography(ui, defaults, t->font_size, 0, true),
+    };
+    float natural = 0, minimum = 0;
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; ++i) {
+        if (!texts[i].length)
+            continue;
+        const cui_control_label_type style = styles[i];
+        float width = 0;
+        if (height && fit && style.style.letter_spacing == 0) {
+            float word;
+            if (!cui_core_fitting_text_widths(ui, texts[i], style.size, style.line_height,
+                                             style.style, &width, &word))
+                return false;
+            minimum = fmaxf(minimum, word);
+        } else if (preferred &&
+                   !cui_core_preferred_wrapped_text_width(ui, texts[i], style.size,
+                                                          style.line_height, style.style, &width)) {
+            return false;
+        }
+        natural = fmaxf(natural, width);
+    }
+    if (preferred)
+        *preferred = natural + padding;
+    if (!height)
+        return isfinite(natural + padding);
+    const float inner = fmaxf(FLT_MIN, fmaxf(minimum, available - padding));
+    float total = padding + (title.length && description.length ? truncf(box.gap) : 0);
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; ++i) {
+        if (!texts[i].length)
+            continue;
+        const cui_control_label_type style = styles[i];
+        float row;
+        if (!cui_core_measure_wrapped_text_height(ui, texts[i], style.size, style.line_height,
+                                                  style.style, inner, &row))
+            return false;
+        total += row;
+    }
+    *height = total;
+    return isfinite(total);
 }
 
 void cui_empty(cui_context *ui, cui_id id, const cui_theme *t, cui_str title, cui_str description,
                float width) {
     if (!ui || !t)
         return;
-    cui_begin_box(ui, id,
-                  (cui_box){.width = width > 0 ? width : 0,
-                            .padding = t->padding * 2,
-                            .gap = t->gap,
-                            .border = t->border,
-                            .border_width = 1,
-                            .radius = t->radius});
+    cui_begin_box(ui, id, cui_empty_plain_box(t, width));
     cui_content_semantic(ui, id, CUI_ROLE_GROUP, title, false, false, 0);
     const cui_text_defaults_v2 defaults = cui_get_text_defaults_v2(ui);
     if (title.length) {

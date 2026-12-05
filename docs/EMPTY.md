@@ -66,12 +66,29 @@ cui_empty_ex(ui, panel_id, &theme, (cui_empty_options){
 cui_end_box(ui);
 ```
 
-In retained C, `CUI_BRIDGE_EMPTY_VIEW` uses the plain Empty and inherits
-defaults from its Row or Column. Use `cui_bridge_set_visual_size` for a
-fixed width or zero width to fit the copy and padding. A definite Row
-reserves that width on the same frame, including when the Empty sits
-inside a fitting Column beside a growing editor.
-[Responsive retained Rows](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
+## Fit a retained empty state beside workspace content
+
+`CUI_BRIDGE_EMPTY_VIEW` uses the plain Empty and inherits the typography of
+its Row or Column. Use `cui_bridge_set_visual_size` with a positive width for
+a fixed card, `0` to fit the copy and padding, or `-1` to fill a definite
+Column or share a definite Row. Use `0` for the height so the copy can wrap.
+
+For an empty state with a separate Retry action, put the card and Button in
+a definite Row. Place that Row and the filling document before the footer in
+the workspace Column.
+
+```c
+cui_bridge_set_visual_size(app, retry_row, -1, 0);
+cui_bridge_set_gap(app, retry_row, 8);
+cui_bridge_set_visual_size(app, empty_card, -1, 0);
+cui_bridge_set_visual_size(app, document, -1, -1);
+```
+
+The Row reserves the Button's current width and shares the rest with the
+card. The workspace accounts for the wrapped title and description before
+sizing the document on the same frame. A definite zero allocation omits
+the grown card for that frame. If the width is unresolved, the card fits
+its text. [Responsive retained Rows](RESPONSIVE_LAYOUT.md#fill-the-remaining-width-beside-a-fixed-pane)
 
 Visible borders use solid paint. Root XL radius maps to the theme's large
 radius. General style refinements, including flex-wrap, text decoration and

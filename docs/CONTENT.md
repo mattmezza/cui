@@ -10,7 +10,7 @@ A retained Avatar reserves its diameter beside a filling viewport, including
 in a definite-width header with a wrapping Label.
 [Media header example](RESPONSIVE_LAYOUT.md#fit-a-media-header-beside-a-filling-viewport)
 
-Bubble and GroupBox begin/end pairs accept arbitrary child controls or text. Bubble offers filled, secondary, muted, tinted, outline, ghost, and destructive surfaces. The caller supplies child text colors and owns horizontal placement, maximum width, wrapping, reactions, and footer content. Empty provides title and description; a custom actionable empty state can use a GroupBox instead. Empty custom-image/icon slots and GPUI's exact typography remain pending.
+Bubble and GroupBox begin/end pairs accept arbitrary child controls or text. Bubble offers filled, secondary, muted, tinted, outline, ghost, and destructive surfaces. The caller supplies child text colors and owns horizontal placement, maximum width, wrapping, reactions, and footer content. Empty provides a plain title and description. Its composed C API also accepts media and action slots, and its plain retained card can fit to the current Row or Column. [Empty guide](EMPTY.md)
 
 ## Fit a GroupBox beside a growing pane
 

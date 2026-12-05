@@ -408,6 +408,11 @@ component API gaps. A retained TitleBar and wrapped StatusBar reserve their
 heights around a filling TextView on the resize frame. Headless C also covers
 a nested header with a wrapping subtitle, inherited typography and preserved
 document focus. [Window layout](docs/CHROME.md#place-a-titlebar-above-a-filling-document)
+A retained Empty can fill its Column or share a Row with Retry. Its title
+and description reserve their current wrapped height beside a document.
+Headless C checks fixed, fitting and growing widths, footer alignment,
+scoped type, card omission and preserved document focus.
+[Empty layout](docs/EMPTY.md#fit-a-retained-empty-state-beside-workspace-content)
 
 Resizable respects consumed pointer input. A consumed
 release ends the gesture at the last applied pane size. Every divider reports

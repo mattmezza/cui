@@ -1996,9 +1996,11 @@ static inline bool cui_otp_preferred_width(const cui_theme *theme, size_t length
                                            cui_design_size size, float *width) {
     return width && cui_otp_measure(theme, length, groups, size, width, NULL);
 }
-/* Fit plain Empty copy in the same font and padding used during submission. */
-bool cui_empty_preferred_width(cui_context *, const cui_theme *, cui_str title, cui_str description,
-                               cui_text_defaults_v2, float *);
+/* Measure plain Empty copy in its current typography. Height requires a positive
+ * available width. A fitting box preserves its widest unbreakable word. */
+bool cui_empty_measure_text(cui_context *, const cui_theme *, cui_str title, cui_str description,
+                            cui_text_defaults_v2, float available, bool fit, float *preferred,
+                            float *height);
 /* Stock text-only Alert. Supply a positive inner Column width for height, or
  * request the natural width alone. The options supply severity, title and message. */
 bool cui_alert_measure_text(cui_context *, const cui_theme *, cui_alert_options,

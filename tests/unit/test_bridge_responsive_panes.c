@@ -7596,6 +7596,115 @@ static void alert_reserves_workspace_height(bool trailing, bool grouped) {
     cui_bridge_destroy(app);
 }
 
+static void empty_state_reserves_workspace_height(float width, bool beside_action, bool trailing) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 480,
+                                        .height = 410};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    const cui_bridge_node page = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Release");
+    cui_bridge_node document;
+    if (trailing)
+        document = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node row = beside_action ? add(app, page, CUI_BRIDGE_ROW, "Actions") : page;
+    if (beside_action) {
+        assert(cui_bridge_set_visual_size(app, row, -1, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_gap(app, row, 8) == CUI_BRIDGE_OK);
+    }
+    const cui_bridge_node card = add(app, row, CUI_BRIDGE_EMPTY_VIEW, "No results");
+    cui_bridge_node action = {0};
+    if (beside_action) {
+        action = add(app, row, CUI_BRIDGE_BUTTON, "Retry");
+        assert(cui_bridge_set_text(app, action, "Retry") == CUI_BRIDGE_OK);
+    }
+    if (!trailing)
+        document = add(app, page, CUI_BRIDGE_TEXT_VIEW, "Report");
+    const cui_bridge_node footer = add(app, page, CUI_BRIDGE_ROW, "Footer");
+    assert(cui_bridge_set_gap(app, page, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, card, width, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, card, "No release checks yet") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(
+               app, card, "Results will appear after the review team runs its checks.") ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, document, "Release notes") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, document, -1, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, footer, -1, 30) == CUI_BRIDGE_OK);
+
+    float wide = 0, narrow = 0;
+    const cui_id document_id = bridge_node(app, document)->id;
+    const unsigned steps = width == 0 ? 5 : 4;
+    for (unsigned step = 0; step < steps; ++step) {
+        if (step == 2) {
+            const cui_bridge_text_defaults_v2 type = {
+                .struct_size = sizeof type,
+                .schema_version = CUI_BRIDGE_TEXT_DEFAULTS_V2,
+                .fields = CUI_BRIDGE_TEXT_DEFAULT_FONT_SIZE | CUI_BRIDGE_TEXT_DEFAULT_LINE_HEIGHT,
+                .font_size = 20,
+                .line_height = 28,
+            };
+            assert(cui_bridge_set_text_defaults_v2(app, row, &type) == CUI_BRIDGE_OK);
+        }
+        if (step == 3)
+            assert(cui_bridge_set_detail_text(app, card, "") == CUI_BRIDGE_OK);
+        if (step == 4) {
+            assert(cui_bridge_set_text(app, card, "AsynchronousReleaseVerification") ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_set_detail_text(app, card, "Results will appear once checks finish.") ==
+                   CUI_BRIDGE_OK);
+        }
+        step_width(app, step == 0 ? 480 : step == 4 ? 168 : 274);
+        const cui_bridge_rect notice = bounds(app, card), content = bounds(app, document);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        const cui_bridge_rect block = beside_action ? bounds(app, row) : notice;
+        assert(bottom.y + bottom.height == app->height - 16);
+        const cui_bridge_rect first = trailing ? content : block, second = trailing ? block : content;
+        assert(second.y == first.y + first.height + 8);
+        assert(bottom.y == second.y + second.height + 8 && content.height > 0);
+        if (beside_action) {
+            const cui_bridge_rect button = bounds(app, action);
+            assert(fabsf(button.x - (notice.x + notice.width + 8)) < .01f);
+            assert(fabsf(button.x + button.width - (block.x + block.width)) < .01f);
+        } else if (width != 0) {
+            assert(notice.width == (width < 0 ? content.width : width));
+        }
+        if (step == 0) {
+            wide = notice.height;
+            cui_focus(app->ui, document_id);
+        } else {
+            assert(cui_focused(app->ui) == document_id);
+        }
+        if (step == 1) {
+            narrow = notice.height;
+            assert(width > 0 ? narrow == wide : narrow > wide);
+        } else if (step == 2) {
+            assert(notice.height > narrow);
+            narrow = notice.height;
+        } else if (step == 3) {
+            assert(notice.height < narrow);
+        } else if (step == 4) {
+            assert(notice.width > content.width);
+        }
+        empty(app);
+    }
+    if (beside_action) {
+        const float collapsed_width = 32 + 8 + bounds(app, action).width;
+        step_width(app, collapsed_width);
+        cui_bridge_rect omitted;
+        assert(cui_bridge_node_bounds(app, card, &omitted) == CUI_BRIDGE_INVALID_STATE);
+        const cui_bridge_rect bottom = bounds(app, footer);
+        assert(bottom.y + bottom.height == app->height - 16);
+        assert(cui_focused(app->ui) == document_id);
+        step_width(app, 274);
+        assert(bounds(app, card).height > 0);
+        assert(cui_focused(app->ui) == document_id);
+        empty(app);
+    }
+    cui_bridge_destroy(app);
+}
+
 static void form_reserves_workspace_height(bool trailing, bool scaled) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -12433,6 +12542,10 @@ int main(void) {
     alert_reserves_workspace_height(true, false);
     alert_reserves_workspace_height(false, true);
     alert_reserves_workspace_height(true, true);
+    empty_state_reserves_workspace_height(0, false, false);
+    empty_state_reserves_workspace_height(220, false, true);
+    empty_state_reserves_workspace_height(-1, false, false);
+    empty_state_reserves_workspace_height(-1, true, true);
     group_box_reserves_workspace_height(false, 0, false);
     group_box_reserves_workspace_height(true, 176, false);
     group_box_reserves_workspace_height(false, -1, true);

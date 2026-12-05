@@ -306,7 +306,7 @@ anchors a Tooltip to the checklist in its fitting quick-tips pane. The guide
 beside it reflows to the current width with the Tooltip open or closed.
 
 Growing Rows, Columns, Labels,
-TextViews, Settings, Charts, Commands, Forms, Input, Textarea, InputGroup,
+TextViews, Settings, Charts, Commands, Empty, Forms, Input, Textarea, InputGroup,
 Slider, NumberInput, Progress, Trees, DescriptionLists, Tables, DataTables
 and VirtualLists share the remaining width equally. Give each growing component width `-1` to
 opt in, using its own layout setter when applicable. A horizontal SliderModel
@@ -542,6 +542,10 @@ or after the growing viewport, either directly or inside a content-sized
 Column. The Alert measures its severity, title and message with the inherited
 typography and the current width on the same frame.
 [Alert beside a growing viewport](ALERT_BUBBLE_GUIDE.md#keep-a-document-filling-the-space-beside-an-alert)
+A retained Empty measures its title and description before a filling viewport
+is sized. The same layout works after the viewport or inside a definite Row
+beside a Retry button.
+[Empty beside workspace content](EMPTY.md#fit-a-retained-empty-state-beside-workspace-content)
 A retained GroupBox with measurable children also contributes its current
 height. The Column counts the wrapped heading, the child heights and the
 theme spacing. Give the GroupBox a definite width for a growing editing Row.

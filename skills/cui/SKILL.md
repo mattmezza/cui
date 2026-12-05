@@ -1842,6 +1842,9 @@ content-sized footer Column with a definite width, caption and padding. See
 A retained TitleBar reserves its 34-pixel height in the same Column. Give a
 header Column containing the title and a wrapping subtitle a definite width.
 See `docs/CHROME.md#place-a-titlebar-above-a-filling-document`.
+A retained Empty can fill a Column or share a definite Row at width `-1`.
+Its copied title and description determine its height with the current
+typography. See `docs/EMPTY.md#fit-a-retained-empty-state-beside-workspace-content`.
 A retained Alert also reserves its current wrapped height before or after a
 filling viewport in a definite Column. Set the title with `cui_bridge_set_text`
 and the message with `cui_bridge_set_detail_text`. A padded content-sized

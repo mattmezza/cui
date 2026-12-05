@@ -571,7 +571,7 @@
       "state_types": [],
       "state_ownership": "Caller owns title and description.",
       "interaction": "Borrowed content callbacks can submit buttons and handle their activation events.",
-      "usage": "Compose optional media, title, description, content and appended children. Child callbacks submit ordinary native controls. Use box-scoped text defaults for plain Empty and default composed slots. Composed literal slots align each wrapped line using their box alignment. A complete slot style supplies its own typography. The plain retained Empty reserves its authored or fitting width in a definite Row.",
+      "usage": "Compose optional media, title, description, content and appended children. Child callbacks submit ordinary native controls. Use box-scoped text defaults for plain Empty and default composed slots. Composed literal slots align each wrapped line using their box alignment. A complete slot style supplies its own typography. The plain retained Empty uses width -1 to fill a definite Column or share a definite Row. The workspace uses its wrapped height on the resize frame.",
       "docs": [
         "docs/CONTENT.md",
         "docs/EMPTY.md"
